@@ -19,11 +19,9 @@ local CURVED_MATERIAL = "content/ui/materials/effects/forcesword_bar"
 local CURVED_ARC_TOP = 0.995
 local CURVED_ARC_BOTTOM = 0.51
 
-local CURVED_SEGMENT_GAP = 0.03
+local CURVED_SEGMENT_GAP = 0.01
 
 local CURVED_SEGMENTS_REVERSED = false
-
-local CURVED_FIRST_SEGMENT_BIAS = 0.0
 
 local CURVED_QUAD_SCALE_X = 2.75
 local CURVED_QUAD_SCALE_Y = 2.75
@@ -38,8 +36,51 @@ local CURVED_OUTLINE_WIDTH = 0.01
 local CURVED_FILL_INTENSITY = 1
 local CURVED_INTENSITY_MAX = 2
 
-local CURVED_OPACITY_FILL = 1.3
-local CURVED_OPACITY_OUTLINE = 1.3
+local CURVED_OPACITY_FILL = 1
+local CURVED_OPACITY_OUTLINE = 1
+
+local CURVED_OVERDRAW_SCALE = 1
+
+local CURVED_OVERDRAW_MAX = 16
+
+local CURVED_RED_LADDER = {
+	{ 0.85, 1 },
+	{ 0.8, 2 },
+	{ 0.7, 3 },
+	{ 0.6, 4 },
+	{ 0.5, 5 },
+	{ 0.4, 6 },
+	{ 0.3, 7 },
+	{ 0.15, 8 },
+	{ 0, 10 },
+}
+local CURVED_ALPHA_LADDER = {
+	{ 0.9, 1 },
+	{ 0.8, 2 },
+	{ 0.7, 3 },
+	{ 0.6, 4 },
+	{ 0.5, 5 },
+	{ 0.4, 6 },
+	{ 0.3, 8 },
+	{ 0.15, 12 },
+	{ 0, 14 },
+}
+
+local CURVED_RED_SOLID = 0.85
+local CURVED_ALPHA_SOLID = 0.9
+
+local CURVED_PASSES_BASE = 1
+
+local CURVED_PASSES_BLACK = 14
+local CURVED_PASSES_NEUTRAL = 4
+
+local CURVED_CHANNEL_BRIGHT = 0.85
+local CURVED_PASSES_CHANNEL_DIM = 6
+local CURVED_RED_CARRIES = 0.7
+
+local CURVED_PASS_DEBUG = false
+
+local CURVED_MIN_RGB = 0.1
 
 local CURVED_FILL_TEXTURE = "content/ui/textures/backgrounds/default_square"
 
@@ -150,6 +191,21 @@ local CURVED_PASS_COLOR = { 255, 255, 255, 255 }
 
 local CURVED_DEFAULT_OUTLINE = { 255, 255, 255, 255 }
 
+---@class ProgressBarFields : EditorDoc
+---@field visible boolean
+---@field offset number[]
+---@field current number
+---@field max number
+---@field color number[]
+---@field bg_color number[]
+---@field outline_color number[]
+---@field segments number
+---@field segment_gap number
+---@field orientation string
+---@field size number[]
+---@field shape string
+---@field full_color_range boolean
+
 ---@type NodeType
 local ProgressBar = {
 	id = "progress_bar",
@@ -174,9 +230,12 @@ local ProgressBar = {
 
 		"shape",
 		"orientation",
+		"rotation",
 		"segments",
 		"segment_gap",
 		"color",
+
+		"full_color_range",
 		"bg_color",
 		"outline_color",
 	},
@@ -194,13 +253,14 @@ local ProgressBar = {
 				"color",
 				"bg_color",
 				"outline_color",
+				"rotation",
 				"segments",
 				"segment_gap",
 				"orientation",
 			},
-			scope = { "sources", "state", "block", "t", "dt" },
+			scope = { "sources", "my", "state", "block", "t", "dt" },
 		},
-		style = { scope = { "sources", "value", "state", "block", "t", "dt" } },
+		style = { scope = { "sources", "my", "value", "state", "block", "t", "dt" } },
 	},
 }
 
@@ -306,22 +366,11 @@ local function curved_segment_arcs(count, orientation, reversed, gap)
 	end
 	local each = paint / count
 
-	local first_extra, rest_less = 0, 0
-	if count > 1 and CURVED_FIRST_SEGMENT_BIAS ~= 0 then
-		first_extra = CURVED_FIRST_SEGMENT_BIAS
-		rest_less = CURVED_FIRST_SEGMENT_BIAS / (count - 1)
-
-		if each + first_extra < 0 or each - rest_less < 0 then
-			first_extra, rest_less = 0, 0
-		end
-	end
-
 	local bottom = arc_bottom
 
 	for i = 1, count do
 
-		local is_first = reversed and (i == count) or (not reversed and i == 1)
-		local top = bottom + each + (is_first and first_extra or -rest_less)
+		local top = bottom + each
 
 		if i == count then
 			top = arc_top
@@ -345,13 +394,29 @@ local function resolve_segment_gap(values, style)
 	return gap
 end
 
+local CURVED_MIN_SEGMENT_ARC = 0.0018
+
 ---@param gap_px number
 ---@param orientation table  a CURVED_ORIENTATIONS entry
+---@param count number  segment count the gap is divided among
 ---@return number
-local function curved_gap_fraction(gap_px, orientation)
+local function curved_gap_fraction(gap_px, orientation, count)
 	local fraction = CURVED_SEGMENT_GAP * (gap_px / SEGMENT_GAP)
+	if count < 2 then
+		return fraction
+	end
+
 	local sweep = (orientation.arc_top or CURVED_ARC_TOP) - (orientation.arc_bottom or CURVED_ARC_BOTTOM)
-	return (fraction > sweep) and sweep or fraction
+	local limit = sweep / count
+
+	local legible = (sweep - count * CURVED_MIN_SEGMENT_ARC) / (count - 1)
+	if legible < limit then
+		limit = legible
+	end
+	if fraction > limit then
+		fraction = (limit > 0) and limit or 0
+	end
+	return fraction
 end
 
 local CURVED_OVERLAY_KEY = "overlay"
@@ -402,12 +467,70 @@ local function curved_descriptor(style, index, silence_outline)
 	return descriptor
 end
 
+---@param ladder table
+---@param value number  0..1
+---@return number
+local function curved_ladder(ladder, value)
+	for i = 1, #ladder do
+		local row = ladder[i]
+		if value >= row[1] then
+			return row[2]
+		end
+	end
+	return 0
+end
+
+---@param red number
+---@param green number
+---@param blue number
+---@param alpha number
+---@return number  at least 1 -- every ring is drawn at least once
+local function curved_pass_count(red, green, blue, alpha)
+	local max_rgb = math.max(red, green, blue)
+	local passes
+
+	if max_rgb - math.min(red, green, blue) <= max_rgb * 0.01 then
+
+		passes = max_rgb >= 0.9 and 0
+			or max_rgb <= 0.15 and CURVED_PASSES_BASE + CURVED_PASSES_BLACK
+			or CURVED_PASSES_BASE + CURVED_PASSES_NEUTRAL
+	else
+		passes = CURVED_PASSES_BASE + (red <= CURVED_RED_SOLID and curved_ladder(CURVED_RED_LADDER, red) or 0)
+
+		if red <= CURVED_RED_CARRIES then
+			if green < CURVED_CHANNEL_BRIGHT then
+				passes = passes + CURVED_PASSES_CHANNEL_DIM
+			end
+			if blue < CURVED_CHANNEL_BRIGHT then
+				passes = passes + CURVED_PASSES_CHANNEL_DIM
+			end
+		end
+	end
+
+	if alpha < CURVED_ALPHA_SOLID then
+		passes = passes - curved_ladder(CURVED_ALPHA_LADDER, alpha)
+	end
+
+	passes = math.ceil(passes * CURVED_OVERDRAW_SCALE)
+
+	if CURVED_PASS_DEBUG then
+		mod.pass_count = passes
+		mod.redpct = math.floor(red * 100)
+		mod.alphapct = math.floor(alpha * 100)
+	end
+
+	if passes < 1 then
+		return 1
+	end
+	return passes < CURVED_OVERDRAW_MAX and passes or CURVED_OVERDRAW_MAX
+end
+
 ---@param slot table
 ---@param argb table
 ---@param intensity number
-local function write_color_slot(slot, argb, intensity)
+local function write_curved_color_slot(slot, argb, intensity)
 	for channel = 1, 3 do
-		local value = ((argb[channel + 1] or 255) / 255) * intensity
+		local value = math.clamp(((argb[channel + 1] or 255) / 255) * intensity, CURVED_MIN_RGB, 1)
 		slot[channel] = (value > CURVED_INTENSITY_MAX) and CURVED_INTENSITY_MAX or value
 	end
 	slot[4] = 1
@@ -419,9 +542,24 @@ end
 ---@param fill_argb table
 ---@param outline_argb table
 ---@param rotation number?  degrees, spun about the quad centre; nil/0 takes Draw:texture's unrotated path
-local function draw_curved_ring(ui_renderer, descriptor, uvs, fill_argb, outline_argb, x, y, z, w, h, rotation)
-	write_color_slot(descriptor.values.fillcolor, fill_argb, CURVED_FILL_INTENSITY)
-	write_color_slot(descriptor.values.outline_color, outline_argb, 1)
+---@param full_color_range boolean?  run the per-colour pass ladders, so colours outside the
+
+local function draw_curved_ring(
+	ui_renderer,
+	descriptor,
+	uvs,
+	fill_argb,
+	outline_argb,
+	x,
+	y,
+	z,
+	w,
+	h,
+	rotation,
+	full_color_range
+)
+	write_curved_color_slot(descriptor.values.fillcolor, fill_argb, CURVED_FILL_INTENSITY)
+	write_curved_color_slot(descriptor.values.outline_color, outline_argb, 1)
 
 	local opacity = descriptor.values.fill_outline_opacity
 	opacity[1] = CURVED_OPACITY_FILL * ((fill_argb[1] or 255) / 255)
@@ -432,7 +570,29 @@ local function draw_curved_ring(ui_renderer, descriptor, uvs, fill_argb, outline
 		return
 	end
 
-	DrawCalls.bind(ui_renderer):texture(material, x, y, z, w, h, CURVED_PASS_COLOR, uvs, rotation)
+	local passes = 1
+	if full_color_range then
+		local fillcolor = descriptor.values.fillcolor
+		local red, green, blue = fillcolor[1], fillcolor[2], fillcolor[3]
+		local alpha = opacity[1]
+
+		if
+			descriptor.pass_red ~= red
+			or descriptor.pass_green ~= green
+			or descriptor.pass_blue ~= blue
+			or descriptor.pass_alpha ~= alpha
+		then
+			descriptor.pass_red, descriptor.pass_green, descriptor.pass_blue, descriptor.pass_alpha =
+				red, green, blue, alpha
+			descriptor.pass_count = curved_pass_count(red, green, blue, alpha)
+		end
+		passes = descriptor.pass_count
+	end
+
+	local draw = DrawCalls.bind(ui_renderer)
+	for _ = 1, passes do
+		draw:texture(material, x, y, z, w, h, CURVED_PASS_COLOR, uvs, rotation)
+	end
 end
 
 ---@param ui_renderer table
@@ -448,6 +608,7 @@ end
 ---@param segments number
 ---@param gap number  blank arc fraction between segments
 ---@param orientation table  a CURVED_ORIENTATIONS entry
+---@param extra_rotation number?
 ---@param style table
 local function draw_curved(
 	ui_renderer,
@@ -463,8 +624,11 @@ local function draw_curved(
 	segments,
 	gap,
 	orientation,
+	extra_rotation,
 	style
 )
+
+	local rotation = (orientation.rotation or 0) + (tonumber(extra_rotation) or 0)
 
 	local quad_w, quad_h, quad_x, quad_y
 	if orientation.quad_scale_x then
@@ -481,6 +645,8 @@ local function draw_curved(
 		quad_x = x + (w - quad_w) * 0.5 + w * CURVED_QUAD_OFFSET_X * orientation.offset_x
 		quad_y = y + (h - quad_h) * 0.5 + h * CURVED_QUAD_OFFSET_Y * orientation.offset_y
 	end
+
+	local full_color_range = style.full_color_range == true
 
 	local reversed = orientation.reversed ~= CURVED_SEGMENTS_REVERSED
 	local arcs = curved_segment_arcs(segments, orientation, reversed, gap)
@@ -509,7 +675,8 @@ local function draw_curved(
 				z,
 				quad_w,
 				quad_h,
-				orientation.rotation
+				rotation,
+				full_color_range
 			)
 		end
 
@@ -539,7 +706,8 @@ local function draw_curved(
 			z + 1,
 			quad_w,
 			quad_h,
-			orientation.rotation
+			rotation,
+			full_color_range
 		)
 	end
 
@@ -559,7 +727,8 @@ local function draw_curved(
 			z + 1,
 			quad_w,
 			quad_h,
-			orientation.rotation
+			rotation,
+			full_color_range
 		)
 	end
 end
@@ -583,6 +752,8 @@ function ProgressBar.draw(ui_renderer, x, y, z, scale, values, style)
 	if not draw_fill and not draw_bg then
 		return
 	end
+
+	local rotation = values.rotation or style and style.rotation or nil
 
 	local size = values.size or (style and style.size) or DEFAULT_SIZE
 	local w = size[1] * scale
@@ -617,8 +788,9 @@ function ProgressBar.draw(ui_renderer, x, y, z, scale, values, style)
 			bg_argb,
 			p,
 			segments,
-			curved_gap_fraction(segment_gap, curved),
+			curved_gap_fraction(segment_gap, curved, segments),
 			curved,
+			rotation,
 			style
 		)
 		return
@@ -650,6 +822,14 @@ function ProgressBar.draw(ui_renderer, x, y, z, scale, values, style)
 		fill_lo, fill_hi = 0, p
 	end
 
+	local rotate_bands = (tonumber(rotation) or 0) ~= 0
+	local pivot_x, pivot_y = x + w * 0.5, y + h * 0.5
+	local cos_a, sin_a = 1, 0
+	if rotate_bands then
+		local radians = math.rad(rotation)
+		cos_a, sin_a = math.cos(radians), math.sin(radians)
+	end
+
 	local d = DrawCalls.bind(ui_renderer)
 	local function draw_band(a, b, color, z_offset)
 		if b <= a then
@@ -659,11 +839,32 @@ function ProgressBar.draw(ui_renderer, x, y, z, scale, values, style)
 		local pb = u0 + (u1 - u0) * b
 		local lo = (pa < pb) and pa or pb
 		local hi = (pa < pb) and pb or pa
+
+		local band_x, band_y, band_w, band_h
 		if vertical then
-			d:rect(x, lo, z + z_offset, w, hi - lo, color)
+			band_x, band_y, band_w, band_h = x, lo, w, hi - lo
 		else
-			d:rect(lo, y, z + z_offset, hi - lo, h, color)
+			band_x, band_y, band_w, band_h = lo, y, hi - lo, h
 		end
+
+		if not rotate_bands then
+			d:rect(band_x, band_y, z + z_offset, band_w, band_h, color)
+			return
+		end
+
+		local offset_x = band_x + band_w * 0.5 - pivot_x
+		local offset_y = band_y + band_h * 0.5 - pivot_y
+		local turned_x = offset_x * cos_a + offset_y * sin_a
+		local turned_y = offset_y * cos_a - offset_x * sin_a
+		d:rect(
+			pivot_x + turned_x - band_w * 0.5,
+			pivot_y + turned_y - band_h * 0.5,
+			z + z_offset,
+			band_w,
+			band_h,
+			color,
+			rotation
+		)
 	end
 
 	local axis_length = vertical and h or w

@@ -52,6 +52,11 @@ function Context.build(dt, t)
 	return ctx
 end
 
+---@return Context
+function Context.current()
+	return ctx
+end
+
 mod.hud_studio_context = Context
 
 return Context

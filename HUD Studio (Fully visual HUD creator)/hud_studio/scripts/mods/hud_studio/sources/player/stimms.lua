@@ -8,9 +8,10 @@ end
 local Ability = mod:core(mod.hud_studio_player_ability_read, "sources/player/reads/ability_read")
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Pocketable = mod:core(mod.hud_studio_player_pocketable_read, "sources/player/reads/pocketable_read")
+local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
 local Player = mod.dl.player
 
-local STIM_SLOT = "slot_pocketable_small"
+local STIM_SLOT = WieldedSlot.STIMM
 
 local HIVE_SCUM_ABILITY_ID = "pocketable_ability"
 
@@ -56,35 +57,26 @@ local Field = {
 	fields = {
 		stimms = {
 
-			icon = DataTypes.field("material", "[string|nil] path of material to held stimm icon"),
-			icon_small = DataTypes.field("material", "[string|nil] path of material to held stimm icon (small)"),
+			icon = DataTypes.field("material", "path of material to held stimm icon"),
+			icon_small = DataTypes.field("material", "path of material to held stimm icon (small)"),
 
-			held = DataTypes.field("boolean", "[true/false] whether a stim is currently carried"),
-			stimm_is_equipped = DataTypes.field(
-				"boolean",
-				"[true/false] whether the carried stim is currently in hand"
-			),
-			active = DataTypes.field("boolean", "[true/false] whether an injected stim is currently active"),
-			active_seconds_remaining = DataTypes.field("number", "[0..n] [seconds] stim duration remaining"),
-			active_percent_remaining = DataTypes.field(
-				"number",
-				"[0..100] % stim duration remaining; 100 = full duration"
-			),
+			held = DataTypes.field("boolean", "whether a stim is currently carried"),
+			stimm_is_equipped = DataTypes.field("boolean", "whether the carried stim is currently in hand"),
+			active = DataTypes.field("boolean", "whether an injected stim is currently active"),
+			active_seconds_remaining = DataTypes.field("number", "stim duration remaining"),
+			active_percent_remaining = DataTypes.field("number", "% stim duration remaining; 100 = full duration"),
 
-			hive_scum_charges = DataTypes.field(
-				"integer",
-				"[0..n] number of Hive Scum syringe charges currently available"
-			),
-			hive_scum_max_charges = DataTypes.field("integer", "[0..n] maximum number of Hive Scum syringe charges"),
+			hive_scum_charges = DataTypes.field("integer", "number of Hive Scum syringe charges currently available"),
+			hive_scum_max_charges = DataTypes.field("integer", "maximum number of Hive Scum syringe charges"),
 			hive_scum_progress_percent_to_next_charge = DataTypes.field(
 				"number",
-				"[0..100] % progress to next Hive Scum syringe charge being ready"
+				"% progress to next Hive Scum syringe charge being ready"
 			),
 			hive_scum_cooldown_seconds_to_next_charge = DataTypes.field(
 				"number",
-				"[0..n] [seconds] seconds left until next Hive Scum syringe charge is ready"
+				"seconds left until next Hive Scum syringe charge is ready"
 			),
-			held_color = DataTypes.field("rgba", "[{a,r,g,b}|nil] the color tint for the current stimm"),
+			held_color = DataTypes.field("rgba", "the color tint for the current stimm"),
 		},
 	},
 	sections = {
@@ -114,8 +106,7 @@ local Field = {
 		stimms.held = stimms.id ~= nil
 
 		local unit_data = Player.extensions(unit, "unit_data_system")
-		local inventory = unit_data and unit_data:read_component("inventory")
-		stimms.stimm_is_equipped = stimms.held and (inventory and inventory.wielded_slot) == STIM_SLOT
+		stimms.stimm_is_equipped = stimms.held and WieldedSlot.read(unit_data) == STIM_SLOT
 
 		stimms.active_seconds_remaining, stimms.active_percent_remaining = read_active_stim(unit)
 		stimms.active = stimms.active_seconds_remaining > 0

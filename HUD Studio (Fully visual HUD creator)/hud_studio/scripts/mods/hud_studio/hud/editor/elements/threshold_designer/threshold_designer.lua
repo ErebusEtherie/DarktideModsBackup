@@ -44,26 +44,66 @@ function ThresholdDesigner.full_column(x, w)
 	return { x = x + PAD, w = w - PAD * 2 }
 end
 
+---@param has_bar boolean
 ---@return number
-function ThresholdDesigner.ratio_y(y)
-	return y + TITLE_H + PAD + BAR_H + PAD
+function ThresholdDesigner.bar_h(has_bar)
+	return has_bar and BAR_H or 0
+end
+
+---@param y number
+---@param bar_h number?          the preview bar's height (see bar_h); nil reads as the full bar
+---@param ratio_switch_h number? the ratio-source switch's height (0 / nil when there is none)
+---@return number
+function ThresholdDesigner.ratio_y(y, bar_h, ratio_switch_h)
+	bar_h = bar_h or BAR_H
+	local cy = y + TITLE_H + PAD
+	if bar_h > 0 then
+
+		cy = cy + bar_h + PAD
+	end
+	if ratio_switch_h and ratio_switch_h > 0 then
+		cy = cy + PANEL.FIELD_LABEL_H + ratio_switch_h + PAD
+	end
+	return cy
 end
 
 ---@param x number
 ---@param y number
 ---@param w number
 ---@param row_count integer
----@param ratio_h number
----@param hint_h number
----@param scale_h number
+---@param opts { bar_h: number?, ratio_h: number?, hint_h: number?, ratio_switch_h: number?, scale_h: number? }
 ---@return table layout
-function ThresholdDesigner.layout(x, y, w, row_count, ratio_h, hint_h, scale_h)
+function ThresholdDesigner.layout(x, y, w, row_count, opts)
+	opts = opts or {}
+	local bar_h = opts.bar_h or BAR_H
+	local ratio_h = opts.ratio_h or 0
+	local hint_h = opts.hint_h or 0
+	local scale_h = opts.scale_h or 0
+	local ratio_switch_h = opts.ratio_switch_h or 0
+
 	local content_x = x + PAD
 	local content_w = w - PAD * 2
 	local cy = y + TITLE_H + PAD
 
-	local bar = { x = content_x, y = cy, w = content_w, h = BAR_H }
-	cy = cy + BAR_H + PAD
+	local function switch_band(h)
+		if h <= 0 then
+			return nil
+		end
+		local band = {
+			label = { x = content_x, y = cy, w = content_w, h = PANEL.FIELD_LABEL_H },
+			ctrl = { x = content_x, y = cy + PANEL.FIELD_LABEL_H, w = content_w, h = h },
+		}
+		cy = cy + PANEL.FIELD_LABEL_H + h + PAD
+		return band
+	end
+
+	local bar = nil
+	if bar_h > 0 then
+		bar = { x = content_x, y = cy, w = content_w, h = bar_h }
+		cy = cy + bar_h + PAD
+	end
+
+	local ratio_switch = switch_band(ratio_switch_h)
 
 	local ratio = { x = content_x, y = cy, w = content_w, h = ratio_h }
 	cy = cy + ratio_h
@@ -74,14 +114,7 @@ function ThresholdDesigner.layout(x, y, w, row_count, ratio_h, hint_h, scale_h)
 		cy = cy + hint_h + PAD
 	end
 
-	local scale = nil
-	if scale_h > 0 then
-		scale = {
-			label = { x = content_x, y = cy, w = content_w, h = PANEL.FIELD_LABEL_H },
-			ctrl = { x = content_x, y = cy + PANEL.FIELD_LABEL_H, w = content_w, h = scale_h },
-		}
-		cy = cy + PANEL.FIELD_LABEL_H + scale_h + PAD
-	end
+	local scale = switch_band(scale_h)
 
 	local value_x = content_x + PCT_W + PCT_SUFFIX_W + ROW_GAP_X
 	local value_w = content_x + content_w - value_x
@@ -103,6 +136,7 @@ function ThresholdDesigner.layout(x, y, w, row_count, ratio_h, hint_h, scale_h)
 		bar = bar,
 		ratio = ratio,
 		hint = hint,
+		ratio_switch = ratio_switch,
 		scale = scale,
 		rows = rows,
 	}

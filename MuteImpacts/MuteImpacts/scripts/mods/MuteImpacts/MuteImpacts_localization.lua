@@ -261,6 +261,9 @@ local localizations = {
 	ui_click = {
 		en = "UI Click",
 	},
+	attack_crit_indicator = {
+		en = "Critical Strike Indicator (*wooosh*)",
+	},
 	anything_and_everything = {
 		en = "EVERYTHING!!!!!! (literally all wwise events)",
 	},

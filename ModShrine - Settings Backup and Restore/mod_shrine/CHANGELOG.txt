@@ -1,5 +1,150 @@
 ModShrine Changelog
 
+v0.5.6
+======
+Architecture cleanup, Snapshot Change Details, UI polish, and stable-state restore verification.
+
+Restore verification:
+- Watcher SUCCESS is now always provisional during title/boot initialization,
+  even when the early raw file hash matches the staged restore exactly.
+- Final RAW_MATCH / SEMANTIC_MATCH / POST_LAUNCH_CHANGED classification requires
+  an explicit stable-state signal from a settled StateMainMenu or initialized
+  Mourningstar GameplayStateRun.
+- Main-menu verification waits 2.5 seconds after StateMainMenu.on_enter;
+  Mourningstar verification waits 1.5 seconds after GameplayStateRun confirms
+  the hub is fully initialized.
+- Loading/gameplay transitions fail closed: verification pauses and can be
+  re-armed by the next stable menu/hub state instead of racing initialization.
+- LastRestoreResult.txt records the stable context used for final verification.
+
+UI polish:
+- Removes the duplicate HOLD wording on Step 4. DMF supplies the hold-action
+  prefix, so the underlying label is now STAGE RESTORE - APPLIES AFTER EXIT.
+
+Safety / behavior:
+- No change to detached watcher copy/fc verification, restore merge construction,
+  pre-restore emergency guard, snapshots, Known Good creation, retention, archive
+  format, Snapshot Change Details, or the no-change fast-path guard.
+
+Release validation:
+- Beta-test4 passed deliberate end-to-end restore staging, offline watcher copy,
+  deferred startup verification, stable-state classification, and automatic
+  post-launch protection.
+- Snapshot Change Details, tooltip clamping, friendly mod-name display, retention,
+  Known Good comparison, and normal snapshot performance were also validated.
+
+v0.5.6-beta-test3
+=================
+Release-candidate cleanup: Snapshot Change Details UI, tooltip bounds, friendly
+mod names, clearer restore UX, and safer post-restore verification.
+
+User-facing:
+- Fixes Latest Snapshot Changes not appearing in Mod Options. DMF keys runtime
+  validation rows by display name; the beta-test2 SHOW/HIDE rows used the same
+  display name and hid each other. The paired rows are now validation-distinct
+  while remaining visually identical.
+- Clamps ModShrine runtime-button tooltips to a 20px left safe margin so long
+  tooltips cannot run off the screen edge at affected aspect/UI-scale layouts.
+- Cleans raw dynamic mod IDs for display only: underscores/hyphens are shown as
+  spaces (for example Online_Leaderboard -> Online Leaderboard). Internal IDs,
+  archive keys, callbacks, restore logic, and tracking remain unchanged.
+- Snapshot detail rows use the same friendlier display-name cleanup.
+- Renames the restore comparison row to Known Good Comparison when a trusted
+  Known Good exists, clarifying that values such as "96 CHANGES" are restore
+  differences rather than unsaved edits.
+- Step 4 now says HOLD TO STAGE - APPLIES AFTER EXIT and its tooltip explicitly
+  states that it arms a real restore.
+
+Restore verification:
+- The detached watcher still performs the same byte-for-byte `fc /b` check after
+  Darktide exits before it can report SUCCESS.
+- If the next launch has already rewritten the config, ModShrine no longer
+  reports the contradictory "SUCCESS verified=false" error immediately.
+- It defers to a stable menu/hub state and compares normalized settings semantics
+  against the staged restore:
+    RAW_MATCH = staged bytes still match exactly.
+    SEMANTIC_MATCH = only harmless serialization/noise changed.
+    POST_LAUNCH_CHANGED = settings changed again during startup; the log names
+    affected mods and counts changed setting values without falsely calling the
+    original restore copy a failure.
+- LastRestoreResult.txt records watcher-copy status, launch verification mode,
+  stable hash, and semantic change counts.
+
+Safety / behavior:
+- No change to snapshot raw-copy verification, Known Good creation, restore merge
+  construction, pre-restore guard creation, automatic retention, per-mod archive
+  format, DMF flush safety, or the v0.5.4 no-change fast-path guard.
+- Adds targeted release-candidate diagnostics for Snapshot Change Details,
+  tooltip clamping, and restore launch verification.
+
+Testing focus:
+- Confirm Latest Snapshot Changes renders, expands, and collapses.
+- Confirm Online Leaderboard is displayed without raw separators.
+- Confirm long left-side tooltips stay on-screen.
+- Confirm Known Good Comparison wording is clear.
+- Run one deliberate Safe Restore end-to-end and verify the next-launch result
+  is RAW_MATCH, SEMANTIC_MATCH, or POST_LAUNCH_CHANGED rather than the old
+  contradictory SUCCESS/verified=false message.
+
+v0.5.6-beta-test2
+=================
+Snapshot Change Details test build on the validated Architecture Refactor 01 base.
+
+User-facing:
+- Adds a read-only Latest Snapshot Changes row to Mod Options.
+- New snapshots record the changed mod names plus per-mod stored-setting counts.
+- Installed-mod roster additions/removals are also recorded against the previous
+  verified snapshot.
+- The details panel expands/collapses in place, is capped at 12 visible rows, and
+  can send the complete list to Detailed Status/console when larger.
+- Older snapshots remain fully valid and show DETAILS AFTER NEXT BACKUP until a
+  new v0.5.6-beta-test2 snapshot is created.
+
+Storage / safety:
+- Change details are appended only to the existing snapshot .manifest.tsv/.txt
+  sidecars. The raw user_settings.config snapshot is unchanged.
+- No changes to Known Good verification, Safe Restore merge/staging, retention,
+  persistent mod archives, missing/retired tracking, DMF safety flushes, or the
+  v0.5.4 no-change guard.
+- Workflow cache refresh now points its UI-only manifest view at the newly
+  verified snapshot immediately, so details are correct without a restart.
+
+Testing focus:
+- Startup/duplicate detection remains clean.
+- Make one harmless Mod Options change and allow the verified automatic snapshot.
+- Reopen ModShrine and expand Latest Snapshot Changes.
+- Confirm the changed mod and per-mod setting count match the change you made.
+- If convenient, add/remove/disable no mods; roster details should remain zero.
+- Watch for SNAPSHOT_OK and absence of ModShrine errors/failures.
+
+v0.5.6-beta-test1
+=================
+Architecture Refactor 01 test build.
+
+Source architecture:
+- Moved 52 shared utility, file, path, map, performance, and roster-reading helpers
+  out of the monolithic mod_shrine.lua chunk into mod_shrine_core.lua.
+- Reduced the main chunk from 199 top-level locals to 144, restoring substantial
+  headroom below Darktide Lua's 200-local ceiling.
+- Uses DMF's own io_dofile loader to load the internal core module from the
+  ModShrine folder.
+
+Safety / behavior:
+- This build is intended to be behavior-neutral. Snapshot creation, duplicate
+  detection, Known Good, Safe Restore, retention, missing/retired tracking,
+  workflow caches, no-change guards, and DMF safety flush behavior remain in the
+  same protection engine paths.
+- No snapshot, archive, metadata, Known Good, or restore format changes.
+- No new user-facing features in this test build.
+
+Testing focus:
+- Clean startup and duplicate-state check.
+- Automatic snapshot after a real Mod Options change.
+- Unchanged Mod Options close / no-change fast path.
+- Open ModShrine workflow several times to exercise UI caches.
+- If convenient, Preview Safe Restore only. Do not stage a restore solely for
+  this refactor test.
+
 v0.5.5
 ======
 Workflow performance, diagnostics, and retired-roster cleanup update.

@@ -1,5 +1,46 @@
-DTLogs v0.13.40 - authoritative buff state-setter capture
+DTLogs v0.13.49 - Toughness capture fix
 
+- Fixes live Toughness sampling: prefers remaining_toughness() with the existing legacy getter fallbacks intact.
+- New JSONL mission logs can again record player_toughness_changed events and numerical Toughness loss/recovery.
+- Validated using an actual 0.13.49-rc.1 mission: 1,792 Toughness events, 11,299 lost and 10,849 restored; all recorded deltas matched the mission summary.
+- The DTLogs.com Damage Taken report can display independently observed per-player Toughness loss after server migration 0027. Values are not attributed to individual attackers.
+- No protocol, automatic-upload policy, other event hooks, or combat behavior changes. Old recordings without Toughness events cannot be repaired retroactively.
+
+DTLogs v0.13.48 - independent per-player Damage in build telemetry
+
+- Build/outcome telemetry schema v3 carries damageDealt and damageSemanticsVersion=6 for each identified human at mission end, including legitimate 0 damage.
+- A single in-memory total per account is updated by the existing AttackReportManager hook using the same enemy-minion scoreboard damage as Logs, with the same per-hit rounding; it never writes a second detailed damage log.
+- Friendly fire, non-minion targets and bots do not contribute. Unresolved player accounts have no damage figure rather than a fabricated 0.
+- Keeps telemetry's own start/end retry queue and preserves the independent full JSONL upload path.
+- Requires backend migration 0026 / telemetry schema v3 support before installation.
+
+DTLogs v0.13.47 - cross-client telemetry dedup cutover
+
+- Build/outcome telemetry now emits telemetrySchemaVersion=2 for backend canonical mission grouping.
+- Multiple recorder copies remain uploadable; backend reporting uses one canonical completed observation per real mission.
+- No telemetry contract, queue, presence, mission-modifier, or full-log behavior changes.
+
+DTLogs v0.13.44 - telemetry queue poison-pill fix
+
+- Permanent non-auth HTTP 4xx telemetry responses no longer retry forever or keep re-entering the delivery rotation.
+- HTTP 401/403 keeps the linked-key fallback to anonymous delivery.
+- HTTP 408/429, HTTP 5xx, timeouts, and network failures remain retryable.
+- Preserves the v0.13.43 strict 90% player-presence telemetry contract unchanged.
+
+DTLogs v0.13.43 - strict 90% player-presence telemetry
+
+- Build/outcome END telemetry now includes the server-synced `missionGameplayDurationMs`.
+- Each human/team snapshot includes `presenceMs`, accumulated from gameplay-clock join/leave intervals including reconnects.
+- This enables DTLogs.com to include a player/build result only when that player was present for at least 90% of the mission.
+- Older telemetry without presence evidence remains valid for storage but is excluded from strict 90% build win-rate analytics.
+- All v0.13.42 build/outcome, mission gating, queue/retry, bot detection, and buff-capture behavior is preserved.
+
+DTLogs v0.13.42 - build/outcome telemetry + authoritative buff state-setter capture
+
+- Adds an independent, default-on build/outcome telemetry channel with a separate Mod Options opt-out.
+- Sends eligible mission START/END observations with recorder/team combat builds, mission context, timestamps, and addon/game/build versions.
+- Excludes Mourningstar, Psykanium/training contexts, and Mortis/survival from build telemetry; incomplete sessions are not converted to losses.
+- Keeps full JSONL auto-upload behavior independent from the telemetry queue.
 - Keeps the startup-safe DMF hook_require() resolution from v0.13.39.
 - Adds direct hooks for PlayerUnitBuffExtension._set_proc_active_start_time, _set_start_time_from_rpc, and _set_extra_duration_from_rpc.
 - Canonical proc/start-time/extra-duration events are now emitted after Darktide has actually mutated the live buff instance instead of relying only on the network delegate entry point.

@@ -62,7 +62,9 @@ local function add_section(layout, header, lines, style_name)
 	add_spacing(layout, 18)
 
 	for i = 1, #lines do
-		add_text(layout, "- " .. lines[i], "bullet")
+		local line = lines[i]
+		local leading_space = line:sub(1, 1) == " "
+		add_text(layout, (leading_space and "" or "- ") .. line, "bullet")
 	end
 	add_spacing(layout, 18)
 end
@@ -76,13 +78,6 @@ local function add_page(layout, page, page_count)
 		page.major and "meta_major" or "meta"
 	)
 	add_spacing(layout, 18)
-
-	add_section(
-		layout,
-		" " .. mod:localize("news_section_breaking_changes"),
-		page.breaking_changes,
-		"section_warning"
-	)
 
 	local features = page.features
 
@@ -100,7 +95,10 @@ local function add_page(layout, page, page_count)
 			local lines = feature.lines
 
 			for j = 1, lines and #lines or 0 do
-				add_text(layout, "- " .. lines[j], "line")
+				local line = lines[j]
+				local leading_space = line:sub(1, 2) == "  "
+
+				add_text(layout, (leading_space and "      " or "- ") .. line, "line")
 				add_spacing(layout, 4)
 			end
 			add_spacing(layout, 18)
@@ -111,9 +109,19 @@ local function add_page(layout, page, page_count)
 
 	if loose_lines and #loose_lines > 0 then
 		for i = 1, #loose_lines do
-			add_text(layout, "- " .. loose_lines[i], "bullet")
+
+			local line = loose_lines[i]
+			local leading_space = line:sub(1, 2) == "  "
+			add_text(layout, (leading_space and "      " or "- ") .. line, "bullet")
 		end
 	end
+
+	add_section(
+		layout,
+		" " .. mod:localize("news_section_breaking_changes"),
+		page.breaking_changes,
+		"section_warning"
+	)
 
 	add_section(layout, " " .. mod:localize("news_section_bug_fixes"), page.bug_fixes)
 	add_section(layout, " " .. mod:localize("news_section_hotfixes"), page.hotfixes)

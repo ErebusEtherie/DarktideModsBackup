@@ -10,6 +10,7 @@ local Session = mod:core(mod.hud_studio_session, "document/session")
 local History = mod:core(mod.hud_studio_history, "document/history")
 local NodeTypes = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local NodeForm = mod:core(mod.hud_studio_node_form, "hud/editor/forms/node_form")
+local Form = mod:core(mod.hud_studio_form, "hud/editor/forms/form")
 local BlockForm = mod:core(mod.hud_studio_block_form, "hud/editor/forms/block_form")
 local CanvasForm = mod:core(mod.hud_studio_canvas_form, "hud/editor/forms/canvas_form")
 local DarktideCanvasForm = mod:core(mod.hud_studio_darktide_canvas_form, "hud/editor/forms/darktide_canvas_form")
@@ -18,6 +19,7 @@ local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
 local Row = mod:core(mod.row_component, "hud/editor/elements/row/row")
 local TextField = mod:core(mod.hud_studio_text_field, "hud/editor/editors/text_field")
+local EditorInput = mod:core(mod.hud_studio_editor_input, "hooks/editor_input")
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/text_metrics")
 
 local ColorPickerController =
@@ -37,9 +39,12 @@ local DrawCalls = mod:core(mod.draw_calls, "hud/editor/elements/draw_calls")
 local Outlines = mod:core(mod.outlines_component, "hud/editor/elements/outlines/outlines")
 local Grid = mod:core(mod.grid_component, "hud/editor/elements/grid/grid")
 
+local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
 local PanelHeader = mod:core(mod.panel_header_component, "hud/editor/elements/panel/panel_header")
 local PanelBody = mod:core(mod.panel_body_component, "hud/editor/elements/panel/panel_body")
 local BlocksPanel = mod:core(mod.blocks_panel_component, "hud/editor/elements/blocks_panel/blocks_panel")
+local PanelTopToolbar =
+	mod:core(mod.panel_top_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_top_toolbar")
 local BrowserController =
 	mod:core(mod.hud_studio_browser_controller, "hud/editor/elements/material_browser/material_browser_controller")
 
@@ -56,8 +61,12 @@ local ThresholdBar =
 
 local Conditions = mod:core(mod.hud_studio_conditions, "blocks/conditions")
 
+local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
+
 local CodeEditor = mod:core(mod.editor_code_editor, "hud/editor/editors/code_editor/code_editor")
 local IdeController = mod:core(mod.hud_studio_ide_controller, "hud/editor/elements/ide/ide_controller")
+
+local ScriptList = mod:core(mod.ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
 
 local Button = mod:core(mod.hud_studio_button_component, "hud/editor/elements/button/button")
 local EditorIcons = mod:core(mod.editor_icons, "hud/editor/elements/icon/editor_icons")
@@ -140,7 +149,10 @@ local function store_acc_open(open)
 	mod:set(ACC_CLOSED_KEY, table.concat(keys, ","))
 end
 
-local LABEL_COLUMN_KEY = "__hs_label_column"
+---@return boolean
+local function label_column_on()
+	return mod:get("editor_compact_properties_panel") == false
+end
 
 local RENAME_TOKEN = "row_rename"
 local ROW_DOUBLE_CLICK_S = 0.35
@@ -171,9 +183,12 @@ end
 ---@class HudEditor
 ---@field _d Draw                 -- floating tool panels (mutable design-px pos)
 ---@field _panels table[]                 -- floating tool panels (mutable design-px pos)
+---@field _ide IdeTarget
 ---@field _tree BlocksTree                  -- the Blocks-tree model: rows + fold / scroll / hover state
 ---@field _sel_block integer | nil         -- selected block (index into session blocks)
 ---@field _sel_node integer | nil          -- selected node within that block; nil = block-level
+---@field _sel_armed boolean | nil         -- the selection was built with ctrl: it reads as a multi-selection (pink, hover-proof outlines) from the very first ctrl+click, before any peer joins it
+---@field _sel_extra table[] | nil         -- ctrl-clicked peers of the selection, by reference: { { block, node? } }; always the same kind as the anchor (all nodes of _sel_block, or all blocks)
 ---@field _sel_canvas boolean | nil        -- the Mod Canvas row is selected (document-level settings)
 ---@field _sel_darktide boolean | nil      -- the Darktide Canvas row is selected (vanilla-HUD toggles)
 ---@field _sel_folder table | nil         -- { name } of the selected folder row (folder_form owns the Property panel)
@@ -193,9 +208,11 @@ end
 ---@field _dropdown_hover integer | nil    -- hovered option index in the open popup
 ---@field _colorpicker table | nil         -- open colour picker { ctrl, h, s, l, a, saved_index } (live HSL state)
 ---@field _node_form table | nil           -- this frame's laid-out form { items, height }
+---@field _form_block table | nil          -- editable block the selection is in, block OR node level (nil otherwise)
+---@field _libsave table | nil             -- block whose Save to Library dropdown is unfolded
+---@field _libsave_lay table | nil         -- this frame's laid-out dropdown (see _libsave_layout)
 ---@field _form_sections table | nil       -- cached sections, rebuilt on selection change
 ---@field _form_node table | nil           -- node the cached sections were built for
----@field _label_column boolean          -- Property panel: group names in their own left column
 local HudEditor = class("HudEditor", "HudElementBase")
 
 HudEditor.init = function(self, parent, draw_layer, start_scale)
@@ -319,9 +336,6 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 	self._drag = nil
 
 	self._acc_open = load_acc_open()
-
-	local stored_label_column = mod:get(LABEL_COLUMN_KEY)
-	self._label_column = stored_label_column == nil or stored_label_column == true
 	self._acc_hover = nil
 	self._dropdown = nil
 	self._dropdown_hover = nil
@@ -329,6 +343,13 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 	self._node_form = nil
 	self._form_sections = nil
 	self._form_node = nil
+	self._form_block = nil
+
+	self._libsave = nil
+	self._libsave_lay = nil
+
+	self._grid_open = nil
+	self._grid_lay = nil
 
 	self._ide = nil
 	self._ide_lay = nil
@@ -337,8 +358,12 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 
 	self._ide_docs_path = {}
 
-	self._ide_commit = function(recompile)
-		return self:_commit_edit(recompile)
+	self._ide_docs_view = { scroll = 0, accum = 0 }
+
+	self._ide_scripts_view = { scroll = 0, accum = 0 }
+
+	self._ide_commit = function(recompile, block)
+		return self:_commit_ide_edit(recompile, block)
 	end
 
 	self._ide_baseline = nil
@@ -353,8 +378,12 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 	self._ide_begin_drag = function(cx, cy)
 		self._drag = DragController.panel(self._ide_panel, cx, cy)
 	end
-	self._ide_press_textbox = function(ctrl, box, cx, cy, is_numeric)
+
+	self._press_textbox_bound = function(ctrl, box, cx, cy, is_numeric)
 		return self:_press_textbox(ctrl, box, cx, cy, is_numeric)
+	end
+	self._ide_jump = function(bi, ni, target)
+		return self:_jump_ide(bi, ni, target)
 	end
 
 	self._field_commit = function(recompile)
@@ -540,7 +569,7 @@ HudEditor._property_panel = function(self)
 	for i = 1, #panels do
 		if panels[i].id == "property" then
 
-			panels[i].w = self._label_column and PANEL.DESIGNER_WIDTH_LABELLED or PANEL.DESIGNER_WIDTH
+			panels[i].w = label_column_on() and PANEL.DESIGNER_WIDTH_LABELLED or PANEL.DESIGNER_WIDTH
 			return panels[i]
 		end
 	end
@@ -548,10 +577,9 @@ HudEditor._property_panel = function(self)
 end
 
 ---@return boolean
-HudEditor._toggle_label_column = function(self)
-	self._label_column = not self._label_column
-	mod:set(LABEL_COLUMN_KEY, self._label_column)
-	return self._label_column
+HudEditor._property_visible = function(self)
+
+	return not self._property_dodge and (self._node_form ~= nil or self._sel_armed == true)
 end
 
 HudEditor._store_panel_pos = function(self, panel)
@@ -563,6 +591,12 @@ end
 HudEditor._set_hide_hidden = function(self, on)
 	Session.canvas().hide_hidden_in_editor = on or nil
 	self:_save_canvas("hide hidden blocks")
+end
+
+---@param on boolean
+HudEditor._set_show_raw_row_names = function(self, on)
+	Session.canvas().show_raw_row_names = on or nil
+	self:_save_canvas("show raw row names")
 end
 
 HudEditor._save_panel_pos = function(self, panel)
@@ -595,6 +629,14 @@ end
 
 HudEditor._rebuild_node_form = function(self)
 
+	if self._sel_armed then
+		self._node_form = nil
+		self._form_sections = nil
+		self._form_node = nil
+		self._form_mode = nil
+		self._form_block = nil
+		return
+	end
 	local canvas = (self._sel_canvas or self._sel_darktide) and Session.canvas() or nil
 
 	local folder = self._sel_folder
@@ -612,20 +654,18 @@ HudEditor._rebuild_node_form = function(self)
 		self._form_sections = nil
 		self._form_node = nil
 		self._form_mode = nil
+		self._form_block = nil
 		return
 	end
 
-	local mode = self._sel_darktide and "darktide"
-		or (self._sel_canvas and "canvas")
-		or (folder and ("folder:" .. tostring(folder.name)))
-		or nil
+	self._form_block = (block and not mod_block) and block or nil
+
+	local mode = self._sel_darktide and "darktide" or (folder and ("folder:" .. tostring(folder.name))) or nil
 	if self._form_node ~= owner or self._form_mode ~= mode then
 		if self._sel_darktide then
 			self._form_sections = DarktideCanvasForm.build(canvas)
 		elseif folder then
 			self._form_sections = FolderForm.build(folder)
-		elseif canvas then
-			self._form_sections = CanvasForm.build(canvas)
 		elseif node then
 			local node_type = NodeTypes.get(node.type)
 			local prefix = tostring(self._sel_block) .. ":" .. tostring(self._sel_node)
@@ -639,9 +679,9 @@ HudEditor._rebuild_node_form = function(self)
 
 	local panel = self:_property_panel()
 	local body_x = panel.x
-	local body_y = panel.y + PANEL.TITLE_H + PANEL.PAD
+	local body_y = panel.y + PANEL.TITLE_H
 
-	self._node_form = NodeForm.layout(self._form_sections, self._acc_open, body_x, body_y, panel.w, {
+	self._node_form = Form.layout(self._form_sections, self._acc_open, body_x, body_y, panel.w, {
 		text_rows = function(ctrl, content_w)
 			if not self._ui_renderer then
 				return 1
@@ -657,7 +697,7 @@ HudEditor._rebuild_node_form = function(self)
 			return wrap_note(self._ui_renderer, ctrl.value() or "", content_w)
 		end,
 
-		label_column = self._label_column,
+		label_column = label_column_on(),
 	})
 end
 
@@ -669,11 +709,33 @@ HudEditor._panel_height = function(self, panel)
 		return BlocksPanel.height(#rows)
 	end
 
-	local content = PANEL.DESIGNER_MIN_H
+	local content = PANEL.MIN_H
 	if self._node_form then
 		content = math.max(content, self._node_form.height)
 	end
 	return PANEL.TITLE_H + PANEL.PAD + content + PANEL.PAD
+end
+
+local PROPERTY_DODGE_PAD = 100
+
+HudEditor._clear_property_of_cursor = function(self)
+	self._property_dodge = nil
+	local cx, cy = self._cursor_x, self._cursor_y
+	if not cx or not self:_property_visible() then
+		return
+	end
+	local panel = self:_property_panel()
+	if not point_in(cx, cy, panel.x, panel.y, panel.x + panel.w, panel.y + self:_panel_height(panel)) then
+		return
+	end
+	local screen_w = HudScale.screen()
+	local max_x = screen_w - panel.w
+	local right, left = cx + PROPERTY_DODGE_PAD, cx - PROPERTY_DODGE_PAD - panel.w
+	local to = (right <= max_x and right) or (left >= 0 and left) or nil
+	if to then
+		panel.x = to
+		self:_store_panel_pos(panel)
+	end
 end
 
 ---@return table|nil panel, string|nil region, integer|nil row
@@ -682,7 +744,9 @@ HudEditor._panel_at = function(self, px, py)
 	for i = #panels, 1, -1 do
 		local p = panels[i]
 		local h = self:_panel_height(p)
-		if point_in(px, py, p.x, p.y, p.x + p.w, p.y + h) then
+
+		local shown = p.id ~= "property" or self:_property_visible()
+		if shown and point_in(px, py, p.x, p.y, p.x + p.w, p.y + h) then
 			if py <= p.y + PANEL.TITLE_H then
 				return p, "title", nil
 			end
@@ -720,6 +784,11 @@ HudEditor._commit_edit = function(self, recompile)
 		return
 	end
 
+	if self._grid_open then
+		self:_save_canvas()
+		return
+	end
+
 	if self._sel_folder then
 		self:_save_canvas()
 		return
@@ -745,10 +814,14 @@ HudEditor._record_field = function(self, ctrl, before, after)
 		return
 	end
 	local rebinds = ctrl.rebinds and true or false
-	local owner = not (self._sel_canvas or self._sel_darktide or self._sel_folder)
-		and self._sel_block
-		and Session.block_at(self._sel_block)
-		or nil
+
+	local owner = ctrl.owner
+		or (
+			not (self._sel_canvas or self._sel_darktide or self._sel_folder)
+				and self._sel_block
+				and Session.block_at(self._sel_block)
+			or nil
+		)
 	History.record(
 		History.call("field", ctrl, copy_value(before), rebinds, owner),
 		History.call("field", ctrl, copy_value(after), rebinds, owner)
@@ -785,7 +858,7 @@ end
 ---@param mutate fun(spec: table): boolean|nil
 HudEditor._cb_edit_rows = function(self, mutate)
 	local _, block = self:_selected_node()
-	local spec = block and self._cb and CbController.spec(block, self._cb.node, Visibility.FIELD)
+	local spec = block and self._cb and CbController.spec(block, self._cb.node, self:_cb_field(), self._cb.target)
 	if spec and CbController.edit_rows(block, spec, mutate) then
 		self:_commit_edit(true)
 	end
@@ -902,12 +975,13 @@ HudEditor._begin_rename = function(self, bi, ni)
 			},
 		}
 		TextField.focus(RENAME_TOKEN, node.label or "", function(text)
-			local was = node.label
+			local was_label, was_id = node.label, node.id
 			node.label = (text ~= "" and text) or nil
 
+			node.id = Session.node_id_for(block, node, node.label)
 			History.record(
-				History.call("set_key", block, node, "label", was),
-				History.call("set_key", block, node, "label", node.label)
+				History.call("set_node_label", block, node, was_label, was_id),
+				History.call("set_node_label", block, node, node.label, node.id)
 			)
 			self:_save(bi)
 			self._rename = nil
@@ -1105,10 +1179,12 @@ HudEditor._reveal_selection = function(self)
 end
 
 HudEditor._set_selection = function(self, bi, ni)
+
+	if bi and not self:_property_visible() then
+		self._property_dodge = true
+	end
 	if self._sel_block ~= bi or self._sel_node ~= ni then
 		self:_dismiss_popups()
-
-		self:_dismiss_ide()
 
 		if self._browser then
 			self:_close_browser()
@@ -1125,9 +1201,14 @@ HudEditor._set_selection = function(self, bi, ni)
 	self._sel_block = bi
 	self._sel_node = ni
 
+	self._sel_extra = nil
+	self._sel_armed = nil
+
 	self._deselect_armed = nil
 
-	if self._td and not TdController.spec(self:_selected_node(), self._td.field) then
+	self._canvas_clear_armed = nil
+
+	if self._td and not TdController.spec(self:_selected_node(), self._td.field, self:_td_block_spec()) then
 		self:_close_td()
 	else
 		self._td_lay = nil
@@ -1136,10 +1217,112 @@ HudEditor._set_selection = function(self, bi, ni)
 	self:_reveal_selection()
 end
 
-HudEditor._select_canvas = function(self)
+---@param bi integer | nil
+---@param ni integer | nil
+---@return boolean
+HudEditor._in_selection = function(self, bi, ni)
+	if bi == self._sel_block and ni == self._sel_node then
+		return true
+	end
+	local extra = self._sel_extra
+	if not extra or not bi then
+		return false
+	end
+	local block = Session.block_at(bi)
+	local node = block and ni and block.nodes[ni] or nil
+	for i = 1, #extra do
+		if extra[i].block == block and extra[i].node == node then
+			return true
+		end
+	end
+	return false
+end
+
+---@param bi integer
+---@param ni integer | nil
+HudEditor._toggle_extra = function(self, bi, ni)
+	local block = Session.block_at(bi)
+	if not block then
+		return
+	end
+	local node = ni and block.nodes[ni] or nil
+	if ni and not node then
+		return
+	end
+
+	local anchor = self._sel_block and Session.block_at(self._sel_block)
+	local same_kind = anchor ~= nil and (ni ~= nil) == (self._sel_node ~= nil) and (ni == nil or bi == self._sel_block)
+	if not same_kind then
+		self:_set_selection(bi, ni)
+		if ni then
+			self:_enter_edit_block(bi)
+		end
+
+		self._sel_armed = true
+		return
+	end
+	self._sel_armed = true
+	if bi == self._sel_block and ni == self._sel_node then
+		return
+	end
+	local extra = self._sel_extra
+	if extra then
+		for i = 1, #extra do
+			if extra[i].block == block and extra[i].node == node then
+				table.remove(extra, i)
+				self._sel_extra = #extra > 0 and extra or nil
+				return
+			end
+		end
+	end
+	extra = extra or {}
+	extra[#extra + 1] = { block = block, node = node }
+	self._sel_extra = extra
+end
+
+---@param bi integer
+---@param ni integer | nil
+---@return boolean toggled  -- true = the caller should not arm a drag
+HudEditor._press_select = function(self, bi, ni)
+	if KeyboardNav.ctrl_held() then
+		self:_toggle_extra(bi, ni)
+		return true
+	end
+	if not self:_in_selection(bi, ni) then
+		self:_set_selection(bi, ni)
+	end
+	return false
+end
+
+---@param dragged table | nil   the grabbed block/node, excluded from the result
+---@return table[] | nil
+HudEditor._selection_peers = function(self, dragged)
+	local extra = self._sel_extra
+	if not extra or #extra == 0 then
+		return nil
+	end
+	local peers = {}
+	local function add(block, node)
+		local bi = block and Session.index_of(block)
+
+		local target = node or block
+		if bi and target ~= dragged then
+			target.offset = target.offset or { 0, 0 }
+			peers[#peers + 1] = { block = block, bi = bi, off = target.offset }
+		end
+	end
+	local anchor = self._sel_block and Session.block_at(self._sel_block)
+	add(anchor, anchor and self._sel_node and anchor.nodes[self._sel_node] or nil)
+	for i = 1, #extra do
+		add(extra[i].block, extra[i].node)
+	end
+	return #peers > 0 and peers or nil
+end
+
+HudEditor._clear_select = function(self)
 	self._edit_block = nil
 	self:_set_selection(nil, nil)
-	self._sel_canvas = true
+	self._sel_canvas = false
 end
 
 HudEditor._select_darktide = function(self)
@@ -1156,6 +1339,10 @@ HudEditor._select_folder = function(self, name)
 end
 
 HudEditor._enter_edit_block = function(self, bi)
+	if Session.is_mod_block(Session.block_at(bi)) then
+		self._edit_block = nil
+		return
+	end
 	self._edit_block = bi
 end
 
@@ -1197,7 +1384,6 @@ HudEditor._delete_selected_node = function(self)
 	end
 
 	self:_dismiss_popups()
-	self:_dismiss_ide()
 
 	local ok, reason = Session.delete_node(bi, ni)
 	if not ok then
@@ -1283,8 +1469,10 @@ HudEditor._add_node = function(self, bi, ntype, place_x, place_y)
 	local target_x = place_x or 0
 	local target_y = place_y or 0
 	local block_scale = Session.scale_of(block)
-	local x0 = (target_x - block.offset[1]) / block_scale
-	local y0 = (target_y - block.offset[2]) / block_scale
+
+	local shift_x, shift_y = Session.shift_of(block)
+	local x0 = (target_x - block.offset[1] - shift_x) / block_scale
+	local y0 = (target_y - block.offset[2] - shift_y) / block_scale
 
 	local node = {
 		id = id,
@@ -1373,7 +1561,7 @@ HudEditor._rebind_sources = function(self)
 		return
 	end
 
-	local reversible = true
+	local reversible = from ~= Rebind.ANY_PLAYER
 	local used = Rebind.sources_used(block)
 	for i = 1, #used do
 		reversible = reversible and used[i] ~= to
@@ -1405,12 +1593,16 @@ HudEditor._rebind_sources = function(self)
 end
 
 HudEditor._save_to_library = function(self)
+
+	TextField.commit()
 	local block, name = BlockForm.pending_library_save()
 	if not (block and self._sel_block) or Session.block_at(self._sel_block) ~= block or name == "" then
 		return
 	end
 
 	self:_save_block_to_library(self._sel_block, name)
+
+	self:_close_libsave()
 end
 
 HudEditor._export_to_mod = function(self)
@@ -1440,7 +1632,12 @@ HudEditor._export_to_mod = function(self)
 		mod.dl.log.echo("hud_studio: exported, but could not save to the library: %s", tostring(why))
 	end
 
-	mod.dl.log.echo("hud_studio: exported '%s' to %s -- add \"%s\" to your register_blocks list", tostring(name), tostring(mod_name), tostring(result))
+	mod.dl.log.echo(
+		"hud_studio: exported '%s' to %s -- add \"%s\" to your register_blocks list",
+		tostring(name),
+		tostring(mod_name),
+		tostring(result)
+	)
 end
 
 ---@param bi integer
@@ -1651,10 +1848,8 @@ HudEditor._context_target = function(self, cx, cy, ccx, ccy, dcx, dcy)
 end
 
 HudEditor._open_context_menu = function(self, cx, cy)
-	local inv = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.inverse_scale) or 1
-	local sw = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.width) or 1920
-	local sh = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.height) or 1080
-	local dcx, dcy = sw * inv * 0.5, sh * inv * 0.5
+	local screen_w, screen_h = HudScale.screen()
+	local dcx, dcy = screen_w * 0.5, screen_h * 0.5
 
 	local hud_scale = HudScale.pct()
 	local ccx = to_canvas(cx, dcx, hud_scale)
@@ -1717,8 +1912,8 @@ HudEditor._open_context_menu = function(self, cx, cy)
 	)
 	local rect = ContextMenu.rect(cx, cy, items)
 
-	local menu_x = math.max(0, math.min(cx, sw * inv - rect.w))
-	local menu_y = math.max(0, math.min(cy, sh * inv - rect.h))
+	local menu_x = math.max(0, math.min(cx, screen_w - rect.w))
+	local menu_y = math.max(0, math.min(cy, screen_h - rect.h))
 
 	self._ctxmenu = {
 		x = menu_x,
@@ -1831,6 +2026,11 @@ HudEditor._focus_text = function(self, ctrl)
 	TextField.commit()
 
 	local opts = ctrl.multiline and { multiline = true } or nil
+
+	if ctrl.plain then
+		TextField.focus(ctrl.token, tostring(ctrl.get() or ""), ctrl.set, opts)
+		return
+	end
 	TextField.focus(ctrl.token, tostring(ctrl.get() or ""), function(text)
 		self:_edit_field(ctrl, text)
 	end, opts)
@@ -1887,6 +2087,11 @@ HudEditor._ide_ctx = function(self)
 		ide = self._ide,
 		panel = self._ide_panel,
 		docs_path = self._ide_docs_path,
+		docs_view = self._ide_docs_view,
+		scripts_view = self._ide_scripts_view,
+		jump = self._ide_jump,
+		cx = self._d and self._d.cx,
+		cy = self._d and self._d.cy,
 		sel_block = self._sel_block,
 		sel_node = self._sel_node,
 		ui_renderer = self._ui_renderer,
@@ -1894,10 +2099,12 @@ HudEditor._ide_ctx = function(self)
 		lay = self._ide_lay,
 		hover = self._ide_hover,
 		begin_drag = self._ide_begin_drag,
-		press_textbox = self._ide_press_textbox,
+		press_textbox = self._press_textbox_bound,
 		baseline = self._ide_baseline,
 		set_baseline = self._ide_set_baseline,
 		on_reset = self._ide_reset,
+
+		frame = self._frame,
 	}
 end
 
@@ -1910,6 +2117,80 @@ end
 HudEditor._open_ide = function(self, ctrl)
 	self:_dismiss_popups()
 	self._ide = IdeController.open(self:_ide_ctx(), ctrl)
+	self._ide_lay = nil
+end
+
+HudEditor._toggle_ide = function(self)
+	if self._ide then
+		return self:_close_ide()
+	end
+	local rows = ScriptList.collect()
+	for i = 1, #rows do
+		if rows[i].kind == "script" then
+			return self:_jump_ide(rows[i].bi, rows[i].ni, rows[i].target)
+		end
+	end
+end
+
+HudEditor._reseat_trashed_ide = function(self)
+	if not self._ide or not Session.is_trashed(self._ide.block) then
+		return
+	end
+	local rows = ScriptList.collect(self._frame)
+	for i = 1, #rows do
+		if rows[i].kind == "script" then
+			return self:_jump_ide(rows[i].bi, rows[i].ni, rows[i].target)
+		end
+	end
+	self:_close_ide()
+end
+
+---@return boolean
+
+---@return boolean has_scripts
+---@return boolean has_errors
+HudEditor._has_scripts = function(self)
+	local rows = ScriptList.collect(self._frame)
+	return self._ide ~= nil or #rows > 0, ScriptList.any_error(rows)
+end
+
+---@param recompile boolean
+---@param block Block?
+HudEditor._commit_ide_edit = function(self, recompile, block)
+	block = block or (self._ide and self._ide.block)
+	local bi = block and Session.index_of(block)
+	if not bi then
+		return
+	end
+	if recompile then
+		block:recompile()
+	end
+	self:_save(bi)
+end
+
+HudEditor._sync_ide_layout = function(self)
+	if not self._ide then
+		self._ide_lay = nil
+		return
+	end
+	self._ide_lay = IdeController.layout(self:_ide_ctx())
+	if not self._ide_lay then
+		self:_dismiss_ide()
+	end
+end
+
+---@param bi integer
+---@param ni integer|nil
+---@param target IdeTarget
+HudEditor._jump_ide = function(self, bi, ni, target)
+
+	self:_set_selection(bi, ni)
+	if ni then
+		self:_enter_edit_block(bi)
+	else
+		self._edit_block = nil
+	end
+	self._ide = IdeController.open_target(self:_ide_ctx(), target)
 	self._ide_lay = nil
 end
 
@@ -1984,6 +2265,10 @@ HudEditor._library_ctx = function(self)
 	return {
 		state = self._library,
 		panel = self._library_panel,
+
+		ui = self._ui_renderer,
+
+		press_textbox = self._press_textbox_bound,
 		lay = self._library_lay,
 		hover = self._library_hover,
 		drag = self._drag,
@@ -2010,6 +2295,13 @@ end
 HudEditor._library_added = function(self, index)
 	self._sel_block = index
 	self._sel_node = nil
+
+	local block = Session.block_at(index)
+	if block then
+		self._tree.collapsed_seeded[block] = true
+		self._tree.collapsed[block] = true
+		self._tree:store_collapsed()
+	end
 	self._tree:rebuild()
 	self:_reveal_selection()
 end
@@ -2028,7 +2320,7 @@ HudEditor._blocks_handle_scroll = function(self, view_input, over_body)
 	end
 	if over_body then
 		local axis = view_input and view_input:get("scroll_axis")
-		local delta = axis and axis[2] or 0
+		local delta = axis and axis[2] and (axis[2] * 3) or 0
 		if delta ~= 0 then
 			self._tree.scroll_accum = (self._tree.scroll_accum or 0) + delta
 		end
@@ -2048,26 +2340,49 @@ HudEditor._blocks_handle_scroll = function(self, view_input, over_body)
 	end
 end
 
-HudEditor._open_cb = function(self, node)
+---@param target { spec_get: fun(): table|nil, threshold_slot: string, field: string }|nil
+
+---@return string
+HudEditor._cb_field = function(self)
+	return (self._cb and self._cb.field) or Visibility.FIELD
+end
+
+HudEditor._open_cb = function(self, node, target)
 	TextField.commit()
 
 	local _, cb_block = self:_selected_node()
-	if node then
+
+	if target then
+
+	elseif node then
 		Visibility.ensure_node_conditions(node)
 	elseif cb_block then
 		Visibility.ensure_block_conditions(cb_block)
 	end
 	self._dropdown = nil
 	self._colorpicker = nil
-	self._cb = { node = node }
+	self._cb = { node = node, target = target, field = target and target.field or nil }
 	self._cb_lay = nil
+end
+
+---@return table|nil spec
+HudEditor._ctrl_conditions_spec = function(self, ctrl, ensure)
+	if ensure and not ctrl.cb_spec then
+		local _, block = self:_selected_node()
+		if ctrl.cb_node then
+			Visibility.ensure_node_conditions(ctrl.cb_node)
+		elseif block then
+			Visibility.ensure_block_conditions(block)
+		end
+	end
+	return ctrl.get and ctrl.get() or nil
 end
 
 HudEditor._close_cb = function(self)
 	TextField.commit()
 	if self._cb then
 		local _, block = self:_selected_node()
-		Conditions.unwatch(block and CbController.spec(block, self._cb.node, Visibility.FIELD))
+		Conditions.unwatch(block and CbController.spec(block, self._cb.node, self:_cb_field(), self._cb.target))
 	end
 	self._cb = nil
 	self._cb_lay = nil
@@ -2084,11 +2399,11 @@ HudEditor._cb_layout = function(self)
 		return nil
 	end
 
-	local spec = CbController.spec(block, self._cb.node, Visibility.FIELD)
+	local spec = CbController.spec(block, self._cb.node, self:_cb_field(), self._cb.target)
 	Conditions.watch(spec)
-	return CbController.layout(self._cb_panel, block, self._cb.node, Visibility.FIELD, self._cb_ctrls, function(i)
+	return CbController.layout(self._cb_panel, block, self._cb.node, self:_cb_field(), self._cb_ctrls, function(i)
 		return Conditions.row_truth(spec, i, self._t)
-	end)
+	end, self._cb.target)
 end
 
 HudEditor._cb_interact = function(self, cx, cy, pressed)
@@ -2118,14 +2433,26 @@ HudEditor._cb_interact = function(self, cx, cy, pressed)
 		local ctrl = it.ctrl
 
 		if
-			(ctrl.cb_expand or ctrl.cb_remove or ctrl.cb_negate or ctrl.cb_add)
+			(
+				ctrl.cb_toggle_join
+				or ctrl.cb_expand
+				or ctrl.cb_remove
+				or ctrl.cb_negate
+				or ctrl.cb_add
+				or ctrl.cb_copy
+				or ctrl.cb_paste
+			)
 			and it.parts
 			and in_rect(cx, cy, it.parts.box)
 		then
 			self._acc_hover = it
 			if pressed then
 				TextField.commit()
-				if ctrl.cb_expand then
+				if ctrl.cb_toggle_join then
+					self:_cb_edit_rows(function(spec)
+						CbController.toggle_join(spec, ctrl.cb_toggle_join)
+					end)
+				elseif ctrl.cb_expand then
 					CbController.toggle(self._cb_ctrls, ctrl.cb_expand.row)
 				elseif ctrl.cb_add then
 					self:_cb_edit_rows(function(spec)
@@ -2134,6 +2461,22 @@ HudEditor._cb_interact = function(self, cx, cy, pressed)
 						end
 						CbController.ensure_row(spec, #spec.rows + 1)
 					end)
+				elseif ctrl.cb_copy then
+
+					local _, block = self:_selected_node()
+					local spec = block and CbController.spec(block, self._cb.node, self:_cb_field(), self._cb.target)
+					if spec then
+						CbController.copy(spec)
+					end
+				elseif ctrl.cb_paste then
+
+					local _, block = self:_selected_node()
+					local spec = block and CbController.spec(block, self._cb.node, self:_cb_field(), self._cb.target)
+					if spec and CbController.paste(block, spec) then
+						CbController.toggle(self._cb_ctrls, nil)
+						self._cb_ctrls = {}
+						self:_commit_edit(true)
+					end
 				elseif ctrl.cb_negate then
 					self:_cb_edit_rows(function(spec)
 						CbController.toggle_negate(spec, ctrl.cb_negate)
@@ -2161,13 +2504,27 @@ HudEditor._cb_interact = function(self, cx, cy, pressed)
 end
 
 HudEditor._open_td = function(self, ctrl)
-	local node = self:_selected_node()
-	if not node or not ctrl.field then
+	if not ctrl.field then
+		return
+	end
+
+	local block_target = ctrl.td_block == true
+	if not block_target and not self:_selected_node() then
 		return
 	end
 	self:_dismiss_popups()
-	self._td = { field = ctrl.field }
+	self._td = { field = ctrl.field, block = block_target }
 	self._td_lay = nil
+end
+
+---@return table|nil spec
+HudEditor._td_block_spec = function(self)
+	if not (self._td and self._td.block) then
+		return nil
+	end
+	local block = self._sel_block and Session.block_at(self._sel_block)
+	local rec = block and block[self._td.field]
+	return (rec and rec.kind == "thresholds" and rec.thresholds) or nil
 end
 
 HudEditor._close_td = function(self)
@@ -2181,6 +2538,10 @@ end
 HudEditor._td_layout = function(self)
 	if not self._td then
 		return nil
+	end
+	if self._td.block then
+
+		return TdController.layout(self._td_panel, nil, self._td.field, self._td_ctrls, self:_td_block_spec())
 	end
 	return TdController.layout(self._td_panel, self:_selected_node(), self._td.field, self._td_ctrls)
 end
@@ -2383,6 +2744,11 @@ HudEditor._toggle_dropdown = function(self, item)
 	self._dropdown = DropdownController.open_state(item.ctrl)
 end
 
+---@param ctrl FormControl
+HudEditor._open_field_menu = function(self, ctrl)
+	self:_toggle_dropdown({ ctrl = ctrl })
+end
+
 ---@return table
 HudEditor._colorpicker_ctx = function(self)
 	return {
@@ -2478,6 +2844,7 @@ local BUTTON_ACTIONS = {
 	export_to_mod = "_export_to_mod",
 	save_folder_to_library_form = "_save_folder_to_library_form",
 	duplicate_to_edit = "_duplicate_to_edit",
+	open_menu = "_open_field_menu",
 }
 
 HudEditor._field_interact = function(self, it, cx, cy, pressed)
@@ -2582,6 +2949,8 @@ HudEditor._field_interact = function(self, it, cx, cy, pressed)
 				local handler = BUTTON_ACTIONS[ctrl.action]
 				if handler then
 					self[handler](self, ctrl)
+				elseif ctrl.on_click and type(ctrl.on_click) == "function" then
+					ctrl.on_click()
 				end
 			end
 
@@ -2596,10 +2965,44 @@ HudEditor._field_interact = function(self, it, cx, cy, pressed)
 			return true
 		end
 	elseif kind == "conditions" then
+
+		if parts.copy and in_rect(cx, cy, parts.copy) then
+			self._acc_hover = it
+			if pressed then
+				TextField.commit()
+				local spec = self:_ctrl_conditions_spec(ctrl, false)
+				if spec then
+					CbController.copy(spec)
+				end
+			end
+			return true
+		end
+		if parts.paste and in_rect(cx, cy, parts.paste) then
+			self._acc_hover = it
+			if pressed and CbController.has_stash() then
+				TextField.commit()
+				local _, block = self:_selected_node()
+
+				local spec = self:_ctrl_conditions_spec(ctrl, true)
+				if block and spec and CbController.paste(block, spec) then
+
+					if self._cb_ctrls then
+						CbController.toggle(self._cb_ctrls, nil)
+						self._cb_ctrls = {}
+					end
+					self:_commit_edit(true)
+				end
+			end
+			return true
+		end
 		if in_rect(cx, cy, parts.box) then
 			self._acc_hover = it
 			if pressed then
-				self:_open_cb(ctrl.cb_node)
+				self:_open_cb(ctrl.cb_node, ctrl.cb_spec and {
+					spec_get = ctrl.cb_spec,
+					threshold_slot = ctrl.cb_threshold_slot,
+					field = ctrl.field,
+				} or nil)
 			end
 			return true
 		end
@@ -2620,7 +3023,7 @@ HudEditor._property_panel_interact = function(self, cx, cy, pressed)
 	local form = self._node_form
 	if not form then
 
-		if self._sel_block and not self._sel_node then
+		if self._sel_block and not self._sel_node and not self._sel_armed then
 			local panel = self:_property_panel()
 			if in_rect(cx, cy, self:_delete_block_button_rect(panel)) then
 				self._delblock_hover = true
@@ -2698,6 +3101,9 @@ end
 
 ---@return KeyNavCtx
 HudEditor._keynav_ctx = function(self)
+
+	local anchor = self._sel_block and Session.block_at(self._sel_block)
+	local peers = self:_selection_peers(anchor and self._sel_node and anchor.nodes[self._sel_node] or anchor)
 	return {
 		now = self._t or 0,
 		sel = {
@@ -2706,8 +3112,14 @@ HudEditor._keynav_ctx = function(self)
 			block = self._sel_block,
 			node = self._sel_node,
 		},
+		peers = peers,
 		commit_edit = function()
 			self:_commit_edit()
+			if peers and not self._sel_node then
+				for i = 1, #peers do
+					self:_save(peers[i].bi)
+				end
+			end
 		end,
 	}
 end
@@ -2770,19 +3182,25 @@ HudEditor._update_interaction = function(self, input_service)
 
 	local cursor = input_service and input_service:get("cursor")
 	if not cursor then
+
+		self._property_dodge = nil
 		self:_end_drag()
 		self:_clear_hover()
 		return
 	end
 
 	local inv = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.inverse_scale) or 1
-	local sw = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.width) or 1920
-	local sh = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.height) or 1080
 
-	local dcx = sw * inv * 0.5
-	local dcy = sh * inv * 0.5
+	local screen_w, screen_h = HudScale.screen()
+	local dcx = screen_w * 0.5
+	local dcy = screen_h * 0.5
 	local cx = cursor[1] * inv
 	local cy = cursor[2] * inv
+	self._cursor_x, self._cursor_y = cx, cy
+
+	if self._property_dodge then
+		self:_clear_property_of_cursor()
+	end
 
 	local hud_scale = HudScale.pct()
 	local ccx = to_canvas(cx, dcx, hud_scale)
@@ -2819,6 +3237,14 @@ HudEditor._update_interaction = function(self, input_service)
 	end
 
 	if self._colorpicker and self:_colorpicker_interact(cx, cy, pressed) then
+		return
+	end
+
+	if self._libsave and self:_libsave_interact(cx, cy, pressed) then
+		return
+	end
+
+	if self._grid_open and self:_grid_interact(cx, cy, pressed) then
 		return
 	end
 
@@ -2866,7 +3292,7 @@ HudEditor._update_interaction = function(self, input_service)
 			local r = self._tree.rows[row]
 			self._tree.hover_row = row
 
-			if r.kind == "slot" then
+			if r.kind == "slot" or r.kind == "pad" then
 				return
 			end
 
@@ -2899,11 +3325,9 @@ HudEditor._update_interaction = function(self, input_service)
 
 				if r.kind == "darktide" then
 					self:_select_darktide()
-				elseif r.kind == "canvas" then
-					self:_select_canvas()
 				elseif r.kind == "folder" then
 
-					if in_rect(cx, cy, self._tree:row_caret_rect(panel, row)) then
+					if in_rect(cx, cy, self._tree:row_caret_rect(panel, row)) or Session.is_trash_folder(r.folder) then
 						self._tree:toggle_folder_collapsed(r.folder)
 					elseif is_double and not Session.is_trash_folder(r.folder) then
 						self:_begin_folder_rename(r.folder)
@@ -2923,7 +3347,10 @@ HudEditor._update_interaction = function(self, input_service)
 					else
 
 						self._edit_block = nil
-						self:_set_selection(r.bi, nil)
+
+						if self:_press_select(r.bi, nil) then
+							return
+						end
 
 						if block then
 							self._drag = DragController.reorder_block(block)
@@ -2933,7 +3360,9 @@ HudEditor._update_interaction = function(self, input_service)
 					self:_begin_rename(r.bi, r.ni)
 				else
 
-					self:_set_selection(r.bi, r.ni)
+					if self:_press_select(r.bi, r.ni) then
+						return
+					end
 					self:_enter_edit_block(r.bi)
 					local block = Session.block_at(r.bi)
 					local node = block and block.nodes[r.ni]
@@ -2958,7 +3387,9 @@ HudEditor._update_interaction = function(self, input_service)
 				if point_in(ccx, ccy, x0, y0, x1, y1) then
 					self._hover_node = ni
 					if pressed then
-						self:_set_selection(self._edit_block, ni)
+						if self:_press_select(self._edit_block, ni) then
+							return
+						end
 
 						if Session.is_mod_block(block) then
 							return
@@ -2971,7 +3402,16 @@ HudEditor._update_interaction = function(self, input_service)
 						elseif node_resizable(node) and point_in(ccx, ccy, rx0, ry0, rx1, ry1) then
 							self._drag = DragController.resize(block, node, self._edit_block, ccx, ccy, dcx, dcy)
 						else
-							self._drag = DragController.node(block, node, self._edit_block, ccx, ccy, dcx, dcy)
+							self._drag = DragController.node(
+								block,
+								node,
+								self._edit_block,
+								ccx,
+								ccy,
+								dcx,
+								dcy,
+								self:_selection_peers(node)
+							)
 						end
 					end
 					return
@@ -2981,13 +3421,41 @@ HudEditor._update_interaction = function(self, input_service)
 			if pressed then
 				self:_dismiss_popups()
 				local hit_bi = self:_block_under(ccx, ccy, dcx, dcy)
+
+				if not self._sel_node and hit_bi and KeyboardNav.ctrl_held() then
+					self:_toggle_extra(hit_bi, nil)
+					return
+				end
+
+				if self._sel_armed and not self._sel_node and hit_bi and self:_in_selection(hit_bi, nil) then
+					local hit_block = Session.block_at(hit_bi)
+					if hit_block then
+						hit_block.offset = hit_block.offset or { 0, 0 }
+						self._edit_block = nil
+						self._drag = DragController.block(
+							hit_bi,
+							hit_block.offset,
+							ccx,
+							ccy,
+							dcx,
+							dcy,
+							self:_selection_peers(hit_block)
+						)
+						return
+					end
+				end
 				local confirmed = not self._sel_node or self._deselect_armed
 				if not confirmed then
 					self._deselect_armed = true
 				elseif hit_bi == self._edit_block then
 					self:_set_selection(self._edit_block, nil)
 				elseif not hit_bi then
-					self:_select_canvas()
+
+					local had_node = self._sel_node ~= nil
+					self:_set_selection(self._edit_block, nil)
+					self._edit_block = nil
+
+					self._canvas_clear_armed = not had_node or nil
 				else
 					self:_set_selection(hit_bi, nil)
 					self:_enter_edit_block(hit_bi)
@@ -3021,15 +3489,22 @@ HudEditor._update_interaction = function(self, input_service)
 		if point_in(ccx, ccy, x0, y0, x1, y1) and self:_block_on_canvas(blocks[i]) then
 			self._hover_block = i
 			if pressed then
-				self:_set_selection(i, nil)
-				self._drag = DragController.block(i, blocks[i].offset, ccx, ccy, dcx, dcy)
+				if self:_press_select(i, nil) then
+					return
+				end
+				self._drag =
+					DragController.block(i, blocks[i].offset, ccx, ccy, dcx, dcy, self:_selection_peers(blocks[i]))
 			end
 			return
 		end
 	end
 
 	if pressed then
-		self:_select_canvas()
+		if self._canvas_clear_armed then
+			self:_clear_select()
+		else
+			self._canvas_clear_armed = true
+		end
 	end
 end
 
@@ -3052,12 +3527,26 @@ HudEditor._publish_force_visible = function(self)
 	if block and Session.is_trashed(block) then
 		block = nil
 	end
+
+	local nodes = nil
+
+	local function force_all(b)
+		if Session.is_mod_block(b) then
+			local block_nodes = b.nodes
+			nodes = nodes or {}
+			for i = 1, #block_nodes do
+				nodes[block_nodes[i]] = true
+			end
+		end
+	end
+	force_all(hover_block)
+	force_all(block)
+
 	if not block then
-		Session.set_force_visible(nil, nil, hover_block)
+		Session.set_force_visible(nil, nodes, hover_block)
 		return
 	end
 
-	local nodes = nil
 	local function force_node(ni)
 		local node = ni and block.nodes[ni]
 		if node then
@@ -3080,6 +3569,8 @@ end
 
 HudEditor.update = function(self, dt, t, ui_renderer, render_settings, input_service)
 	self._frame = (self._frame or 0) + 1
+
+	EditorInput.sync()
 	self:_publish_force_visible()
 
 	if self._browser then
@@ -3118,22 +3609,43 @@ HudEditor.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 
 	self._d:set_pointer(view_input)
 
-	self._ide_lay = (self._ide and IdeController.layout(self:_ide_ctx())) or nil
+	self:_reseat_trashed_ide()
+
+	self:_sync_ide_layout()
+
+	if self._ide_lay then
+		local docs_scroll_before = self._ide_docs_view.scroll
+		local scripts_scroll_before = self._ide_scripts_view.scroll
+		IdeController.handle_scroll(self:_ide_ctx(), view_input)
+		if
+			self._ide_docs_view.scroll ~= docs_scroll_before
+			or self._ide_scripts_view.scroll ~= scripts_scroll_before
+		then
+			self._ide_lay = IdeController.layout(self:_ide_ctx())
+		end
+	end
 
 	self._browser_lay = (self._browser and BrowserController.layout(self:_browser_ctx())) or nil
 	if self._browser then
+		local browser_scroll_before = self._browser.scroll_row
 		BrowserController.handle_scroll(self:_browser_ctx(), view_input)
-		self._browser_lay = BrowserController.layout(self:_browser_ctx())
+		if self._browser.scroll_row ~= browser_scroll_before then
+			self._browser_lay = BrowserController.layout(self:_browser_ctx())
+		end
 	end
 
 	self._library_lay = (self._library and LibraryController.layout(self:_library_ctx())) or nil
 	if self._library then
+		local library_scroll_before = self._library.scroll_row
 		LibraryController.handle_scroll(self:_library_ctx(), view_input)
-		self._library_lay = LibraryController.layout(self:_library_ctx())
+		if self._library.scroll_row ~= library_scroll_before then
+			self._library_lay = LibraryController.layout(self:_library_ctx())
+		end
 	end
 
 	self._td_lay = self:_td_layout()
 	self._cb_lay = self:_cb_layout()
+	self._libsave_lay = self:_libsave_layout()
 
 	if self._dropdown then
 		self:_dropdown_handle_scroll(view_input)
@@ -3197,13 +3709,16 @@ HudEditor.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 			if applied then
 				mod.dl.log.notify(mod:localize(undoing and "history_undo" or "history_redo"))
 			else
-				mod.dl.log.notify(
-					mod:localize(undoing and "history_nothing_undo" or "history_nothing_redo")
-				)
+				mod.dl.log.notify(mod:localize(undoing and "history_nothing_undo" or "history_nothing_redo"))
 			end
 			self:_after_history()
 			return
 		end
+	end
+
+	if not TextField.any_focused() and not self._drag and KeyboardNav.delete_pressed() then
+		self:_delete_selection()
+		return
 	end
 
 	if not TextField.any_focused() and not self._drag then
@@ -3265,6 +3780,8 @@ HudEditor._outlines_ctx = function(self)
 	return {
 		sel_block = self._sel_block,
 		sel_node = self._sel_node,
+		sel_extra = self._sel_extra,
+		sel_armed = self._sel_armed,
 		edit_block = self._edit_block,
 		hover_block = self._hover_block,
 		hover_node = self._hover_node,
@@ -3354,8 +3871,8 @@ HudEditor._draw_field = function(self, item, z)
 
 	local hovered = self._acc_hover ~= nil and self._acc_hover.ctrl == ctrl
 
-	if item.label_rect.h > 0 and ctrl.label then
-		Label.field(d, item.label_rect, ctrl.label, z + 1)
+	if item.label_rect.h > 0 and item.label then
+		Label.field(d, item.label_rect, item.label, z + 1)
 	end
 
 	local cr = item.ctrl_rect
@@ -3375,11 +3892,23 @@ HudEditor._draw_field = function(self, item, z)
 		Dropdown.draw(d, ctrl, item.parts, open, hovered, z)
 	elseif kind == "checkbox" then
 		Checkbox.draw(d, ctrl, item.parts, hovered, z)
+
+		if hovered and ctrl.tooltip then
+			Tooltip.draw(d, ctrl.tooltip)
+		end
 	elseif kind == "checklist" then
 		Checklist.draw(d, ctrl, item.parts, hovered, z)
 	elseif kind == "button" then
 
 		local box = item.parts.box
+
+		local opts = {}
+		for opt_key, value in pairs(ctrl.button_opts or {}) do
+			opts[opt_key] = value
+		end
+		for opt_key, value in pairs(item.button_opts or {}) do
+			opts[opt_key] = value
+		end
 
 		local face = ctrl.text
 		if type(face) == "function" then
@@ -3387,9 +3916,12 @@ HudEditor._draw_field = function(self, item, z)
 		end
 
 		local key = "field_btn/" .. tostring(ctrl.field or item.key or "?") .. "/" .. tostring(ctrl.action or "")
-		Button.draw(d, key, box.x, box.y, z, box.w, box.h, face or "…", {
-			disabled = type(ctrl.disabled) == "function" and ctrl.disabled() or ctrl.disabled == true,
-		})
+		opts.disabled = type(ctrl.disabled) == "function" and ctrl.disabled() or ctrl.disabled == true
+
+		if type(opts.has_error) == "function" then
+			opts.has_error = opts.has_error() and true or false
+		end
+		Button.draw(d, key, box.x, box.y, z, box.w, box.h, face or "...", opts)
 
 		if hovered and ctrl.tooltip then
 			Tooltip.draw(d, ctrl.tooltip)
@@ -3401,7 +3933,21 @@ HudEditor._draw_field = function(self, item, z)
 			paste_hover = self._rgba_paste_hover == ctrl,
 		}, z)
 	elseif kind == "thresholds" then
-		ThresholdBar.draw(d, ctrl.get(), item.parts.box, z, ctrl.band_scale and ctrl.band_scale())
+
+		local spec = ctrl.td_spec and ctrl.td_spec()
+		local box = item.parts.box
+		if spec and not Thresholds.payload(spec).bar then
+			local count = spec.list and #spec.list or 0
+			local text = mod:localize("td_open_text_no_bands")
+			if count == 1 then
+				text = mod:localize("td_open_text_band")
+			elseif count > 1 then
+				text = mod:localize("td_open_text_bands", count)
+			end
+			Button.draw(d, "field_btn", box.x, box.y, z, box.w, box.h, text)
+		else
+			ThresholdBar.draw(d, ctrl.get(), box, z, ctrl.band_scale and ctrl.band_scale())
+		end
 		if hovered then
 			Tooltip.draw(d, mod:localize("thresholds_open_tooltip"))
 		end
@@ -3415,28 +3961,227 @@ HudEditor._draw_field = function(self, item, z)
 		elseif count > 1 then
 			text = mod:localize("cb_open_text_conditions", count)
 		end
-		local box = item.parts.box
-		Button.draw(d, "field_btn", box.x, box.y, z, box.w, box.h, text)
+		local parts = item.parts
+		local box = parts.box
+		local key = "field_btn/" .. tostring(ctrl.field or item.key or "?")
+		Button.draw(d, key, box.x, box.y, z, box.w, box.h, text)
+
+		if parts.copy then
+			local copy = parts.copy
+			Button.draw(d, key .. "/copy", copy.x, copy.y, z, copy.w, copy.h, mod:localize("cb_copy"))
+		end
+		if parts.paste then
+			Button.draw(
+				d,
+				key .. "/paste",
+				parts.paste.x,
+				parts.paste.y,
+				z,
+				parts.paste.w,
+				parts.paste.h,
+				mod:localize("cb_paste"),
+				{ disabled = not CbController.has_stash() }
+			)
+		end
 		if hovered then
 			Tooltip.draw(d, mod:localize("cb_open_tooltip"))
 		end
 	end
 end
 
-HudEditor._draw_label_column_toggle = function(self, panel, z)
-	local size = PanelHeader.CLOSE_W
-	local x = panel.x + panel.w - size - 4
-	local y = panel.y + math.floor((PANEL.TITLE_H - size) * 0.5)
-	local next_labelled = not self._label_column
+HudEditor._draw_property_title_buttons = function(self, panel, z)
+	local block = self._form_block
+	if not block then
+		return
+	end
+	local h = PanelHeader.CLOSE_W
+	local y = panel.y + math.floor((PANEL.TITLE_H - h) * 0.5)
 
-	Button.draw(self._d, "property_label_column", x, y, z, size, size, nil, {
-		tooltip = next_labelled and mod:localize("panel_label_layout_wide")
-			or mod:localize("panel_label_layout_compact"),
-		on_click = function()
-			self:_toggle_label_column()
-		end,
-	})
-	EditorIcons.draw_field_layout_icon(self._d, x, y, z + 2, next_labelled)
+	local right = panel.x + panel.w - 4
+
+	local script_error = block.script_error and block:script_error()
+	local script_w = script_error and 138 or 120
+	local script_x = right - script_w
+
+	Button.draw(
+		self._d,
+		"property_edit_script",
+		script_x,
+		y,
+		z,
+		script_w,
+		h,
+		script_error and mod:localize("panel_block_edit_script_error") or mod:localize("panel_block_edit_script"),
+		{
+
+			tooltip = type(script_error) == "string" and script_error
+				or mod:localize("panel_block_edit_script_tooltip"),
+			has_error = script_error and true or false,
+			on_click = function()
+				self:_open_ide({ ide_block_script = true })
+			end,
+			no_outline = true,
+			color = { 0, 0, 0, 0 },
+		}
+	)
+
+	self._d:rect(script_x - 4, y + 2, z, 1, h - 4, { 75, 255, 255, 255 })
+
+	local saved = BlockForm.library_saved(block)
+	local lib_w = saved and 150 or 100
+	Button.draw(
+		self._d,
+		"property_save_library",
+		script_x - 8 - lib_w,
+		y,
+		z,
+		lib_w,
+		h,
+		saved and mod:localize("panel_block_save_library_saved") or mod:localize("panel_block_save_library"),
+		{
+			tooltip = mod:localize("panel_block_save_library_tooltip"),
+			on_click = function()
+				self:_toggle_libsave()
+			end,
+			no_outline = true,
+			color = { 0, 0, 0, 0 },
+		}
+	)
+end
+
+HudEditor._toggle_libsave = function(self)
+	TextField.commit()
+	self._libsave = (self._libsave == nil) and self._form_block or nil
+	self._libsave_lay = nil
+end
+
+HudEditor._close_libsave = function(self)
+	TextField.commit()
+	self._libsave = nil
+	self._libsave_lay = nil
+end
+
+---@return table|nil  { x, y, w, h, items }
+HudEditor._libsave_layout = function(self)
+	if not self._libsave or self._libsave ~= self._form_block then
+		return nil
+	end
+	local panel = self:_property_panel()
+	local x = panel.x
+	local y = panel.y + PANEL.TITLE_H
+	local form = Form.layout(BlockForm.library_section(self._libsave), {}, x, y + PANEL.PAD, panel.w)
+	form.x, form.y, form.w = x, y, panel.w
+	form.h = form.height + PANEL.PAD * 2
+	return form
+end
+
+HudEditor._draw_libsave = function(self, z)
+	local lay = self._libsave_lay
+	if not lay then
+		return
+	end
+
+	self._d:gradient(lay.x, lay.y + lay.h, z, lay.w, 40, "down")
+
+	PanelBody.draw(self._d, lay, lay.h, z, { full = true, no_shadow = true })
+	for i = 1, #lay.items do
+		local item = lay.items[i]
+		if item.t == "field" then
+			self:_draw_field(item, z + 2)
+		elseif item.t == "grouplabel" then
+			Label.group(self._d, item.x, item.y, item.w, item.text, z + 3, item.center_h)
+		end
+	end
+end
+
+---@return boolean consumed
+HudEditor._libsave_interact = function(self, cx, cy, pressed)
+	local lay = self._libsave_lay
+	if not lay then
+		return false
+	end
+	if not in_rect(cx, cy, lay) then
+		local panel = self:_property_panel()
+		if pressed and not point_in(cx, cy, panel.x, panel.y, panel.x + panel.w, panel.y + PANEL.TITLE_H) then
+			self:_close_libsave()
+			return true
+		end
+		return false
+	end
+	for i = 1, #lay.items do
+		local it = lay.items[i]
+		if it.t == "field" and self:_field_interact(it, cx, cy, pressed) then
+			return true
+		end
+	end
+	return true
+end
+
+local GRID_POPUP_W = 190
+
+HudEditor._toggle_grid = function(self)
+
+	self:_dismiss_popups()
+	self._grid_open = (not self._grid_open) or nil
+	self._grid_lay = nil
+end
+
+---@return table|nil  { x, y, w, h, items }
+HudEditor._grid_layout = function(self)
+	if not self._grid_open then
+		return nil
+	end
+	local panel = self:_blocks_panel()
+
+	local x = panel.x + PanelTopToolbar.GRID_X
+	local y = panel.y + BlocksPanel.TOP_TOOLBAR_TOP + PanelTopToolbar.HEIGHT
+	local form = Form.layout(CanvasForm.build(Session.canvas()), {}, x, y + PANEL.PAD, GRID_POPUP_W)
+	form.x, form.y, form.w = x, y, GRID_POPUP_W
+	form.h = form.height + PANEL.PAD * 2
+	return form
+end
+
+HudEditor._draw_grid_popup = function(self, z)
+	local lay = self._grid_lay
+	if not lay then
+		return
+	end
+
+	PanelBody.draw(self._d, lay, lay.h, z, { full = true })
+	for i = 1, #lay.items do
+		local item = lay.items[i]
+		if item.t == "field" then
+			self:_draw_field(item, z + 2)
+		elseif item.t == "grouplabel" then
+			Label.group(self._d, item.x, item.y, item.w, item.text, z + 3, item.center_h)
+		end
+	end
+end
+
+---@return boolean consumed
+HudEditor._grid_interact = function(self, cx, cy, pressed)
+	local lay = self._grid_lay
+	if not lay then
+		return false
+	end
+	if not in_rect(cx, cy, lay) then
+		local panel = self:_blocks_panel()
+		local strip_top = panel.y + BlocksPanel.TOP_TOOLBAR_TOP
+		local over_strip = point_in(cx, cy, panel.x, strip_top, panel.x + panel.w, strip_top + PanelTopToolbar.HEIGHT)
+		if pressed and not over_strip then
+			self._grid_open = nil
+			self._grid_lay = nil
+			return true
+		end
+		return false
+	end
+	for i = 1, #lay.items do
+		local it = lay.items[i]
+		if it.t == "field" and self:_field_interact(it, cx, cy, pressed) then
+			return true
+		end
+	end
+	return true
 end
 
 HudEditor._draw_property_panel = function(self, ui_renderer, panel, z)
@@ -3454,7 +4199,8 @@ HudEditor._draw_property_panel = function(self, ui_renderer, panel, z)
 
 				Label.group(self._d, item.x, item.y, item.w, item.text, z + 1, item.center_h)
 			else
-				self:_draw_field(item, z + 1)
+
+				self:_draw_field(item, item.on_header and (z + 6) or (z + 1))
 			end
 		end
 		return
@@ -3466,7 +4212,7 @@ HudEditor._draw_property_panel = function(self, ui_renderer, panel, z)
 	local tw = w - PANEL.PAD * 2
 
 	d:text_center(
-		mod:localize("property_nothing_selected"),
+		mod:localize(self._sel_armed and "property_multiple_selected" or "property_nothing_selected"),
 		ROW_FONT_SIZE,
 		px,
 		py,
@@ -3490,6 +4236,8 @@ HudEditor._draw_panel = function(self, ui_renderer, panel, z)
 	local dragging_this = DragController.is_panel_drag(self._drag, panel)
 
 	if panel.id == "blocks" then
+
+		local has_scripts, script_errors = self:_has_scripts()
 		BlocksPanel.draw(self._d, panel, z, h, dragging_this, {
 			rows = self._tree:current_rows(),
 			blocks = Session.blocks(),
@@ -3499,17 +4247,28 @@ HudEditor._draw_panel = function(self, ui_renderer, panel, z)
 			sel_folder = self._sel_folder and self._sel_folder.name or nil,
 			sel_block = self._sel_block,
 			sel_node = self._sel_node,
+
+			in_selection = function(bi, ni)
+				return self:_in_selection(bi, ni)
+			end,
 			hover_row = self._tree.hover_row,
 			scroll = self._tree.scroll,
 
 			rename_row = self:_rename_flat_row(),
 
 			hide_hidden = Session.hides_hidden_blocks(),
+			show_raw_row_names = Session.shows_raw_row_names(),
 			is_hidden = function(block)
 				return Session.is_hidden(block)
 			end,
 			is_collapsed = function(block)
 				return self._tree.collapsed[block] == true
+			end,
+			on_toggle_grid = function()
+				self:_toggle_grid()
+			end,
+			select_darktide_canvas = function()
+				self:_select_darktide()
 			end,
 
 			is_folder_collapsed = function(name)
@@ -3548,22 +4307,30 @@ HudEditor._draw_panel = function(self, ui_renderer, panel, z)
 			on_collapse_all = function()
 				self._tree:toggle_collapse_all()
 			end,
+			has_scripts = has_scripts,
+			script_errors = script_errors,
+			on_open_ide = function()
+				self:_toggle_ide()
+			end,
 			on_open_library = function()
 				self:_open_library()
 			end,
 			on_hide_hidden = function(on)
 				self:_set_hide_hidden(on)
 			end,
+			on_toggle_raw_row_names = function(on)
+				self:_set_show_raw_row_names(on)
+			end,
 		})
 
 		if self._rename then
 			self:_draw_rename_input(panel, z + 8)
 		end
-	else
+	elseif self:_property_visible() then
 		PanelBody.draw(self._d, panel, h, z)
 		PanelHeader.draw(self._d, panel, z, dragging_this)
 		self:_draw_property_panel(ui_renderer, panel, z + 2)
-		self:_draw_label_column_toggle(panel, z + 6)
+		self:_draw_property_title_buttons(panel, z + 6)
 	end
 end
 
@@ -3574,21 +4341,21 @@ HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 
 	self._tree:rebuild()
 	self:_rebuild_node_form()
-	self._ide_lay = (self._ide and IdeController.layout(self:_ide_ctx())) or nil
+	self:_sync_ide_layout()
 	self._browser_lay = (self._browser and BrowserController.layout(self:_browser_ctx())) or nil
 	self._library_lay = (self._library and LibraryController.layout(self:_library_ctx())) or nil
 	self._td_lay = self:_td_layout()
 	self._cb_lay = self:_cb_layout()
+	self._libsave_lay = self:_libsave_layout()
+	self._grid_lay = self:_grid_layout()
 
-	local inv = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.inverse_scale) or 1
-	local sw = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.width) or 1920
-	local sh = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.height) or 1080
-	local dcx = sw * inv * 0.5
-	local dcy = sh * inv * 0.5
+	local screen_w, screen_h = HudScale.screen()
+	local dcx = screen_w * 0.5
+	local dcy = screen_h * 0.5
 	local z_base = (position and position[3]) or 1
 
 	local hud_scale = HudScale.pct()
-	self:_draw_grid(math.floor(sw * inv), math.floor(sh * inv), z_base + Z.GRID)
+	self:_draw_grid(math.floor(screen_w), math.floor(screen_h), z_base + Z.GRID)
 	self:_draw_block_grids(dcx, dcy, z_base + Z.GRID, hud_scale)
 
 	Outlines.draw(self._d, self:_outlines_ctx(), dcx, dcy, z_base + Z.CANVAS, hud_scale)
@@ -3598,6 +4365,8 @@ HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 		self:_draw_panel(ui_renderer, panels[i], z_base + (panels[i].z or C.PANEL))
 	end
 
+	self:_draw_libsave(z_base + Z.PANEL_LIBSAVE)
+	self:_draw_grid_popup(z_base + Z.PANEL_LIBSAVE)
 	self:_draw_ide(ui_renderer, z_base + Z.PANEL_IDE)
 	self:_draw_browser(ui_renderer, z_base + Z.PANEL_BROWSER)
 	self:_draw_library(ui_renderer, z_base + Z.PANEL_LIBRARY)

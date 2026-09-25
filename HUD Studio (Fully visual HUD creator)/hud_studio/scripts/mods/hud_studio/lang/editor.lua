@@ -1,7 +1,7 @@
 
 local mod = get_mod("hud_studio")
 
-local important, lines = mod.dl.loc_helpers.important, mod.dl.loc_helpers.lines
+local important, lines, rt = mod.dl.loc_helpers.important, mod.dl.loc_helpers.lines, mod.dl.str.rich_text
 
 return {
 
@@ -75,11 +75,36 @@ return {
 		en = "Curved",
 	},
 
-	panel_label_layout_wide = {
-		en = "Labelled Columns",
+	panel_block_edit_script = {
+		en = "Edit Block Script ",
 	},
-	panel_label_layout_compact = {
-		en = "Compact rows",
+	panel_node_edit_style_script = {
+		en = "Edit Style Script ",
+	},
+	panel_node_edit_style_script_error = {
+		en = "Edit Style Script [ERROR] ",
+	},
+	panel_block_edit_script_tooltip = {
+		en = "Edit this block's script",
+	},
+	panel_block_edit_script_error = {
+		en = "Edit Block Script [ERROR] ",
+	},
+	panel_block_save_library = {
+		en = "Save Block ",
+	},
+	panel_block_save_library_tooltip = {
+		en = "Save this block to your personal library",
+	},
+	panel_block_save_library_saved = {
+		en = "Save Block (Saved) ",
+	},
+
+	editor_compact_properties_panel = {
+		en = "Use Compact Layout",
+	},
+	editor_compact_properties_panel_description = {
+		en = "ON: Labels sit on top of form controls\nOFF: Labels sit on the left of form controls",
 	},
 
 	curved_top_left = {
@@ -158,11 +183,22 @@ return {
 	ide_panel_title = {
 		en = "Code Editor",
 	},
+
+	ide_scripts_title = {
+		en = "Scripts",
+	},
+	ide_scripts_empty = {
+		en = "No code bindings yet.",
+	},
+
+	ide_docs_open = {
+		en = "View documentation",
+	},
 	ide_block_script_declare = {
-		en = "-- runs once per frame, before this block's nodes",
+		en = "-- Do shared block-wide work here & store results in `state`",
 	},
 	ide_block_script_return = {
-		en = "-- node code reads what you stored: block.state.<your_key>",
+		en = "-- Nodes read what you stored as block.state.<your_key>",
 	},
 	ide_prose_style = {
 		en = "Modify this node's style table in one pass. Return only the keys you want to override.",
@@ -171,19 +207,19 @@ return {
 		en = "Control this element's visibility with a code hook.",
 	},
 	ide_prose_script = {
-		en = "Runs once a frame for the whole block, before its nodes. Do the shared work here -- store results in `state`, and every binding on the block reads them back as block.state.",
+		en = "Runs per-frame, before its nodes. ",
 	},
 	ide_return_block = {
-		en = "nothing -- write your results into state (read as block.state)",
+		en = "",
 	},
 	ide_return_text = {
-		en = "string (or number -- formatted by the node's Decimals)",
+		en = "numbers are formatted by the `decimals` field",
 	},
 	ide_return_current = {
-		en = "number  tested as current / max against the threshold bands",
+		en = "the `current` value, tested against `max`",
 	},
 	ide_return_max = {
-		en = "number  the value current is a percentage of",
+		en = "the `max` value, which `current` tests against",
 	},
 	ide_reset_button_text = {
 		en = "RESET CHANGES",
@@ -191,20 +227,37 @@ return {
 	ide_reset_button_tooltip = {
 		en = "Restore the script to what it was when this editor was opened",
 	},
-	ide_expected_return_label = {
-		en = "Expected return: ",
+
+	ide_prose_threshold = {
+		en = "Compute one half of the ratio the threshold bands are tested against.",
+	},
+	ide_prose_condition = {
+		en = "Compute one operand of this rule row. Compared against the other side by the row's operator.",
+	},
+	ide_prose_block_subject = {
+		en = "this block's ",
+	},
+	ide_prose_node_subject = {
+		en = "this node's ",
 	},
 	ide_prose_value = {
-		en = "Compute the value bound to this node's ",
+		en = "Compute the value bound to ",
 	},
-	ide_end_undo_redo_warning = {
-		en = important("There is no undo! (CTRL+Z) Be careful!"),
-	},
+
 	ide_end_fluff = {
-		en = "This is a basic code editor built in Darktide. Infinite loops and errors are guarded. Bugs and edge cases are likely.",
+		en = "To commit your changes, you must click away from the editor. To undo once committed, you must do so without the editor having focus.",
 	},
 	ide_end_warning = {
 		en = "You CAN and WILL break this mod and others if you write to anything but the return value and state.",
+	},
+	quick_conditions = {
+		en = "Add Quick Conditions ",
+	},
+	quick_conditions_tooltip = {
+		en = "Choose from a few convenience visibility conditions",
+	},
+	quick_condition_shown = {
+		en = " %s",
 	},
 	gamemodes = {
 		en = "Gamemodes",
@@ -233,6 +286,9 @@ return {
 	},
 	visibility_option_in_party = {
 		en = "In Party",
+	},
+	visibility_option_spectating = {
+		en = "Is Spectating",
 	},
 	visibility_eye_tooltip_hide_block = {
 		en = "Hide Block",
@@ -292,6 +348,25 @@ return {
 		en = "Meat Grinder",
 	},
 
+	player_1 = {
+		en = "Player 1",
+	},
+	player_2 = {
+		en = "Player 2",
+	},
+	player_3 = {
+		en = "Player 3",
+	},
+	player_4 = {
+		en = "Player 4",
+	},
+	player_spectated = {
+		en = "Spectated Player",
+	},
+	["?"] = {
+		en = "?",
+	},
+
 	data_source_player_1 = {
 		en = "Player 1 (You)",
 	},
@@ -303,6 +378,9 @@ return {
 	},
 	data_source_player_4 = {
 		en = "Player 4",
+	},
+	data_source_player_spectated = {
+		en = "Spectated Player",
 	},
 
 	field_mode_conditions = {
@@ -369,6 +447,9 @@ return {
 	field_label_mod_name = {
 		en = "Mod Name",
 	},
+	field_label_screen_anchor = {
+		en = "Screen Anchor",
+	},
 
 	field_help_label = {
 		en = "The block's title and button label in the Block Library.",
@@ -385,8 +466,16 @@ return {
 	field_help_tags = {
 		en = "Library categories to file this block under. Separate with commas, e.g. health,ammo",
 	},
+
+	field_help_tags_library = {
+		en = "Filter the Block Library by these. Separate with commas, e.g. health,ammo",
+	},
 	field_help_mod_name = {
 		en = "The folder name of the mod to export into, e.g. my_mod.",
+	},
+
+	field_help_screen_anchor = {
+		en = "Which part of the screen this block belongs to, so it lands there for users on other aspect ratios (ultrawide, 4:3). Worked out from where you put it when you save; only override it if the guess is wrong.",
 	},
 	export_form_missing_mod = {
 		en = "Mod Name Required",
@@ -432,6 +521,9 @@ return {
 	ide_contains_errors = {
 		en = "(Contains Errors)",
 	},
+	ide_docs_max_depth_notification = {
+		en = "Max Depth Reached [%s]",
+	},
 	script_edit = {
 		en = "Edit Script…",
 	},
@@ -448,8 +540,8 @@ return {
 	field_label_field = {
 		en = "Field",
 	},
-	dropdown_search_hint = {
-		en = "Search...",
+	text_inputsearch_hint = {
+		en = " Search...",
 	},
 	field_label_to = {
 		en = "To",
@@ -469,12 +561,7 @@ return {
 	field_label_loc_id = {
 		en = "Localization ID",
 	},
-	field_label_x = {
-		en = "X",
-	},
-	field_label_y = {
-		en = "Y",
-	},
+
 	field_label_width = {
 		en = "Width",
 	},
@@ -493,17 +580,11 @@ return {
 	field_label_easing = {
 		en = "Easing",
 	},
+	field_label_duration = {
+		en = "Duration",
+	},
 	field_label_threshold_mode = {
 		en = "Threshold Mode",
-	},
-	field_label_style_mode = {
-		en = "Style Mode",
-	},
-	field_label_style_patch = {
-		en = "Style Patch",
-	},
-	field_label_value_mode = {
-		en = "Value Mode",
 	},
 
 	color_picker_open_tooltip = {
@@ -547,7 +628,7 @@ return {
 		en = "Material",
 	},
 	field_label_material_fallback = {
-		en = "Fallback material",
+		en = "Fallback",
 	},
 	field_label_color_fallback = {
 		en = "Fallback color",
@@ -585,9 +666,23 @@ return {
 	field_label_shadow = {
 		en = "Shadow",
 	},
+	field_label_shrink_to_fit = {
+		en = "Shrink to Fit",
+	},
+	field_label_full_color_range = {
+		en = "Full Color Range",
+	},
+
+	field_tooltip_full_color_range = {
+		en = "More than 15-30 segments can TANK your FPS!!",
+	},
 
 	property_nothing_selected = {
 		en = "Nothing Selected",
+	},
+
+	property_multiple_selected = {
+		en = "Multiple Items Selected",
 	},
 	section_mod_block = {
 		en = "Mod Block",
@@ -622,13 +717,41 @@ return {
 	},
 
 	align_left = {
-		en = "Left",
+		en = "Top-left",
 	},
 	align_center = {
-		en = "Center",
+		en = "Top-center",
 	},
 	align_right = {
-		en = "Right",
+		en = "Top-right",
+	},
+
+	align_top_left = {
+		en = "Top-left",
+	},
+	align_top_center = {
+		en = "Top-center",
+	},
+	align_top_right = {
+		en = "Top-right",
+	},
+	align_center_left = {
+		en = "Center-left",
+	},
+	align_center_center = {
+		en = "Center",
+	},
+	align_center_right = {
+		en = "Center-right",
+	},
+	align_bottom_left = {
+		en = "Bottom-left",
+	},
+	align_bottom_center = {
+		en = "Bottom-center",
+	},
+	align_bottom_right = {
+		en = "Bottom-right",
 	},
 
 	scale_number = {
@@ -641,17 +764,18 @@ return {
 		en = "True / False",
 	},
 
-	style_mode_fields = {
-		en = "Fields",
-	},
-	style_mode_patch = {
-		en = "Style patch",
-	},
 	value_mode_single = {
 		en = "Single",
 	},
 	value_mode_chain = {
 		en = "Chain",
+	},
+
+	value_mode_action = {
+		en = "%s Mode ",
+	},
+	value_mode_tooltip = {
+		en = "Whether this node's value is one field or up to ten concatenated",
 	},
 
 	n_form_segment = {
@@ -662,23 +786,68 @@ return {
 		en = "Open Texture Browser…",
 	},
 
-	value_summary_empty = {
-		en = "—",
-	},
-
-	browse_ellipsis = {
-		en = "...",
-	},
-
 	b_form_scale = {
 		en = "Scale",
 	},
 	b_form_scale_factor = {
 		en = "Factor",
 	},
+	b_form_scale_anchor = {
+		en = "Scale Anchor",
+	},
+	b_form_scale_anchor_tooltip = {
+		en = "Origin: Preferred unless doing animation\n\nOthers cause node drag issues above/below 1 scale",
+	},
+
+	anchor_auto = {
+		en = "Automatic",
+	},
+
+	anchor_auto_derived = {
+		en = "Automatic (%s)",
+	},
+	anchor_origin = {
+		en = "Block Origin " .. rt("[Default]", { color = { 255, 151, 151, 151 } }),
+	},
+	anchor_top_left = {
+		en = "Top-left",
+	},
+	anchor_top = {
+		en = "Top",
+	},
+	anchor_top_right = {
+		en = "Top-right",
+	},
+	anchor_left = {
+		en = "Center-left",
+	},
+	anchor_center = {
+		en = "Center",
+	},
+	anchor_right = {
+		en = "Center-right",
+	},
+	anchor_bottom_left = {
+		en = "Bottom-left",
+	},
+	anchor_bottom = {
+		en = "Bottom",
+	},
+	anchor_bottom_right = {
+		en = "Bottom-right",
+	},
+	b_form_opacity = {
+		en = "Opacity",
+	},
+	b_form_opacity_value = {
+		en = "Amount",
+	},
 
 	b_form_rebind_label = {
 		en = "Rebind Source",
+	},
+	b_form_rebind_any_player = {
+		en = "Any Player",
 	},
 	b_form_rebind_rewrite_code = {
 		en = "Rewrite Code Bodies",
@@ -727,14 +896,14 @@ return {
 	},
 
 	b_form_rebind_warning = {
-		en = "Points every binding on this block to another player, including inactive bindings. There is no undo.",
+		en = "Points every binding on this block to another player, including inactive bindings",
 	},
 
 	block_row_mod_chip_text = {
 		en = "[MOD]",
 	},
 	block_row_mod_chip_tooltip = {
-		en = "Shipped by another mod - its nodes are the author's. Duplicate it to edit.",
+		en = "[READ ONLY] Duplicate it to edit",
 	},
 	block_row_mod_chip_owner = {
 		en = "From %s",
@@ -749,6 +918,18 @@ return {
 	block_row_hidden_chip_text = {
 		en = "[HIDDEN]",
 	},
+
+	chip_deleted = {
+		en = "[DELETED]",
+	},
+	chip_deleted_tooltip = {
+		en = "Right-click to restore or delete permanently",
+	},
+
+	deleted_row_label = {
+		en = "Deleted Nodes (%s)",
+	},
+
 	block_row_hidden_chip_tooltip = {
 		en = "Hidden while in editor - change this in Mod Canvas or Top Toolbar",
 	},
@@ -764,22 +945,15 @@ return {
 	canvas_show_hidden_tooltip = {
 		en = "Show Hidden Blocks in Editor",
 	},
-	canvas_hide_hidden = {
-		en = "Hide Hidden Blocks in Editor",
-	},
-	canvas_hide_hidden_help = {
-		en = lines(
-			"Any currently hidden blocks (whether manually hidden or hidden by conditions, code, ",
-			"or data sources) will not appear on screen while the editor is open. This means they cannot be hovered ",
-			"over or selected. Useful when you have many blocks in one area of the screen."
-		),
-	},
 
-	dt_canvas_row_title = {
-		en = "Darktide Canvas",
-	},
 	dt_canvas_title = {
 		en = "Darktide Canvas",
+	},
+	toolbar_open_dt_canvas = {
+		en = "Toggle Vanilla Elements",
+	},
+	toolbar_open_darktide_grid = {
+		en = "Canvas Grid",
 	},
 	dt_canvas_player_1 = {
 		en = "Player 1 (You) Panel",
@@ -826,6 +1000,18 @@ return {
 	},
 	toolbar_collapse_all_tooltip = {
 		en = "Collapse All Blocks",
+	},
+	toolbar_open_code_editor_tooltip = {
+		en = "Open Code Editor",
+	},
+	toolbar_open_code_editor_errors_tooltip = {
+		en = "Open Code Editor — a script in this document has errors",
+	},
+	toolbar_open_code_editor_empty_tooltip = {
+		en = "Open Code Editor (no scripts in this document yet)",
+	},
+	toolbar_show_raw_row_names_tooltip = {
+		en = "Toggle row IDs/row labels",
 	},
 
 	panel_blocks_title = {
@@ -882,6 +1068,26 @@ return {
 		en = "Edit Current and Max in the Value section (Properties Panel).",
 	},
 
+	field_label_threshold_ratio = {
+		en = "Test Against",
+	},
+	td_ratio_from_value = {
+		en = "Node Value",
+	},
+	td_ratio_custom = {
+		en = "Custom",
+	},
+
+	td_open_text_no_bands = {
+		en = "No thresholds",
+	},
+	td_open_text_band = {
+		en = "1 threshold",
+	},
+	td_open_text_bands = {
+		en = "%d thresholds",
+	},
+
 	history_undo = {
 		en = "Undo",
 	},
@@ -917,17 +1123,17 @@ return {
 	},
 
 	lib_cat_all = {
-		en = "All",
+		en = " All",
 	},
 	lib_cat_saved = {
-		en = "Saved",
+		en = " Saved",
 	},
 
 	lib_mod_header_by = {
-		en = "%s -- by %s",
+		en = "By %s",
 	},
 	lib_mod_disclaimer = {
-		en = "Blocks from another mod run code written by its author. Add them at your own discretion.",
+		en = "External HUDs run unverified code written by their author.",
 	},
 	lib_details_empty = {
 		en = "Select a block to see what it reads.",
@@ -936,51 +1142,84 @@ return {
 		en = "Read from",
 	},
 	lib_add_to_canvas = {
-		en = "Add to Canvas",
+		en = " Add to Canvas",
 	},
 	lib_add_folder_to_canvas = {
-		en = "Add Folder to Canvas",
+		en = " Add Folder to Canvas",
 	},
 
 	lib_update_to_current = {
-		en = "Update %d on Canvas",
-	},
-	lib_delete = {
-		en = "Delete",
-	},
-	lib_delete_folder = {
-		en = "Delete Folder",
+		en = "Update all on your Canvas (%d)",
 	},
 
-	lib_confirm_prompt = {
-		en = "Are you sure?",
+	lib_delete_menu = {
+		en = "Delete?",
 	},
 	lib_confirm_delete = {
-		en = "Confirm Delete",
+		en = " Delete? NO UNDO! ",
 	},
-	lib_saved_folder = {
-		en = "Saved folder",
+
+	lib_edit = {
+		en = "Edit",
 	},
-	lib_saved_block = {
-		en = "Saved block",
+	lib_cancel_edit = {
+		en = "Cancel Edit",
 	},
-	lib_tags_line = {
-		en = "Tags: %s",
+	lib_edit_save = {
+		en = "Save",
+	},
+	lib_edit_failed = {
+		en = "could not save",
+	},
+	lib_edit_saved = {
+		en = "saved",
+	},
+
+	lib_section_title = {
+		en = "TITLE",
+	},
+	lib_section_description = {
+		en = "DESCRIPTION",
+	},
+	lib_section_tags = {
+		en = "TAGS",
+	},
+	lib_section_meta = {
+		en = "META",
+	},
+	lib_section_requires = {
+		en = "REQUIREMENTS",
+	},
+	lib_tags_none = {
+		en = "None",
+	},
+
+	lib_search_placeholder = {
+		en = " Search...",
+	},
+	lib_tag_filter_all = {
+		en = "All tags",
 	},
 	lib_reads_nothing = {
 		en = "Reads: nothing (no bindings)",
 	},
 	lib_requires_line = {
-		en = "Needs: %s",
+		en = "%s",
 	},
 	lib_requires_missing = {
-		en = "Needs (not installed): %s",
+		en = "[MISSING] %s ",
 	},
 	lib_reads_line = {
 		en = "Reads: %s",
 	},
 	lib_saved_line = {
 		en = "Saved %s",
+	},
+	lib_bind_you = {
+		en = "You",
+	},
+	lib_bind_player = {
+		en = "Player %s",
 	},
 
 	lib_node_count_one = {
@@ -1062,6 +1301,21 @@ return {
 	cb_add_condition = {
 		en = "Add condition",
 	},
+	cb_copy = {
+		en = "Copy",
+	},
+	cb_copy_tooltip = {
+		en = "Copy every condition here, to paste onto another binding",
+	},
+	cb_paste = {
+		en = "Paste",
+	},
+	cb_paste_tooltip = {
+		en = "Replace these conditions with the copied ones",
+	},
+	cb_copied = {
+		en = "Copied %s condition(s)",
+	},
 	cb_linger = {
 		en = "[seconds] Linger for",
 	},
@@ -1123,12 +1377,12 @@ return {
 	},
 
 	error_mod_is_not_installed = {
-		en = "is not installed"
+		en = "is not installed",
 	},
 	error_mod_api_has_changed = {
-		en = "API has changed - inform HUD Studio author"
+		en = "API has changed - inform HUD Studio author",
 	},
 	error_mod_is_not_enabled = {
-		en = "is not enabled"
+		en = "is not enabled",
 	},
 }

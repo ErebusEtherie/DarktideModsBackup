@@ -877,7 +877,7 @@ function Storage.load_working_profile(base_profile)
   return Storage.profile_from_loadout(base_profile, saved) or table.clone_instance(base_profile)
 end
 
-function Storage.save_active_loadout(profile)
+function Storage.save_active_loadout(profile, context)
   local data, path = Storage.loadouts_data(profile)
   local active_id = data.active_id or data.loadouts[1] and data.loadouts[1].id or nil
 
@@ -904,7 +904,13 @@ function Storage.save_active_loadout(profile)
   data.active_id = active_id
   data.applied = true
 
-  return write_json(path, data)
+  local saved, save_error = write_json(path, data)
+  if saved and context and type(mod.realms_loadout_submit_active) == "function"
+    and Storage.realms_profile_changes_allowed()
+  then
+    mod.realms_loadout_submit_active(context)
+  end
+  return saved, save_error
 end
 
 function Storage.prepare_inventory_view_profile(view)
@@ -928,7 +934,10 @@ function Storage.save_inventory_view(view)
     return false, prepare_error or "inventory profile is unavailable"
   end
 
-  local saved, save_error = Storage.save_active_loadout(snapshot)
+  local saved, save_error = Storage.save_active_loadout(snapshot, {
+    source = "inventory_edit",
+    select_workspace = "realms",
+  })
 
   if not saved then
     mod:warning("realms_loadout auto-save failed: %s", tostring(save_error or "unknown save error"))
@@ -1032,6 +1041,36 @@ local function is_realms_host()
   return session and type(session.is_active_host) == "function" and session:is_active_host() or false
 end
 
+function Storage.realms_profile_changes_allowed()
+  local realms = get_mod and get_mod("Realms")
+  if not realms or not realms:is_enabled() or not (is_realms_host() or is_realms_client()) then
+    return false
+  end
+
+  local preparation = realms._preparation
+  -- Keep the existing start guard frozen while its final snapshot is checked.
+  if preparation and preparation.is_finalizing and preparation.is_finalizing() then return false end
+  if preparation and preparation.allows_profile_changes and preparation.allows_profile_changes() then return true end
+
+  -- Realms owns this policy, including the authoritative value on clients.
+  -- Do not infer permission from a role, game state, or preparation phase name.
+  local session = realms._session
+  return type(session.loadout_changes_allowed) == "function" and session.loadout_changes_allowed() == true
+end
+
+function Storage.realms_workspace_available()
+  -- Realms gates applying a profile, not editing a saved local loadout.
+  return true
+end
+
+function Storage.active_workspace()
+  return mod._realms_active_workspace
+end
+
+function Storage.realms_workspace_selected()
+  return mod._realms_active_workspace == "realms"
+end
+
 local function call_override_singleplay_profile(synchronizer_host, peer_id, local_player_id, profile, context)
 	local apply_context = {}
 
@@ -1076,32 +1115,15 @@ function Storage.exit_and_apply_inventory_view(view)
     return false, "inventory profile is unavailable"
   end
 
-  -- Keep the currently edited loadout saved even when it is illegal. The
-  -- illegal edit stays archived under its own loadout entry; it is only the
-  -- profile applied to the game that is replaced below.
+  -- Closing an editor only persists its draft. User edits submit separately
+  -- while permitted; closing after permission changes must not replay a draft.
   local saved, save_error = Storage.save_active_loadout(profile)
 
   if not saved then
     return false, save_error or "failed to save local loadout"
   end
 
-  -- Local edits must never leak into the official profile while the player is
-  -- just browsing in the hub. Only an active Realms session is allowed to
-  -- receive the edited loadout; otherwise restore the untouched official
-  -- snapshot that was captured when the local view opened.
-  if not is_realms_client() and not is_realms_host() then
-    local official_profile = view._original_profile_snapshot or view._preview_player and view._preview_player:profile() or profile
-
-    return Storage.restore_official_profile(
-      official_profile,
-      {
-        source = "inventory_exit",
-        suppress_talent_transform = true,
-      }
-    )
-  end
-
-  return Storage.apply_profile_to_game(profile)
+  return true
 end
 
 local function realms_client_connection()
@@ -1179,7 +1201,7 @@ local function apply_profile_to_realms_client(profile, player, context)
 
   -- extension hooks run after this point
 
-  return true
+  return true, nil, rebuilt
 end
 
 local function queued_profile_for_player(synchronizer, player, peer_id)
@@ -1224,12 +1246,13 @@ local function apply_profile_to_singleplay(profile, player, context)
     return false, sync_error
   end
 
+  local queued = queued_profile_for_player(synchronizer_host, player, Network.peer_id())
+  local applied_profile = queued or rebuilt
+
   if context and context.source == "official_ui" and context.generation then
-    local queued = queued_profile_for_player(synchronizer_host, player, Network.peer_id())
-    local expected = queued or rebuilt
     local target_source = queued and "host_queue" or "host_fallback"
     local target_updated, target_error = Storage.update_official_transition_target(
-      expected,
+      applied_profile,
       context.generation,
       target_source,
       queued ~= nil
@@ -1247,7 +1270,7 @@ local function apply_profile_to_singleplay(profile, player, context)
 
   -- extension hooks run after this point
 
-  return true
+  return true, nil, applied_profile
 end
 
 local function preserve_talents(profile, current)
@@ -1342,13 +1365,19 @@ end
 local function capture_official_profile(player)
   local snapshot = mod._realms_official_profile_snapshot
 
-  if snapshot and snapshot.character_id == player:character_id()
+  if not mod._realms_official_snapshot_dirty
+    and snapshot and snapshot.character_id == player:character_id()
     and not profile_has_local_talent_state(snapshot) and not profile_has_local_items(snapshot)
   then
     return snapshot
   end
 
+  if mod._realms_official_snapshot_dirty then
+    return nil
+  end
+
   mod._realms_official_profile_snapshot = nil
+  mod._realms_official_snapshot_generation = nil
 
   snapshot = official_profile_for_player(player)
 
@@ -1359,7 +1388,7 @@ local function capture_official_profile(player)
   return snapshot
 end
 
-function Storage.remember_official_profile(profile)
+function Storage.remember_official_profile(profile, generation)
   local player = Managers.player and Managers.player:local_player_safe(1)
 
   if not player then
@@ -1367,6 +1396,19 @@ function Storage.remember_official_profile(profile)
   end
 
   if profile then
+    local cached_generation = mod._realms_official_snapshot_generation
+
+    -- Once a transaction has explicitly confirmed the backend profile, an
+    -- unbound conversion may belong to an older Realms request. Never let it
+    -- roll the cache back; force the next official open to refresh instead.
+    if cached_generation and generation == nil then
+      mod._realms_official_snapshot_dirty = true
+
+      return false
+    end
+    if cached_generation and generation and generation < cached_generation then
+      return false
+    end
     if profile.character_id ~= player:character_id()
       or profile_has_local_talent_state(profile) or profile_has_local_items(profile)
     then
@@ -1378,6 +1420,8 @@ function Storage.remember_official_profile(profile)
     -- This cache is the source for future switches. The in-flight verification
     -- target is bound separately to the generation and payload actually sent.
     mod._realms_official_profile_snapshot = snapshot
+    mod._realms_official_snapshot_generation = generation
+    mod._realms_official_snapshot_dirty = false
 
     return true
   end
@@ -1385,63 +1429,88 @@ function Storage.remember_official_profile(profile)
   return capture_official_profile(player) ~= nil
 end
 
-function Storage.official_profile_write_started(player)
+local function client_loadout_waiting_count()
+  local ui_manager = Managers.ui
+
+  return ui_manager and tonumber(ui_manager._client_waiting_loadout) or 0
+end
+
+local function clear_official_ui_waiting_state(write_state)
+  local ui_manager = Managers.ui
+  local baseline = write_state and write_state.ui_waiting_baseline
+  local current = client_loadout_waiting_count()
+
+  if not ui_manager or type(ui_manager.update_client_loadout_waiting_state) ~= "function"
+    or type(baseline) ~= "number" or current <= baseline
+  then
+    return
+  end
+
+  for _ = 1, current - baseline do
+    ui_manager:update_client_loadout_waiting_state(false)
+  end
+end
+
+function Storage.official_profile_write_started(player, source)
   local local_player = Managers.player and Managers.player:local_player_safe(1)
   local generation = mod._realms_official_ui_generation
+  local write_state = mod._realms_official_write_state
 
-  if mod._realms_profile_mode ~= "official" or not generation or not player or player ~= local_player then
+  if (mod._realms_profile_mode ~= "official" and not mod._realms_official_editor)
+    or not generation or not player or player ~= local_player
+    or not write_state or write_state.generation ~= generation
+  then
     return nil
   end
 
-  mod._realms_official_profile_writes = (mod._realms_official_profile_writes or 0) + 1
+  write_state.pending = write_state.pending + 1
+  write_state.seen = true
+  write_state.sources[source or "unknown"] = true
 
   return generation
 end
 
-function Storage.official_profile_write_finished(generation, succeeded)
-  if generation ~= mod._realms_official_ui_generation then
-    return
-  end
+function Storage.official_profile_write_finished(generation, succeeded, reason)
+  local write_state = mod._realms_official_write_state
 
-  local writes = mod._realms_official_profile_writes or 0
-
-  mod._realms_official_profile_writes = math.max(0, writes - 1)
-
-  if succeeded then
-    -- The backend write completing only starts native/Realms profile refresh.
-    -- Do not snapshot the official profile until a later profile-updated event
-    -- proves that refresh has reached the local player object.
-    mod._realms_official_required_update_serial = mod._realms_official_profile_update_serial or 0
-  end
-end
-
-function Storage.note_profile_updated(peer_id, local_player_id)
-  local player = Managers.player and Managers.player:local_player_safe(1)
-
-  if not player
-    or string.lower(tostring(player:peer_id())) ~= string.lower(tostring(peer_id))
-    or player:local_player_id() ~= local_player_id
+  if generation ~= mod._realms_official_ui_generation
+    or not write_state or write_state.generation ~= generation
   then
     return
   end
 
-  mod._realms_official_profile_update_serial = (mod._realms_official_profile_update_serial or 0) + 1
+  write_state.pending = math.max(0, write_state.pending - 1)
+
+  if not succeeded then
+    write_state.failed = true
+    write_state.failure = tostring(reason or "unknown backend write failure")
+  end
 end
 
 
 function Storage.realms_profile_writes_allowed(context)
+  if mod._realms_official_editor then return false end
   local mode = mod._realms_profile_mode
 
-  if mode ~= "switching_to_official" and mode ~= "official"
-    and mode ~= "closing_official" and mode ~= "switching_to_realms"
+  if mode ~= "refreshing_official" and mode ~= "switching_to_official" and mode ~= "official"
+    and mode ~= "committing_official" and mode ~= "switching_to_realms"
   then
     return true
   end
 
+  local transition = mod._realms_profile_transition
+
   return context and context.allow_during_official == true
+    and context.generation ~= nil
+    and transition ~= nil
+    and transition.generation == context.generation
 end
 
 function Storage.apply_profile_to_game(profile, context)
+  if not Storage.realms_profile_changes_allowed() then
+    return false, "profile_changes_disallowed"
+  end
+
   local player = Managers.player and Managers.player:local_player_safe(1)
 
   if not player then
@@ -1463,34 +1532,43 @@ function Storage.apply_profile_to_game(profile, context)
     return false, "official profile snapshot unavailable"
   end
 
-  profile = preserve_talents(profile, player:profile())
-  if not profile then return false, "character changed while applying loadout" end
+	if not (context and context.replace_talents == true) then
+		local talent_source = context and context.preserve_talents_from or player:profile()
+
+		profile = preserve_talents(profile, talent_source)
+	end
+	if not profile then return false, "character changed while applying loadout" end
   local client = realms_client_connection()
-  local applied, apply_error
+  local applied, apply_error, applied_profile
 
   if is_realms_client() and client then
     local client_context = clone_table(context) or {}
     client_context.client_profile_mode = client_context.client_profile_mode or "realms"
     client_context.exact_profile = true
 
-    applied, apply_error = apply_profile_to_realms_client(profile, player, client_context)
+    applied, apply_error, applied_profile = apply_profile_to_realms_client(profile, player, client_context)
   elseif is_realms_host() then
-    applied, apply_error = apply_profile_to_singleplay(profile, player, context)
+    applied, apply_error, applied_profile = apply_profile_to_singleplay(profile, player, context)
   else
     return false, "profile application is only available in an active Realms session"
   end
 
   if applied then
-    mod._realms_local_profile_snapshot = table.clone_instance(profile)
-    mod._realms_local_profile_applied = true
+    if not (context and context.defer_realms_snapshot) then
+      mod._realms_local_profile_snapshot = table.clone_instance(applied_profile or profile)
+      mod._realms_local_profile_applied = true
+    end
     mod._realms_profile_mode = mod._realms_profile_mode == "switching_to_realms"
       and "switching_to_realms" or "realms"
   end
 
-  return applied, apply_error
+  return applied, apply_error, applied_profile or profile
 end
 
 function Storage.restore_official_profile(profile, context)
+  if not Storage.realms_profile_changes_allowed() then
+    return false, "profile_changes_disallowed"
+  end
   local player = Managers.player and Managers.player:local_player_safe(1)
 
   if not player then
@@ -1515,8 +1593,10 @@ function Storage.restore_official_profile(profile, context)
 end
 
 local PROFILE_SWITCH_TIMEOUT = 8
+local OFFICIAL_COMMIT_TIMEOUT = 8
 local OFFICIAL_OPEN_STABLE_FRAMES = 2
 local OFFICIAL_CLOSE_STABLE_FRAMES = 2
+local OFFICIAL_INVENTORY_VIEW_NAME = "inventory_background_view"
 
 local function tables_equal(left, right, seen)
   if left == right then
@@ -1563,13 +1643,17 @@ local function profiles_match(current, target, exact)
   if not tables_equal(current.selected_nodes or {}, target.selected_nodes or {})
     or not tables_equal(current.talents or {}, target.talents or {})
     or not tables_equal(current.talent_layout_selection or {}, target.talent_layout_selection or {})
+    or not tables_equal(current.rl_stimm_native_points, target.rl_stimm_native_points)
     or current.talent_points ~= target.talent_points
     or current.expertise_points ~= target.expertise_points then
     return false
   end
 
-  return current.tamm_custom_talents == nil and target.tamm_custom_talents == nil
+  -- Client transitions carry a transport-only talent marker that is validated
+  -- by the caller. It must not make otherwise identical profile data differ.
+  return true
 end
+Storage.profiles_match = profiles_match
 
 local function pending_profile(player)
   local manager = Managers.profile_synchronization
@@ -1584,8 +1668,16 @@ local function next_profile_generation()
   return mod._realms_profile_generation
 end
 
-local function set_transition(kind, target, request, expect_custom_talents)
-  local generation = next_profile_generation()
+local function set_transition(kind, target, request, expect_custom_talents, existing_generation)
+  local generation = existing_generation or next_profile_generation()
+
+  -- Cancel the previous custom submission before the native workspace handoff
+  -- starts. Otherwise a retry could overwrite the profile this transition is
+  -- waiting to observe, preventing the official view from ever opening.
+  local editor_only = kind == "edit_official" or kind == "commit_official" and mod._realms_official_editor ~= nil
+  if not editor_only and type(mod.realms_loadout_pause_transaction) == "function" then
+    mod.realms_loadout_pause_transaction()
+  end
 
   mod._realms_profile_transition = {
     elapsed = 0,
@@ -1660,21 +1752,137 @@ local function current_profile_is_official(profile)
   return profile and not profile_has_local_talent_state(profile) and not profile_has_local_items(profile)
 end
 
-local function active_realms_profile(base_profile)
-  local data = Storage.loadouts_data(base_profile)
-  local saved = data.applied and Storage.get_active_loadout(base_profile) or nil
-
-  if saved then
-    return Storage.profile_from_loadout(base_profile, saved)
+local function fail_official_profile_refresh(transition, refresh_error)
+  if mod._realms_profile_transition ~= transition then
+    return
   end
 
-  return Storage.rebuild_profile(table.clone_instance(base_profile))
+  transition.refresh_state = "failed"
+  transition.refresh_error = tostring(refresh_error or "unknown backend profile refresh failure")
+  mod._realms_official_snapshot_dirty = true
+end
+
+local function start_official_profile_refresh(transition, player)
+  if transition.refresh_state then
+    return
+  end
+
+  transition.refresh_state = "pending"
+  transition.refresh_started_at = transition.elapsed or 0
+
+  local characters = Managers.backend and Managers.backend.interfaces
+    and Managers.backend.interfaces.characters
+
+  if not characters or type(characters.fetch_account_character) ~= "function" then
+    fail_official_profile_refresh(transition, "backend character service unavailable")
+
+    return
+  end
+
+  local account_id = player:account_id()
+  local character_id = player:character_id()
+  local fetch_ok, promise = pcall(function ()
+    return characters:fetch_account_character(account_id, character_id, true, true)
+  end)
+
+  if not fetch_ok or not promise or type(promise.next) ~= "function" then
+    fail_official_profile_refresh(transition, promise or "backend character request failed")
+
+    return
+  end
+
+  promise:next(function (backend_profile_data)
+    if mod._realms_profile_transition ~= transition
+      or (transition.kind == "commit_official"
+        and transition.generation ~= mod._realms_official_ui_generation)
+    then
+      return backend_profile_data
+    end
+
+    local current_player = Managers.player and Managers.player:local_player_safe(1)
+
+    if not current_player or current_player:account_id() ~= account_id
+      or current_player:character_id() ~= character_id
+    then
+      fail_official_profile_refresh(transition, "local player changed during official profile refresh")
+
+      return backend_profile_data
+    end
+
+    local converted, profile = pcall(function ()
+      local body = ProfileUtils.process_backend_body(backend_profile_data)
+
+      return ProfileUtils.backend_profile_data_to_profile(body)
+    end)
+
+    if not converted or not profile or profile.character_id ~= character_id
+      or not current_profile_is_official(profile)
+    then
+      fail_official_profile_refresh(transition, profile or "invalid official backend profile")
+
+      return backend_profile_data
+    end
+    if not Storage.remember_official_profile(profile, transition.generation) then
+      fail_official_profile_refresh(transition, "refreshed official profile was rejected")
+
+      return backend_profile_data
+    end
+
+    transition.refreshed_profile = table.clone_instance(profile)
+    transition.refresh_state = "succeeded"
+
+    return backend_profile_data
+  end, function (refresh_error)
+    fail_official_profile_refresh(transition, refresh_error)
+
+    return refresh_error
+  end)
+end
+
+local function clear_official_ui_transaction()
+  mod._realms_official_editor = nil
+  mod._pending_official_view = nil
+  mod._pending_official_reopen = nil
+  mod._official_ui_active = false
+  mod._realms_official_opening_generation = nil
+  mod._realms_official_view_owner = nil
+  mod._realms_official_ui_generation = nil
+  mod._realms_official_write_state = nil
+  mod._realms_pending_workspace = nil
+  mod._realms_official_previous_workspace = nil
+end
+
+local function keep_official_workspace(player, fallback_official_profile, restore_profile)
+  local official_profile = fallback_official_profile or mod._realms_official_profile_snapshot
+
+  if not player or not official_profile or official_profile.character_id ~= player:character_id() then
+    return false, "official profile snapshot unavailable"
+  end
+
+  clear_official_ui_transaction()
+  mod._realms_profile_transition = nil
+  mod._realms_profile_mode = nil
+  mod._realms_active_workspace = "official"
+  mod._realms_official_profile_snapshot = table.clone_instance(official_profile)
+  -- Keeping/restoring the workspace does not confirm a backend save. Preserve
+  -- cache validity and its generation barrier; only a verified refresh may
+  -- make a stale fallback reusable for the next official switch.
+
+  if restore_profile then
+    return Storage.restore_official_profile(official_profile, {
+      source = "official_ui_recovery",
+      suppress_talent_transform = true,
+    })
+  end
+
+  return true
 end
 
 function Storage.realms_profile_for_backend_update(official_profile)
   local mode = mod._realms_profile_mode
 
-  if not mod._realms_local_profile_applied
+  if mod._realms_active_workspace == "official"
+    or not mod._realms_local_profile_applied
     or mode ~= "realms" and mode ~= "switching_to_realms"
     or not is_realms_host() and not is_realms_client()
   then
@@ -1687,13 +1895,12 @@ function Storage.realms_profile_for_backend_update(official_profile)
     return nil
   end
 
-  local ok, realm_profile = pcall(active_realms_profile, official_profile)
-
-  if not ok or not realm_profile then
+  -- Backend refreshes preserve what was accepted, never the currently edited BD.
+  local realm_profile = type(mod.realms_loadout_accepted_profile) == "function"
+    and mod.realms_loadout_accepted_profile() or nil
+  if not realm_profile or realm_profile.character_id ~= player:character_id() then
     return nil
   end
-
-  realm_profile = preserve_talents(realm_profile, player:profile()) or realm_profile
 
   if is_realms_client() then
     realm_profile.tamm_custom_talents = {
@@ -1704,14 +1911,10 @@ function Storage.realms_profile_for_backend_update(official_profile)
   return realm_profile
 end
 
-local function return_to_realms(player)
-  local official_profile = mod._realms_official_profile_snapshot
+local function return_to_realms(player, confirmed_official_profile)
+  local official_profile = confirmed_official_profile or mod._realms_official_profile_snapshot
 
-  mod._pending_official_view = nil
-  mod._official_ui_active = false
-  mod._realms_official_ui_generation = nil
-  mod._realms_official_profile_writes = 0
-  mod._realms_official_required_update_serial = nil
+  clear_official_ui_transaction()
 
   if not is_realms_host() and not is_realms_client() then
     mod._realms_profile_transition = nil
@@ -1726,19 +1929,25 @@ local function return_to_realms(player)
 
   local previous_local = mod._realms_local_profile_snapshot
   local expect_custom_talents = previous_local and previous_local.tamm_custom_talents ~= nil
-  local realm_profile = active_realms_profile(official_profile)
+  local realm_profile = previous_local and table.clone_instance(previous_local)
 
-  if not realm_profile then
-    return false, "saved Realms profile is invalid"
+  if not realm_profile or realm_profile.character_id ~= player:character_id() then
+    return false, "accepted Realms profile is unavailable"
   end
+
+  local talent_source = previous_local or player:profile()
+
+  realm_profile = preserve_talents(realm_profile, talent_source) or realm_profile
 
   mod._realms_profile_mode = "switching_to_realms"
   local generation = set_transition("realms", realm_profile, nil, expect_custom_talents)
-  local ok, apply_error = Storage.apply_profile_to_game(realm_profile, {
+  local ok, apply_error, applied_profile = Storage.apply_profile_to_game(realm_profile, {
     allow_during_official = true,
     client_profile_mode = "realms",
+    defer_realms_snapshot = true,
     generation = generation,
-    source = "official_ui_exit",
+    preserve_talents_from = talent_source,
+    source = "official_ui_open_recovery",
   })
 
   if not ok then
@@ -1748,7 +1957,117 @@ local function return_to_realms(player)
     return false, apply_error
   end
 
+  local transition = mod._realms_profile_transition
+
+  if transition and transition.kind == "realms" and transition.generation == generation then
+    transition.target = table.clone_instance(applied_profile)
+    transition.target_source = is_realms_client() and "client_outbound" or "host_outbound"
+  end
+
   return true
+end
+
+local function rollback_failed_official_open(player)
+  if mod._realms_official_previous_workspace == "official"
+    or mod._realms_active_workspace == "official"
+  then
+    return keep_official_workspace(player, mod._realms_official_profile_snapshot, true)
+  end
+
+  return return_to_realms(player)
+end
+
+local function switch_to_official(player, official_profile, request, capture_local_profile)
+  local current = player and player:profile()
+
+  if not current or not official_profile or official_profile.character_id ~= player:character_id() then
+    return false, "official profile snapshot unavailable"
+  end
+
+  if capture_local_profile then
+    mod._realms_local_profile_snapshot = table.clone_instance(current)
+  end
+
+  mod._realms_local_profile_applied = true
+  mod._realms_profile_mode = "switching_to_official"
+  mod._pending_official_view = request
+  mod._official_ui_active = false
+  mod._realms_official_opening_generation = nil
+  mod._realms_official_view_owner = nil
+
+  local generation = set_transition("official", official_profile, request, false)
+
+  mod._realms_official_profile_snapshot = table.clone_instance(official_profile)
+  mod._realms_official_snapshot_generation = generation
+  mod._realms_official_snapshot_dirty = false
+  mod._realms_official_ui_generation = generation
+  mod._realms_official_write_state = {
+    character_id = player:character_id(),
+    failed = false,
+    generation = generation,
+    pending = 0,
+    seen = false,
+    sources = {},
+    ui_waiting_baseline = client_loadout_waiting_count(),
+  }
+
+  local ok, apply_error = Storage.restore_official_profile(official_profile, {
+    generation = generation,
+    source = "official_ui",
+    suppress_talent_transform = true,
+  })
+
+  if not ok then
+    mod._realms_profile_transition = nil
+    mod._pending_official_view = nil
+    mod._realms_profile_mode = mod._realms_active_workspace == "realms" and "realms" or nil
+    mod._realms_official_opening_generation = nil
+    mod._realms_official_view_owner = nil
+    mod._realms_official_ui_generation = nil
+    mod._realms_official_write_state = nil
+    mod._realms_official_snapshot_generation = nil
+    mod._realms_pending_workspace = nil
+    mod._realms_official_previous_workspace = nil
+
+    return false, apply_error
+  end
+
+  return true
+end
+
+local function refresh_before_official_open(player, request)
+  local current = player:profile()
+
+  mod._realms_local_profile_snapshot = current and table.clone_instance(current)
+    or mod._realms_local_profile_snapshot
+  mod._realms_local_profile_applied = true
+  mod._realms_profile_mode = "refreshing_official"
+  mod._pending_official_view = request
+
+  local generation = set_transition("refresh_official", nil, request, false)
+  local transition = mod._realms_profile_transition
+
+  transition.character_id = player:character_id()
+  start_official_profile_refresh(transition, player)
+
+  return generation
+end
+
+-- With mission updates disabled, opening the native editor is not a request to
+-- replace the live profile. Its own official snapshot is the only UI data source.
+local function request_official_editor(player, request)
+  local profile = capture_official_profile(player)
+  local generation = set_transition("edit_official", profile, request, false)
+  local transition = mod._realms_profile_transition
+  transition.character_id = player:character_id()
+  mod._pending_official_view = request
+  mod._realms_official_ui_generation = generation
+  mod._realms_official_write_state = {
+    character_id = player:character_id(), generation = generation,
+    pending = 0, seen = false, failed = false, sources = {},
+  }
+  if not profile then start_official_profile_refresh(transition, player) end
+  return true, true
 end
 
 function Storage.request_official_ui_open(request)
@@ -1762,54 +2081,94 @@ function Storage.request_official_ui_open(request)
     return true, false, "local player unavailable"
   end
 
+  -- A later explicit official open supersedes an RL request that was only
+  -- waiting for an older profile update to leave the synchronizer queue.
+  mod._realms_deferred_workspace_request = nil
+
   local current = player:profile()
   local has_realms_profile = mod._realms_local_profile_applied == true
     or current and (profile_has_local_talent_state(current) or profile_has_local_items(current))
 
+  if mod._realms_official_editor then
+    if mod._realms_profile_transition then mod._pending_official_reopen = request end
+    return true, true
+  end
+  if mod._realms_profile_transition and mod._realms_profile_transition.kind == "edit_official" then
+    mod._pending_official_view = request
+    mod._realms_profile_transition.request = request
+    return true, true
+  end
+  if has_realms_profile and not Storage.realms_profile_changes_allowed()
+    and not Storage.official_profile_transaction_active()
+  then
+    return request_official_editor(player, request)
+  end
+
+  if mod._realms_profile_mode == "switching_to_realms" then
+    mod._pending_official_reopen = request
+
+    return true, true
+  end
   if not has_realms_profile then
     return false, true
   end
   if mod._realms_profile_mode == "official" then
-    mod._official_ui_active = true
+    local owner = mod._realms_official_view_owner
+    local ui_manager = Managers.ui
+    local owner_is_closing = owner and ui_manager
+      and type(ui_manager.view_active) == "function"
+      and ui_manager:view_active(OFFICIAL_INVENTORY_VIEW_NAME)
+      and type(ui_manager.view_instance) == "function"
+      and ui_manager:view_instance(OFFICIAL_INVENTORY_VIEW_NAME) == owner.view
+      and type(ui_manager.is_view_closing) == "function"
+      and ui_manager:is_view_closing(OFFICIAL_INVENTORY_VIEW_NAME)
 
-    return false, true
+    if owner_is_closing and request then
+      mod._pending_official_reopen = request
+    end
+
+    -- The confirmed open bypasses this hook. Any other request while its view
+    -- is active or being created is either a duplicate or a close/reopen race.
+    return true, true
   end
   if mod._realms_profile_mode == "switching_to_official" then
     mod._pending_official_view = request
 
     return true, true
   end
-  if mod._realms_profile_mode == "switching_to_realms" or mod._realms_profile_mode == "closing_official" then
-    return true, false, "profile switch is already in progress"
+  if mod._realms_profile_mode == "refreshing_official" then
+    mod._pending_official_view = request
+
+    if mod._realms_profile_transition then
+      mod._realms_profile_transition.request = request
+    end
+
+    return true, true
   end
+  if mod._realms_profile_mode == "committing_official" then
+    mod._pending_official_reopen = request
+
+    if mod._realms_profile_transition then
+      mod._realms_profile_transition.reopen_request = request
+    end
+
+    return true, true
+  end
+  mod._realms_official_previous_workspace = mod._realms_active_workspace
+  mod._realms_pending_workspace = "official"
 
   local official_profile = capture_official_profile(player)
 
   if not official_profile then
-    return true, false, "official profile snapshot unavailable"
+    refresh_before_official_open(player, request)
+
+    return true, true
   end
 
-  mod._realms_local_profile_snapshot = current and table.clone_instance(current) or mod._realms_local_profile_snapshot
-  mod._realms_local_profile_applied = true
-  mod._realms_profile_mode = "switching_to_official"
-  mod._pending_official_view = request
-  mod._realms_official_profile_writes = 0
-  mod._realms_official_required_update_serial = nil
-
-  local generation = set_transition("official", official_profile, request, false)
-  mod._realms_official_ui_generation = generation
-  local ok, apply_error = Storage.restore_official_profile(official_profile, {
-    generation = generation,
-    source = "official_ui",
-    suppress_talent_transform = true,
-  })
+  local capture_local_profile = mod._realms_active_workspace ~= "official"
+  local ok, apply_error = switch_to_official(player, official_profile, request, capture_local_profile)
 
   if not ok then
-    mod._realms_profile_transition = nil
-    mod._pending_official_view = nil
-    mod._realms_profile_mode = "realms"
-    mod._realms_official_ui_generation = nil
-
     return true, false, apply_error
   end
 
@@ -1822,44 +2181,283 @@ function Storage.begin_official_ui()
   return not handled or ok, request_error
 end
 
-function Storage.mark_official_ui_entered()
-  if mod._realms_profile_mode == "official" then
-    mod._official_ui_active = true
+function Storage.prepare_official_ui_open(request)
+  local generation = request and request._realms_official_generation
+
+  if (mod._realms_profile_mode ~= "official" and not mod._realms_official_editor) or not generation
+    or generation ~= mod._realms_official_ui_generation
+  then
+    return nil, "official inventory open request is stale"
   end
+
+  mod._realms_official_opening_generation = generation
+
+  return generation
 end
 
-function Storage.end_official_ui()
-  if mod._realms_profile_mode ~= "official" and not mod._official_ui_active then
+function Storage.bind_official_ui_view(generation, view)
+  if not view or (mod._realms_profile_mode ~= "official" and not mod._realms_official_editor) or not generation
+    or generation ~= mod._realms_official_ui_generation
+    or generation ~= mod._realms_official_opening_generation
+  then
+    return false, "official inventory view does not belong to the current transaction"
+  end
+
+  mod._realms_official_view_owner = {
+    generation = generation,
+    view = view,
+  }
+  mod._realms_official_opening_generation = nil
+  mod._official_ui_active = type(view.entered) == "function" and view:entered() or false
+  mod:debug("Bound official inventory generation %s to view %s", tostring(generation), tostring(view))
+
+  return true
+end
+
+function Storage.mark_official_ui_entered(view)
+  local owner = mod._realms_official_view_owner
+
+  local editor = mod._realms_official_editor
+  if editor then
+    if view._preview_player ~= editor.player then return false end
+    mod._official_ui_active = true
     return true
   end
 
-  mod._official_ui_active = false
-  mod._realms_profile_mode = "closing_official"
-  set_transition("close_official", mod._realms_official_profile_snapshot, nil, false)
+  if not owner and not Storage.official_profile_transaction_active()
+    and (is_realms_host() or is_realms_client())
+  then
+    local player = Managers.player and Managers.player:local_player_safe(1)
+    local profile = player and official_profile_for_player(player)
+
+    if profile then
+      mod._realms_active_workspace = "official"
+      mod._realms_pending_workspace = nil
+      mod._realms_official_previous_workspace = nil
+      Storage.remember_official_profile(profile)
+      mod:info("Active Realms workspace changed to official after the native inventory opened")
+
+      return true
+    end
+  end
+
+  if mod._realms_profile_mode ~= "official" or not owner or owner.view ~= view
+    or owner.generation ~= mod._realms_official_ui_generation
+  then
+    return false
+  end
+
+  mod._official_ui_active = true
+  mod._realms_active_workspace = "official"
+  mod._realms_pending_workspace = nil
+  mod._realms_official_previous_workspace = nil
+  mod:info("Active Realms workspace changed to official at generation %s", tostring(owner.generation))
+  mod:debug("Official inventory generation %s entered on view %s", tostring(owner.generation), tostring(view))
 
   return true
+end
+
+function Storage.begin_official_ui_exit(view, player)
+  local local_player = Managers.player and Managers.player:local_player_safe(1)
+  local owner = mod._realms_official_view_owner
+  local write_state = mod._realms_official_write_state
+
+  if (mod._realms_profile_mode ~= "official" and not mod._realms_official_editor) or not mod._official_ui_active
+    or not player or player ~= local_player or not owner or owner.view ~= view or owner.exiting
+    or owner.generation ~= mod._realms_official_ui_generation
+    or not write_state or write_state.generation ~= owner.generation
+  then
+    if Storage.official_profile_transaction_active() then
+      mod:debug("Ignored unowned official inventory exit from view %s", tostring(view))
+    end
+
+    return nil
+  end
+
+  if type(write_state.ui_waiting_baseline) ~= "number" then
+    write_state.ui_waiting_baseline = client_loadout_waiting_count()
+  end
+
+  owner.exiting = true
+
+  return {
+    generation = owner.generation,
+    view = view,
+  }
+end
+
+function Storage.end_official_ui(exit_token)
+  local owner = mod._realms_official_view_owner
+
+  if type(exit_token) ~= "table" or (mod._realms_profile_mode ~= "official" and not mod._realms_official_editor)
+    or not owner or owner.view ~= exit_token.view
+    or owner.generation ~= exit_token.generation
+    or exit_token.generation ~= mod._realms_official_ui_generation
+  then
+    return false
+  end
+
+  local write_state = mod._realms_official_write_state
+  local official_generation = exit_token.generation
+
+  if not write_state or write_state.generation ~= official_generation then
+    return false
+  end
+
+  if write_state and write_state.seen then
+    mod._realms_official_snapshot_dirty = true
+  end
+
+  mod._official_ui_active = false
+  mod._realms_official_opening_generation = nil
+  mod._realms_official_view_owner = nil
+  if not mod._realms_official_editor then mod._realms_profile_mode = "committing_official" end
+  set_transition(
+    "commit_official",
+    mod._realms_official_profile_snapshot,
+    nil,
+    false,
+    official_generation
+  )
+
+  local transition = mod._realms_profile_transition
+
+  transition.editor_only = mod._realms_official_editor ~= nil
+  transition.character_id = write_state and write_state.character_id
+  transition.exited_view = exit_token.view
+  transition.reopen_request = mod._pending_official_reopen
+  transition.write_state = write_state
+  mod:debug("Official inventory generation %s entered commit phase", tostring(official_generation))
+
+  return true
+end
+
+function Storage.abort_official_ui_open(generation)
+  local owner = mod._realms_official_view_owner
+
+  if mod._realms_official_editor and generation == mod._realms_official_ui_generation and not owner then
+    clear_official_ui_transaction()
+    mod._realms_profile_transition = nil
+    return true
+  end
+
+  if not generation or generation ~= mod._realms_official_ui_generation
+    or mod._realms_profile_mode ~= "official" or owner ~= nil
+  then
+    return false, "official inventory open abort is stale"
+  end
+
+  mod._realms_official_opening_generation = nil
+  mod._official_ui_active = false
+
+  local player = Managers.player and Managers.player:local_player_safe(1)
+
+  return rollback_failed_official_open(player)
 end
 
 function Storage.cancel_official_ui_open()
   local mode = mod._realms_profile_mode
 
-  if mode ~= "switching_to_official" and mode ~= "official" and mode ~= "closing_official" then
+  local transition = mod._realms_profile_transition
+  if transition and transition.kind == "edit_official" then
+    clear_official_ui_transaction()
+    mod._realms_profile_transition = nil
+    return true
+  end
+  if mod._realms_official_editor then
+    if transition then mod._pending_official_reopen = nil end
+    return true
+  end
+
+  mod._pending_official_reopen = nil
+
+  if mode == "committing_official" then
+    if mod._realms_profile_transition then
+      mod._realms_profile_transition.reopen_request = nil
+    end
+
+    return true
+  end
+  if mode == "switching_to_realms" then
+    return true
+  end
+  if mode == "refreshing_official" then
+    mod._realms_profile_transition = nil
+    mod._pending_official_view = nil
+    mod._realms_profile_mode = "realms"
+
+    return true
+  end
+  if mode ~= "switching_to_official" and mode ~= "official" then
     return false
   end
 
   local player = Managers.player and Managers.player:local_player_safe(1)
 
-  return return_to_realms(player)
+  return rollback_failed_official_open(player)
+end
+
+function Storage.official_profile_transaction_active()
+  local mode = mod._realms_profile_mode
+
+  return mod._realms_official_editor ~= nil
+    or mod._realms_profile_transition and mod._realms_profile_transition.kind == "edit_official"
+    or mode == "refreshing_official" or mode == "switching_to_official" or mode == "official"
+    or mode == "committing_official"
+end
+
+function Storage.realms_profile_transaction_active()
+  return mod._realms_profile_mode == "switching_to_realms"
+    or mod._realms_deferred_workspace_request ~= nil
+    or false
 end
 
 function Storage.official_ui_blocks_realms_apply()
-  local mode = mod._realms_profile_mode
-
-  return mode == "switching_to_official" or mode == "official"
-    or mode == "closing_official" or mode == "switching_to_realms"
+  return Storage.official_profile_transaction_active()
 end
 
+-- A stable official workspace is not a pending transaction. Only an explicit
+-- RL workspace owns custom loadouts; a newly joined/unowned session is native.
+function Storage.transaction_mode()
+  local mode = mod._realms_profile_mode
+  if mod._realms_official_editor or mod._realms_profile_writes_suspended or mod._realms_profile_transition
+    or mod._realms_deferred_workspace_request
+    or mod._realms_pending_workspace or mod._pending_official_view or mod._pending_official_reopen
+    or mode == "switching_to_realms" or mode == "switching_to_official"
+    or mode == "refreshing_official" or mode == "committing_official" or mode == "profile_error"
+  then
+    return nil, "workspace_transition"
+  end
+  local writes = mod._realms_official_write_state
+  if writes and (writes.pending > 0 or writes.failed) then
+    return nil, "official_write_pending"
+  end
+  return mod._realms_active_workspace == "realms" and "realms" or "official"
+end
+
+function Storage.commit_loadout_transaction(profile, mode, context)
+  local current_mode = Storage.transaction_mode()
+  local selecting_realms = mode == "realms" and context and context.select_workspace == "realms"
+  if not current_mode or current_mode ~= mode and not selecting_realms then return false end
+  if mode == "official" then
+    -- Keep the last RL snapshot for a later workspace recovery, but do not
+    -- mark an official profile as an applied custom loadout.
+    return true
+  end
+  local player = Managers.player and Managers.player:local_player_safe(1)
+  if not player or not profile or profile.character_id ~= player:character_id()
+    or not Storage.profiles_match(player:profile(), profile, true) then return false end
+  mod._realms_local_profile_snapshot = table.clone_instance(profile)
+  mod._realms_local_profile_applied = true
+  mod._realms_active_workspace = "realms"
+  mod._realms_profile_mode = "realms"
+  return true
+end
+
+mod._realms_official_transaction_active = Storage.official_profile_transaction_active
+
 function Storage.clear_realms_profile_state()
+  mod._realms_official_editor = nil
   mod._realms_profile_apply_context = nil
   mod._client_profile_override = nil
   mod._client_profile_override_connection = nil
@@ -1868,56 +2466,148 @@ function Storage.clear_realms_profile_state()
   mod._realms_local_profile_snapshot = nil
   mod._realms_local_profile_applied = false
   mod._official_ui_active = false
+  mod._realms_official_opening_generation = nil
+  mod._realms_official_view_owner = nil
   mod._pending_official_view = nil
+  mod._pending_official_reopen = nil
   mod._realms_profile_mode = nil
   mod._realms_profile_transition = nil
   mod._realms_official_ui_generation = nil
-  mod._realms_official_profile_writes = 0
-  mod._realms_official_required_update_serial = nil
+  mod._realms_official_write_state = nil
+  mod._realms_official_snapshot_generation = nil
+  mod._realms_official_snapshot_dirty = false
+  mod._realms_active_workspace = nil
+  mod._realms_pending_workspace = nil
+  mod._realms_official_previous_workspace = nil
+  mod._realms_deferred_workspace_request = nil
 
   return true
 end
 
-function Storage.apply_active_on_host(context)
-  local player = Managers.player and Managers.player:local_player_safe(1)
+function Storage.active_realms_profile()
+	local player = Managers.player and Managers.player:local_player_safe(1)
 
-  if not player then
-    return false, "local player unavailable"
-  end
+	if not player then
+		return nil, "local player unavailable"
+	end
 
-  local profile_synchronization = Managers.profile_synchronization
-  local synchronizer_host = profile_synchronization and profile_synchronization:synchronizer_host()
+	local profile = mod._realms_official_profile_snapshot or player:profile()
+	local loadouts_data = Storage.loadouts_data(profile)
 
-  if not synchronizer_host and not realms_client_connection() then
-    return false, "not in a Realms session"
-  end
-
-  if not Storage.realms_profile_writes_allowed(context) then
-    return false, "Realms profile writes are paused for the official inventory"
-  end
-
-  local profile = mod._realms_official_profile_snapshot or player:profile()
-  local loadouts_data = Storage.loadouts_data(profile)
-
-  if not loadouts_data.applied then
-    return false, "saved Realms loadout has not been applied yet"
-  end
+	if not loadouts_data.applied then
+		-- An explicit first talent/stimm edit may select RL while the live owner
+		-- is still official. Until equipment is saved, use the official base.
+		return Storage.rebuild_profile(table.clone_instance(profile))
+	end
 
   local saved = Storage.get_active_loadout(profile)
 
-  if not saved then
-    return false, "no saved Realms loadout"
-  end
+	if not saved then
+		return nil, "no saved Realms loadout"
+	end
 
   local realm_profile = Storage.profile_from_loadout(profile, saved)
 
-  if not realm_profile then
-    return false, "saved loadout profile is invalid"
+	if not realm_profile then
+		return nil, "saved loadout profile is invalid"
+	end
+
+	return realm_profile
+end
+
+function Storage.apply_active_on_host(context)
+	local player = Managers.player and Managers.player:local_player_safe(1)
+
+	if not player then
+		return false, "local player unavailable"
+	end
+
+	local profile_synchronization = Managers.profile_synchronization
+	local synchronizer_host = profile_synchronization and profile_synchronization:synchronizer_host()
+
+	if not synchronizer_host and not realms_client_connection() then
+		return false, "not in a Realms session"
+	end
+
+	if mod._realms_active_workspace == "official"
+		and not (context and context.select_workspace == "realms")
+	then
+		return false, "the official workspace owns the current profile"
+	end
+
+	if not Storage.realms_profile_writes_allowed(context) then
+		return false, "Realms profile writes are paused for the official inventory"
+	end
+
+	if type(mod.realms_loadout_submit_active) == "function"
+		and (is_realms_host() or is_realms_client())
+		and not (context and context.transaction_commit == true)
+	then
+		return mod.realms_loadout_submit_active(context)
+	end
+
+	local realm_profile, profile_error = Storage.active_realms_profile()
+
+	if not realm_profile then
+		return false, profile_error
+	end
+
+	local applied, apply_error, applied_profile = Storage.apply_profile_to_game(realm_profile, context)
+
+  return applied, apply_error, applied_profile or realm_profile
+end
+
+local function defer_workspace_request(player, request)
+  local deferred = mod._realms_deferred_workspace_request
+
+  if deferred then
+    deferred.request.tab = request.tab
+  else
+    mod._realms_deferred_workspace_request = {
+      character_id = player:character_id(),
+      elapsed = 0,
+      request = request,
+      stable_frames = 0,
+    }
   end
 
-  local applied, apply_error = Storage.apply_profile_to_game(realm_profile, context)
+  return true, true
+end
 
-  return applied, apply_error, realm_profile
+function Storage.request_realms_workspace_open(request)
+  if not is_realms_host() and not is_realms_client() then
+    return false, true
+  end
+
+  local player = Managers.player and Managers.player:local_player_safe(1)
+
+  if not player or player.__deleted then
+    return true, false, "local player unavailable"
+  end
+
+  -- Only coordinate with the other editor. Opening a local draft never needs
+  -- a live profile change or confirmation from the host.
+  if Storage.official_profile_transaction_active() then
+    mod:debug("Queued the RL workspace open until the official inventory transaction ends")
+
+    return defer_workspace_request(player, request)
+  end
+
+  return false, true
+end
+
+function Storage.mark_realms_workspace_entered(view)
+  local player = Managers.player and Managers.player:local_player_safe(1)
+
+  if not player or player.__deleted or not view or view._preview_player ~= player
+    or view._character and view._character ~= player:character_id()
+  then
+    return false, "Realms workspace belongs to a different player"
+  end
+
+  -- UI ownership is not live-profile ownership. Only a confirmed loadout
+  -- transaction may change _realms_active_workspace or the applied snapshot.
+  return true
 end
 
 -- ProfileUtils.pack_profile drops loadout/visual_loadout and regenerates them
@@ -2105,6 +2795,42 @@ local function official_transition_profiles_match(current_profile, target_profil
   return true, nil
 end
 
+local function realms_transition_profiles_match(current_profile, target_profile, transition)
+  if not current_profile or not target_profile
+    or current_profile.character_id ~= target_profile.character_id
+  then
+    return false, "profile.character_id",
+      current_profile and current_profile.character_id,
+      target_profile and target_profile.character_id
+  end
+
+  for i = 1, #OFFICIAL_TRANSITION_PROFILE_FIELDS do
+    local field = OFFICIAL_TRANSITION_PROFILE_FIELDS[i]
+    local matches, mismatch_path, actual, expected = stable_profile_value_matches(
+      current_profile[field],
+      target_profile[field],
+      nil,
+      "profile." .. field
+    )
+
+    if not matches then
+      return false, mismatch_path, actual, expected
+    end
+  end
+
+  local marker = current_profile.tamm_custom_talents
+
+  -- The client transport marker is consumed by the host and may be replaced
+  -- by the applied custom-talent marker before the synchronized profile comes
+  -- back. Its source/generation are therefore diagnostic data, not a stable
+  -- field that can be compared after the round trip.
+  if transition.expect_custom_talents and marker == nil and not mod._realms_loadout_transaction_v2 then
+    return false, "profile.tamm_custom_talents", nil, "present"
+  end
+
+  return true, nil
+end
+
 local function profile_mismatch_value(value)
   if value == nil then
     return "nil"
@@ -2126,12 +2852,68 @@ function Storage.update_profile_transition(dt)
   local transition = mod._realms_profile_transition
 
   if not transition then
+    local deferred = mod._realms_deferred_workspace_request
+
+    if deferred then
+      local player = Managers.player and Managers.player:local_player_safe(1)
+
+      deferred.elapsed = deferred.elapsed + (dt or 0)
+
+      if not player or player:character_id() ~= deferred.character_id then
+        mod._realms_deferred_workspace_request = nil
+
+        return nil, "local player changed while waiting to open the RL workspace"
+      end
+
+      if Storage.official_profile_transaction_active() then
+        -- Do not let a long, user-driven official inventory session consume the
+        -- pending-profile timeout; the queued /rl request waits it out.
+        deferred.stable_frames = 0
+        deferred.elapsed = 0
+      else
+        deferred.stable_frames = deferred.stable_frames + 1
+      end
+
+      if deferred.stable_frames >= OFFICIAL_OPEN_STABLE_FRAMES then
+        local request = deferred.request
+
+        mod._realms_deferred_workspace_request = nil
+
+        local handled, accepted, request_error = Storage.request_realms_workspace_open(request)
+
+        if not handled then
+          if is_realms_host() or is_realms_client() then
+            -- The profile switch or rollback already finished first: no workspace
+            -- transaction is needed, open the view directly.
+            return { _realms_workspace_direct = true, tab = request.tab }
+          end
+
+          return nil, "Realms session ended while waiting to open the RL workspace"
+        end
+        if not accepted then
+          return nil, request_error
+        end
+
+        return nil
+      end
+      if deferred.elapsed >= PROFILE_SWITCH_TIMEOUT and deferred.stable_frames == 0 then
+        mod._realms_deferred_workspace_request = nil
+
+        return nil, "timed out waiting for the current profile update before opening the RL workspace"
+      end
+
+      return nil
+    end
+
     return nil
   end
 
   local player = Managers.player and Managers.player:local_player_safe(1)
 
-  if not player or (transition.target and player:character_id() ~= transition.target.character_id) then
+  if not player
+    or transition.character_id and player:character_id() ~= transition.character_id
+    or transition.target and player:character_id() ~= transition.target.character_id
+  then
     Storage.clear_realms_profile_state()
 
     return nil, "local player changed during profile switch"
@@ -2139,7 +2921,101 @@ function Storage.update_profile_transition(dt)
 
   transition.elapsed = transition.elapsed + (dt or 0)
 
-  if transition.kind == "official" then
+  if transition.kind == "edit_official" then
+    if transition.refresh_state == "failed" or transition.elapsed >= OFFICIAL_COMMIT_TIMEOUT then
+      local reason = transition.refresh_error or "official editor profile refresh timed out"
+      clear_official_ui_transaction()
+      mod._realms_profile_transition = nil
+      return nil, reason
+    end
+    local profile = transition.refreshed_profile or transition.target
+    if not profile then return nil end
+    local Editor = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/official_editor")
+    local editor, reason = Editor.create(player, profile, transition.generation)
+    if not editor then
+      clear_official_ui_transaction()
+      mod._realms_profile_transition = nil
+      return nil, reason
+    end
+    local request = mod._pending_official_view or transition.request
+    if not request then
+      clear_official_ui_transaction()
+      mod._realms_profile_transition = nil
+      return nil, "official editor open request is unavailable"
+    end
+    local context, context_error = Editor.context(editor, request.context)
+    if not context then
+      clear_official_ui_transaction()
+      mod._realms_profile_transition = nil
+      return nil, context_error
+    end
+    request.context = context
+    request._realms_official_generation = transition.generation
+    mod._realms_official_editor = editor
+    mod._pending_official_view = nil
+    mod._realms_profile_transition = nil
+    return request
+  elseif transition.kind == "commit_official" and transition.editor_only then
+    local writes = transition.write_state
+    local pending = writes and writes.pending > 0
+    if not pending and writes and writes.seen and not transition.refresh_state then
+      start_official_profile_refresh(transition, player)
+    end
+    local ready = not pending and (not writes or not writes.seen or transition.refresh_state == "succeeded")
+    local failed = transition.refresh_state == "failed"
+    local timed_out = transition.elapsed >= OFFICIAL_COMMIT_TIMEOUT
+    if ready or failed or timed_out then
+      local reopen = mod._pending_official_reopen
+      local reason = failed and transition.refresh_error
+        or timed_out and not ready and "official editor backend save timed out" or nil
+      if reason or writes and writes.failed then mod._realms_official_snapshot_dirty = true end
+      clear_official_ui_transaction()
+      mod._realms_profile_transition = nil
+      if reopen and not reason then Storage.request_official_ui_open(reopen) end
+      -- Saving the editor never claims the live workspace or replays its draft.
+      return nil, reason
+    end
+    return nil
+  elseif (transition.kind == "official" or transition.kind == "refresh_official")
+    and not Storage.realms_profile_changes_allowed()
+  then
+    local request = mod._pending_official_view or transition.request
+    mod._client_profile_override = nil
+    mod._client_profile_override_connection = nil
+    mod._client_profile_override_character = nil
+    clear_official_ui_transaction()
+    mod._realms_profile_transition = nil
+    mod._realms_profile_mode = mod._realms_active_workspace == "realms" and "realms" or nil
+    request_official_editor(player, request)
+    return nil
+  elseif transition.kind == "refresh_official" then
+    if transition.refresh_state == "succeeded" then
+      local request = mod._pending_official_view or transition.request
+      local refreshed_profile = transition.refreshed_profile
+      local switched, switch_error = switch_to_official(player, refreshed_profile, request, false)
+
+      if not switched then
+        return nil, switch_error
+      end
+
+      return nil
+    end
+    if transition.refresh_state == "failed" or transition.elapsed >= OFFICIAL_COMMIT_TIMEOUT then
+      local refresh_error = transition.refresh_error or "official backend profile refresh timed out"
+
+      mod._realms_profile_transition = nil
+      mod._pending_official_view = nil
+      mod._pending_official_reopen = nil
+      mod._realms_profile_mode = mod._realms_active_workspace == "realms" and "realms" or nil
+      mod._realms_official_snapshot_dirty = true
+      mod._realms_pending_workspace = nil
+      mod._realms_official_previous_workspace = nil
+
+      return nil, refresh_error
+    end
+
+    return nil
+  elseif transition.kind == "official" then
     local profile_matches = false
     local mismatch_field = "target_unavailable"
     local mismatch_actual
@@ -2154,10 +3030,19 @@ function Storage.update_profile_transition(dt)
     end
 
     local pending = pending_profile(player)
+    local ui_manager = Managers.ui
+    local inventory_view_active = ui_manager and type(ui_manager.view_active) == "function"
+      and ui_manager:view_active(OFFICIAL_INVENTORY_VIEW_NAME) or false
 
     if profile_matches and pending then
       profile_matches = false
       mismatch_field = "pending_profile"
+      mismatch_actual = true
+      mismatch_expected = false
+    end
+    if profile_matches and inventory_view_active then
+      profile_matches = false
+      mismatch_field = "previous_inventory_view"
       mismatch_actual = true
       mismatch_expected = false
     end
@@ -2176,38 +3061,117 @@ function Storage.update_profile_transition(dt)
     if transition.stable_frames >= OFFICIAL_OPEN_STABLE_FRAMES then
       local request = mod._pending_official_view or transition.request
 
+      if request then
+        request._realms_official_generation = transition.generation
+      end
+
       mod._realms_profile_transition = nil
       mod._pending_official_view = nil
       mod._realms_profile_mode = "official"
-      mod._official_ui_active = true
+      mod._official_ui_active = false
 
       return request
     end
-  elseif transition.kind == "close_official" then
-    local ui_waiting = Managers.ui and type(Managers.ui.get_client_loadout_waiting_state) == "function"
-      and Managers.ui:get_client_loadout_waiting_state()
-    local pending = pending_profile(player)
-    local writes_pending = (mod._realms_official_profile_writes or 0) > 0
-    local required_serial = mod._realms_official_required_update_serial
-    local profile_updated = required_serial == nil
-      or (mod._realms_official_profile_update_serial or 0) > required_serial
+  elseif transition.kind == "commit_official" then
+    local write_state = transition.write_state
+    local writes_pending = write_state and write_state.pending > 0 or false
 
-    if not ui_waiting and not pending and not writes_pending and profile_updated then
+    if write_state and write_state.seen and not writes_pending and not transition.refresh_state then
+      start_official_profile_refresh(transition, player)
+    end
+
+    local refresh_failed = transition.refresh_state == "failed"
+    local close_ready = not writes_pending and (
+      not write_state or not write_state.seen or transition.refresh_state == "succeeded"
+    )
+
+    if close_ready then
       transition.stable_frames = transition.stable_frames + 1
     else
       transition.stable_frames = 0
     end
 
-    if transition.stable_frames >= OFFICIAL_CLOSE_STABLE_FRAMES or transition.elapsed >= PROFILE_SWITCH_TIMEOUT then
-      local current = player:profile()
+    if refresh_failed then
+      local refresh_error = transition.refresh_error
 
-      if current_profile_is_official(current) then
-        mod._realms_official_profile_snapshot = table.clone_instance(current)
-      else
-        mod:warning("realms_loadout kept the previous official profile because the closing view still exposed a Realms profile")
+      clear_official_ui_waiting_state(write_state)
+      mod._pending_official_reopen = nil
+
+      local returned, return_error = keep_official_workspace(player, transition.target, true)
+
+      if not returned then
+        return nil, return_error
       end
 
-      local returned, return_error = return_to_realms(player)
+      return nil, "failed refreshing the saved official profile: " .. tostring(refresh_error)
+    end
+    if transition.stable_frames >= OFFICIAL_CLOSE_STABLE_FRAMES then
+      local reopen_request = transition.reopen_request or mod._pending_official_reopen
+      local confirmed_official_profile = transition.refreshed_profile or transition.target
+      local ui_manager = Managers.ui
+      local active_view = ui_manager and type(ui_manager.view_active) == "function"
+        and ui_manager:view_active(OFFICIAL_INVENTORY_VIEW_NAME)
+        and (type(ui_manager.is_view_closing) ~= "function"
+          or not ui_manager:is_view_closing(OFFICIAL_INVENTORY_VIEW_NAME))
+        and type(ui_manager.view_instance) == "function"
+        and ui_manager:view_instance(OFFICIAL_INVENTORY_VIEW_NAME) or nil
+
+      clear_official_ui_waiting_state(write_state)
+
+      if write_state and write_state.failed then
+        mod:warning(
+          "An official inventory backend write reported a failure before the refreshed profile was read: %s",
+          tostring(write_state.failure)
+        )
+      end
+
+      mod._pending_official_reopen = nil
+
+      if active_view then
+        mod._realms_profile_transition = nil
+        mod._realms_profile_mode = "official"
+        mod._official_ui_active = type(active_view.entered) ~= "function" or active_view:entered()
+        mod._realms_official_profile_snapshot = table.clone_instance(confirmed_official_profile)
+        mod._realms_official_snapshot_generation = transition.generation
+        mod._realms_official_snapshot_dirty = false
+        mod._realms_official_view_owner = {
+          generation = transition.generation,
+          view = active_view,
+        }
+        mod._realms_official_write_state = {
+          character_id = player:character_id(),
+          failed = false,
+          generation = transition.generation,
+          pending = 0,
+          seen = false,
+          sources = {},
+          ui_waiting_baseline = client_loadout_waiting_count(),
+        }
+        mod:debug(
+          "Kept official inventory generation %s for replacement view %s",
+          tostring(transition.generation),
+          tostring(active_view)
+        )
+
+        return nil
+      end
+
+      if reopen_request then
+        local reopened, reopen_error = switch_to_official(
+          player,
+          confirmed_official_profile,
+          reopen_request,
+          false
+        )
+
+        if not reopened then
+          return nil, reopen_error
+        end
+
+        return nil
+      end
+
+      local returned, return_error = keep_official_workspace(player, confirmed_official_profile, false)
 
       if not returned then
         return nil, return_error
@@ -2215,23 +3179,94 @@ function Storage.update_profile_transition(dt)
 
       return nil
     end
+    local writes_timed_out = writes_pending and transition.elapsed >= OFFICIAL_COMMIT_TIMEOUT
+    local refresh_elapsed = transition.refresh_state == "pending"
+      and transition.elapsed - (transition.refresh_started_at or transition.elapsed) or 0
+    local refresh_timed_out = transition.refresh_state == "pending"
+      and refresh_elapsed >= OFFICIAL_COMMIT_TIMEOUT
+
+    if writes_timed_out or refresh_timed_out then
+      local refresh_state = transition.refresh_state or "not_started"
+      local pending_writes = write_state and write_state.pending or 0
+
+      if write_state and write_state.seen then
+        mod._realms_official_snapshot_dirty = true
+      end
+
+      clear_official_ui_waiting_state(write_state)
+      mod._pending_official_reopen = nil
+
+      local returned, return_error = keep_official_workspace(player, transition.target, true)
+
+      if not returned then
+        return nil, return_error
+      end
+
+      return nil, string.format(
+        "official profile commit timed out (generation: %s, writes_pending: %d, refresh: %s, refresh_elapsed: %.2f)",
+        tostring(transition.generation),
+        pending_writes,
+        tostring(refresh_state),
+        refresh_elapsed
+      )
+    end
   elseif transition.kind == "realms" then
     local current = player:profile()
-    local matches = profiles_match(current, transition.target, false)
+    local matches, mismatch_field, mismatch_actual, mismatch_expected =
+      realms_transition_profiles_match(current, transition.target, transition)
+    local pending = pending_profile(player)
 
-    if matches and (not transition.expect_custom_talents or current.tamm_custom_talents ~= nil) then
+    if matches and pending then
+      matches = false
+      mismatch_field = "pending_profile"
+      mismatch_actual = true
+      mismatch_expected = false
+    end
+
+    transition.mismatch_field = mismatch_field
+    transition.mismatch_actual = mismatch_actual
+    transition.mismatch_expected = mismatch_expected
+    transition.pending_profile = pending ~= nil
+
+    if matches then
+      transition.stable_frames = transition.stable_frames + 1
+    else
+      transition.stable_frames = 0
+    end
+
+    if transition.stable_frames >= OFFICIAL_OPEN_STABLE_FRAMES then
       mod._realms_profile_transition = nil
       mod._realms_profile_mode = "realms"
       mod._realms_local_profile_snapshot = table.clone_instance(current)
+      mod._realms_local_profile_applied = true
+      mod._realms_active_workspace = "realms"
+
+      local reopen_request = mod._pending_official_reopen
+
+      mod._pending_official_reopen = nil
+
+      if reopen_request then
+        local handled, accepted, request_error = Storage.request_official_ui_open(reopen_request)
+
+        if handled then
+          if not accepted then
+            return nil, request_error
+          end
+
+          return nil
+        end
+
+        return reopen_request
+      end
 
       return nil
     end
   end
 
-  local official_is_stabilizing = transition.kind == "official" and transition.stable_frames > 0
+  local profile_is_stabilizing = transition.stable_frames > 0
 
-  if transition.elapsed >= PROFILE_SWITCH_TIMEOUT and transition.kind ~= "close_official"
-    and not official_is_stabilizing
+  if transition.elapsed >= PROFILE_SWITCH_TIMEOUT and transition.kind ~= "commit_official"
+    and not profile_is_stabilizing
   then
     local kind = transition.kind
     local mismatch_field = transition.mismatch_field
@@ -2244,12 +3279,14 @@ function Storage.update_profile_transition(dt)
     local current = player:profile()
     local marker = current and current.tamm_custom_talents
     local marker_source = type(marker) == "table" and marker.source or marker
+    local marker_generation = type(marker) == "table" and marker.generation or nil
 
     mod._realms_profile_transition = nil
     mod._pending_official_view = nil
+    mod._pending_official_reopen = nil
 
     if kind == "official" then
-      local returned, return_error = return_to_realms(player)
+      local returned, return_error = rollback_failed_official_open(player)
 
       if not returned then
         mod._realms_profile_mode = "profile_error"
@@ -2275,7 +3312,19 @@ function Storage.update_profile_transition(dt)
       )
     end
 
-    return nil, kind .. " profile switch timed out"
+    return nil, string.format(
+      "%s profile switch timed out (generation: %s, target: %s, mismatch: %s, expected: %s, actual: %s, pending: %s, marker: %s, marker_generation: %s, stable_frames: %d)",
+      kind,
+      tostring(generation),
+      tostring(target_source or "unbound"),
+      tostring(mismatch_field or "unknown"),
+      profile_mismatch_value(mismatch_expected),
+      profile_mismatch_value(mismatch_actual),
+      tostring(pending),
+      tostring(marker_source or "nil"),
+      tostring(marker_generation or "nil"),
+      stable_frames
+    )
   end
 
   return nil

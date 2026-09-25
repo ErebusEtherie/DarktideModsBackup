@@ -37,7 +37,7 @@ local function _clamp_wide_tooltip_to_screen(self, scenegraph, tooltip_x, toolti
     local tooltip_node = scenegraph.profile_preset_tooltip
     local screen_node = scenegraph.screen
     if not (tooltip_node and tooltip_node.size and screen_node and screen_node.size) then
-        return tooltip_x
+        return tooltip_x, tooltip_y
     end
 
     self:_set_scenegraph_position("profile_preset_tooltip", tooltip_x, tooltip_y, tooltip_z)
@@ -46,28 +46,40 @@ local function _clamp_wide_tooltip_to_screen(self, scenegraph, tooltip_x, toolti
     local tooltip_world_position = self:scenegraph_world_position("profile_preset_tooltip")
     local screen_world_position = self:scenegraph_world_position("screen")
     if not (tooltip_world_position and screen_world_position) then
-        return tooltip_x
+        return tooltip_x, tooltip_y
     end
 
     local tooltip_left = tooltip_world_position[1] or 0
+    local tooltip_top = tooltip_world_position[2] or 0
     local tooltip_right = tooltip_left + (tooltip_node.size[1] or 0)
+    local tooltip_bottom = tooltip_top + (tooltip_node.size[2] or 0)
     local screen_left = screen_world_position[1] or 0
+    local screen_top = screen_world_position[2] or 0
     local screen_right = screen_left + (screen_node.size[1] or 0)
-    local adjustment = 0
+    local screen_bottom = screen_top + (screen_node.size[2] or 0)
+    local adjustment_x = 0
+    local adjustment_y = 0
 
     if tooltip_left < screen_left then
-        adjustment = screen_left - tooltip_left
+        adjustment_x = screen_left - tooltip_left
     elseif tooltip_right > screen_right then
-        adjustment = screen_right - tooltip_right
+        adjustment_x = screen_right - tooltip_right
     end
 
-    if adjustment ~= 0 then
-        tooltip_x = tooltip_x + adjustment
+    if tooltip_top < screen_top then
+        adjustment_y = screen_top - tooltip_top
+    elseif tooltip_bottom > screen_bottom then
+        adjustment_y = screen_bottom - tooltip_bottom
+    end
+
+    if adjustment_x ~= 0 or adjustment_y ~= 0 then
+        tooltip_x = tooltip_x + adjustment_x
+        tooltip_y = tooltip_y + adjustment_y
         self:_set_scenegraph_position("profile_preset_tooltip", tooltip_x, tooltip_y, tooltip_z)
         self:_force_update_scenegraph()
     end
 
-    return tooltip_x
+    return tooltip_x, tooltip_y
 end
 
 function mod.BL.tooltip_dimensions()

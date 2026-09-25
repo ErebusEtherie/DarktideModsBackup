@@ -84,7 +84,7 @@ function EyeToggle.draw(d, id, rect, z, opts)
 	local overridden = state == "on" or state == "off"
 	local on = overridden and (state == "on") or (opts.on and true or false)
 
-	local hovered, clicked = CursorState.test(d, id, rect.x, rect.y, rect.w, rect.h)
+	local hovered, clicked = CursorState.test(d, id, rect.x, rect.y, rect.w, rect.h, z)
 
 	local material = on and MATERIAL.OPEN or MATERIAL.CLOSED
 	local tint = TINT.NORMAL

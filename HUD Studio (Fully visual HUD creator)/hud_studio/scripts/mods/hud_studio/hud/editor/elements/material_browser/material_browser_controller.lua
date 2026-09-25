@@ -18,6 +18,9 @@ local DragController = mod:core(mod.hud_studio_drag_controller, "hud/editor/inpu
 
 local in_rect = Geometry.in_rect
 
+local LAST_CAT = "browser_last_cat"
+local LAST_SCROLL = "browser_last_scroll_row"
+
 ---@class MaterialBrowserCategory
 ---@field id string        the category id, also its localization key
 ---@field label string     localized caption for the button
@@ -92,18 +95,37 @@ function BrowserController.layout(ctx)
 	return lay
 end
 
+---@param state MaterialBrowserState
+function BrowserController.remember(state)
+	mod:set(LAST_CAT, state.cat)
+	mod:set(LAST_SCROLL, state.scroll_row)
+end
+
 ---@param ctx MaterialBrowserCtx
 ---@param material string|nil  the node's current material, or nil when it has none
 ---@return MaterialBrowserState
 function BrowserController.open(ctx, material)
-	local ci = BrowserController.cat_index_of(ctx.cats, material) or 1
+
+	if ctx.state then
+		BrowserController.remember(ctx.state)
+	end
+
+	local ci = mod:get(LAST_CAT) or BrowserController.cat_index_of(ctx.cats, material) or 1
+	if not ctx.cats[ci] then
+		ci = 1
+	end
 	local cat = ctx.cats[ci]
 	BrowserLoader.load_set(cat and cat.mats or {})
-	return { cat = ci, scroll_row = 0, scroll_accum = 0 }
+
+	local scroll = (ci == mod:get(LAST_CAT) and mod:get(LAST_SCROLL)) or 0
+	return { cat = ci, scroll_row = scroll, scroll_accum = 0 }
 end
 
 ---@param ctx MaterialBrowserCtx
 function BrowserController.close(ctx)
+	if ctx.state then
+		BrowserController.remember(ctx.state)
+	end
 	BrowserController.clear_hover(ctx)
 	BrowserLoader.release_all()
 end
@@ -145,7 +167,7 @@ function BrowserController.handle_scroll(ctx, view_input)
 		return
 	end
 	local axis = view_input and view_input:get("scroll_axis")
-	local delta = axis and axis[2] or 0
+	local delta = axis and axis[2] and (axis[2] * 2) or 0
 	if delta ~= 0 then
 		state.scroll_accum = state.scroll_accum + delta
 	end

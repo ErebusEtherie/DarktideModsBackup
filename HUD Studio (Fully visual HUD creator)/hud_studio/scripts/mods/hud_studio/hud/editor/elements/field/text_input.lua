@@ -121,7 +121,9 @@ function TextInput.draw(d, ctrl, box, focused, hovered, z, opts)
 	local lit = focused or hovered
 	local bg = lit and (opts.bg_hover or COLOR.CTRL_BG_HOVER) or (opts.bg or COLOR.CTRL_BG)
 	d:rect(box.x, box.y, z, box.w, box.h, bg)
-	d:field_outline(box.x, box.y, box.x + box.w, box.y + box.h, z)
+	if not opts.no_outline then
+		d:field_outline(box.x, box.y, box.x + box.w, box.y + box.h, z)
+	end
 
 	if ctrl.multiline then
 

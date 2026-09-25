@@ -8,7 +8,7 @@ end
 local CursorState = mod:core(mod.cursor_state, "hud/editor/input/cursor_state")
 
 local COLOR = {
-	BG = { 255, 223, 48, 48 }, 
+	BG = { 180, 223, 48, 48 }, 
 	BG_HOVER = { 255, 175, 30, 30 },
 	TEXT = { 255, 255, 255, 255 },
 }
@@ -26,7 +26,7 @@ function CloseButton.draw(d, rect, z, opts)
 
 	local hover, clicked
 	if opts.id then
-		hover, clicked = CursorState.test(d, opts.id, rect.x, rect.y, rect.w, rect.h)
+		hover, clicked = CursorState.test(d, opts.id, rect.x, rect.y, rect.w, rect.h, z)
 	else
 		hover = opts.hover
 	end

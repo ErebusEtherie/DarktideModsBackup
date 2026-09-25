@@ -17,7 +17,7 @@ local format_lines = function(lines)
 		return
 	end
 	for i = 1, #lines do
-		lines[i] = md_to_rt(THEME, lines[i])
+		lines[i] = md_to_rt(THEME, lines[i]:gsub("->", "→"):gsub(">", ""))
 	end
 end
 
@@ -34,7 +34,7 @@ function NewsPageData.new(ctx)
 
 	ctx.version_label = NewsPageData.version_label(ctx.version)
 
-	ctx.title = ctx.title or ("Update Version " .. ctx.version_label)
+	ctx.title = ctx.title or ((ctx.major and "Major Update " or "Minor Update ") .. ctx.version_label)
 
 	format_lines(ctx.lines)
 

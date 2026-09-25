@@ -162,6 +162,7 @@ local function ensure_indices()
 			"right shift",
 			"left ctrl",
 			"right ctrl",
+			"tab",
 			"a",
 			"c",
 			"v",
@@ -512,12 +513,13 @@ local function move_vertical(dir, extend)
 		ctx.desired_col = col
 	end
 	local tr = r + dir
-	if tr < 1 then
-		tr = 1
-	elseif tr > #rows then
-		tr = #rows
+	if tr < 1 or tr > #rows then
+
+		ctx.caret = tr < 1 and 1 or str_len(ctx.text) + 1
+		ctx.desired_col = nil
+	else
+		ctx.caret = clamp_caret(rc_to_index(rows, tr, ctx.desired_col))
 	end
-	ctx.caret = clamp_caret(rc_to_index(rows, tr, ctx.desired_col))
 	if not extend then
 		ctx.anchor = ctx.caret
 	end
@@ -596,6 +598,219 @@ end
 
 local WRAP_PAIRS = { ["{"] = "}", ["("] = ")" }
 
+local CLOSE_PAIRS = {}
+for open, close in pairs(WRAP_PAIRS) do
+	CLOSE_PAIRS[close] = open
+end
+
+local function auto_pair(ks)
+	if not ctx.multiline or TextField.has_selection() then
+		return false
+	end
+	if CLOSE_PAIRS[ks] and str_sub(ctx.text, ctx.caret, ctx.caret) == ks then
+		TextField.set_caret(ctx.caret + 1, false)
+		return true
+	end
+	local close = WRAP_PAIRS[ks]
+	if not close then
+		return false
+	end
+	snapshot(nil)
+	ctx.text = str_insert(ctx.text, ctx.caret, ks .. close)
+	ctx.caret = ctx.caret + 1
+	ctx.anchor = ctx.caret
+	ctx.desired_col = nil
+	return true
+end
+
+local function delete_empty_pair()
+	if not ctx.multiline or TextField.has_selection() or ctx.caret <= 1 then
+		return false
+	end
+	local close = WRAP_PAIRS[str_sub(ctx.text, ctx.caret - 1, ctx.caret - 1)]
+	if not close then
+		return false
+	end
+	local n = str_len(ctx.text)
+	local at = ctx.caret
+	while at <= n and str_sub(ctx.text, at, at):match("%s") do
+		at = at + 1
+	end
+	if str_sub(ctx.text, at, at) ~= close then
+		return false
+	end
+	snapshot(nil)
+
+	ctx.text = str_delete(ctx.text, ctx.caret - 1, at - ctx.caret + 2)
+	ctx.caret = ctx.caret - 1
+	ctx.anchor = ctx.caret
+	ctx.desired_col = nil
+	return true
+end
+
+local function line_start_at(index)
+	local i = index
+	while i > 1 and str_sub(ctx.text, i - 1, i - 1) ~= "\n" do
+		i = i - 1
+	end
+	return i
+end
+
+---@return integer count, integer width
+local function leading_ws(start)
+	local n = str_len(ctx.text)
+	local count, width = 0, 0
+	local i = start
+	while i <= n do
+		local ch = str_sub(ctx.text, i, i)
+		if ch == " " then
+			width = width + 1
+		elseif ch == "\t" then
+			width = width + TAB_WIDTH - (width % TAB_WIDTH)
+		else
+			break
+		end
+		count = count + 1
+		i = i + 1
+	end
+	return count, width
+end
+
+local function line_is_blank(start, ws_count)
+	local ch = str_sub(ctx.text, start + ws_count, start + ws_count)
+	return ch == "" or ch == "\n"
+end
+
+local function snap_indent(width)
+
+	return math.ceil(width / TAB_WIDTH) * TAB_WIDTH
+end
+
+local function set_line_indent(start, count, width)
+
+	if width == count then
+		return 0
+	end
+	ctx.text = str_insert(str_delete(ctx.text, start, count), start, string.rep(" ", width))
+	return width - count
+end
+
+local function insert_newline()
+	if not ctx.multiline then
+		insert_chunk("\n")
+		return
+	end
+	local _, width = leading_ws(line_start_at(ctx.caret))
+	local indent = string.rep(" ", snap_indent(width))
+	local before = str_sub(ctx.text, ctx.caret - 1, ctx.caret - 1)
+	local opened = WRAP_PAIRS[before]
+	if not opened then
+		insert_chunk("\n" .. indent)
+		return
+	end
+	local inner = indent .. INDENT
+	if opened == str_sub(ctx.text, ctx.caret, ctx.caret) then
+		insert_chunk("\n" .. inner .. "\n" .. indent)
+		TextField.set_caret(ctx.caret - str_len(indent) - 1, false)
+	else
+		insert_chunk("\n" .. inner)
+	end
+end
+
+local function reindent(step)
+	local lo, hi = TextField.selection_range()
+	local n = str_len(ctx.text)
+	local starts = { line_start_at(lo or ctx.caret) }
+	if lo then
+		for i = starts[1], n do
+			if str_sub(ctx.text, i, i) == "\n" then
+				if i + 1 >= hi then
+					break
+				end
+				starts[#starts + 1] = i + 1
+			end
+		end
+	end
+
+	local counts, widths = {}, {}
+	local needs_snap = false
+	for k = 1, #starts do
+		counts[k], widths[k] = leading_ws(starts[k])
+
+		if widths[k] % TAB_WIDTH ~= 0 and not line_is_blank(starts[k], counts[k]) then
+			needs_snap = true
+		end
+	end
+
+	local edits, delta, caret_delta = {}, 0, 0
+	for k = #starts, 1, -1 do
+		local target
+		if line_is_blank(starts[k], counts[k]) then
+			target = nil
+		elseif needs_snap then
+			target = widths[k] % TAB_WIDTH ~= 0 and snap_indent(widths[k]) or nil
+		elseif step > 0 then
+			target = widths[k] + TAB_WIDTH
+		elseif widths[k] > 0 then
+			target = widths[k] - TAB_WIDTH
+			if target < 0 then
+				target = 0
+			end
+		end
+		if target and target ~= widths[k] then
+			edits[#edits + 1] = { start = starts[k], count = counts[k], target = target }
+		end
+	end
+	if #edits == 0 then
+		return false
+	end
+
+	snapshot(nil)
+	for i = 1, #edits do
+		local edit = edits[i]
+		local changed = set_line_indent(edit.start, edit.count, edit.target)
+		delta = delta + changed
+		if edit.start < ctx.caret then
+			caret_delta = caret_delta + changed
+		end
+	end
+
+	if lo then
+
+		ctx.anchor = starts[1]
+		ctx.caret = clamp_caret(hi + delta)
+	else
+
+		local indent_count = leading_ws(starts[1])
+		local at = ctx.caret + caret_delta
+		if at < starts[1] + indent_count then
+			at = starts[1] + indent_count
+		end
+		ctx.caret = clamp_caret(at)
+		ctx.anchor = ctx.caret
+	end
+	ctx.desired_col = nil
+	return true
+end
+
+local function selection_spans_lines()
+	local lo, hi = TextField.selection_range()
+	return lo ~= nil and str_sub(ctx.text, lo, hi - 1):find("\n", 1, true) ~= nil
+end
+
+local function apply_tab(ctrl)
+	if not ctx.multiline then
+		return
+	end
+	if ctrl then
+		reindent(-1)
+	elseif selection_spans_lines() then
+		reindent(1)
+	else
+		insert_chunk(INDENT)
+	end
+end
+
 local function wrap_selection(open, close)
 	local lo, hi = TextField.selection_range()
 	if not lo then
@@ -641,10 +856,6 @@ function TextField.commit_if(token)
 	end
 end
 
-local function is_space_at(k)
-	return str_sub(ctx.text, k, k):match("%s") ~= nil
-end
-
 local function spaces_before(caret)
 	local count = 0
 	local i = caret - 1
@@ -653,31 +864,6 @@ local function spaces_before(caret)
 		i = i - 1
 	end
 	return count
-end
-
-local function prev_word(caret)
-	local i = caret
-	if i <= 1 then
-		return 1
-	end
-	local space = is_space_at(i - 1)
-	while i > 1 and is_space_at(i - 1) == space do
-		i = i - 1
-	end
-	return i
-end
-
-local function next_word(caret)
-	local n = str_len(ctx.text)
-	local i = caret
-	if i > n then
-		return n + 1
-	end
-	local space = is_space_at(i)
-	while i <= n and is_space_at(i) == space do
-		i = i + 1
-	end
-	return i
 end
 
 local function class_at(k)
@@ -700,6 +886,19 @@ local function prev_class_run(caret)
 	local class = class_at(i - 1)
 	while i > 1 and class_at(i - 1) == class do
 		i = i - 1
+	end
+	return i
+end
+
+local function next_class_run(caret)
+	local n = str_len(ctx.text)
+	local i = caret
+	if i > n then
+		return n + 1
+	end
+	local class = class_at(i)
+	while i <= n and class_at(i) == class do
+		i = i + 1
 	end
 	return i
 end
@@ -798,8 +997,8 @@ local function apply_keystrokes()
 			local b = string.byte(ks)
 			if ks == "\t" then
 
-				if not ctrl and ctx.multiline then
-					insert_chunk(INDENT)
+				if not ctrl then
+					apply_tab(false)
 				end
 			elseif b == 127 or b == 8 then
 
@@ -816,18 +1015,18 @@ local function apply_keystrokes()
 				if not ctrl and (b == nil or b >= 32) and b ~= 127 then
 
 					local close = WRAP_PAIRS[ks]
-					if not (close and wrap_selection(ks, close)) then
+					if not ((close and wrap_selection(ks, close)) or auto_pair(ks)) then
 						insert_chunk(ks)
 					end
 				end
 			end
 		elseif ks == Keyboard.TAB then
 
-			if not ctrl and ctx.multiline then
-				insert_chunk(INDENT)
+			if not ctrl then
+				apply_tab(false)
 			end
 		elseif ks == Keyboard.BACKSPACE then
-			if not delete_selection() and ctx.caret > 1 then
+			if not delete_selection() and not delete_empty_pair() and ctx.caret > 1 then
 
 				local from
 				if ctrl then
@@ -846,16 +1045,16 @@ local function apply_keystrokes()
 		elseif ks == Keyboard.DELETE then
 			if not delete_selection() and ctx.caret <= str_len(ctx.text) then
 
-				local to = ctrl and next_word(ctx.caret) or (ctx.caret + 1)
+				local to = ctrl and next_class_run(ctx.caret) or (ctx.caret + 1)
 				snapshot("fwddel")
 				ctx.text = str_delete(ctx.text, ctx.caret, to - ctx.caret)
 				ctx.anchor = ctx.caret
 			end
 		elseif ks == Keyboard.LEFT then
-			local to = ctrl and prev_word(ctx.caret) or ctx.caret - 1
+			local to = ctrl and prev_class_run(ctx.caret) or ctx.caret - 1
 			move_caret(to, shift, "lo")
 		elseif ks == Keyboard.RIGHT then
-			local to = ctrl and next_word(ctx.caret) or ctx.caret + 1
+			local to = ctrl and next_class_run(ctx.caret) or ctx.caret + 1
 			move_caret(to, shift, "hi")
 		elseif ks == Keyboard.HOME then
 
@@ -915,11 +1114,16 @@ function TextField.update()
 			end
 		end
 	end
+
+	if ctrl_down() and pressed_idx("tab") then
+		apply_tab(true)
+	end
+
 	local ctrl_command = apply_commands() or (ctrl_down() and (held("z") or held("y")))
 	if not ctrl_command then
 		if enter and ctx.multiline then
 
-			insert_chunk("\n")
+			insert_newline()
 		end
 		apply_keystrokes()
 	end

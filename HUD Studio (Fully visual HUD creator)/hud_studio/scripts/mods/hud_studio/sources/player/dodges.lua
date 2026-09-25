@@ -98,18 +98,16 @@ end
 local Field = {
 	fields = {
 		status = {
-			dodges = DataTypes.field("integer", "[-n..n] efficient dodges remaining; negative past the cap"),
-			dodges_clamped = DataTypes.field("integer", "[0..n] efficient dodges remaining; clamped to 0"),
-			dodges_max = DataTypes.field("integer", "[0..n] maximum number of efficient dodges"),
+			dodges = DataTypes.field("integer", "efficient dodges remaining; negative past the cap", "[-n..n]"),
+			dodges_clamped = DataTypes.field("integer", "efficient dodges remaining; clamped to 0"),
+			dodges_max = DataTypes.field("integer", "maximum number of efficient dodges"),
 			dodge_refresh_percent = DataTypes.field(
-				"number",
-				"[0..100] % progress of the consecutive-dodge reset timer; 0 while still dodging, "
-					.. "100 once dodges have refreshed"
+				"%",
+				"% progress of the consecutive-dodge reset timer; 0 while still dodging, 100 once dodges have refreshed"
 			),
 			dodge_refresh_seconds = DataTypes.field(
 				"number",
-				"[0..n] [seconds] seconds left until consecutive dodges reset; 0 while still dodging "
-					.. "and once refreshed"
+				"seconds left until consecutive dodges reset; 0 while still dodging and once refreshed"
 			),
 		},
 	},

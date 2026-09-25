@@ -30,7 +30,9 @@ function ThresholdDesignerPanel.draw(d, panel, z, lay, dragging, ctx)
 
 	local body_z = z + 1
 
-	ThresholdBar.draw(d, lay.list, lay.bar, body_z, lay.band_scale)
+	if lay.bar then
+		ThresholdBar.draw(d, lay.list, lay.bar, body_z, lay.band_scale)
+	end
 
 	local labels = lay.labels
 	for i = 1, #labels do

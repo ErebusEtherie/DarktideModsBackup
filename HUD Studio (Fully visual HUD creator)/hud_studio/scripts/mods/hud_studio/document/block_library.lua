@@ -8,6 +8,10 @@ end
 local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 local Store = mod:core(mod.hud_studio_store, "document/store")
 local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
+local Block = mod:core(mod.hud_studio_block, "blocks/block")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
+
+local prettify, strip_rich_text = mod.dl.str.machine_to_human_text, mod.dl.str.strip_rich_text
 
 ---@alias LibraryOrigin "mod"|"user"|"external"
 
@@ -19,15 +23,14 @@ local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
 ---@field name string           the relpath for mod/external entries, the file stem for user ones
 ---@field label string          short caption, the grid button face
 ---@field summary string?       one or two sentences, the details pane body
----@field tags string[]         authored keywords, shown in the details pane; user entries carry none
+---@field tags string[]         authored keywords: shown in the details pane, and what the grid's tag filter offers
 ---@field saved_at string?      user entries only
 ---@field owner string?         mod and external entries: the registering mod's id
 ---@field owner_label string?   mod and external entries: that mod's display label
 ---@field author string?        mod and external entries: who the registering mod credits
----@field version integer?      mod and external entries: the author's content version for this
-
+---@field version integer?      mod and external entries: the author's content version for this entry
 ---@field path string?          mod and external entries: what io_dofile takes
----@field requires string[]?    mod and external entries: other mod ids the block's code reaches
+---@field requires string[]?    mod and external entries: other mod ids the block's code reachesinto
 
 ---@class LibraryCategory
 ---@field kind "all"|"saved"|"mod"
@@ -81,6 +84,9 @@ local failed = {}
 ---@type table<string, table>?
 local owners = nil
 
+---@type LibraryCategory[]?
+local categories = nil
+
 ---@param requires string[]?
 ---@return string[]?
 local function requires_copy(requires)
@@ -91,6 +97,18 @@ local function requires_copy(requires)
 	for i = 1, #requires do
 		out[i] = requires[i]
 	end
+	return out
+end
+
+local function sanitize_prettify_tags(out)
+	out = out or {}
+
+	for i = 1, #out do
+		if type(out[i]) == "string" then
+			out[i] = prettify(strip_rich_text(out[i])):gsub("[^A-Za-z_%-%s]", "")
+		end
+	end
+
 	return out
 end
 
@@ -123,7 +141,7 @@ local function read_mod_entries()
 			label = entry.label,
 			summary = entry.summary,
 
-			tags = entry.tags,
+			tags = sanitize_prettify_tags(entry.tags),
 			requires = entry.requires,
 			path = entry.path,
 		}
@@ -146,6 +164,7 @@ local function read_external_entries()
 		local read_ok, reason = pcall(function()
 			for e = 1, #reg.entries do
 				local entry = reg.entries[e]
+
 				out[#out + 1] = {
 
 					id = "ext:" .. reg.owner .. ":" .. entry.relpath,
@@ -155,7 +174,7 @@ local function read_external_entries()
 					name = entry.relpath,
 					label = entry.label,
 					summary = entry.summary,
-					tags = {},
+					tags = sanitize_prettify_tags(entry.tags),
 					owner = reg.owner,
 					owner_label = reg.owner_label or reg.owner,
 					author = reg.author,
@@ -213,17 +232,21 @@ local function read_user_entries()
 	local rows = Store.list_library()
 	local out = {}
 	for i = 1, #rows do
+		local entry = rows[i]
 		out[#out + 1] = {
-			id = "user:" .. rows[i].name,
+			id = "user:" .. entry.name,
 			origin = "user",
-			kind = rows[i].kind or "block",
-			block_count = rows[i].block_count,
-			name = rows[i].name,
-			label = rows[i].label or rows[i].name,
-			tags = {},
+			kind = entry.kind or "block",
+			block_count = entry.block_count,
+			name = entry.name,
+			label = entry.label or entry.name,
 
-			requires = rows[i].requires,
-			saved_at = rows[i].saved_at,
+			summary = entry.summary,
+
+			tags = sanitize_prettify_tags(entry.tags),
+
+			requires = entry.requires,
+			saved_at = entry.saved_at,
 		}
 	end
 	return out
@@ -235,10 +258,13 @@ function BlockLibrary.catalogue()
 		return catalogue
 	end
 	local out = read_user_entries()
-	local shipped = read_mod_entries()
-	for i = 1, #shipped do
-		out[#out + 1] = shipped[i]
+	if mod:get("show_hud_studio_library") then
+		local shipped = read_mod_entries()
+		for i = 1, #shipped do
+			out[#out + 1] = shipped[i]
+		end
 	end
+
 	local external = read_external_entries()
 	for i = 1, #external do
 		out[#out + 1] = external[i]
@@ -252,6 +278,7 @@ function BlockLibrary.refresh()
 	loaded = {}
 	failed = {}
 	owners = nil
+	categories = nil
 end
 
 ---@param id string?
@@ -296,6 +323,9 @@ end
 
 ---@return LibraryCategory[]
 function BlockLibrary.categories()
+	if categories then
+		return categories
+	end
 	local entries = BlockLibrary.catalogue()
 	local out = { { kind = "all", key = BlockLibrary.ALL_CATEGORY, label = BlockLibrary.ALL_CATEGORY } }
 
@@ -318,14 +348,15 @@ function BlockLibrary.categories()
 			out[#out + 1] = {
 				kind = "mod",
 				key = entry.owner,
-				label = entry.owner_label or entry.owner,
+				label = prettify(strip_rich_text(entry.owner_label or entry.owner or "?")),
 				author = entry.author,
 
 				shipped = entry.origin == "mod",
 			}
 		end
 	end
-	return out
+	categories = out
+	return categories
 end
 
 ---@param category LibraryCategory?
@@ -458,6 +489,144 @@ function BlockLibrary.details(record)
 	}
 end
 
+---@param blocks BlockData[]
+---@param pct number  the HUD-scale slider to measure at, or 1 for the authored footprint
+---@return number? x0, number? y0, number? x1, number? y1   nil when there was nothing to measure
+local function union_box(blocks, pct)
+	local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+	for i = 1, #blocks do
+
+		local bx0, by0, bx1, by1 = Block.screen_box(blocks[i])
+		x0 = math.min(x0, bx0 * pct)
+		y0 = math.min(y0, by0 * pct)
+		x1 = math.max(x1, bx1 * pct)
+		y1 = math.max(y1, by1 * pct)
+	end
+	if x0 == math.huge then
+		return nil
+	end
+	return x0, y0, x1, y1
+end
+
+---@param blocks BlockData[]
+---@param aspect number? the aspect the blocks were authored on; nil assumes 16:9
+---@return string anchor  the region they were composed against (Block.SCREEN_ANCHORS)
+local function translate_for_screen(blocks, aspect)
+
+	local anchor
+	for i = 1, #blocks do
+		if blocks[i].screen_anchor then
+			anchor = blocks[i].screen_anchor
+			break
+		end
+	end
+
+	local player_pct = HudScale.pct()
+	local author_pct = blocks[1] and blocks[1].design_hud_scale
+	if type(author_pct) ~= "number" or author_pct ~= author_pct or author_pct <= 0 then
+		author_pct = player_pct
+	end
+
+	if not anchor then
+
+		local x0, y0, x1, y1 = union_box(blocks, author_pct)
+		if not x0 then
+			return "center"
+		end
+		anchor = Block.derive_screen_anchor(x0, y0, x1, y1, aspect)
+	end
+
+	local author_w, author_h = Block.design_screen(aspect)
+	local player_w, player_h = HudScale.screen()
+	local dx, dy = Block.screen_anchor_delta(anchor, author_w, author_h, player_w, player_h)
+
+	local ratio = author_pct / player_pct
+	dx, dy = dx / player_pct, dy / player_pct
+	if ratio ~= 1 then
+		local bx0, by0, bx1, by1 = union_box(blocks, 1)
+		if bx0 then
+			local edge_x = (anchor == "left" or anchor == "top_left" or anchor == "bottom_left") and bx0
+				or ((anchor == "right" or anchor == "top_right" or anchor == "bottom_right") and bx1)
+			local edge_y = (anchor == "top" or anchor == "top_left" or anchor == "top_right") and by0
+				or ((anchor == "bottom" or anchor == "bottom_left" or anchor == "bottom_right") and by1)
+			dx = dx + (edge_x or 0) * (ratio - 1)
+			dy = dy + (edge_y or 0) * (ratio - 1)
+		end
+	end
+
+	for i = 1, #blocks do
+		local block = blocks[i]
+
+		block.screen_anchor = nil
+		block.design_aspect = nil
+		block.design_hud_scale = nil
+		block.design_resolution = nil
+		if dx ~= 0 or dy ~= 0 then
+			local offset = block.offset
+			if not offset then
+				offset = { 0, 0 }
+				block.offset = offset
+			end
+			offset[1] = (offset[1] or 0) + dx
+			offset[2] = (offset[2] or 0) + dy
+		end
+	end
+	return anchor
+end
+
+---@param blocks BlockData[]
+---@param anchor string?  the region the blocks were composed against; the axes it resolved are left alone
+local function clamp_on_screen(blocks, anchor)
+
+	local screen_w, screen_h = HudScale.screen()
+	local pct = HudScale.pct()
+	local half_w, half_h = screen_w * 0.5, screen_h * 0.5
+
+	local skip_x = anchor == "left" or anchor == "right"
+	local skip_y = anchor == "top" or anchor == "bottom"
+	if anchor == "top_left" or anchor == "top_right" or anchor == "bottom_left" or anchor == "bottom_right" then
+		skip_x, skip_y = true, true
+	end
+	if skip_x and skip_y then
+		return
+	end
+
+	local x0, y0, x1, y1 = union_box(blocks, pct)
+	if not x0 then
+		return
+	end
+
+	local dx, dy = 0, 0
+	if not skip_x then
+		if x1 > half_w then
+			dx = half_w - x1
+		end
+		if x0 + dx < -half_w then
+			dx = -half_w - x0
+		end
+	end
+	if not skip_y then
+		if y1 > half_h then
+			dy = half_h - y1
+		end
+		if y0 + dy < -half_h then
+			dy = -half_h - y0
+		end
+	end
+	if dx == 0 and dy == 0 then
+		return
+	end
+
+	dx, dy = dx / pct, dy / pct
+	for i = 1, #blocks do
+		local offset = blocks[i].offset
+		if offset then
+			offset[1] = (offset[1] or 0) + dx
+			offset[2] = (offset[2] or 0) + dy
+		end
+	end
+end
+
 ---@param id string
 ---@param label string?     display label; insert_block slugifies it into a unique on-disk name
 ---@param bind_from string?
@@ -486,6 +655,14 @@ function BlockLibrary.prepare(id, label, bind_from, bind_to)
 	if label and label ~= "" and not is_folder then
 		blocks[1].label = label
 	end
+
+	local aspect = blocks[1] and blocks[1].design_aspect
+	if not aspect and not BlockLibrary.origin_of(entry) then
+		local author_w, author_h = HudScale.screen()
+		aspect = author_w / author_h
+	end
+	local anchor = translate_for_screen(blocks, aspect)
+	clamp_on_screen(blocks, anchor)
 
 	local skipped = 0
 	if bind_from and bind_to and bind_from ~= bind_to then
@@ -541,6 +718,37 @@ function BlockLibrary.missing_requires(entry)
 	return mod.missing_required_mods(entry.requires)
 end
 
+---@param blocks BlockData[]
+local function stamp_authoring(blocks)
+	local screen_w, screen_h = HudScale.screen()
+	local aspect = screen_w / screen_h
+	local overridden = false
+	for i = 1, #blocks do
+		if blocks[i].screen_anchor then
+			overridden = true
+			break
+		end
+	end
+	if not overridden then
+
+		local x0, y0, x1, y1 = union_box(blocks, HudScale.pct())
+		local anchor = x0 and Block.derive_screen_anchor(x0, y0, x1, y1, aspect) or "center"
+		for i = 1, #blocks do
+
+			blocks[i].screen_anchor = anchor ~= "center" and anchor or nil
+		end
+	end
+
+	local pct = HudScale.pct()
+	local res_w, res_h = HudScale.resolution()
+	for i = 1, #blocks do
+		local block = blocks[i]
+		block.design_aspect = aspect
+		block.design_hud_scale = pct
+		block.design_resolution = { res_w, res_h }
+	end
+end
+
 ---@param data BlockData
 ---@param name string
 ---@return boolean ok
@@ -550,6 +758,7 @@ function BlockLibrary.save(data, name)
 	if slug == "" then
 		return false, "no name"
 	end
+	stamp_authoring({ data })
 	local ok, reason = Store.save_library(data, slug, data and (data.label or data.name) or slug)
 	if not ok then
 		return false, tostring(reason)
@@ -588,6 +797,7 @@ function BlockLibrary.export_to_mod(data, name, mod_name)
 	if mod_slug == "" then
 		return false, "no mod name"
 	end
+	stamp_authoring({ data })
 	return Store.export_to_mod(data, slug, mod_slug)
 end
 
@@ -601,6 +811,7 @@ function BlockLibrary.save_folder(blocks, name, label)
 	if slug == "" then
 		return false, "no name"
 	end
+	stamp_authoring(blocks)
 	local ok, reason = Store.save_library_folder(blocks, slug, label or slug)
 	if not ok then
 		return false, tostring(reason)

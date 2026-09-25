@@ -8,6 +8,12 @@ return {
 	options = {
 		widgets = {
 			{
+				setting_id = "build_outcome_telemetry_enabled",
+				type = "checkbox",
+				default_value = true,
+				tooltip = "build_outcome_telemetry_enabled_tooltip",
+			},
+			{
 				setting_id = "auto_upload_completed_missions",
 				type = "checkbox",
 				default_value = true,

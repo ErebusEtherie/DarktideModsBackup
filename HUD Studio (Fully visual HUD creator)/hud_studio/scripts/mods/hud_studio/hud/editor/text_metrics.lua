@@ -37,38 +37,61 @@ TextMetrics.CONTROL_FONT_SIZE = CONTROL_FONT_SIZE
 
 local MEASURE_SENTINEL = "|"
 
----@param ui_renderer UIRenderer
----@param text string
----@return number
-
 local MEASURE_CACHE_MAX = 4096
 local _measure_cache = {}
 local _measure_cache_count = 0
 local _measure_cache_scale = nil
 local _sentinel_pair_w = nil
 
+local _height_cache = {}
+
 local function reset_measure_cache(scale)
 	_measure_cache = {}
 	_measure_cache_count = 0
 	_measure_cache_scale = scale
 	_sentinel_pair_w = nil
+	_height_cache = {}
 end
 
-function TextMetrics.measure(ui_renderer, text)
+local function measure_height(ui_renderer, text, scale, inv)
+	local cached = _height_cache[text]
+	if cached then
+		return cached
+	end
+	local ok, h = pcall(UIRenderer.text_height, ui_renderer, text, FONT, CONTROL_FONT_SIZE * scale)
+	if not ok or type(h) ~= "number" then
+		return CONTROL_FONT_SIZE
+	end
+	h = h * inv
+	_height_cache[text] = h
+	return h
+end
+
+---@param ui_renderer UIRenderer
+---@param text string
+---@param want_height boolean?
+---@return number width, number? height
+function TextMetrics.measure(ui_renderer, text, want_height)
 	text = tostring(text)
 	if text == "" then
+		if want_height then
+			return 0, 0
+		end
 		return 0
 	end
 	local scale = ui_scale(ui_renderer)
 	if scale ~= _measure_cache_scale then
 		reset_measure_cache(scale)
 	end
+	local inv = inverse_scale(ui_renderer, scale)
 	local cached = _measure_cache[text]
 	if cached then
+		if want_height then
+			return cached, measure_height(ui_renderer, text, scale, inv)
+		end
 		return cached
 	end
 
-	local inv = inverse_scale(ui_renderer, scale)
 	local size = CONTROL_FONT_SIZE * scale
 
 	local ok1, w_guarded =
@@ -88,7 +111,11 @@ function TextMetrics.measure(ui_renderer, text)
 		width = (w > 0 and w or 0) * inv
 	else
 
-		return #text * CONTROL_FONT_SIZE * 0.5
+		local guess = #text * CONTROL_FONT_SIZE * 0.5
+		if want_height then
+			return guess, CONTROL_FONT_SIZE
+		end
+		return guess
 	end
 
 	if _measure_cache_count >= MEASURE_CACHE_MAX then
@@ -96,6 +123,9 @@ function TextMetrics.measure(ui_renderer, text)
 	end
 	_measure_cache[text] = width
 	_measure_cache_count = _measure_cache_count + 1
+	if want_height then
+		return width, measure_height(ui_renderer, text, scale, inv)
+	end
 	return width
 end
 

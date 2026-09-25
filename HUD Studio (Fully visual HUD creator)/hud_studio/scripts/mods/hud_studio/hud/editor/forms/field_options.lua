@@ -135,6 +135,98 @@ function FieldOptions.any(source, accept)
 	return false
 end
 
+function FieldOptions.type_accepts(target_type, prim)
+	if target_type == "number" then
+		return prim == "number" or prim == "integer"
+	elseif target_type == "text" then
+		return prim == "string" or prim == "number" or prim == "integer"
+	elseif target_type == "bool" then
+
+		return prim == "boolean"
+	elseif target_type == "color" then
+
+		return prim == "rgba"
+	elseif target_type == "material" then
+
+		return prim == "material"
+	elseif target_type == "operand" then
+
+		return prim == "string" or prim == "number" or prim == "integer" or prim == "boolean"
+	end
+	return false
+end
+
+local accept_by_type = {}
+
+function FieldOptions.accept_for(target_type)
+	local accept = accept_by_type[target_type]
+	if not accept then
+		accept = function(hint)
+			return FieldOptions.type_accepts(target_type, DataTypes.type_of(hint))
+		end
+		accept_by_type[target_type] = accept
+	end
+	return accept
+end
+
+function FieldOptions.fields(source_id, target_type)
+	return FieldOptions.build(source_id, FieldOptions.accept_for(target_type))
+end
+
+function FieldOptions.has_any(source, target_type)
+	return FieldOptions.any(source, FieldOptions.accept_for(target_type))
+end
+
+function FieldOptions.sources(target_type)
+	local grouped = Registry.by_category()
+	local cats = {}
+	for cat in pairs(grouped) do
+		cats[#cats + 1] = cat
+	end
+	table.sort(cats)
+
+	local out = {}
+	for c = 1, #cats do
+		local list = grouped[cats[c]]
+		table.sort(list, function(a, b)
+			return (a.label or a.id) < (b.label or b.id)
+		end)
+		for i = 1, #list do
+			if not target_type or FieldOptions.has_any(list[i], target_type) then
+				out[#out + 1] = { value = list[i].id, text = list[i].label or list[i].id }
+			end
+		end
+	end
+	return out
+end
+
+function FieldOptions.any_source(target_type)
+	for _, source in pairs(Registry.all()) do
+		if FieldOptions.has_any(source, target_type) then
+			return true
+		end
+	end
+	return false
+end
+
+function FieldOptions.first_value(options)
+	for i = 1, #options do
+		if options[i].value ~= nil and not options[i].group then
+			return options[i].value
+		end
+	end
+	return nil
+end
+
+function FieldOptions.kept_value(options, current)
+	for i = 1, #options do
+		if options[i].value ~= nil and not options[i].group and options[i].value == current then
+			return current
+		end
+	end
+	return FieldOptions.first_value(options)
+end
+
 mod.hud_studio_field_options = FieldOptions
 
 return FieldOptions

@@ -162,7 +162,7 @@ function ContextMenu.draw(d, menu, z, ctx)
 			row_y = row_y + GEO.SEP_H
 		else
 			local hovered, clicked =
-				CursorState.test(d, "hud_studio_ctxmenu_row_" .. item.id, rect.x, row_y, rect.w, GEO.ROW_H)
+				CursorState.test(d, "hud_studio_ctxmenu_row_" .. item.id, rect.x, row_y, rect.w, GEO.ROW_H, z)
 			if hovered then
 				d:rect(rect.x, row_y, z + 1, rect.w, GEO.ROW_H, COLOR.ROW_HOVER)
 			end

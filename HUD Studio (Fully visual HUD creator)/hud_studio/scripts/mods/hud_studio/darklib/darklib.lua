@@ -67,10 +67,7 @@ return function(mod, path_to_darklib)
 
 	---@type table<string, string|boolean>
 	local _hud_libraries = {
-		mission_speaker = "darklib_hud/mission_speaker/mission_speaker",
-		marker = "darklib_hud/markers/markers",
-		settings_menu = "darklib_hud/settings_menu/settings_menu",
-		mod_menu = "darklib_hud/mod_menu/mod_menu",
+
 	}
 
 	local function report_load_error(lib_type, name)

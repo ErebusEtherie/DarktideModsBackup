@@ -12,9 +12,9 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Field = {
 	fields = {
 		status = {
-			health = DataTypes.field("number", "[0..n] current health"),
-			health_percent = DataTypes.field("number", "[0..100] % current health"),
-			health_max = DataTypes.field("number", "[0..n] maximum health"),
+			health = DataTypes.field("number", "current health"),
+			health_percent = DataTypes.field("%", "% current health"),
+			health_max = DataTypes.field("number", "maximum health"),
 		},
 	},
 }

@@ -26,6 +26,8 @@ template.check_line_of_sight = fs.check_line_of_sight
 template.max_distance = fs.draw_distance_broadphase or fs.draw_distance
 template.screen_clamp = false
 
+local GHOSTBAR_BASE_DURATION = 1.5
+
 template.bar_settings = {
 	alpha_fade_delay = 1,
 	alpha_fade_duration = 0.6,
@@ -33,7 +35,7 @@ template.bar_settings = {
 	animate_on_health_increase = true,
 	bar_spacing = 0,
 	duration_health = 0.1,
-	duration_health_ghost = 1.5,
+	duration_health_ghost = GHOSTBAR_BASE_DURATION,
 	health_animation_threshold = 0.1,
 }
 
@@ -151,6 +153,22 @@ if mod.DEBUG then
 end
 
 local function healthbar_enabled_for(unit, breed, breed_type)
+	local enemy_individual = breed and breed.name
+
+	local individual_state = enemy_individual and fs.breed_healthbar_force and fs.breed_healthbar_force[enemy_individual]
+	local group_state = breed_type and fs.breed_type_healthbar_enabled and fs.breed_type_healthbar_enabled[breed_type]
+	local debuffed = fs.hb_show_when_debuffed and mod.unit_has_active_debuff(unit)
+
+	-- individual override wins over the group override; both fall back to "follow global"
+	local effective = individual_state
+	if effective ~= "true_override" and effective ~= "false_override" then
+		effective = group_state
+	end
+
+	if effective == "false_override" then
+		return false
+	end
+
 	if breed_type == "horde" then
 		local cluster = mod.get_horde_cluster_for_unit and mod.get_horde_cluster_for_unit(unit)
 
@@ -160,37 +178,8 @@ local function healthbar_enabled_for(unit, breed, breed_type)
 
 		local in_horde_cluster = cluster and fs.horde_clusters_enable and fs.healthbar_enable
 
-		if not fs.horde_enable and not in_horde_cluster then
-			local horde_individual = breed and breed.name
-			local individual_hb_enabled = horde_individual
-					and fs.breed_healthbar_enabled
-					and fs.breed_healthbar_enabled[horde_individual]
-			local individual_hb_force = horde_individual
-					and fs.breed_healthbar_force
-					and fs.breed_healthbar_force[horde_individual]
-			local group_hb_enabled = fs.breed_type_healthbar_enabled and fs.breed_type_healthbar_enabled["horde"]
-
-			if
-				not individual_hb_enabled
-				and not individual_hb_force
-				and not group_hb_enabled
-				and not (fs.hb_show_when_debuffed and mod.unit_has_active_debuff(unit))
-			then
-				return false
-			end
-		end
-	end
-
-	if breed_type then
-		local group_hb_enabled = fs.breed_type_healthbar_enabled and fs.breed_type_healthbar_enabled[breed_type]
-
-		if group_hb_enabled ~= nil and not group_hb_enabled then
-			local enemy_individual = breed and breed.name
-			local force_enabled = enemy_individual and fs.breed_healthbar_force and fs.breed_healthbar_force[enemy_individual]
-
-			if not force_enabled then
-				return false
-			end
+		if not fs.horde_enable and not in_horde_cluster and effective ~= "true_override" and not debuffed then
+			return false
 		end
 	end
 
@@ -247,6 +236,11 @@ local function get_text_option(content, option)
 		return mod.custom_localize(breed_type) or ""
 	elseif option == "enemy_name" then
 		local name = mod.custom_localize(breed.display_name) or Localize(breed.display_name) or breed.display_name
+
+		local is_weakened = mod.is_weakened and content.unit and mod.is_weakened(content.unit, breed)
+		if is_weakened then
+			name = name .. " " .. (mod.custom_localize("weakened_name_suffix") or "(Weakened)")
+		end
 
 		if content.in_horde_cluster then
 			local cluster_string = name .. " " .. mod.custom_localize("horde")
@@ -381,6 +375,7 @@ template.on_enter = function(widget, marker, template)
 
 	content.breed = breed
 	content.unit_data_extension = unit_data_extension
+	content.unit = unit
 
 	local bar_settings = template.bar_settings
 	marker.bar_logic = HudHealthBarLogic:new(bar_settings)
@@ -545,6 +540,13 @@ template.on_enter = function(widget, marker, template)
 		end
 	end
 
+	-- WEAKENED BOSS COLOUR OVERRIDE
+	local is_weakened = mod.is_weakened and mod.is_weakened(unit, breed)
+
+	if fs.healthbar_weakened_enable and is_weakened then
+		bar_color = fs.healthbar_weakened_colour
+	end
+
 	style.current_health.color[2] = bar_color[2]
 	style.current_health.color[3] = bar_color[3]
 	style.current_health.color[4] = bar_color[4]
@@ -558,10 +560,11 @@ template.on_enter = function(widget, marker, template)
 			ghost_color[3] = bar_color[3] * fs.hb_ghostbar_opacity
 			ghost_color[4] = bar_color[4] * fs.hb_ghostbar_opacity
 		else
-			-- white
-			ghost_color[2] = 255 * fs.hb_ghostbar_opacity
-			ghost_color[3] = 255 * fs.hb_ghostbar_opacity
-			ghost_color[4] = 255 * fs.hb_ghostbar_opacity
+			-- custom colour (defaults to white)
+			local ghost_rgb = fs.hb_ghostbar_colour or { 255, 255, 255, 255 }
+			ghost_color[2] = ghost_rgb[2] * fs.hb_ghostbar_opacity
+			ghost_color[3] = ghost_rgb[3] * fs.hb_ghostbar_opacity
+			ghost_color[4] = ghost_rgb[4] * fs.hb_ghostbar_opacity
 		end
 	end
 
@@ -647,12 +650,20 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local is_alive = mod.detect_alive(unit)
 
 	if not is_alive then
-		if not fs.hb_show_dps then
-			content.draw_hb = false
-			return
-		else
+		if fs.widget_removal_delay > 0 then
+
+			content.dead = fs.hb_show_dps or false
+			content.hb_built = true
+		
+			if not content.last_damage_taken_time then
+				content.last_damage_taken_time = t
+			end
+		elseif fs.hb_show_dps then
 			content.dead = true
 			content.hb_built = false
+		else
+			content.draw_hb = false
+			return
 		end
 	end
 
@@ -688,17 +699,19 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	local breed_type = content._breed_type or "enemy"
 
-	-- if enemy group is disabled, don't show (unless individual force override is on)
+	-- apply individual/group override ("force off"/"force on"); individual wins
 	-- using cached fs values
-	local group_hb_enabled = fs.breed_type_healthbar_enabled[breed_type]
-	if group_hb_enabled ~= nil then
-		if not group_hb_enabled then
-			local enemy_individual = breed and breed.name
-			local force_enabled = enemy_individual and fs.breed_healthbar_force[enemy_individual]
-			if not force_enabled then
-				content.draw_hb = false
-			end
-		end
+	local group_state = fs.breed_type_healthbar_enabled[breed_type]
+	local enemy_individual = breed and breed.name
+	local individual_state = enemy_individual and fs.breed_healthbar_force[enemy_individual]
+
+	local effective = individual_state
+	if effective ~= "true_override" and effective ~= "false_override" then
+		effective = group_state
+	end
+
+	if effective == "false_override" then
+		content.draw_hb = false
 	end
 
 	-------------------------------------------------------------------
@@ -733,6 +746,8 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		if ok then
 			is_dead = not v
 		end
+	elseif health_extension then
+		health_max = content.health_max or 0
 	end
 
 	local toughness_extension = content.toughness_extension
@@ -1207,6 +1222,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	size[1] = fs.hb_size_width
 	size[2] = fs.hb_size_height
 
+	-- higher ghostbar speed = shorter shrink duration
+	template.bar_settings.duration_health_ghost = GHOSTBAR_BASE_DURATION / (fs.hb_ghostbar_speed or 1)
+
 	-- only do healthbar calculations if theyre enabled... Still lets the damage numbers do their thing :)
 	if health_fraction and health_ghost_fraction then
 		local bar_settings = template.bar_settings
@@ -1396,9 +1414,10 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	local time_since_last_damage = t - (content.last_damage_taken_time or 0)
 
-	-- remove after dps check!
+	-- remove after dps check / widget removal delay!
 	if not is_alive and (not marker.health_fraction or marker.health_fraction == 0) then
-		if time_since_last_damage > fs.damage_number_duration then
+		local dead_window = math.max(fs.damage_number_duration or 0, fs.widget_removal_delay or 0)
+		if time_since_last_damage > dead_window then
 			content.draw_hb = false
 			mod.enemy_healthbars[unit] = nil
 			marker.remove = true
@@ -1418,16 +1437,18 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	-- the horde group override is on, or the unit is debuffed)
 	if breed_type == "horde" and not fs.horde_enable and not in_horde_cluster then
 		local horde_individual = breed and breed.name
-		local individual_hb_enabled = horde_individual and fs.breed_healthbar_enabled and fs.breed_healthbar_enabled[horde_individual]
-		local individual_hb_force = horde_individual and fs.breed_healthbar_force and fs.breed_healthbar_force[horde_individual]
-		local group_hb_enabled = fs.breed_type_healthbar_enabled and fs.breed_type_healthbar_enabled["horde"]
+		local individual_state = horde_individual and fs.breed_healthbar_force and fs.breed_healthbar_force[horde_individual]
+		local group_state = fs.breed_type_healthbar_enabled and fs.breed_type_healthbar_enabled["horde"]
 
-		if
-			not individual_hb_enabled
-			and not individual_hb_force
-			and not group_hb_enabled
-			and not (fs.hb_show_when_debuffed and mod.unit_has_active_debuff(unit))
-		then
+		local effective = individual_state
+		if effective ~= "true_override" and effective ~= "false_override" then
+			effective = group_state
+		end
+
+		local forced_on = effective == "true_override"
+			or (fs.hb_show_when_debuffed and mod.unit_has_active_debuff(unit))
+
+		if not forced_on then
 			content.draw_hb = false
 		end
 	end
@@ -1489,7 +1510,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	end
 
 	if content.draw_hb and line_of_sight_progress > 0 then
-		if fs.healthbar_enable and not content.dead then
+		if fs.healthbar_enable and (not content.dead or fs.widget_removal_delay > 0) then
 			content.hb_built = true
 		end
 		if fs.show_damage_numbers or fs.hb_show_dps then

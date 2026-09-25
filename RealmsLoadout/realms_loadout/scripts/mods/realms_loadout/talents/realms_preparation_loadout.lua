@@ -1,14 +1,6 @@
--- Keeps the Realms preparation page's local player row showing the saved
--- Realms loadout. The live profile temporarily switches to the official
--- profile while the official inventory view is open (Storage.begin_official_ui)
--- and can be overwritten again when Realms re-fetches the backend profile, so
--- the preparation page would otherwise display official weapons even though
--- the Realms loadout is what the game ultimately applies.
---
--- Display only: the profile pipeline, loadout storage and the automatic
--- re-apply of the Realms loadout are untouched. Only the local player's
--- weapons and their row signature are replaced; portraits, skills and every
--- other player row keep using the live profile exactly as Realms builds them.
+-- Preparation rows represent committed state. A saved selection is not shown
+-- as active until the host-authoritative BD transaction has reached the native
+-- profile synchronizer and remained stable.
 local mod = get_mod("realms_loadout")
 if mod._realms_preparation_loadout then return mod._realms_preparation_loadout end
 
@@ -76,31 +68,14 @@ local function talent_part(loadout_key)
 end
 
 local function working_weapons(profile)
-	local saved = Storage.get_active_loadout(profile)
-	local compact = saved and saved.profile
+	local committed = type(mod.realms_loadout_committed_profile) == "function"
+		and mod.realms_loadout_committed_profile() or nil
 
-	if type(compact) ~= "table" then
+	if not committed or committed.character_id ~= profile.character_id then
 		return nil
 	end
 
-	-- A cache miss rebuilds the whole working profile (pack/unpack plus local
-	-- catalog rebuild). The saved loadout is held and compared by reference:
-	-- unlike a formatted table address, a reference cannot be recycled by a
-	-- later table, and holding it keeps the compared table alive.
-	local catalog = mod._weapon_catalog_cache
-	local character_id = profile.character_id
-	local active_id = Storage.get_active_profile_preset_id()
-	local catalog_stamp = catalog and catalog.generated_at or 0
-
-	if rawequal(state.cache_compact, compact)
-		and state.cache_character_id == character_id
-		and state.cache_active_id == active_id
-		and state.cache_catalog_stamp == catalog_stamp then
-		return state.cache_weapons, state.cache_loadout_key
-	end
-
-	local working = Storage.load_working_profile(profile)
-	local loadout = working and working.loadout
+	local loadout = committed and committed.loadout
 
 	if type(loadout) ~= "table" then
 		return nil
@@ -114,10 +89,9 @@ local function working_weapons(profile)
 	}
 	local loadout_key = table.concat({ weapon_key_part(primary), weapon_key_part(secondary) }, SEPARATOR)
 
-	state.cache_character_id = character_id
-	state.cache_active_id = active_id
-	state.cache_compact = compact
-	state.cache_catalog_stamp = catalog_stamp
+	state.cache_character_id = committed.character_id
+	state.cache_active_id = Storage.get_active_profile_preset_id()
+	state.cache_compact = committed
 	state.cache_weapons = weapons
 	state.cache_loadout_key = loadout_key
 

@@ -35,6 +35,9 @@ local COLOR = {
 	BLOCK_OUTLINE_MOD = mod.dl.colors.to_argb(75, { 255, 255, 255 }),
 	BLOCK_OUTLINE_MOD_ACTIVE = mod.dl.colors.to_argb(125, { 255, 255, 255 }),
 
+	MULTI_OUTLINE = mod.dl.colors.to_argb(220, { 255, 64, 180 }),
+	MULTI_LABEL = mod.dl.colors.to_argb(255, { 255, 64, 180 }),
+
 	NODE_OUTLINE_SELECTED = mod.dl.colors.to_argb(200, { 8, 232, 195 }),
 	NODE_ROTATE_HANDLE = mod.dl.colors.to_argb(100, { 8, 232, 195 }),
 	NODE_LABEL = mod.dl.colors.to_argb(255, { 8, 232, 195 }),
@@ -59,12 +62,38 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 	local hovered_bi = ctx.hover_block or hover_row_bi
 	local active_bi = hovered_bi or ctx.sel_block
 
+	local peer_blocks, peer_nodes
+	local extra = ctx.sel_extra
+
+	local multi = ctx.sel_armed == true or (extra ~= nil and #extra > 0)
+	for i = 1, extra and #extra or 0 do
+		local peer = extra[i]
+		if peer.node then
+			peer_nodes = peer_nodes or {}
+			peer_nodes[peer.node] = peer.block
+		else
+			peer_blocks = peer_blocks or {}
+			peer_blocks[peer.block] = true
+		end
+	end
+
+	if multi and ctx.sel_block and ctx.sel_node then
+		peer_nodes = peer_nodes or {}
+		local anchor_block = Session.block_at(ctx.sel_block)
+		local anchor_node = anchor_block and anchor_block.nodes[ctx.sel_node]
+		if anchor_node then
+			peer_nodes[anchor_node] = anchor_block
+		end
+	end
+
 	for i = 1, #blocks do
 		local block = blocks[i]
 		if on_canvas(block) then
 			local x0, y0, x1, y1 = block_bounds(block, dcx, dcy, scale)
 
-			local active = active_bi == i
+			local peer = peer_blocks ~= nil and peer_blocks[block] or false
+			local member = multi and (peer or (ctx.sel_block == i and ctx.sel_node == nil))
+			local active = active_bi == i or member
 			if Session.is_mod_block(block) then
 				d:outline_dashed(
 					x0,
@@ -72,19 +101,26 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 					x1,
 					y1,
 					z,
-					active and COLOR.BLOCK_OUTLINE_MOD_ACTIVE or COLOR.BLOCK_OUTLINE_MOD
+					member and COLOR.MULTI_OUTLINE or active and COLOR.BLOCK_OUTLINE_MOD_ACTIVE or COLOR.BLOCK_OUTLINE_MOD
 				)
 			else
-				d:outline(x0, y0, x1, y1, z, active and COLOR.BLOCK_OUTLINE_ACTIVE or COLOR.BLOCK_OUTLINE)
+				d:outline(
+					x0,
+					y0,
+					x1,
+					y1,
+					z,
+					member and COLOR.MULTI_OUTLINE or active and COLOR.BLOCK_OUTLINE_ACTIVE or COLOR.BLOCK_OUTLINE
+				)
 			end
 
-			if active and ctx.edit_block ~= i and block_scalable(block) then
+			if active and not member and ctx.edit_block ~= i and block_scalable(block) then
 				local hx0, hy0, hx1, hy1 = block_scale_handle_bounds(block, dcx, dcy, scale)
 				d:rect(hx0, hy0, z, hx1 - hx0, hy1 - hy0, COLOR.BLOCK_SCALE_HANDLE)
 			end
 
 			local node_active = hovered_bi ~= i and ctx.sel_block == i and ctx.sel_node ~= nil
-			if active and not node_active then
+			if member or (active and not node_active) then
 				local caption = block.label or block.name or "?"
 				d:text_left(
 				caption,
@@ -94,7 +130,7 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 					z,
 					LABEL_W,
 					LABEL_H,
-					COLOR.BLOCK_LABEL,
+					member and COLOR.MULTI_LABEL or COLOR.BLOCK_LABEL,
 					FONT,
 					true
 				)
@@ -118,7 +154,7 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 		on = ob and ob.nodes[ctx.sel_node]
 	end
 
-	if ob and not on_canvas(ob) then
+	if ob and (not on_canvas(ob) or Session.is_mod_block(ob)) then
 		ob, on, node_hovered = nil, nil, false
 	end
 
@@ -129,9 +165,22 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 
 	if on then
 		local x0, y0, x1, y1 = node_bounds(ob, on, dcx, dcy, scale)
-		d:outline_dashed(x0, y0, x1, y1, z + 1, COLOR.NODE_OUTLINE_SELECTED)
 
-		d:text_left(node_label(on), LABEL_FONT_SIZE, x0, y1, z, LABEL_W, LABEL_H, COLOR.NODE_LABEL, FONT, true)
+		local member = peer_nodes ~= nil and peer_nodes[on] ~= nil
+		d:outline_dashed(x0, y0, x1, y1, z + 1, member and COLOR.MULTI_OUTLINE or COLOR.NODE_OUTLINE_SELECTED)
+
+		d:text_left(
+			node_label(on),
+			LABEL_FONT_SIZE,
+			x0,
+			y1,
+			z,
+			LABEL_W,
+			LABEL_H,
+			member and COLOR.MULTI_LABEL or COLOR.NODE_LABEL,
+			FONT,
+			true
+		)
 
 		local editing = editing_block == ob
 		if editing and on == selected_node then
@@ -147,6 +196,16 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 		if show_handles and node_rotatable(on) then
 			local tx0, ty0, tx1, ty1 = rotate_handle_bounds(ob, on, dcx, dcy, scale)
 			d:rect(tx0, ty0, z + 2, tx1 - tx0, ty1 - ty0, COLOR.NODE_ROTATE_HANDLE)
+		end
+	end
+
+	if peer_nodes then
+		for node, block in pairs(peer_nodes) do
+			if node ~= on and on_canvas(block) then
+				local x0, y0, x1, y1 = node_bounds(block, node, dcx, dcy, scale)
+				d:outline_dashed(x0, y0, x1, y1, z + 1, COLOR.MULTI_OUTLINE)
+				d:text_left(node_label(node), LABEL_FONT_SIZE, x0, y1, z, LABEL_W, LABEL_H, COLOR.MULTI_LABEL, FONT, true)
+			end
 		end
 	end
 end

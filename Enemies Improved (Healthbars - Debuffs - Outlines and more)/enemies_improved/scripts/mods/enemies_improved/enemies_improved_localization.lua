@@ -1,5 +1,5 @@
 local mod = get_mod("enemies_improved")
-mod.version = "2.1.8"
+mod.version = "2.2"
 mod:info("Enemies Improved is installed, using version: " .. tostring(mod.version))
 
 local next = next
@@ -893,6 +893,24 @@ table.insert(localisations_to_add, {
 	},
 })
 
+table.insert(localisations_to_add, {
+	dont_override = {
+		en = "Follow global toggle",
+		ru = "Следовать глобальному переключателю",
+		["zh-cn"] = "跟随全局开关",
+	},
+	true_override = {
+		en = "Force on",
+		ru = "Принудительно включить",
+		["zh-cn"] = "强制开启",
+	},
+	false_override = {
+		en = "Force off",
+		ru = "Принудительно выключить",
+		["zh-cn"] = "强制关闭",
+	},
+})
+
 -- enemy type options localisations
 table.insert(localisations_to_add, {
 	enemy_type = {
@@ -990,22 +1008,22 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "全局开关敌人轮廓，可在下方单独配置各类型敌人。",
 	},
 	remove_tag_skull = {
-		en = "Remove tagged skull"
+		en = "Remove tagged skull",
 	},
 	remove_tag_skull_tooltip = {
-		en = "Toggles the 'skull' icon which appears above enemies heads when they are tagged."
+		en = "Toggles the 'skull' icon which appears above enemies heads when they are tagged.",
 	},
 	adjust_ads_opacity = {
-		en = "Adjust opacity with ADS"
+		en = "Adjust opacity with ADS",
 	},
 	adjust_ads_opacity_tooltip = {
-		en = "Allows you to apply an opacity multiplier when you are aiming down sight. Useful if you would like differing widget opacities depending on if you are aiming or not."
+		en = "Allows you to apply an opacity multiplier when you are aiming down sight. Useful if you would like differing widget opacities depending on if you are aiming or not.",
 	},
 	ads_opacity_mult = {
-		en = "ADS Opacity Multiplier"
+		en = "ADS Opacity Multiplier",
 	},
 	ads_opacity_mult_tooltip = {
-		en = "Set the opacity multiplier for when you are aiming down sight. Reduces or increases your set opacity by this multiplier. "
+		en = "Set the opacity multiplier for when you are aiming down sight. Reduces or increases your set opacity by this multiplier. ",
 	},
 	outline_tagged_enable = {
 		en = "Enable tagged enemy outline override",
@@ -2089,9 +2107,44 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "延迟血条使用彩色？",
 	},
 	hb_toggle_ghostbar_colour_tooltip = {
-		en = "Should the ghostbar use the colour of the healthbar of the enemy?\n\nIf disabled, the ghostbar will be white.",
-		ru = "Должна ли призрачная полоса использовать цвет полоски здоровья врага? Если отключено, призрачная полоса будет белой.",
-		["zh-cn"] = "延迟血条使用敌人血条颜色，关闭则为白色。",
+		en = "Should the ghostbar use the colour of the healthbar of the enemy?\n\nIf disabled, the ghostbar will use the custom colour below.",
+		ru = "Должна ли призрачная полоса использовать цвет полоски здоровья врага? Если отключено, используется настроенный цвет ниже.",
+		["zh-cn"] = "延迟血条使用敌人血条颜色，关闭则使用下方自定义颜色。",
+	},
+	hb_ghostbar_colour = {
+		en = "Ghostbar colour",
+		ru = "Цвет призрачной полосы",
+		["zh-cn"] = "延迟血条颜色",
+	},
+	hb_ghostbar_colour_R = {
+		en = "Ghostbar Colour: Red",
+		ru = "Цвет призрачной полосы: Красный",
+		["zh-cn"] = "延迟血条颜色：红",
+	},
+	hb_ghostbar_colour_G = {
+		en = "Ghostbar Colour: Green",
+		ru = "Цвет призрачной полосы: Зелёный",
+		["zh-cn"] = "延迟血条颜色：绿",
+	},
+	hb_ghostbar_colour_B = {
+		en = "Ghostbar Colour: Blue",
+		ru = "Цвет призрачной полосы: Синий",
+		["zh-cn"] = "延迟血条颜色：蓝",
+	},
+	hb_ghostbar_colour_tooltip = {
+		en = "The colour of the ghostbar when it is not using the enemy healthbar colour.\n\nValues go between 0 and 255, with 255 being the most intense and 0 being none at all.",
+		ru = "Цвет призрачной полосы, когда она не использует цвет полоски здоровья врага.\n\nЗначения от 0 до 255, где 255 — максимальная интенсивность, 0 — отсутствие цвета.",
+		["zh-cn"] = "延迟血条不使用敌人血条颜色时的自定义颜色，数值0~255。",
+	},
+	hb_ghostbar_speed = {
+		en = "Ghostbar speed",
+		ru = "Скорость призрачной полосы",
+		["zh-cn"] = "延迟血条速度",
+	},
+	hb_ghostbar_speed_tooltip = {
+		en = "How fast the ghostbar moves/shrinks after taking damage.\n\nHigher = faster, 1 = default.",
+		ru = "Как быстро призрачная полоса движется/сжимается после получения урона.\n\nБольше = быстрее, 1 = по умолчанию.",
+		["zh-cn"] = "延迟血条收缩的速度。数值越高越快，1为默认。",
 	},
 	damage_number_crit_colour = {
 		en = "Crit damage colour",
@@ -2227,6 +2280,16 @@ table.insert(localisations_to_add, {
 		en = "Displays a brief damage-per-second text element after you kill an enemy.\n\nUses the damage number duration as a timer for how long to display.",
 		ru = "Отображает краткий текстовый элемент урона в секунду (УВС) после убийства врага. Использует длительность отображения цифр урона как таймер.",
 		["zh-cn"] = "击杀敌人后短暂显示DPS，显示时长同伤害数字。",
+	},
+	widget_removal_delay = {
+		en = "Widget removal delay",
+		ru = "Задержка удаления виджета",
+		["zh-cn"] = "界面移除延迟",
+	},
+	widget_removal_delay_tooltip = {
+		en = "Keeps the full enemies improved widget (healthbar, markers and debuffs) on screen for a short time after an enemy dies, instead of removing it instantly.\n\nSet to 0 to disable. When Show DPS is enabled the widget already lingers for the damage number duration; this adds a minimum linger time on top of that.",
+		ru = "Оставляет полный виджет Enemies Improved (полоса здоровья, маркеры и ослабления) на экране на короткое время после смерти врага, вместо мгновенного удаления.\n\nУстановите 0, чтобы отключить. При включённом Показывать УВС виджет и так задерживается на время отображения цифр урона; это добавляет минимальное время задержки сверх него.",
+		["zh-cn"] = "敌人死亡后，让完整界面（血条、标记和减益）短暂保留，而不是立即消失。设为0即禁用。开启每秒伤害时界面本就会延长显示，此项在此基础上再叠加最短保留时间。",
 	},
 	damage_number_scale = {
 		en = "Damage number scale",
@@ -2437,12 +2500,12 @@ table.insert(localisations_to_add, {
 		ru = "Включает позиционирование метки ослаблений. При включении ослабления отображаются в центре модели врага, что облегчает отслеживание, но может мешать. При отключении ослабления отображаются рядом с полоской здоровья над головой врага. Переопределения на вкладке групповых/индивидуальных настроек принудительно включают эту опцию для конкретных врагов, поэтому отключите глобальную опцию, чтобы они работали.",
 		["zh-cn"] = "开启：减益显示在敌人身体中央；关闭：显示在头顶血条旁。",
 	},
-	debuff_horde_enable = {
+	debuff_horde_global_enable = {
 		en = "Enable debuffs for horde enemies?",
 		ru = "Включить ослабления для орды врагов?",
 		["zh-cn"] = "尸潮怪显示减益",
 	},
-	debuff_horde_enable_tooltip = {
+	debuff_horde_global_enable_tooltip = {
 		en = "Toggle to show debuffs for horde enemies.\nWarning: This can have a hit to performance if staring directly at a large group of horde enemies.",
 		ru = "Включает отображение ослаблений для орды врагов. Внимание: может снизить производительность при взгляде на большую группу орды врагов.",
 		["zh-cn"] = "为尸潮小怪显示减益效果。",
@@ -2749,15 +2812,20 @@ table.insert(localisations_to_add, {
 		ru = "Сбросить настройки для типа '_type_' к значениям по умолчанию.",
 		["zh-cn"] = "重置_type_类型的设置为默认值。",
 	},
+	reset_all_to_default_message = {
+		en = "Successfully reset all of Enemies Improved's settings to their defaults, including all overrides.",
+		ru = "Все настройки Enemies Improved успешно сброшены к значениям по умолчанию, включая все переопределения.",
+		["zh-cn"] = "已成功将 Enemies Improved 的所有设置（包括全部覆盖设置）重置为默认值。",
+	},
 	reset_type_to_default = {
 		en = "{#color(" .. colours.subtitle .. ")}Warning: {#reset()}Reset to defaults",
 		ru = "{#color(" .. colours.subtitle .. ")}Внимание:{#reset()} Сбросить настройки",
 		["zh-cn"] = "{#color(" .. colours.subtitle .. ")}警告：{#reset()}恢复默认设置",
 	},
 	reset_type_to_default_tooltip = {
-		en = "Reset all enemy type specific settings to their default values.\n\nNote: This only affects the enemy type selected above.",
-		ru = "Сбросить все настройки для выбранного типа врага к значениям по умолчанию. Влияет только на выбранный тип.",
-		["zh-cn"] = "将当前选中敌人类型的所有设置重置为默认。",
+		en = "Reset all override settings for the enemy type selected above to their default values.\n\nNote: This only affects the enemy type selected above. Use DMF's reset to default to reset everything.",
+		ru = "Сбросить все настройки выбранного выше типа врага к значениям по умолчанию.\n\nПримечание: это влияет только на выбранный тип. Для сброса всех настроек используйте «Сбросить настройки» DMF.",
+		["zh-cn"] = "将上方选中敌人类型的所有覆盖设置重置为默认值。\n\n注意：仅影响上方选中的敌人类型。若要重置全部，请使用 DMF 的恢复默认设置。",
 	},
 
 	-- outlines
@@ -2767,9 +2835,9 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "启用轮廓",
 	},
 	outline_type_enable_tooltip = {
-		en = "Toggle outlines for your selected enemy type/class",
-		ru = "Включить/выключить контуры для выбранного типа/класса врага.",
-		["zh-cn"] = "为当前选中敌人类型开启/关闭轮廓。",
+		en = "Force outlines on/off for your selected enemy type/class, or follow the global outline toggle.",
+		ru = "Принудительно включить/выключить контуры для выбранного типа/класса врага или следовать глобальной настройке.",
+		["zh-cn"] = "为当前选中敌人类型强制开启/关闭轮廓，或跟随全局轮廓开关。",
 	},
 
 	outline_type_colour = {
@@ -2806,9 +2874,9 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "启用血条",
 	},
 	healthbar_type_enable_tooltip = {
-		en = "Toggle healthbars for your selected enemy type/class",
-		ru = "Включить/выключить полоски здоровья для выбранного типа/класса врага.",
-		["zh-cn"] = "为当前选中敌人类型开启/关闭血条。",
+		en = "Force healthbars on/off for your selected enemy type/class, or follow the global healthbar toggle.",
+		ru = "Принудительно включить/выключить полоски здоровья для выбранного типа/класса врага или следовать глобальной настройке.",
+		["zh-cn"] = "为当前选中敌人类型强制开启/关闭血条，或跟随全局血条开关。",
 	},
 	healthbar_type_always_show = {
 		en = "Always show healthbar?",
@@ -2909,9 +2977,9 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "启用减益显示？",
 	},
 	debuff_type_enable_tooltip = {
-		en = "Toggle debuffs for your selected enemy type/class",
-		ru = "Включить/выключить ослабления для выбранного типа/класса врага.",
-		["zh-cn"] = "为当前选中的敌人分类开启或关闭减益显示。",
+		en = "Force debuffs on/off for your selected enemy type/class, or follow the global debuff toggle.",
+		ru = "Принудительно включить/выключить ослабления для выбранного типа/класса врага или следовать глобальной настройке.",
+		["zh-cn"] = "为当前选中的敌人分类强制开启/关闭减益显示，或跟随全局减益开关。",
 	},
 	healthbar_type_y_offset = {
 		en = "Healthbar Y offset (Enemy Type Specific)",
@@ -2950,14 +3018,14 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "分组标记覆盖",
 	},
 	marker_type_enable = {
-		en = "Enable markers?",
-		ru = "Включить маркеры?",
-		["zh-cn"] = "启用标记",
+		en = "Overhead markers override?",
+		ru = "Переопределение маркеров над головой?",
+		["zh-cn"] = "覆盖头顶标记？",
 	},
 	marker_type_enable_tooltip = {
-		en = "Toggle markers for your selected enemy type",
-		ru = "Включить/выключить маркеры для выбранного типа врага.",
-		["zh-cn"] = "开关当前选中敌人类型的头顶标记。",
+		en = "Override overhead markers for your selected enemy type. 'Force on' always shows them, 'Force off' always hides them, 'Follow global toggle' uses the global horde/non-horde marker toggles.",
+		ru = 'Переопределите маркеры над головой для выбранного типа врага. "Принудительно включить" всегда показывает их, "Принудительно выключить" всегда скрывает, "Следовать глобальному переключателю" использует глобальные переключатели маркеров.',
+		["zh-cn"] = '为选中的敌人类型覆盖头顶标记。"强制开启"始终显示，"强制关闭"始终隐藏，"跟随全局开关"使用全局标记开关。',
 	},
 })
 
@@ -3000,18 +3068,18 @@ table.insert(localisations_to_add, {
 	},
 	healthbar_individual_enable_tooltip = {
 		en = "Toggle healthbar colour overriding for your selected enemy",
-		ru = "Включите переопределение цвета полоски здоровья для выбранного врага.",
+		ru = "Включите переопределен��е цвета полоски здоровья для выбранного врага.",
 		["zh-cn"] = "为选中敌人覆盖血条颜色。",
 	},
 	healthbar_individual_force = {
-		en = "Force healthbar on?",
-		ru = "Принудительно включить полоску?",
-		["zh-cn"] = "强制显示血条？",
+		en = "Force healthbar on/off?",
+		ru = "Принудительно включить/выключить полоску?",
+		["zh-cn"] = "强制开/关血条？",
 	},
 	healthbar_individual_force_tooltip = {
-		en = "When enabled, the healthbar will always be shown for this enemy, even if the enemy type group has healthbars disabled.",
-		ru = "При включении полоска здоровья всегда будет отображаться для этого врага, даже если в группе типа она отключена.",
-		["zh-cn"] = "开启后该敌人始终显示血条，即使其类型分组已禁用血条。",
+		en = "Force this enemy's healthbar on/off, or follow the type/global healthbar toggle. 'Force on' shows it even when the group is disabled; 'Force off' always hides it.",
+		ru = "Принудительно включить/выключить полоску здоровья для этого врага или следовать настройкам типа/глобальным. «Включено» показывает её даже при отключённой группе; «выключено» всегда скрывает.",
+		["zh-cn"] = "强制开启/关闭该敌人的血条，或跟随分类/全局血条开关。“强制开启”在分组禁用时仍显示；“强制关闭”始终隐藏。",
 	},
 	healthbar_individual_always_show = {
 		en = "Always show healthbar?",
@@ -3049,14 +3117,14 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "设置���敌人专属血条颜色，数值0~255。",
 	},
 	outline_individual_enable = {
-		en = "Enable outline override?",
-		ru = "Включить переопределение контура?",
-		["zh-cn"] = "覆盖轮廓设置",
+		en = "Force outline on/off?",
+		ru = "Принудительно включить/выключить контур?",
+		["zh-cn"] = "强制开/关轮廓？",
 	},
 	outline_individual_enable_tooltip = {
-		en = "Toggle outline overriding for your selected enemy. Note: Only enables or changes colours, disabling will not override the group settings.",
-		ru = "Включает переопределение контура для выбранного врага. Примечание: только включение или изменение цвета; отключение не переопределяет групповые настройки.",
-		["zh-cn"] = "为选中敌人覆盖轮廓设置，仅支持开启/改色。",
+		en = "Force this enemy's outline on/off, or follow the category/global outline setting. 'Force on' shows the outline even if the category is disabled, using the enemy's individual colour; 'Force off' always hides it. The global 'Enable enemy outlines' master switch still applies.",
+		ru = "Принудительно включить/выключить контур для этого врага или следовать настройкам категории/глобальным. «Включено» показывает контур, даже если категория отключена, используя индивидуальный цвет врага; «выключено» всегда скрывает его. Глобальный переключатель «Включить контуры врагов» всё равно действует.",
+		["zh-cn"] = "强制开启/关闭该敌人的轮廓，或跟随分类/全局轮廓设置。“强制开启”会使用该敌人的专属颜色显示轮廓，即使分类已禁用；“强制关闭”始终隐藏。全局“启用敌人轮廓”总开关仍然有效。",
 	},
 	outline_individual_colour = {
 		en = "Outline colour (Enemy Specific)",
@@ -3089,9 +3157,9 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "覆盖头顶标记",
 	},
 	markers_individual_toggle_tooltip = {
-		en = "Toggle the overhead markers overriding for your selected enemy. This will take effect whether the global overhead markers are enabled or not. To allow only specific enemies to have the overhead markers.",
-		ru = "Включает/выключает маркеры над головой для выбранного врага, независимо от глобальной настройки. Позволяет показывать маркеры только для определённых врагов.",
-		["zh-cn"] = "为选定敌人单独强制开关头顶标记，不受全局标记总控影响，可单独指定特定敌人显示标记",
+		en = "Override the overhead markers for your selected enemy. 'Force on' always shows them, 'Force off' always hides them, 'Follow global toggle' uses the global horde/non-horde marker toggles. This individual override takes priority over the group override above.",
+		ru = 'Переопределите маркеры над головой для выбранного врага. "Принудительно включить" всегда показывает их, "Принудительно выключить" всегда скрывает, "Следовать глобальному переключателю" использует глобальные переключатели. Индивидуальная настройка имеет приоритет над групповой.',
+		["zh-cn"] = '为选中敌人覆盖头顶标记。"强制开启"始终显示，"强制关闭"始终隐藏，"跟随全局开关"使用全局标记开关。此单独设置优先于上面的分组设置。',
 	},
 	debuff_individual_enable = {
 		en = "Toggle debuffs override?",
@@ -3099,9 +3167,9 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "覆盖减益设置",
 	},
 	debuff_individual_enable_tooltip = {
-		en = "Toggle the debuff icons overriding for your selected enemy. This will take effect whether the global debuff icons are enabled or not. To allow only specific enemies to have the debuff icons.",
-		ru = "Включает/выключает иконки ослаблений для выбранного врага, независимо от глобальной настройки. Позволяет показывать иконки только для определённых врагов.",
-		["zh-cn"] = "为选定敌人单独强制开关减益图标，不受全局减益图标总控影响，可单独指定特定敌人显示减益图标。",
+		en = "Force debuff icons on/off for your selected enemy, or follow the type/global debuff toggle. Useful for showing debuffs on only specific enemies.",
+		ru = "Принудительно включить/выключить иконки ослаблений для выбранного врага или следовать настройкам типа/глобальным. Удобно для показа ослаблений только у определённых врагов.",
+		["zh-cn"] = "为选定敌人强制开启/关闭减益图标，或跟随分类/全局减益开关。适合只为特定敌人显示减益。",
 	},
 	distance_individual_enable = {
 		en = "Override draw distance?",
@@ -3299,6 +3367,51 @@ table.insert(localisations_to_add, {
 		ru = "Настройки полосок для орды",
 		["zh-cn"] = "尸潮怪血条自定义设置",
 	},
+	healthbar_weakened_settings = {
+		en = "Weakened Boss Healthbar Settings",
+		ru = "Настройки полоски ослабленного босса",
+		["zh-cn"] = "被削弱首领血条设置",
+	},
+	healthbar_weakened_enable = {
+		en = "Colour weakened bosses?",
+		ru = "Окрашивать ослабленных боссов?",
+		["zh-cn"] = "标记被削弱的首领？",
+	},
+	healthbar_weakened_enable_tooltip = {
+		en = "Overrides the healthbar colour of weakened bosses with the colour set below.\n\nA weakened boss spawns with reduced max health (shown with the game's \"weakened\" name prefix).",
+		ru = "Переопределяет цвет полоски здоровья ослабленных боссов на указанный ниже цвет.\n\nОслабленный босс появляется с уменьшенным запасом здоровья (также отображается игровая приставка «ослабленный» к имени).",
+		["zh-cn"] = "用下方设置的颜色覆盖被削弱首领的血条颜色。\n\n被削弱的首领以较低最大生命值生成（游戏会为其名字加上「已削弱」前缀）。",
+	},
+	healthbar_weakened_colour = {
+		en = "Weakened colour",
+		ru = "Цвет для ослабленных",
+		["zh-cn"] = "被削弱颜色",
+	},
+	healthbar_weakened_colour_R = {
+		en = "Weakened Colour: Red",
+		ru = "Цвет для ослабленных: Красный",
+		["zh-cn"] = "被削弱颜色：红",
+	},
+	healthbar_weakened_colour_G = {
+		en = "Weakened Colour: Green",
+		ru = "Цвет для ослабленных: Зелёный",
+		["zh-cn"] = "被削弱颜色：绿",
+	},
+	healthbar_weakened_colour_B = {
+		en = "Weakened Colour: Blue",
+		ru = "Цвет для ослабленных: Синий",
+		["zh-cn"] = "被削弱颜色：蓝",
+	},
+	healthbar_weakened_colour_tooltip = {
+		en = "The colour of the healthbar for weakened bosses.\n\nValues go between 0 and 255, with 255 being the most intense and 0 being none at all.",
+		ru = "Цвет полоски здоровья ослабленных боссов.\n\nЗначения от 0 до 255, где 255 — максимальная интенсивность, 0 — отсутствие цвета.",
+		["zh-cn"] = "被削弱首领的血条颜色，数值0~255。",
+	},
+	weakened_name_suffix = {
+		en = "(Weakened)",
+		ru = "(ослаблен)",
+		["zh-cn"] = "（已削弱）",
+	},
 	debuff_customisation_settings = {
 		en = "Debuff Customisation Settings",
 		ru = "Настройки внешнего вида ослаблений",
@@ -3370,31 +3483,16 @@ local apply_colours = function()
 			end
 		end
 
-		-- apply border colours
-		if key == "Gold" or key == "Silver" or key == "Steel" or key == "Tarnished" then
-			for language, text in next, values do
-				local argb = mod.lookup_border_color(key)
-
-				if argb ~= nil then
-					local temp = apply_color_to_text(key, argb[2], argb[3], argb[4])
-
-					if mod.localisation[temp] == nil then
-						mod.localisation[temp] = {}
-						mod.localisation[temp][language] = temp
-					else
-						mod.localisation[temp][language] = temp
-					end
-				end
-			end
-		end
-
 		-- adjust tooltip text opacity
 		if string.find(key, "_tooltip") then
 			for language, text in next, values do
 				local rgb = { 144, 155, 136 }
 
 				if rgb ~= nil then
-					local text = apply_color_to_text(text, rgb[1], rgb[2], rgb[3])
+					-- Strip any colour tags applied by a previous pass, otherwise every
+					-- call wraps the already-wrapped string again and grows it forever.
+					local clean = string.gsub(text, "{#.-}", "")
+					local text = apply_color_to_text(clean, rgb[1], rgb[2], rgb[3])
 
 					if mod.localisation[key] == nil then
 						mod.localisation[key] = {}

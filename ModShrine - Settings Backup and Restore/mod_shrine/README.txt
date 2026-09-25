@@ -1,6 +1,27 @@
-ModShrine v0.5.5
-=================
+ModShrine v0.5.6
+===========================
 
+
+V0.5.6 UPDATE
+=============
+Architecture cleanup, Snapshot Change Details, UI polish, and stronger restore verification.
+
+This release keeps the validated snapshot engine intact while improving maintainability, visibility, and restore verification.
+Latest Snapshot Changes, tooltip edge clamping, friendly dynamic mod names, and
+Known Good Comparison presentation are unchanged.
+
+The restore verifier now treats every watcher SUCCESS as provisional during
+title/boot initialization, even if the early file bytes match perfectly. Final
+verification waits for an explicit settled StateMainMenu or initialized
+Mourningstar GameplayStateRun signal, then classifies the restored settings as
+RAW_MATCH, SEMANTIC_MATCH, or POST_LAUNCH_CHANGED. This prevents a restore from
+being declared successful before DMF/mod startup has finished rewriting values.
+
+Step 4 uses the clearer label: Hold STAGE RESTORE - APPLIES AFTER EXIT.
+
+No snapshot format, Known Good creation path, restore merge rules, detached
+watcher copy/fc behavior, pre-restore guard, retention, archive format, or
+no-change fast-path safety rule changed.
 
 V0.5.5 UPDATE
 =============

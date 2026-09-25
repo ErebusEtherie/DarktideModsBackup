@@ -13,7 +13,7 @@ local CAPTION_SIZE = 13
 
 local LABEL_COL_W = C.PANEL.LABEL_COL_W
 
-local LINE_H = 20
+local LINE_H = 24
 local INDICATOR = 12
 
 local CAPTION_GAP = 5

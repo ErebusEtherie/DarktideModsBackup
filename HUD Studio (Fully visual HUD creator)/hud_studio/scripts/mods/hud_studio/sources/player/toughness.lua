@@ -12,17 +12,18 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Field = {
 	fields = {
 		status = {
-			toughness_broken = DataTypes.field("boolean", "[true/false] whether toughness is currently broken (0)"),
-			toughness = DataTypes.field("number", "[0..n] current toughness, combined gold and blue"),
-			toughness_regular = DataTypes.field("number", "[0..n] current regular (blue) toughness"),
-			toughness_regular_max = DataTypes.field("number", "[0..n] maximum regular (blue) toughness"),
-			toughness_regular_percent = DataTypes.field("number", "[0..100] % current regular (blue) toughness"),
-			toughness_gold = DataTypes.field("number", "[0..n] current golden toughness"),
+			toughness_broken = DataTypes.field("boolean", "whether toughness is currently broken (0)"),
+			toughness = DataTypes.field("number", "current toughness, combined gold and blue"),
+			toughness_regular = DataTypes.field("number", "current regular (blue) toughness"),
+			toughness_regular_max = DataTypes.field("number", "maximum regular (blue) toughness"),
+			toughness_regular_percent = DataTypes.field("%", "% current regular (blue) toughness"),
+			toughness_gold = DataTypes.field("number", "current golden toughness"),
 			toughness_percent = DataTypes.field(
-				"number",
-				"[0..100+n] % current toughness relative to maximum regular (blue) toughness"
+				"%",
+				"% current toughness relative to maximum regular (blue) toughness",
+				"[0..100+n] "
 			),
-			has_golden_toughness = DataTypes.field("boolean", "[true/false] whether golden toughness is active"),
+			has_golden_toughness = DataTypes.field("boolean", "whether golden toughness is active"),
 		},
 	},
 	write = function(values, player, unit)

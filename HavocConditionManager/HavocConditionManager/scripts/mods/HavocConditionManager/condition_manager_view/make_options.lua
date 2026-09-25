@@ -1,7 +1,10 @@
 local mod = get_mod("HavocConditionManager")
 local base_mod = get_mod("SoloPlay")
-local SoloPlaySettings = base_mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/SoloPlaySettings")
-mod.extend_condition_settings(SoloPlaySettings)
+local SoloPlaySettings = mod._condition_ui_settings
+if not SoloPlaySettings then
+	SoloPlaySettings = base_mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/SoloPlaySettings")
+	mod.extend_condition_settings(SoloPlaySettings)
+end
 local HavocConditions = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/havoc_conditions")
 
 local make_options = {}

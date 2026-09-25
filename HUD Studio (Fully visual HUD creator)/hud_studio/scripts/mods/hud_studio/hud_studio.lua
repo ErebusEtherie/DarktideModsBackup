@@ -1,6 +1,13 @@
 ---@class mod : DL_Mod
 local mod = get_mod("hud_studio")
 
+mod.blocks_panel_mod_headline = "HUD Studio"
+
+if mod.get_metadata then
+	mod.mod_version = mod:get_metadata("version")
+	mod.blocks_panel_mod_headline = (mod.blocks_panel_mod_headline .. " " .. mod:get_metadata("version"))
+end
+
 mod.bootstrap.script_phase()
 
 ---@param status string      "enter" or "exit"

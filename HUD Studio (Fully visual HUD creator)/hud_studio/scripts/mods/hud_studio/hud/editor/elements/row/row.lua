@@ -113,8 +113,7 @@ function Row.draw(d, x, row_y, w, z, opts)
 			swatch_x + GEO.SWATCH_SIZE / 2 - FOLDER_HALF,
 			swatch_y + GEO.SWATCH_SIZE / 2 - FOLDER_HALF + 2,
 			z,
-			false,
-			nil,
+			not opts.folder.is_trash,
 			opts.folder.open
 		)
 	elseif opts.swatch then
@@ -184,7 +183,7 @@ function Row.draw(d, x, row_y, w, z, opts)
 					chip.color or COLOR.CHIP,
 					LABEL_FONT
 				)
-				if chip.tooltip and CursorState.test(d, chip.id, cr.x, cr.y, cr.w, cr.h) then
+				if chip.tooltip and CursorState.test(d, chip.id, cr.x, cr.y, cr.w, cr.h, z) then
 					Tooltip.draw(d, chip.tooltip)
 				end
 			end

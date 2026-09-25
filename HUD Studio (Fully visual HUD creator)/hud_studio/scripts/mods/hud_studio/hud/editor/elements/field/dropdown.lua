@@ -10,6 +10,7 @@ local Format = mod:core(mod.editor_format, "hud/editor/format")
 local PanelBody = mod:core(mod.panel_body_component, "hud/editor/elements/panel/panel_body")
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/text_metrics")
 local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 
 local COLOR = C.COLOR
 local DROPDOWN_COLOR = {
@@ -22,8 +23,8 @@ local FONT = mod.dl.fonts.validated("proxima_nova_medium")
 local FONT_SECTION = mod.dl.fonts.validated("proxima_nova_bold")
 local CONTROL_SIZE = 14
 local MAX_Y_ADD = 75
-local OPTION_H = PANEL.DROPDOWN_OPTION_H
-local MAX_VISIBLE = PANEL.DROPDOWN_MAX_VISIBLE
+local OPTION_H = 22
+local MAX_VISIBLE = 12
 local TEXT_PAD = 6
 
 local TRIGGER_FIT_PAD = 14
@@ -31,17 +32,13 @@ local CHILD_INDENT = 18
 local SCROLLBAR_W = 3 
 local TREE_COLOR = { 255, 120, 120, 120 } 
 local CARET_CELL = 18 
-local POPUP_EXTRA_W = 46 
+local POPUP_EXTRA_W = 60 
 local SEARCH_H = 26 
-local SEARCH_PAD = 3 
-local RESOLUTION_LOOKUP = rawget(_G, "RESOLUTION_LOOKUP")
+local SEARCH_PAD = 3
 
-local function design_screen()
-	local inv = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.inverse_scale) or 1
-	local screen_w = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.width) or 1920
-	local screen_h = (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.height) or 1080
-	return screen_w * inv, screen_h * inv
-end
+local design_screen = HudScale.screen
+
+local _fonts = mod.dl.fonts.reg
 
 local Dropdown = {}
 
@@ -143,7 +140,7 @@ function Dropdown.filter(options, query)
 		if Dropdown.is_group(option) then
 			group_text = tostring(option.text)
 		elseif Dropdown.is_selectable(option) then
-			local label = (option.child and group_text) and (group_text .. "  " .. tostring(option.text))
+			local label = (option.child and group_text) and (group_text .. "  " .. tostring(option.text))
 				or tostring(option.text)
 			if label:lower():find(needle, 1, true) then
 				matches[#matches + 1] = { value = option.value, text = label }
@@ -301,26 +298,37 @@ function Dropdown.row_indent(option)
 	return 0
 end
 
-function Dropdown.draw(d, ctrl, parts, open, hovered, z)
+function Dropdown.draw(d, ctrl, parts, open, hovered, z, opts)
+	opts = opts or {}
 	local box, arrow = parts.box, parts.arrow
-	d:field_outline(box.x, box.y, box.x + box.w, box.y + box.h, z)
-	d:rect(box.x, box.y, z, box.w, box.h, (open or hovered) and COLOR.CTRL_BG_HOVER or COLOR.CTRL_BG)
+	if not opts.no_outline then
+		d:field_outline(box.x, box.y, box.x + box.w, box.y + box.h, z)
+	end
+	d:rect(
+		box.x,
+		box.y,
+		z,
+		box.w,
+		box.h,
+		(open or hovered) and (opts.bg_hover or COLOR.CTRL_BG_HOVER) or (opts.bg or COLOR.CTRL_BG)
+	)
 
+	local text = Dropdown.selected_text(ctrl)
 	d:text_left_fit(
-		Dropdown.selected_text(ctrl),
+		text,
 		CONTROL_SIZE,
-		box.x + 4,
+		box.x + 6,
 		box.y,
 		z + 1,
 		box.w - arrow.w - 6,
 		box.h,
 		COLOR.CTRL_TEXT,
-		FONT,
+		_fonts[text] or FONT,
 		nil,
 		TRIGGER_FIT_PAD
 	)
-	d:rect(arrow.x, arrow.y, z + 1, arrow.w, arrow.h, COLOR.STEP_BG)
-	d:text_center("v", CONTROL_SIZE, arrow.x, arrow.y, z + 2, arrow.w, arrow.h, COLOR.STEP_TEXT, FONT)
+	d:rect(arrow.x, arrow.y, z + 1, arrow.w, arrow.h, opts.bg or COLOR.STEP_BG)
+	d:text_center("", CONTROL_SIZE - 1, arrow.x, arrow.y - 1, z + 2, arrow.w, arrow.h, COLOR.DROPDOWN_CARET, FONT)
 end
 
 local function draw_section_tree(d, oy, gutter_x, z, row_h)
@@ -329,7 +337,7 @@ end
 
 local function draw_child_tree(d, oy, gutter_x, z, last, row_h)
 	local half_h = (row_h or OPTION_H) / 2
-	local half_w = CHILD_INDENT / 2
+	local half_w = CHILD_INDENT / 2 - 2
 	local mid_x = gutter_x + half_w
 	d:rect(mid_x, oy + half_h, z, half_w, 1, TREE_COLOR) 
 	d:rect(mid_x, oy, z, 1, half_h, TREE_COLOR) 
@@ -349,7 +357,8 @@ function Dropdown.draw_popup(
 	selected_index,
 	max_count,
 	state,
-	search
+	search,
+	opts
 )
 	scroll = scroll or 0
 	local count = #options
@@ -359,10 +368,12 @@ function Dropdown.draw_popup(
 	if state then
 		state.row_h = heights
 	end
+	box.x = box.x + (opts and opts.no_outline and 1 or 0)
 	local pr = Dropdown.popup_rect(box, count, max_count, heights, search ~= nil)
 
 	PanelBody.draw(d, pr, pr.h, z, {
 		full = true,
+		shadow_alpha = 20,
 	})
 
 	if search then
@@ -370,7 +381,7 @@ function Dropdown.draw_popup(
 		TextInput.draw(d, search.ctrl, sr, search.focused, false, z + 1)
 		if search.ctrl.get() == "" then
 			d:text_left(
-				mod:localize("dropdown_search_hint"),
+				mod:localize("text_inputsearch_hint"),
 				CONTROL_SIZE,
 				sr.x + 4,
 				sr.y,
@@ -389,12 +400,14 @@ function Dropdown.draw_popup(
 		local i = row.index
 		local option = options[i]
 		local oy = pr.y + pr.rows_y + row.y
+
 		if hover_index == i and not Dropdown.is_section(option) then
 			d:rect(pr.x, oy, z + 1, pr.w, row.h, DROPDOWN_COLOR.DROPDOWN_OPTION_HOVER)
 		elseif selected_index == i then
 
 			d:rect(pr.x, oy, z + 1, pr.w, row.h, DROPDOWN_COLOR.DROPDOWN_OPTION_SELECTED)
 		end
+
 		local indent = Dropdown.row_indent(option)
 		if Dropdown.is_section(option) then
 			draw_section_tree(d, oy, pr.x + TEXT_PAD, z + 2, row.h)
@@ -425,7 +438,7 @@ function Dropdown.draw_popup(
 			pr.w - TEXT_PAD * 2 - indent,
 			row.h,
 			text_color,
-			option.section and FONT_SECTION or FONT
+			option.section and FONT_SECTION or _fonts[option.text] or FONT
 		)
 	end
 

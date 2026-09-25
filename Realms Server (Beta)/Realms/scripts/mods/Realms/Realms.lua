@@ -129,6 +129,10 @@ mod:hook(MultiplayerSessionManager, "boot_singleplayer_session", function (func,
 	return Session.replace_singleplayer_boot(self, func)
 end)
 
+mod:hook(CLASS.SingleplayerSessionBoot, "state", function (func, self)
+	return Session.singleplayer_boot_state(self, func(self))
+end)
+
 mod:hook(MultiplayerSessionManager, "party_immaterium_join_server", function (func, self, ...)
 	local session = func(self, ...)
 
@@ -257,6 +261,12 @@ mod:hook(CLASS.StateMainMenu, "update", function (func, self, main_dt, main_t)
 	end
 
 	return func(self, main_dt, main_t)
+end)
+
+mod:hook(CLASS.StateLoading, "on_enter", function (func, self, parent, params, creation_context)
+	Session.local_loading_started(params)
+
+	return func(self, parent, params, creation_context)
 end)
 
 mod.update = function ()

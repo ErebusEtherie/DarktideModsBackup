@@ -91,14 +91,21 @@ function News.maybe_intercept_editor()
 	end
 
 	News.open(function()
-		mod:toggle_editor(true)
+		mod:toggle_editor(true, true)
 	end)
 
 	return true
 end
 
 function mod.toggle_news(self, is_pressed)
-	if is_pressed == false then
+	local chat_is_open = Managers.ui and Managers.ui.chat_using_input and Managers.ui:chat_using_input()
+
+	if chat_is_open then
+
+		News.close()
+	end
+
+	if is_pressed == false or chat_is_open then
 		return
 	end
 

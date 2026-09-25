@@ -13,7 +13,7 @@ Visibility.FIELD = "visible"
 
 Visibility.PLAYERS_FIELD = "players"
 
-Visibility.BLOCK_SCOPE = { "sources", "state", "block", "t", "dt" }
+Visibility.BLOCK_SCOPE = { "sources", "my", "state", "block", "t", "dt" }
 
 Visibility.DEFAULT_MODE = "conditions"
 
@@ -23,7 +23,26 @@ Visibility.PLAYER_CHECKS = {
 	{ value = "alive", text = mod:localize("visibility_option_alive"), field = "state.alive" },
 	{ value = "dead", text = mod:localize("visibility_option_dead"), field = "state.dead" },
 	{ value = "in_party", text = mod:localize("visibility_option_in_party"), field = "state.in_party" },
+
+	{
+		value = "spectating",
+		text = mod:localize("visibility_option_spectating"),
+		field = "state.spectating",
+		slot = 1,
+	},
 }
+
+local checks_for_slot = {}
+for slot = 1, Visibility.PLAYER_COUNT do
+	local items = {}
+	for i = 1, #Visibility.PLAYER_CHECKS do
+		local check = Visibility.PLAYER_CHECKS[i]
+		if check.slot == nil or check.slot == slot then
+			items[#items + 1] = check
+		end
+	end
+	checks_for_slot[slot] = items
+end
 
 function Visibility.player_id(slot)
 	return "player_" .. slot
@@ -295,10 +314,21 @@ function Visibility.player_checklists(carrier)
 	local rows = {}
 	for slot = 1, Visibility.PLAYER_COUNT do
 		local player_id = Visibility.player_id(slot)
+		local label = mod:localize("data_source_player_" .. slot)
 		rows[slot] = {
 			kind = "checklist",
-			left_label = "Player " .. slot,
-			items = Visibility.PLAYER_CHECKS,
+			left_label = label,
+
+			quick = {
+				key = player_id,
+				label = label,
+				active = function()
+					local players = carrier[Visibility.PLAYERS_FIELD]
+					local row = players and players[player_id]
+					return row ~= nil and next(row) ~= nil
+				end,
+			},
+			items = checks_for_slot[slot],
 			is_on = function(check_id)
 				return Visibility.player_check(carrier, player_id, check_id)
 			end,
@@ -308,6 +338,64 @@ function Visibility.player_checklists(carrier)
 		}
 	end
 	return rows
+end
+
+local revealed = setmetatable({}, { __mode = "k" })
+
+local QUICK_MENU_W = 140
+
+function Visibility.quick_conditions(carrier, candidates)
+	local function is_shown(quick)
+		if quick.active() then
+			return true
+		end
+		local set = revealed[carrier]
+		return set ~= nil and set[quick.key] == true
+	end
+
+	for i = 1, #candidates do
+		local quick = candidates[i].quick
+		candidates[i].hidden = function()
+			return not is_shown(quick)
+		end
+	end
+
+	return {
+
+		kind = "button",
+		action = "open_menu",
+		width = QUICK_MENU_W,
+		text = mod:localize("quick_conditions"),
+		button_opts = {
+			tooltip = mod:localize("quick_conditions_tooltip"),
+		},
+
+		no_undo = true,
+
+		get = function()
+			return nil
+		end,
+		set = function(key)
+			local set = revealed[carrier]
+			if not set then
+				set = {}
+				revealed[carrier] = set
+			end
+			set[key] = (not set[key]) or nil
+		end,
+
+		options = function()
+			local options = {}
+			for i = 1, #candidates do
+				local quick = candidates[i].quick
+				options[i] = {
+					value = quick.key,
+					text = is_shown(quick) and mod:localize("quick_condition_shown", quick.label) or quick.label,
+				}
+			end
+			return options
+		end,
+	}
 end
 
 mod.hud_studio_visibility = Visibility

@@ -13,6 +13,9 @@ mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/custom_talents
 -- register with the shared single-hook dispatcher (realms_profile_hooks.lua),
 -- which runs the weapon rebuild before the talent transform.
 mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/weapon_catalog_sync")
+-- One host-authoritative transaction now owns equipment, local item catalog,
+-- native talents and custom talents as a single committed BD.
+mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/loadout_transaction")
 -- Display-only patch for the Realms preparation page (local row shows the
 -- saved Realms loadout instead of the live profile that temporarily holds the
 -- official loadout). Never touches the profile pipeline.
@@ -34,6 +37,7 @@ end
 component.update = function(dt)
     if mod:is_enabled() then
         mod.update_custom_talents(dt)
+        if mod.update_loadout_transaction then mod.update_loadout_transaction(dt) end
         if mod.update_weapon_catalog_sync then mod.update_weapon_catalog_sync(dt) end
         if mod.update_preparation_loadout_display then mod.update_preparation_loadout_display(dt) end
         if mod._realms_inspect_update then mod._realms_inspect_update(dt) end
@@ -76,6 +80,7 @@ component.on_game_state_changed = function(status, state_name)
     end
 end
 component.on_disabled = function()
+    if mod.cleanup_loadout_transaction then mod.cleanup_loadout_transaction(true) end
     mod.cleanup_custom_talents(true)
     mod.weapon_catalog_sync_cleanup(true)
 end

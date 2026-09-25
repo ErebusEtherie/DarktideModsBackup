@@ -8,6 +8,7 @@ end
 local NodeTypes = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local C = mod:core(mod.editor_constants, "hud/editor/constants")
 local Session = mod:core(mod.hud_studio_session, "document/session")
+local Block = mod:core(mod.hud_studio_block, "blocks/block")
 
 ---@param node Node
 ---@return string
@@ -51,8 +52,14 @@ local function node_bounds(block, node, dcx, dcy, scale)
 	local inner = scale * Session.scale_of(block)
 	local boff = block.offset or { 0, 0 }
 	local noff = node.offset or { 0, 0 }
-	local nx = dcx + (boff[1] or 0) * scale + (noff[1] or 0) * inner
-	local ny = dcy + (boff[2] or 0) * scale + (noff[2] or 0) * inner
+
+	local shift_x, shift_y = Session.shift_of(block)
+
+	local anchor_x, anchor_y = Block.scale_anchor_offset(block, Session.scale_of(block))
+
+	local node_shift_x, node_shift_y = Session.node_shift_of(node)
+	local nx = dcx + ((boff[1] or 0) + shift_x + anchor_x) * scale + ((noff[1] or 0) + node_shift_x) * inner
+	local ny = dcy + ((boff[2] or 0) + shift_y + anchor_y) * scale + ((noff[2] or 0) + node_shift_y) * inner
 	local w, h = node_extent(node)
 	w, h = w * inner, h * inner
 
@@ -88,6 +95,22 @@ local function resize_handle_bounds(block, node, dcx, dcy, scale)
 end
 
 ---@param node Node
+---@param field string
+---@return "style"|"values"
+local function node_field_store(node, field)
+	local nt = node and NodeTypes.get(node.type)
+	local knobs = nt and nt.style_knobs
+	if knobs then
+		for i = 1, #knobs do
+			if knobs[i] == field then
+				return "style"
+			end
+		end
+	end
+	return "values"
+end
+
+---@param node Node
 ---@return boolean
 local function node_rotatable(node)
 	if not node then
@@ -98,22 +121,25 @@ local function node_rotatable(node)
 	if not fields then
 		return false
 	end
-	local has_rotation = false
+	local has_rotation, takes_material = false, false
 	for i = 1, #fields do
 		if fields[i] == "rotation" then
 			has_rotation = true
-			break
+		elseif fields[i] == "material" then
+			takes_material = true
 		end
 	end
 	if not has_rotation then
 		return false
 	end
-	local material = node.values and node.values.material
-	if type(material) ~= "string" or material == "" then
+	if takes_material then
+		local material = node.values and node.values.material
+		if type(material) ~= "string" or material == "" then
 
-		local bind = node.callbacks and node.callbacks.value and node.callbacks.value.material
-		if not (bind and (bind.kind == "source" or bind.kind == "code")) then
-			return false
+			local bind = node.callbacks and node.callbacks.value and node.callbacks.value.material
+			if not (bind and (bind.kind == "source" or bind.kind == "code")) then
+				return false
+			end
 		end
 	end
 
@@ -139,8 +165,12 @@ end
 local function block_bounds(block, dcx, dcy, scale)
 	scale = scale or 1
 	local boff = block.offset or { 0, 0 }
-	local bx = dcx + (boff[1] or 0) * scale
-	local by = dcy + (boff[2] or 0) * scale
+
+	local shift_x, shift_y = Session.shift_of(block)
+
+	local anchor_x, anchor_y = Block.scale_anchor_offset(block, Session.scale_of(block))
+	local bx = dcx + ((boff[1] or 0) + shift_x + anchor_x) * scale
+	local by = dcy + ((boff[2] or 0) + shift_y + anchor_y) * scale
 	local nodes = block.nodes or {}
 
 	local inner = scale * Session.scale_of(block)
@@ -155,8 +185,10 @@ local function block_bounds(block, dcx, dcy, scale)
 	for i = 1, #nodes do
 		local node = nodes[i]
 		local noff = node.offset or { 0, 0 }
-		local nx = bx + (noff[1] or 0) * inner
-		local ny = by + (noff[2] or 0) * inner
+
+		local node_shift_x, node_shift_y = Session.node_shift_of(node)
+		local nx = bx + ((noff[1] or 0) + node_shift_x) * inner
+		local ny = by + ((noff[2] or 0) + node_shift_y) * inner
 		local w, h = node_extent(node)
 		w, h = w * inner, h * inner
 		if nx < x0 then
@@ -205,7 +237,8 @@ local function exit_node_edit_rect(block, node, dcx, dcy, scale)
 	local x0, y0, x1, y1 = node_bounds(block, node, dcx, dcy, scale)
 	local size = 18 * scale
 	local gap = 3 * scale
-	local x_max = (RESOLUTION_LOOKUP.width * scale) - gap - size
+
+	local x_max = (dcx * 2) - gap - size
 	local y_min = 0 + size + gap
 	local top = y0 - gap - size
 	local bottom = y1 + gap
@@ -240,6 +273,7 @@ local Geometry = {
 	node_label = node_label,
 	node_extent = node_extent,
 	node_bounds = node_bounds,
+	node_field_store = node_field_store,
 	node_resizable = node_resizable,
 	resize_handle_bounds = resize_handle_bounds,
 	node_rotatable = node_rotatable,

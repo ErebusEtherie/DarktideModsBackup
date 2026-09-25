@@ -4,7 +4,7 @@ local COLORS = {
 	dark = {
 		base = { 255, 210, 210, 210 },
 		base_bold = Color.terminal_text_warning_light(255, true),
-		code = { 255, 63, 123, 217 },
+		code = { 255, 63, 150, 255 },
 	},
 	light = {
 		base = { 255, 30, 30, 30 },
@@ -24,8 +24,6 @@ return function(mod)
 	local Markdown = {}
 
 	local function sanitized(text)
-
-		text = text:gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
 
 		return text
 	end

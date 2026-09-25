@@ -22,24 +22,17 @@ local function icon_color(color, disabled)
 	return { 255, l, l, l }
 end
 
-local copy_w, copy_h = 10, 12
-
 function EditorIcons.draw_copy_icon(d, x, y, z, target_disabled, front_color, backing_color)
-	local origin_x, origin_y = math.floor(x + 5), math.floor(y + 5)
 	local color = icon_color(front_color, target_disabled)
-
-	d:rect(origin_x + 1, origin_y, z + 2, copy_w + 1, copy_h + 1, color)
-
-	d:rect(origin_x + 3, origin_y + 1, z + 3, copy_w, copy_h, backing_color)
-
-	d:rect(origin_x + 5, origin_y + 3, z + 4, copy_w, copy_h, color)
+	local origin_x, origin_y = x + 5, y + 3
+	d:text_center("", 20, origin_x, origin_y, z + 2, 16, 16, color)
 end
 
 local trash_icon_material = "content/ui/materials/icons/player_states/lugged"
 
 function EditorIcons.draw_trash_icon(d, x, y, z, target_disabled, front_color)
-	local origin_x, origin_y = math.floor(x - 4), math.floor(y - 4)
-	local overlay_origin_x, overlay_origin_y = math.floor(x + 8), math.floor(y + 10)
+	local origin_x, origin_y = x - 4, y - 4
+	local overlay_origin_x, overlay_origin_y = x + 8, y + 10
 	local face_w, face_h = 33, 25
 	local color = icon_color(front_color, target_disabled)
 
@@ -50,26 +43,10 @@ function EditorIcons.draw_trash_icon(d, x, y, z, target_disabled, front_color)
 	end
 end
 
-function EditorIcons.draw_field_layout_icon(d, x, y, z, labelled, front_color)
-	local origin_x, origin_y = math.floor(x + 4), math.floor(y + 4)
-	local color = icon_color(front_color, false)
-	local bar_h = 3
-
-	if labelled then
-
-		d:rect(origin_x, origin_y + 4, z + 2, 5, bar_h, color)
-		d:rect(origin_x + 7, origin_y + 4, z + 2, 6, bar_h, color)
-	else
-
-		d:rect(origin_x, origin_y + 1, z + 2, 6, bar_h, color)
-		d:rect(origin_x, origin_y + 7, z + 2, 12, bar_h, color)
-	end
-end
-
 local caret_to_left_material = "content/ui/materials/hud/backgrounds/weapon_frame_arrow"
 
 function EditorIcons.draw_collapse_expand_all_blocks(d, x, y, z, all_collapsed, front_color)
-	local origin_x, origin_y = math.floor(x + 9), math.floor(y + 3)
+	local origin_x, origin_y = x + 9, y + 3
 	local color = icon_color(front_color, false)
 	local face_s = 7
 
@@ -95,7 +72,7 @@ function EditorIcons.draw_collapse_expand_all_blocks(d, x, y, z, all_collapsed, 
 end
 
 function EditorIcons.draw_library_icon(d, x, y, z, front_color)
-	local origin_x, origin_y = math.floor(x + 4), math.floor(y + 4)
+	local origin_x, origin_y = x + 4, y + 4
 	local color = icon_color(front_color, false)
 	local sq_w = 7
 	local sq_h = 7
@@ -121,19 +98,37 @@ function EditorIcons.draw_add_block_icon(d, x, y, z, target_disabled, front_colo
 	d:outline(x + 10, y + 9, x + 20, y + 19, z + 4, color)
 end
 
-function EditorIcons.draw_folder_icon(d, x, y, z, target_disabled, front_color, is_open)
-	local color = icon_color(front_color, target_disabled)
-	local darker = color[2] - (target_disabled and 15 or 70)
-	local darker_color = { color[1], darker, darker, darker }
-	d:rect(x + 10, y + 8, z + 4, 7, 7, darker_color) 
-	d:rect(x + 10, y + 9, z + 4, 11, 7, darker_color) 
-	local open_diff = is_open == nil and 0 or is_open and 2 or 0
-	d:rect(x + 10, y + 11 + open_diff, z + 4, 11, 8 - open_diff, color) 
+local gradient_to_t = "content/ui/materials/gradients/gradient_vertical"
+
+local _base_icon_lightness = icon_color(nil, false)[2]
+local _fb_l = _base_icon_lightness - 70
+
+local FOLDER_COLORS = {
+	colorful = {
+		backing = { 255, 200, 133, 7 },
+		front = { 255, 236, 177, 7 },
+		grad = { 150, 190, 125, 0 },
+	},
+	grayscale = {
+		backing = { 255, _fb_l, _fb_l, _fb_l },
+		front = { 255, _base_icon_lightness, _base_icon_lightness, _base_icon_lightness },
+		grad = { 150, _fb_l, _fb_l, _fb_l },
+	},
+}
+
+function EditorIcons.draw_folder_icon(d, x, y, z, colorful, is_open)
+	local colors = FOLDER_COLORS[colorful and "colorful" or "grayscale"]
+	local origin_x, origin_y = x + 10, y + 7
+	d:rect(origin_x, origin_y, z + 4, 7, 7, colors.backing) 
+	d:rect(origin_x, origin_y + 2, z + 4, 11, 7, colors.backing) 
+	local open_diff = is_open == nil and 0 or is_open and 1 or -1
+	d:rect(origin_x, origin_y + 4 + open_diff, z + 4, 11, 7 - open_diff, colors.front) 
+	d:texture(gradient_to_t, origin_x, origin_y + 4 + open_diff, z + 5, 11, 7 - open_diff, colors.grad)
 end
 
 function EditorIcons.draw_add_folder_icon(d, x, y, z, target_disabled, front_color)
 	plus_pass(d, x, y, z, icon_color(front_color, target_disabled))
-	EditorIcons.draw_folder_icon(d, x, y, z, target_disabled, front_color, nil)
+	EditorIcons.draw_folder_icon(d, x, y, z, false, false)
 end
 
 function EditorIcons.draw_add_progress_bar_node_icon(d, x, y, z, target_disabled, front_color)

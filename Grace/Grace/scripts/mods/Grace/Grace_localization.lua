@@ -1,10 +1,3 @@
--- Grace localization. The mirrored vanilla settings pull the game's own
--- strings into the en slot; every other language falls back to it.
-
--- ───────────────────── ❀ ─────────────────────
---  The game string reader
--- ───────────────────── ❀ ─────────────────────
-
 local _game_string = function(key, fallback)
 	local ok, text = pcall(Localize, key)
 
@@ -14,10 +7,6 @@ local _game_string = function(key, fallback)
 
 	return fallback
 end
-
--- ───────────────────── ❀ ─────────────────────
---  The string table
--- ───────────────────── ❀ ─────────────────────
 
 return {
 	mod_name = {
@@ -30,7 +19,7 @@ return {
 		["zh-tw"] = "一份用心之作，旨在將最全面的移動選項匯集於一處。",
 	},
 	-- ───────────────────── ❀ ─────────────────────
-	--  Base and vanilla groups
+	--  Base & Vanilla
 	-- ───────────────────── ❀ ─────────────────────
 	group_vanilla_inner = {
 		en = "Vanilla Game's Movement Settings",
@@ -204,10 +193,10 @@ return {
 		["zh-tw"] = "裝填後切換",
 	},
 	reload_swap_keybind_description = {
-		en = "Hold during a reload and the swap to melee waits for the ammunition instead of throwing the reload away. Bind it to your reload key, your melee key, or any key you like. Bound to your melee key, letting go before the ammunition lands gives you melee straight away.",
-		["zh-cn"] = "在装填过程中按住，切换近战会等待弹药到位，而不是白白丢掉这次装填。可以绑定到装填键、近战键或任何你喜欢的按键。绑定到近战键时，在弹药到位前松开会立即切换近战。",
-		ru = "Удерживайте во время перезарядки, и смена на ближний бой дождётся боеприпасов, а не пустит перезарядку насмарку. Назначьте на клавишу перезарядки, на клавишу ближнего боя или на любую другую. Если это клавиша ближнего боя, отпускание до поступления боеприпасов даёт ближний бой сразу.",
-		["zh-tw"] = "在裝填過程中按住，切換近戰會等待彈藥到位，而不是白白丟掉這次裝填。可以綁定到裝填鍵、近戰鍵或任何你喜歡的按鍵。綁定到近戰鍵時，在彈藥到位前鬆開會立即切換近戰。",
+		en = "Hold during a reload in order to queue up a swap to melee input the second it becomes available to perform. Bind it to your reload key, your melee key, or any key you like. If bound to your melee key, letting go before the ammunition has been inserted makes you interrupt the reload in order to swap early.",
+		["zh-cn"] = "在装填过程中按住，以便在切换近战可以执行的那一刻立即排入该输入。可以绑定到装填键、近战键或任何你喜欢的按键。若绑定到近战键，在弹药装入之前松开会打断装填以提前切换。",
+		ru = "Удерживайте во время перезарядки, чтобы поставить в очередь смену на ближний бой на тот момент, когда её станет возможно выполнить. Назначьте на клавишу перезарядки, на клавишу ближнего боя или на любую другую. Если она назначена на клавишу ближнего боя, отпускание до того, как боеприпасы вставлены, прерывает перезарядку ради ранней смены.",
+		["zh-tw"] = "在裝填過程中按住，以便在切換近戰可以執行的那一刻立即排入該輸入。可以綁定到裝填鍵、近戰鍵或任何你喜歡的按鍵。若綁定到近戰鍵，在彈藥裝入之前鬆開會打斷裝填以提前切換。",
 	},
 	notify_reload_swap_moved = {
 		en = "Grace: Swap To Melee After Reloads is now a keybind, Melee After Reload (Held). Bind it to your reload key for the old behaviour.",
@@ -290,6 +279,18 @@ return {
 		ru = "Дополнительное ожидание перед каждым автоматическим подкатом, сверх задержки, которую мод применяет и так. Спринту нужно время, чтобы набрать полную скорость, а подкат, начатый до этого, почти не имеет инерции, поэтому разгон всегда выжидается. Увеличьте значение, если подкаты всё ещё кажутся короткими, или оставьте 0.",
 		["zh-tw"] = "在本模組已有延遲的基礎上，每次自動滑鏟前額外等待的時間。衝刺需要一點時間才能達到全速，在此之前開始的滑鏟幾乎沒有動量，因此該加速過程始終會被等待完畢。如果滑鏟距離仍然偏短可以調高此項，否則保持 0 即可。",
 	},
+	slide_keep_sprint = {
+		en = "Slide Without Losing Sprint",
+		["zh-cn"] = "滑铲不中断冲刺",
+		ru = "Подкат без потери спринта",
+		["zh-tw"] = "滑鏟不中斷衝刺",
+	},
+	slide_keep_sprint_description = {
+		en = "The sprint comes back after any slide, not only the ones Grace started. Does nothing on Hold to Sprint, where the held key already brings it back.",
+		["zh-cn"] = "任何滑铲之后冲刺都会恢复，而不只是 Grace 发起的那些。在按住冲刺下没有作用，因为按住的按键本来就会让冲刺恢复。",
+		ru = "Спринт возвращается после любого подката, а не только после начатых Grace. Ничего не даёт при удержании спринта: там зажатая клавиша и так его возвращает.",
+		["zh-tw"] = "任何滑鏟之後衝刺都會恢復，而不只是 Grace 發起的那些。在按住衝刺下沒有作用，因為按住的按鍵本來就會讓衝刺恢復。",
+	},
 	slide_chain_delay = {
 		en = "Delay Between Slides",
 		["zh-cn"] = "滑铲间隔延迟",
@@ -353,6 +354,18 @@ return {
 		ru = "Диагональные нажатия уклонения тоже переходят в подкат, а не только прямые. Нужно включить «Уклонение вперёд в подкат», и диагональное нажатие тогда уходит в подкат вместо сохранения спринта.",
 		["zh-tw"] = "斜向按下閃避也會滑鏟，而不只是直向時。需要開啟「向前閃避接滑鏟」，並且斜向按鍵會改為滑鏟，不再保留衝刺。",
 	},
+	dodge_walk_slide = {
+		en = "Walking Dodge To Slide",
+		["zh-cn"] = "行走中闪避接滑铲",
+		ru = "Уклонение при ходьбе в подкат",
+		["zh-tw"] = "行走中閃避接滑鏟",
+	},
+	dodge_walk_slide_description = {
+		en = "A dodge press while walking forward starts a sprint and slides out of it. Needs Block Jump Presses if your dodge key is also your jump key.",
+		["zh-cn"] = "向前行走时按下闪避会起步冲刺并由此滑铲。若闪避键同时也是跳跃键，需要开启「屏蔽跳跃按键」。",
+		ru = "Нажатие уклонения при ходьбе вперёд запускает спринт и переходит из него в подкат. Нужна «Блокировка нажатий прыжка», если клавиша уклонения у вас та же, что и прыжка.",
+		["zh-tw"] = "向前行走時按下閃避會起步衝刺並由此滑鏟。若閃避鍵同時也是跳躍鍵，需要開啟「封鎖跳躍按鍵」。",
+	},
 	dodge_easy_slide = {
 		en = "Easy Dodge & Slide",
 		["zh-cn"] = "轻松闪避接滑铲",
@@ -408,7 +421,7 @@ return {
 		["zh-tw"] = "持續閃避",
 	},
 	-- ───────────────────── ❀ ─────────────────────
-	--  Jump block
+	--  Jump Blocker
 	-- ───────────────────── ❀ ─────────────────────
 	jump_block = {
 		en = "Block Jump Presses",
@@ -417,10 +430,10 @@ return {
 		["zh-tw"] = "封鎖跳躍按鍵",
 	},
 	jump_block_description = {
-		en = "Stops the jump key jumping, so a key shared with dodge can only dodge. \"While Dodging\" blocks it during a dodge and briefly after, so a press the game will not take as a dodge cannot come out as a jump partway through a chain. \"Always\" blocks it outright. Vaulting still works through the Vault settings, and grabbing a ledge in mid air is unaffected.",
-		["zh-cn"] = "使跳跃键不再跳跃，与闪避共用的按键就只会闪避。「闪避期间」只在闪避中及其后短时间内阻止，这样连续闪避途中一次游戏不认可的闪避按键不会变成跳跃。「始终」则完全阻止。翻越仍可通过翻越设置进行，空中抓取边缘不受影响。",
-		ru = "Клавиша прыжка перестаёт прыгать, поэтому клавиша, общая с уклонением, будет только уклоняться. «Во время уклонений» запрещает прыжок на время уклонения и вскоре после него, чтобы нажатие, которое игра не примет за уклонение, не обернулось прыжком посреди цепочки. «Всегда» запрещает его полностью. Перелезание по-прежнему работает через настройки перелезания, а захват уступа в воздухе не затронут.",
-		["zh-tw"] = "使跳躍鍵不再跳躍，與閃避共用的按鍵就只會閃避。「閃避期間」只在閃避中及其後短時間內阻止，這樣連續閃避途中一次遊戲不認可的閃避按鍵不會變成跳躍。「始終」則完全阻止。翻越仍可透過翻越設定進行，空中抓取邊緣不受影響。",
+		en = "Stops a key bound to both jump and dodge from jumping, so it can only dodge; a key bound to jump alone still jumps. Vaulting still works through the Vault settings.",
+		["zh-cn"] = "使同时绑定跳跃和闪避的按键不再跳跃，只会闪避；单独绑定跳跃的按键仍可跳跃。翻越仍可通过翻越设置进行。",
+		ru = "Клавиша, назначенная и на прыжок, и на уклонение, перестаёт прыгать и будет только уклоняться; клавиша, назначенная только на прыжок, прыгает как обычно. Перелезание по-прежнему работает через настройки перелезания.",
+		["zh-tw"] = "使同時綁定跳躍和閃避的按鍵不再跳躍，只會閃避；單獨綁定跳躍的按鍵仍可跳躍。翻越仍可透過翻越設定進行。",
 	},
 	jump_block_off = {
 		en = "Off",
@@ -516,10 +529,10 @@ return {
 		["zh-tw"] = "自動攀爬",
 	},
 	vault_mantle_description = {
-		en = "While falling or jumping, a ledge within reach is grabbed automatically, as if jump were held at exactly the right moment.",
-		["zh-cn"] = "在下落或跳跃时，触手可及的边缘会被自动抓住，就像在恰到好处的时机按住了跳跃。",
-		ru = "Во время падения или прыжка уступ в пределах досягаемости захватывается автоматически, как если бы прыжок был зажат в нужный момент.",
-		["zh-tw"] = "在下落或跳躍時，觸手可及的邊緣會被自動抓住，就像在恰到好處的時機按住了跳躍。",
+		en = "Climbs onto a ledge you reach while jumping or falling, even after you have let go of jump. Map edges you would hang from are untouched.",
+		["zh-cn"] = "在跳跃或下落中够到边缘时爬上去，即使你已经松开了跳跃键。你会吊在上面的地图边缘则不受影响。",
+		ru = "Забирается на уступ, до которого вы дотянулись в прыжке или падении, даже если клавиша прыжка уже отпущена. Края карты, на которых вы бы повисли, не затрагиваются.",
+		["zh-tw"] = "在跳躍或下落中夠到邊緣時爬上去，即使你已經鬆開了跳躍鍵。你會吊在上面的地圖邊緣則不受影響。",
 	},
 	vault_min_height = {
 		en = "Minimum Vault Height",
@@ -534,7 +547,7 @@ return {
 		["zh-tw"] = "低於此高度（公尺）的邊緣只會為你自動翻越一次，不會連續翻越，因此上樓梯只有一次小翻越而不是每級一次。自己按跳躍仍可翻越遊戲允許的任何邊緣。設為零則關閉此限制。",
 	},
 	-- ───────────────────── ❀ ─────────────────────
-	--  Melee swing
+	--  Melee Swing
 	-- ───────────────────── ❀ ─────────────────────
 	group_swing = {
 		en = "Swing",
@@ -597,7 +610,7 @@ return {
 		["zh-tw"] = "在已經進行的衝刺中按下該鍵會立即攻擊，不做輕點或按住的等待。預設關閉；如果你希望衝刺中一按就攻擊，可以打開，因為此時已經沒有需要保護的衝刺按鍵了。",
 	},
 	-- ───────────────────── ❀ ─────────────────────
-	--  Melee attacks and specials
+	--  Melee Automation
 	-- ───────────────────── ❀ ─────────────────────
 	group_special_repeat = {
 		en = "Repeat Special Attack",
@@ -846,7 +859,7 @@ return {
 		["zh-tw"] = "在遊玩巢都渣滓時關閉 Grace 的所有功能，就像該職業沒有安裝此模組一樣。預設開啟。",
 	},
 	-- ───────────────────── ❀ ─────────────────────
-	--  Debug channels
+	--  Debug
 	-- ───────────────────── ❀ ─────────────────────
 	group_debug = {
 		en = "Debug",
@@ -957,7 +970,7 @@ return {
 		["zh-tw"] = "報告每次蓄力及其計算出的重攻擊釋放時機，以及攻擊按鍵閒置的原因。",
 	},
 	-- ───────────────────── ❀ ─────────────────────
-	--  Notification lines
+	--  Notification
 	-- ───────────────────── ❀ ─────────────────────
 	notify_attacks_light = {
 		en = "Attacks: light",

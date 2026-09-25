@@ -1039,6 +1039,7 @@ local function _calculate_dodge_total_time(base_dodge_template, diminishing_retu
     local start_frame = FixedFrame.get_latest_fixed_frame()
     local time_step = Managers.state.game_session.fixed_time_step
     local time_in_dodge = 0
+    local speed_limit_time = 0
     local distance_travelled = 0
     local stat_buffs = buff_extension:stat_buffs()
     local weapon_speed_modifier = weapon_dodge_template and weapon_dodge_template.speed_modifier or 1
@@ -1054,14 +1055,17 @@ local function _calculate_dodge_total_time(base_dodge_template, diminishing_retu
         time_in_dodge = time_step * (start_frame + i) - entered_t
         local current_speed_setting_index = _find_speed_settings_index(time_in_dodge, 1, dodge_speed_at_times, unbuffed_distance_scale)
         local speed = _find_current_dodge_speed(time_in_dodge, current_speed_setting_index, dodge_speed_at_times, speed_modifier, diminishing_return_factor, unbuffed_distance_scale, buffed_distance_scale)
-        distance_travelled = distance_travelled + speed * time_step
+        if speed * speed > slide_threshold_sq then
+            speed_limit_time = time_step * (start_frame + i + 1) - entered_t
+        end
 
-        if dodge_distance < distance_travelled or speed * speed <= slide_threshold_sq then
+        distance_travelled = distance_travelled + speed * time_step
+        if dodge_distance < distance_travelled then
             break
         end
     end
 
-    return time_in_dodge
+    return math.min(time_in_dodge, speed_limit_time)
 end
 
 mod:hook_safe(CLASS.PlayerCharacterStateDodging, "on_enter",

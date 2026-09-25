@@ -6,10 +6,12 @@ if mod.hud_studio_data_types then
 end
 
 ---@alias DataType "number"|"integer"|"string"|"material"|"boolean"|"rgba"
+---@alias DataTypeExtended "%"
 
 ---@class FieldShape : EditorDoc
 ---@field type DataType       the primitive the editor filters + binds on
----@field note string|nil        developer-facing description (currently unshown)
+---@field note string|nil        developer-facing description 
+---@field range_hint string|nil        developer-facing description
 
 local DataTypes = {}
 
@@ -23,16 +25,46 @@ local VALID = {
 
 	rgba = true,
 }
+
+local VALID_EXTENDED = {
+	["%"] = "number"
+}
+
+local RANGE = {
+	number = "[0.0..n]", 
+	integer = "[0..n]", 
+	string = "[string|nil]",
+
+	material = "[string|nil]",
+	boolean = "[true|false]",
+
+	rgba = "[{a,r,g,b}]",
+	["%"] = "[0..100]"
+}
+
 DataTypes.VALID = VALID
 
----@param type DataType
+---@param type DataType | DataTypeExtended
 ---@param note string|nil
+---@param range string|nil
 ---@return FieldShape
-function DataTypes.field(type, note)
-	if not VALID[type] then
-		mod.dl.log.error("hud_studio data source declared unknown field type '%s' (note: %s)", tostring(type), tostring(note))
+function DataTypes.field(type, note, range)
+
+	local range_hint = range or RANGE[type] or ""
+
+	if not VALID[type] and VALID_EXTENDED[type] then
+		type = VALID_EXTENDED[type]
 	end
-	return { type = type, note = note }
+
+	if not VALID[type] then
+		mod.dl.log.error(
+			"hud_studio data source declared unknown field type '%s' (note: %s)",
+			tostring(type),
+			tostring(note)
+		)
+	end
+
+	return { type = type, note = note, range_hint = range or range_hint }
 end
 
 ---@param v any

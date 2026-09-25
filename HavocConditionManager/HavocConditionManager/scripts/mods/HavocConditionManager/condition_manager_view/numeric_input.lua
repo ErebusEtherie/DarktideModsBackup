@@ -67,7 +67,7 @@ Input.commit=function(view)
     if edit.page~=view._hcm_page or edit.generator~=view._hed_generator_id then Input.cancel(view); return false end
     local text=view._widgets_by_name.hcm_number_input.content.input_text or ""
     -- Opening/confirming an unedited rounded label must preserve full source precision.
-    if text==edit.original then Input.cancel(view); return true end
+    if text==edit.original and not edit.spec.always_apply then Input.cancel(view); return true end
     local value=Input.parse(text,edit.spec)
     if not value then
         edit.error=mod:localize("ui_028")..edit.spec.min.."–"..edit.spec.max..(edit.spec.integer and mod:localize("ui_029") or mod:localize("ui_030"))
@@ -75,7 +75,7 @@ Input.commit=function(view)
         return false
     end
     Input.cancel(view)
-    if value~=edit.spec.value then edit.spec.set(value) end
+    if value~=edit.spec.value or edit.spec.always_apply then edit.spec.set(value) end
     return true
 end
 

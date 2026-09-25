@@ -14,7 +14,7 @@ local COLOR = {
 	CARET = { 255, 255, 255, 255 }, 
 	CARET_GHOST = { 100, 255, 255, 255 }, 
 }
-local CARET_W = C.PANEL.CARET_W
+local CARET_W = 1
 
 local Caret = {}
 

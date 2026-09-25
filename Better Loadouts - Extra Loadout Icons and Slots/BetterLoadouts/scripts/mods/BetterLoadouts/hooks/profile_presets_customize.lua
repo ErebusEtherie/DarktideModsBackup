@@ -30,3 +30,5 @@ mod:hook(CLASS.ViewElementProfilePresets, "on_profile_preset_index_customize", f
 
     return result
 end)
+
+

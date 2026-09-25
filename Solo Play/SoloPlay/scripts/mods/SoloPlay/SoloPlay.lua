@@ -152,7 +152,8 @@ mod.gen_havoc_mission_context = function ()
 	if difficulty_circumstance ~= "default" then
 		chosen_circumstances_table[#chosen_circumstances_table+1] = difficulty_circumstance
 	end
-	local chosen_circumstances = table.concat(chosen_circumstances_table, ":")
+	-- Keep empty lists between semicolons; the native splitter drops empty fields but parses ":" as an empty list.
+	local chosen_circumstances = #chosen_circumstances_table > 0 and table.concat(chosen_circumstances_table, ":") or ":"
 
 	local chosen_modifiers_table = {}
 	for modifier_name in pairs(SoloPlaySettings.lookup.havoc_modifiers_max_level) do
@@ -162,7 +163,7 @@ mod.gen_havoc_mission_context = function ()
 			chosen_modifiers_table[#chosen_modifiers_table+1] = string.format("%d.%d", modifier_id, level)
 		end
 	end
-	local chosen_modifiers = table.concat(chosen_modifiers_table, ":")
+	local chosen_modifiers = #chosen_modifiers_table > 0 and table.concat(chosen_modifiers_table, ":") or ":"
 
 	local data = string.format("%s;%d;%s;%s;%s;%s;%s;%s", mission, rank, theme, faction, chosen_circumstances, chosen_modifiers, challenge, resistance)
 
@@ -452,14 +453,7 @@ mod.keybind_open_inventory = function()
 	if not mod.is_soloplay() then
 		return
 	end
-	local active = false
-	local active_views = Managers.ui:active_views()
-	for _, active_view in pairs(active_views) do
-		if active_view == "inventory_background_view" then
-			active = true
-		end
-	end
-	if active then
+	if Managers.ui:has_active_view() then
 		return
 	end
 	Managers.ui:open_view("inventory_background_view", nil, nil, nil, nil, nil)

@@ -1,0 +1,20 @@
+ModShrine v0.5.6
+=================
+
+Highlights
+- Refactored shared core helpers out of the main Lua file, restoring substantial
+  headroom below Darktide Lua's 200-local ceiling without changing protection behavior.
+- Added Latest Snapshot Changes with per-mod setting-change counts and roster additions/removals.
+- Improved Mod Options presentation with tooltip edge clamping, friendlier dynamic mod names,
+  clearer Known Good Comparison wording, and safer restore-action text.
+- Improved restore verification: offline watcher success is now treated as provisional until
+  Darktide reaches a stable main-menu or Mourningstar state.
+- Added RAW_MATCH / SEMANTIC_MATCH / POST_LAUNCH_CHANGED classification so ModShrine can
+  distinguish a successful offline restore from settings rewritten later by mods during startup.
+
+Safety
+- No changes to snapshot raw-copy verification, Known Good creation, restore merge construction,
+  pre-restore emergency guard, retention, per-mod archives, DMF safety flushes, or the guarded
+  no-change fast path.
+
+Validated from the beta-test4 release-candidate codebase.

@@ -19,6 +19,7 @@ local CURRENT_VERSION = 1
 
 ---@field hide_hidden_in_editor boolean?      true == blocks that resolve hidden are left off the editor
 
+---@field show_raw_row_names boolean?     		  true == show raw row names in blocks panel
 ---@field buffs_offset number[]?             opt-in { x, y } design-px nudge applied to the vanilla buff
 
 ---@field folders table<string, FolderData>?  Folders, keyed by name. A key existing IS the
@@ -38,10 +39,17 @@ local CURRENT_VERSION = 1
 ---@field version integer
 ---@field name string                         identity AND filename; safe slug, unique
 ---@field label string?                       optional display label (name is canonical)
----@field offset number[]                     { x, y } from screen center, 1080p px
+---@field offset number[]                     { x, y } from the design-space screen CENTRE, always, design px
 ---@field nodes Node[]                      array order == Z order
 ---@field visible Binding?                  block-level visibility; nil == visible (default true)
----@field scale Binding?                      block-level zoom multiplier, applied to every node's offset and geometry about the block's own origin
+---@field scale Binding?                      block-level zoom multiplier, applied to every node's offset and geometry about the block's `scale_anchor`
+---@field scale_anchor string?                which point the zoom above grows from; nil == "origin" (the block's own anchor, and the pre-anchor behaviour)
+---@field screen_anchor string?               which REGION of the screen this block was composed against; placement metadata read only by the library insert. nil == "center"
+---@field design_aspect number?                width/height of the screen it was composed on; placement metadata read only by the library insert. nil == assume 16:9
+---@field design_hud_scale number?             the author's HUD-scale slider as a fraction (1.0 == 100%) when it was composed; placement metadata read only by the library insert; nil == assume the player's own
+---@field design_resolution number[]?          { w, h } backbuffer px of the screen it was composed on
+---@field shift Binding?                      block-level per-frame offset DELTA, added to `offset` and never written back to it; code kind only, nil == no delta
+---@field opacity Binding?                     block-level alpha multiplier 0..1; nil == 1, and it rides `transition` when it changes
 ---@field transition TransitionData?          block-level fade in/out; nil == instant
 ---@field script { body: string? }?         block script: code run once per frame before the block's
 
@@ -83,7 +91,8 @@ local CURRENT_VERSION = 1
 ---@class ThresholdSpec : EditorDoc
 ---@field list ThresholdEntry[]
 ---@field scale "percent"|"number"|"boolean"|nil   nil reads as "percent"
----@field current Binding?
+---@field current Binding?   on the "boolean" scale this may be a `conditions` binding: a rule list
+
 ---@field max Binding?
 
 ---@class ThresholdEntry : EditorDoc
@@ -113,8 +122,8 @@ local CURRENT_VERSION = 1
 ---@field label string                       node label
 ---@field type string                        node-type id (indexes blocks/registry)
 ---@field offset number[]                    { x, y } from the block
----@field style table<string, any>           static base style (reset target each frame); style.visible == false hides the node (default true). style.transition is a TransitionData for fade in/out. Text node: style.align ("left"|"center"|"right", default left) is the horizontal alignment/grow direction.
----@field values table<string, any>          static fallback values. The text node also stores its value-mode here: values.value_mode ("single"|"chain"); Chain adds per-segment slots text<i>/loc_id<i>/mode<i> (i 2..10), each mirroring the base text/loc_id/mode; each segment also gets its own rounding knob in style (style.decimals for segment 1, style.decimals<i> after it). See blocks/node_types/text.
+---@field style table<string, any>           static base style, reset each frame; per-node-type knobs (see the type's style_knobs)
+---@field values table<string, any>          static fallback values, one per the node type's value fields
 ---@field callbacks NodeCallbacks?        per-slot bindings
 ---@field players table<string, table<string, boolean>>?  player-state quick filter, keyed by party slot
 
@@ -171,7 +180,7 @@ function Schema.slugify(label)
 	slug = slug:gsub("^%s+", ""):gsub("%s+$", "") 
 	slug = slug:gsub("%s+", "_") 
 	slug = slug:gsub("[^%w_%-]", "") 
-	return slug
+	return slug:lower()
 end
 
 ---@param name string
@@ -182,6 +191,8 @@ function Schema.empty_block(name)
 		name = name,
 		offset = { 0, 0 },
 		nodes = {},
+
+		scale_anchor = mod.hud_studio_block.SCALE_ANCHOR_DEFAULT,
 		grid_rows = 0,
 		grid_cols = 0,
 		localizations = {},
@@ -225,6 +236,33 @@ function Schema.validate_block(block)
 
 	if block.scale ~= nil and type(block.scale) ~= "table" then
 		return false, "scale is not a binding table"
+	end
+
+	if block.scale_anchor ~= nil and type(block.scale_anchor) ~= "string" then
+		return false, "scale_anchor is not a string"
+	end
+
+	if block.screen_anchor ~= nil and type(block.screen_anchor) ~= "string" then
+		return false, "screen_anchor is not a string"
+	end
+
+	if block.design_aspect ~= nil and type(block.design_aspect) ~= "number" then
+		return false, "design_aspect is not a number"
+	end
+
+	if block.design_hud_scale ~= nil and type(block.design_hud_scale) ~= "number" then
+		return false, "design_hud_scale is not a number"
+	end
+	if block.design_resolution ~= nil and type(block.design_resolution) ~= "table" then
+		return false, "design_resolution is not a { w, h } table"
+	end
+
+	if block.shift ~= nil and type(block.shift) ~= "table" then
+		return false, "shift is not a binding table"
+	end
+
+	if block.opacity ~= nil and type(block.opacity) ~= "table" then
+		return false, "opacity is not a binding table"
 	end
 	if block.grid_rows ~= nil and type(block.grid_rows) ~= "number" then
 		return false, "grid_rows is not a number"
@@ -312,6 +350,9 @@ function Schema.validate_canvas(canvas)
 	end
 	if canvas.hide_hidden_in_editor ~= nil and type(canvas.hide_hidden_in_editor) ~= "boolean" then
 		return false, "hide_hidden_in_editor is not a boolean"
+	end
+	if canvas.show_raw_row_names ~= nil and type(canvas.show_raw_row_names) ~= "boolean" then
+		return false, "show_raw_row_names is not a boolean"
 	end
 	local buffs_offset = canvas.buffs_offset
 	if buffs_offset ~= nil then

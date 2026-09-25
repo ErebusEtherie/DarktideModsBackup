@@ -9,7 +9,7 @@ local mod = get_mod("hud_studio")
 ---@field kind string? always nil for now -- only "block" (or no kind) may be registered
 ---@field version integer the author's content version for this entry, >= 1 (default 1)
 ---@field requires string[] mod ids this block needs at runtime
----@field tags string[] accepted and stored, not surfaced in v1
+---@field tags string[] keywords: shown in the details pane, and offered in the library's tag filter
 
 ---@class ExternalBlockRegistration
 ---@field owner string the registering mod's id (mod:get_name())
@@ -22,6 +22,9 @@ local MAX_ENTRIES_PER_MOD = 64
 local MAX_LABEL_LENGTH = 48
 
 local MAX_SUMMARY_LENGTH = 600
+
+local MAX_TAG_LENGTH = 25
+local MAX_TAGS = 24
 
 ---@param text any
 ---@param limit integer
@@ -41,6 +44,23 @@ local function string_list(list)
 		for i = 1, #list do
 			if type(list[i]) == "string" and list[i] ~= "" then
 				out[#out + 1] = list[i]
+			end
+		end
+	end
+	return out
+end
+
+---@param list any
+---@return string[]
+local function tag_list(list)
+	local out = {}
+	local raw = string_list(list)
+	for i = 1, #raw do
+		local tag = capped(raw[i]:match("^%s*(.-)%s*$"), MAX_TAG_LENGTH)
+		if tag then
+			out[#out + 1] = tag
+			if #out >= MAX_TAGS then
+				break
 			end
 		end
 	end
@@ -195,7 +215,7 @@ function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
 
 				requires = string_list(entry_field("requires")),
 
-				tags = string_list(entry_field("tags")),
+				tags = tag_list(entry_field("tags")),
 			}
 		end
 	end

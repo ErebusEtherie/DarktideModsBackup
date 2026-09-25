@@ -27,16 +27,22 @@ do
   end
 end
 
+-- DMF writes setting ids straight into mods_settings: a non-string id makes
+-- the whole settings table unserializable for the rest of the session.
+local function valid_loadout_id(value)
+  return type(value) == "string" and value ~= ""
+end
+
 -- Names for custom slots never use an official preset's key.
-local function loadout_name_key(loadout_id) return loadout_id end
+local function loadout_name_key(loadout_id) return valid_loadout_id(loadout_id) and loadout_id or nil end
 
 local function is_uuid_like(value)
   return type(value) == "string" and string.match(value, "^%x+%-%x+%-%x+%-%x+%-%x+$") ~= nil
 end
 
 local function loadout_display_name(loadout_id, preset_name_key, fallback_name)
-  local key = preset_name_key or loadout_name_key(loadout_id)
-  local raw_name = loadout_names:get(key)
+  local key = valid_loadout_id(preset_name_key) and preset_name_key or loadout_name_key(loadout_id)
+  local raw_name = key and loadout_names:get(key)
   local name = type(raw_name) == "string" and raw_name or ""
 
   -- Never display an id/key as if it were a name.
@@ -58,12 +64,15 @@ end
 
 local function element_loadout_id(background_view)
   local element = background_view and background_view._profile_presets_element
+  local loadout_id = element and element._active_profile_preset_id or background_view and background_view._active_profile_preset_id
 
-  return element and element._active_profile_preset_id or background_view and background_view._active_profile_preset_id
+  return valid_loadout_id(loadout_id) and loadout_id or nil
 end
 
 local function active_loadout_id(background_view)
-  return mod._ln_active_loadout_id or element_loadout_id(background_view)
+  local loadout_id = mod._ln_active_loadout_id or element_loadout_id(background_view)
+
+  return valid_loadout_id(loadout_id) and loadout_id or nil
 end
 
 local function set_is_typing(is_typing)
@@ -132,6 +141,10 @@ local function save_loadout_name(background_view, deletion)
   end
 
   local name_key = loadout_name_key(loadout_id)
+
+  if not name_key then
+    return
+  end
 
   if deletion then
     loadout_names:set_loadout_name(name_key, nil)

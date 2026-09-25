@@ -16,6 +16,7 @@ local COLOR = {
 	TEXT = { 255, 232, 232, 232 },
 	DISABLED = { 255, 34, 34, 34 },
 	DISABLED_TEXT = { 255, 110, 110, 110 },
+	ERROR_TEXT = { 255, 220, 105, 105 }, 
 }
 
 local FONT = mod.dl.fonts.validated("proxima_nova_bold")
@@ -25,30 +26,43 @@ local Button = {}
 
 function Button.draw(d, id, x, y, z, w, h, label, opts)
 	opts = opts or {}
+	opts.label_draw = opts.align and (opts.align == "left" and d.text_left_fit) or d.text_center_fit
+	local pad_x = opts.align == "left" and 6 or 0
 
 	if opts.disabled then
+		local inside = d:in_rect(x, y, w, h)
+		CursorState.claim(d, id, inside, z)
+		local disabled_hovered = inside and d.hot_id_prev == id
+
 		d:rect(x, y, z + 1, w, h, opts.disabled_color or COLOR.DISABLED)
 		if label then
-			d:text_center_fit(
+			opts.label_draw(
+				d,
 				label,
 				opts.text_size or 13,
-				x,
-				y,
+				x + (opts.label_nudge_x or 0) + pad_x,
+				y + (opts.label_nudge_y or 0),
 				z + 2,
-				w,
+				w - (pad_x * 2),
 				h,
-				opts.disabled_text_color or COLOR.DISABLED_TEXT,
+				opts.has_error and COLOR.ERROR_TEXT or opts.disabled_text_color or COLOR.DISABLED_TEXT,
 				opts.font_type or FONT,
 				nil,
 				TEXT_PAD
 			)
 		end
-		d:field_outline(x, y, x + w, y + h, z)
+		if not opts.no_outline then
+			d:field_outline(x, y, x + w, y + h, z)
+		end
+
+		if disabled_hovered and opts.tooltip then
+			Tooltip.draw(d, opts.tooltip)
+		end
 
 		return false
 	end
 
-	local hovered, clicked, held = CursorState.test(d, id, x, y, w, h)
+	local hovered, clicked, held, pressed = CursorState.test(d, id, x, y, w, h, z)
 
 	local fill = (held and hovered and (opts.pressed or COLOR.PRESSED))
 		or (hovered and (opts.hover or COLOR.HOVER))
@@ -56,15 +70,16 @@ function Button.draw(d, id, x, y, z, w, h, label, opts)
 
 	d:rect(x, y, z + 1, w, h, fill)
 	if label then
-		d:text_center_fit(
+		opts.label_draw(
+			d,
 			label,
 			opts.text_size or 13,
-			x,
-			y,
+			x + (opts.label_nudge_x or 0) + pad_x,
+			y + (opts.label_nudge_y or 0),
 			z + 2,
-			w,
+			w - (pad_x * 2),
 			h,
-			opts.text_color or COLOR.TEXT,
+			opts.has_error and COLOR.ERROR_TEXT or opts.text_color or COLOR.TEXT,
 			opts.font_type or FONT,
 			nil,
 			TEXT_PAD
@@ -88,10 +103,16 @@ function Button.draw(d, id, x, y, z, w, h, label, opts)
 		end
 	end
 
-	d:field_outline(x, y, x + w, y + h, z)
+	if not opts.no_outline then
+		d:field_outline(x, y, x + w, y + h, z)
+	end
 
 	if hovered and opts.tooltip then
 		Tooltip.draw(d, opts.tooltip)
+	end
+
+	if pressed and opts.on_mousedown then
+		opts.on_mousedown()
 	end
 
 	if clicked and opts.on_click then

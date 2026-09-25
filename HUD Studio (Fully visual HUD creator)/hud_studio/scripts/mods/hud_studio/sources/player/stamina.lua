@@ -48,9 +48,9 @@ end
 local Field = {
 	fields = {
 		status = {
-			stamina = DataTypes.field("number", "[0..n] current stamina"),
-			stamina_max = DataTypes.field("number", "[0..n] maximum stamina"),
-			stamina_percent = DataTypes.field("number", "[0..100] % current stamina"),
+			stamina = DataTypes.field("number", "current stamina"),
+			stamina_max = DataTypes.field("number", "maximum stamina"),
+			stamina_percent = DataTypes.field("%", "% current stamina"),
 		},
 	},
 }

@@ -12,13 +12,13 @@ local NodeRegistry = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
 local Conditions = mod:core(mod.hud_studio_conditions, "blocks/conditions")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local Schema = mod:core(mod.hud_studio_schema, "document/schema")
-local Animation = mod.dl.animation
 
 local SCALE_MIN = 0.05
 local SCALE_MAX = 20
 
----@class Block : EditorDoc
+---@class Block
 ---@field name string                                    block identity (== filename); derived slug of label
 ---@field label string?                                   human-readable display label (name is the slug of this)
 ---@field offset number[]                                { x, y } from screen center
@@ -39,9 +39,24 @@ local SCALE_MAX = 20
 ---@field _visible_row_errors table<string, string>?      conditions mode: operand compile errors, keyed "<row>.<slot>"
 ---@field _visible_state table                           block-visibility code's persistent scratch
 ---@field scale Binding?                               block-level zoom { kind = "fixed"|"code", value?, body? }
+---@field scale_anchor string?                          which point the zoom grows from (nil == "origin"); see Block.SCALE_ANCHORS
+---@field screen_anchor string?                         which screen REGION this was composed against, for placement on insert (nil == derive on save); see Block.SCREEN_ANCHORS
 ---@field _scale_fn function?                            compiled block-zoom resolver (code mode only)
 ---@field _scale_error string?                           the zoom code's compile error
 ---@field _scale_state table                             block-zoom code's persistent scratch
+---@field shift Binding?                                block-level offset DELTA { kind = "fixed"|"code", body? }; nil == no delta
+---@field _shift_fn function?                           compiled block-offset resolver (code kind only)
+---@field _shift_error string?                          the offset code's compile error, if it failed
+---@field _shift_state table                            block-offset code's persistent scratch
+---@field opacity Binding?                                block-level opacity { kind = "fixed"|"code"|"thresholds", value?, body?, thresholds? }
+---@field _opacity_fn function?                           compiled block-opacity resolver (code / thresholds mode)
+---@field _opacity_error string?                          opacity code's compile error
+---@field _opacity_state table                            block-opacity code's persistent scratch
+---@field _scale_now number?                            the zoom this frame, as BlockView reads it back
+---@field _shift_x_now number?                           this frame's offset delta x (BlockView)
+---@field _shift_y_now number?                           this frame's offset delta y (BlockView)
+---@field _visible_now boolean?                          whether the block drew this frame (BlockView)
+---@field _opacity number?                                the eased opacity actually in force (nil == never stepped)
 ---@field transition { fade_in: number?, fade_out: number?, ease: string? }?  block-level fade in/out
 ---@field _block_fade number                             current block fade (0..1)
 ---@field _fade table<integer, number>                   per-node fade state (0..1)
@@ -77,6 +92,230 @@ function Block.scale_is_default(rec)
 	return value == nil or value == Block.SCALE_DEFAULT
 end
 
+Block.SCALE_ANCHORS = {
+	"origin",
+	"center",
+	"top_left",
+	"top",
+	"top_right",
+	"left",
+	"right",
+	"bottom_left",
+	"bottom",
+	"bottom_right",
+}
+
+Block.SCALE_ANCHOR_DEFAULT = Block.SCALE_ANCHORS[2] 
+Block.SCALE_ANCHOR_ABSENT = Block.SCALE_ANCHORS[1]
+
+Block.SCREEN_ANCHORS = {
+	"center",
+	"top_left",
+	"top",
+	"top_right",
+	"left",
+	"right",
+	"bottom_left",
+	"bottom",
+	"bottom_right",
+}
+
+Block.SCREEN_ANCHOR_AUTO = "auto"
+
+---@param block Block
+---@return number x0, number y0, number x1, number y1
+local function content_box(block)
+	local nodes = block.nodes or EMPTY
+	local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+	for i = 1, #nodes do
+		local node = nodes[i]
+		local off = node.offset or EMPTY
+		local nx, ny = off[1] or 0, off[2] or 0
+		local size = node.style and node.style.size
+		local nx1 = nx + ((size and size[1]) or 0)
+		local ny1 = ny + ((size and size[2]) or 0)
+		if nx < x0 then
+			x0 = nx
+		end
+		if ny < y0 then
+			y0 = ny
+		end
+		if nx1 > x1 then
+			x1 = nx1
+		end
+		if ny1 > y1 then
+			y1 = ny1
+		end
+	end
+	if x0 == math.huge then
+
+		return 0, 0, 0, 0
+	end
+	return x0, y0, x1, y1
+end
+
+Block.content_box = content_box
+
+---@param block Block
+---@return number ax, number ay
+function Block.scale_anchor_point(block)
+	local anchor = block.scale_anchor
+	if anchor == nil or anchor == "origin" then
+		return 0, 0
+	end
+	local x0, y0, x1, y1 = content_box(block)
+	local cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+	if anchor == "center" then
+		return cx, cy
+	elseif anchor == "top" then
+		return cx, y0
+	elseif anchor == "bottom" then
+		return cx, y1
+	elseif anchor == "left" then
+		return x0, cy
+	elseif anchor == "right" then
+		return x1, cy
+	elseif anchor == "top_left" then
+		return x0, y0
+	elseif anchor == "top_right" then
+		return x1, y0
+	elseif anchor == "bottom_left" then
+		return x0, y1
+	elseif anchor == "bottom_right" then
+		return x1, y1
+	end
+
+	return 0, 0
+end
+
+---@param block Block
+---@param scale number the block's zoom this frame
+---@return number dx, number dy
+function Block.scale_anchor_offset(block, scale)
+
+	if scale == 1 or block.scale_anchor == nil or block.scale_anchor == "origin" then
+		return 0, 0
+	end
+	local ax, ay = Block.scale_anchor_point(block)
+	local k = 1 - scale
+	return ax * k, ay * k
+end
+
+---@param anchor string?  one of Block.SCREEN_ANCHORS; nil / "center" means no translation
+---@param from_w number  the design screen the offsets are currently measured against
+---@param from_h number
+---@param to_w number  the design screen they should be measured against
+---@param to_h number
+---@return number dx, number dy
+function Block.screen_anchor_delta(anchor, from_w, from_h, to_w, to_h)
+	if anchor == nil or anchor == "center" then
+		return 0, 0
+	end
+	local from_x, from_y = HudScale.anchor_point(anchor, from_w, from_h)
+	local to_x, to_y = HudScale.anchor_point(anchor, to_w, to_h)
+
+	return (to_x - to_w * 0.5) - (from_x - from_w * 0.5), (to_y - to_h * 0.5) - (from_y - from_h * 0.5)
+end
+
+---@param block Block|BlockData
+---@return number x0, number y0, number x1, number y1
+function Block.screen_box(block)
+	local offset = block.offset
+	local scale = block.scale
+	local zoom = (scale and scale.kind == "fixed" and type(scale.value) == "number" and scale.value) or 1
+	local anchor_x, anchor_y = Block.scale_anchor_offset(block, zoom)
+	local x0, y0, x1, y1 = content_box(block)
+	local ox = ((offset and offset[1]) or 0) + anchor_x
+	local oy = ((offset and offset[2]) or 0) + anchor_y
+	return ox + x0 * zoom, oy + y0 * zoom, ox + x1 * zoom, oy + y1 * zoom
+end
+
+---@param block Block|BlockData
+---@return string anchor  one of Block.SCREEN_ANCHORS
+function Block.current_screen_anchor(block)
+	local screen_w, screen_h = HudScale.screen()
+
+	local x0, y0, x1, y1 = Block.screen_box(block)
+
+	local pct = HudScale.pct()
+	return Block.derive_screen_anchor(x0 * pct, y0 * pct, x1 * pct, y1 * pct, screen_w / screen_h)
+end
+
+Block.SCREEN_ANCHOR_EDGE_PX_X = 250
+Block.SCREEN_ANCHOR_EDGE_PX_Y = 150
+
+Block.SCREEN_ANCHOR_ATTACH_RATIO = 2
+
+Block.DESIGN_ASPECT_DEFAULT = 16 / 9
+
+---@param aspect number? width / height; defaults to DESIGN_ASPECT_DEFAULT
+---@return number design_w, number design_h
+function Block.design_screen(aspect)
+	if type(aspect) ~= "number" or aspect ~= aspect or aspect <= 0 then
+		aspect = Block.DESIGN_ASPECT_DEFAULT
+	end
+	if aspect >= 16 / 9 then
+		return 1080 * aspect, 1080
+	end
+	return 1920, 1920 / aspect
+end
+
+---@return "low"|"high"|"center"
+local function derive_axis(low, high, half, threshold)
+
+	if high - low >= half * 2 then
+		return "center"
+	end
+	local d_low = low - -half
+	local d_high = half - high
+
+	local ratio = Block.SCREEN_ANCHOR_ATTACH_RATIO
+	if d_low <= threshold and d_high > threshold and d_high > d_low * ratio then
+		return "low"
+	elseif d_high <= threshold and d_low > threshold and d_low > d_high * ratio then
+		return "high"
+	end
+	return "center"
+end
+
+local ANCHOR_BY_AXIS = {
+	low = { low = "top_left", center = "top", high = "top_right" },
+	center = { low = "left", center = "center", high = "right" },
+	high = { low = "bottom_left", center = "bottom", high = "bottom_right" },
+}
+
+---@param aspect number? the aspect the block was authored on
+---@return string anchor  one of Block.SCREEN_ANCHORS
+function Block.derive_screen_anchor(x0, y0, x1, y1, aspect)
+	local design_w, design_h = Block.design_screen(aspect)
+	local ax = derive_axis(x0, x1, design_w * 0.5, Block.SCREEN_ANCHOR_EDGE_PX_X)
+	local ay = derive_axis(y0, y1, design_h * 0.5, Block.SCREEN_ANCHOR_EDGE_PX_Y)
+	return ANCHOR_BY_AXIS[ay][ax]
+end
+
+---@param block Block
+---@param anchor string?  nil / "auto" clears the field back to derive-on-save
+function Block.set_screen_anchor(block, anchor)
+	block.screen_anchor = (anchor ~= nil and anchor ~= Block.SCREEN_ANCHOR_AUTO) and anchor or nil
+end
+
+---@param block Block
+---@param anchor string?  nil / "origin" clears the field
+---@param scale number the block's current zoom (what the correction is being cancelled at)
+function Block.set_scale_anchor(block, anchor, scale)
+	local before_x, before_y = Block.scale_anchor_offset(block, scale)
+
+	block.scale_anchor = (anchor ~= nil and anchor ~= Block.SCALE_ANCHOR_ABSENT) and anchor or nil
+	local after_x, after_y = Block.scale_anchor_offset(block, scale)
+	local offset = block.offset
+	if not offset then
+		offset = { 0, 0 }
+		block.offset = offset
+	end
+	offset[1] = (offset[1] or 0) + (before_x - after_x)
+	offset[2] = (offset[2] or 0) + (before_y - after_y)
+end
+
 ---@param data BlockData
 ---@return Block
 function Block.new(data)
@@ -90,10 +329,17 @@ function Block.new(data)
 
 	self.scale = data.scale
 
+	self.scale_anchor = data.scale_anchor
+
+	self.screen_anchor = data.screen_anchor
+
+	self.shift = data.shift
+
+	self.opacity = data.opacity
+
 	self.transition = data.transition
 
 	self.script = data.script
-	self.state = {}
 
 	self.gamemodes = data.gamemodes
 	self.classes = data.classes
@@ -118,12 +364,9 @@ function Block.new(data)
 	self.tags = data.tags
 	self.export_mod = data.export_mod
 	self._env = Sandbox.build()
-	self._state = {}
 	self._value_fns = {}
 	self._style_fns = {}
 	self._style_knob_set = {}
-	self._visible_state = {}
-	self._scale_state = {}
 	self._fade = {}
 	self._block_fade = 1
 	self:recompile()
@@ -162,6 +405,8 @@ local function node_log_prefix(block_name, node, field)
 	return "[" .. block_name .. ":" .. tostring(node.id or node.type or "?") .. ":" .. field .. "]"
 end
 
+local compile_conditions
+
 ---@param binding Binding
 ---@param env table
 ---@param name string
@@ -195,8 +440,12 @@ end
 
 ---@param binding Binding|nil
 ---@param read_static fun(): any
----@return fun(raw: boolean?): any, string?
+---@return fun(raw: boolean?): any, string?, table<string, string>?
 local function compile_threshold_input(binding, read_static, env, name, result_var, log_prefix)
+	if binding and binding.kind == "conditions" then
+		local fn, row_errors = compile_conditions(binding, env, name, log_prefix)
+		return fn or read_static, nil, row_errors
+	end
 	if binding and (binding.kind == "source" or binding.kind == "code") then
 		local fn, err = compile_binding(binding, env, name, result_var, nil, log_prefix)
 		if fn then
@@ -225,11 +474,14 @@ local function compile_thresholds(binding, node, env, name, log_prefix)
 	local list = spec.list
 
 	local mirror = spec.mirror
-	if not mirror then
-		local node_type = node.type and NodeRegistry.get(node.type)
+	if mirror == nil then
+		local node_type = node and node.type and NodeRegistry.get(node.type)
 		mirror = node_type and node_type.threshold_values
+	elseif mirror == false then
+		mirror = nil
 	end
-	local node_bindings = node.callbacks and node.callbacks.value
+
+	local node_bindings = node and node.callbacks and node.callbacks.value
 
 	local current_binding, read_current, max_binding, read_max
 	if mirror then
@@ -258,13 +510,26 @@ local function compile_thresholds(binding, node, env, name, log_prefix)
 	end
 
 	local errors = nil
-	local current_fn, current_err =
+
+	local function nest(slot, row_errors)
+		if not row_errors then
+			return
+		end
+		errors = errors or {}
+		for key, err in pairs(row_errors) do
+			errors[slot .. "/" .. key] = err
+		end
+	end
+
+	local current_fn, current_err, current_rows =
 		compile_threshold_input(current_binding, read_current, env, name .. ".current", "current", log_prefix)
-	local max_fn, max_err = compile_threshold_input(max_binding, read_max, env, name .. ".max", "max", log_prefix)
+	local max_fn, max_err, max_rows =
+		compile_threshold_input(max_binding, read_max, env, name .. ".max", "max", log_prefix)
 
 	local bool_current_fn, bool_current_err = current_fn, nil
+	local bool_current_rows = current_rows
 	if mirror then
-		bool_current_fn, bool_current_err = compile_threshold_input(spec.current, function()
+		bool_current_fn, bool_current_err, bool_current_rows = compile_threshold_input(spec.current, function()
 			local rec = spec.current
 			return rec and rec.value
 		end, env, name .. ".boolean_current", "current", log_prefix)
@@ -274,15 +539,20 @@ local function compile_thresholds(binding, node, env, name, log_prefix)
 		errors = { current = current_err or bool_current_err, max = max_err }
 	end
 
+	nest("current", bool_current_rows or current_rows)
+	nest("max", max_rows)
+
 	return function()
+		local payload = Thresholds.payload(spec)
+		local key, default = payload.key, payload.default
 		local scale = spec.scale
 		if scale == "boolean" then
 
-			return Thresholds.bool_color_at(list, bool_current_fn(true))
+			return Thresholds.bool_value_at(list, bool_current_fn(true), key, default)
 		elseif scale == "number" then
-			return Thresholds.color_at(list, Thresholds.value(current_fn()))
+			return Thresholds.value_at(list, Thresholds.value(current_fn()), key, default)
 		end
-		return Thresholds.color_at(list, Thresholds.pct(current_fn(), max_fn()))
+		return Thresholds.value_at(list, Thresholds.pct(current_fn(), max_fn()), key, default)
 	end,
 		errors
 end
@@ -309,7 +579,8 @@ end
 
 ---@param binding Binding
 ---@return function?, table<string, string>?
-local function compile_conditions(binding, env, name, log_prefix)
+
+function compile_conditions(binding, env, name, log_prefix)
 	local spec = binding.conditions
 	if not spec then
 		return nil, nil
@@ -405,6 +676,13 @@ function Block:recompile()
 	self._scratch_out = {}
 	self._scratch_values = {}
 
+	self.state = {}
+	self._visible_state = {}
+	self._scale_state = {}
+	self._shift_state = {}
+	self._opacity_state = {}
+	self._state = {}
+
 	self._static = {}
 	self._settled = {}
 
@@ -412,10 +690,16 @@ function Block:recompile()
 
 	self._visible_error = nil
 	self._scale_error = nil
+	self._shift_error = nil
+	self._opacity_error = nil
 	self._script_error = nil
 	self._compile_errors = {} 
 	self._runtime_errors = {} 
 	self._node_index = {}
+
+	if self.folder == Schema.TRASH_FOLDER then
+		return
+	end
 
 	local missing = mod.missing_required_mods(self:required_mods())
 	self._missing_requires = (missing and #missing > 0) and missing or nil
@@ -470,9 +754,54 @@ function Block:recompile()
 		)
 	end
 
+	self._shift_fn = nil
+	local shift_rec = self.shift
+	if shift_rec and shift_rec.kind == "code" then
+		self._shift_fn, self._shift_error = compile_binding(
+			shift_rec,
+			self._env,
+			"hud_studio:" .. self.name .. ".shift",
+			"shift",
+			nil,
+			"[" .. self.name .. ":shift]"
+		)
+	end
+
+	self._opacity_fn = nil
+	self._opacity_error = nil
+	local opacity_rec = self.opacity
+	local opacity_kind = opacity_rec and opacity_rec.kind
+	if opacity_kind == "code" then
+		self._opacity_fn, self._opacity_error = compile_binding(
+			opacity_rec,
+			self._env,
+			"hud_studio:" .. self.name .. ".opacity",
+			"opacity",
+			nil,
+			"[" .. self.name .. ":opacity]"
+		)
+	elseif opacity_kind == "thresholds" then
+		local errors
+		self._opacity_fn, errors = compile_thresholds(
+			opacity_rec,
+			nil,
+			self._env,
+			"hud_studio:" .. self.name .. ".opacity",
+			"[" .. self.name .. ":opacity]"
+		)
+
+		self._opacity_error = nil
+		if errors then
+			for _, err in pairs(errors) do
+				self._opacity_error = err
+				break
+			end
+		end
+	end
+
 	for i = 1, #self.nodes do
 		local node = self.nodes[i]
-		self._state[i] = self._state[i] or {}
+		self._state[i] = {}
 		self._node_index[node] = i
 
 		local callbacks = node.callbacks
@@ -480,30 +809,35 @@ function Block:recompile()
 			if callbacks.value then
 				local fns = {}
 				for field, binding in pairs(callbacks.value) do
-					local name = "hud_studio:" .. node.type .. ".value." .. field
-					local log_prefix = node_log_prefix(self.name, node, field)
-					if binding.kind == "thresholds" then
 
-						local fn, errors = compile_thresholds(binding, node, self._env, name, log_prefix)
-						fns[field] = fn
-						if errors then
-							self:_note_compile_error(node, field .. "/current", errors.current)
-							self:_note_compile_error(node, field .. "/max", errors.max)
-						end
-					elseif binding.kind == "conditions" then
+					if field ~= "offset" then
+						local name = "hud_studio:" .. node.type .. ".value." .. field
+						local log_prefix = node_log_prefix(self.name, node, field)
+						if binding.kind == "thresholds" then
 
-						local fn, errors = compile_conditions(binding, self._env, name, log_prefix)
-						fns[field] = fn
-						if errors then
-							for slot, err in pairs(errors) do
-								self:_note_compile_error(node, field .. "/" .. slot, err)
+							local fn, errors = compile_thresholds(binding, node, self._env, name, log_prefix)
+							fns[field] = fn
+							if errors then
+
+								for slot, err in pairs(errors) do
+									self:_note_compile_error(node, field .. "/" .. slot, err)
+								end
 							end
-						end
-					else
+						elseif binding.kind == "conditions" then
 
-						local fn, err = compile_binding(binding, self._env, name, field, nil, log_prefix)
-						fns[field] = fn
-						self:_note_compile_error(node, field, err)
+							local fn, errors = compile_conditions(binding, self._env, name, log_prefix)
+							fns[field] = fn
+							if errors then
+								for slot, err in pairs(errors) do
+									self:_note_compile_error(node, field .. "/" .. slot, err)
+								end
+							end
+						else
+
+							local fn, err = compile_binding(binding, self._env, name, field, nil, log_prefix)
+							fns[field] = fn
+							self:_note_compile_error(node, field, err)
+						end
 					end
 				end
 				self._value_fns[i] = fns
@@ -690,6 +1024,22 @@ local function step_fade(fade, target, dt, duration)
 	end
 end
 
+---@param current number
+---@param target number
+---@param dt number
+---@param duration number?
+---@return number
+local function step_toward(current, target, dt, duration)
+	if not duration or duration <= 0 or current == target then
+		return target
+	end
+	local step = dt / duration
+	if target > current then
+		return math.min(current + step, target)
+	end
+	return math.max(current - step, target)
+end
+
 ---@param ctx Context
 ---@return boolean
 
@@ -747,9 +1097,67 @@ function Block:_get_block_ease()
 	return "linear"
 end
 
+---@param ctx Context
+---@return number  0..1
+function Block:get_opacity(ctx)
+	local rec = self.opacity
+	if not rec then
+		return 1
+	end
+
+	local static = rec.value
+	if type(static) ~= "number" then
+		static = 1
+	end
+
+	if self._opacity_fn then
+		local env = self._env
+		env.t, env.dt = ctx.t, ctx.dt
+		env.block = Sandbox.block_view(self)
+		env.state = self._opacity_state
+		local result, runaway, err = safe_call(self._opacity_fn)
+		env.state, env.block, env.t, env.dt = nil, nil, nil, nil
+		self:_note_runtime_error(self._opacity_fn, err)
+		if runaway and self:_report_runaway(self._opacity_fn) then
+			mod.dl.log.error("[%s:opacity] aborted: runaway loop / unbounded recursion -- block left opaque", self.name)
+		end
+		if type(result) == "number" then
+			static = result
+		end
+	end
+
+	if static ~= static then
+		return 1
+	end
+	if static < 0 then
+		return 0
+	end
+	if static > 1 then
+		return 1
+	end
+	return static
+end
+
+---@param ctx Context
+function Block:_step_opacity(ctx)
+	local target = self:get_opacity(ctx)
+	local current = self._opacity
+	if current == nil then
+		self._opacity = target
+		return
+	end
+
+	local duration = (target > current) and self:_get_block_fade_in_duration() or self:_get_block_fade_out_duration()
+	self._opacity = step_toward(current, target, ctx.dt, duration)
+end
+
 function Block:get_fade_state()
 	local eased = ease_value(self._block_fade, self:_get_block_ease())
-	return eased
+	local opacity = self._opacity
+	if opacity == nil then
+		return eased
+	end
+	return eased * opacity
 end
 
 function Block:_passes_filters(ctx)
@@ -775,7 +1183,7 @@ function Block:run_script(ctx)
 	end
 	local env = self._env
 	env.t, env.dt = ctx.t, ctx.dt
-	env.block = self
+	env.block = Sandbox.block_view(self)
 	env.state = self.state
 	local _, runaway, err = safe_call(fn)
 	env.state, env.block, env.t, env.dt = nil, nil, nil, nil
@@ -787,38 +1195,40 @@ end
 
 ---@param ctx Context
 ---@return boolean
-function Block:is_visible(ctx)
+function Block:_compute_visible(ctx)
 	if self._missing_requires then
 		self._block_fade = 0
 		return false
 	end
+
+	if self.opacity then
+		self:_step_opacity(ctx)
+	end
 	local on = self.visible and self.visible.on
 	if on == false then
-		self._block_fade = step_fade(self._block_fade, false, ctx.dt, self:_get_block_fade_out_duration())
-		return self._block_fade > 0
+		return self:_step_block_fade(ctx, false)
 	end
 	if not self:_passes_filters(ctx) then
-		self._block_fade = step_fade(self._block_fade, false, ctx.dt, self:_get_block_fade_out_duration())
-		return self._block_fade > 0
+		return self:_step_block_fade(ctx, false)
 	end
 
 	self:run_script(ctx)
 	if on == true then
-		self._block_fade = step_fade(self._block_fade, true, ctx.dt, self:_get_block_fade_in_duration())
+		self:_step_block_fade(ctx, true)
 		return true
 	end
 	local visible = true
 	if self._visible_fn then
 		local env = self._env
 		env.t, env.dt = ctx.t, ctx.dt
-		env.block = self
+		env.block = Sandbox.block_view(self)
 		env.state = self._visible_state
 		local result, runaway, err = safe_call(self._visible_fn)
 		env.state, env.block, env.t, env.dt = nil, nil, nil, nil
 		self:_note_runtime_error(self._visible_fn, err)
 		if runaway and self:_report_runaway(self._visible_fn) then
 			mod.dl.log.error(
-			"[%s:visible] aborted: runaway loop / unbounded recursion -- block treated visible",
+				"[%s:visible] aborted: runaway loop / unbounded recursion -- block treated visible",
 				self.name
 			)
 		end
@@ -826,18 +1236,43 @@ function Block:is_visible(ctx)
 			visible = result and true or false
 		end
 	end
-	self._block_fade = step_fade(
-		self._block_fade,
-		visible,
-		ctx.dt,
-		visible and self:_get_block_fade_in_duration() or self:_get_block_fade_out_duration()
-	)
-	return self._block_fade > 0
+	return self:_step_block_fade(ctx, visible)
+end
+
+---@param ctx Context
+---@return number dx, number dy
+function Block:_compute_shift(ctx)
+	if not self._shift_fn then
+		return 0, 0
+	end
+
+	local env = self._env
+	env.t, env.dt = ctx.t, ctx.dt
+	env.block = Sandbox.block_view(self)
+	env.state = self._shift_state
+	local result, runaway, err = safe_call(self._shift_fn)
+	env.state, env.block, env.t, env.dt = nil, nil, nil, nil
+	self:_note_runtime_error(self._shift_fn, err)
+	if runaway and self:_report_runaway(self._shift_fn) then
+		mod.dl.log.error("[%s:shift] aborted: runaway loop / unbounded recursion -- block left at origin", self.name)
+	end
+
+	if type(result) ~= "table" then
+		return 0, 0
+	end
+	local dx, dy = result[1], result[2]
+	if type(dx) ~= "number" or dx ~= dx then
+		dx = 0
+	end
+	if type(dy) ~= "number" or dy ~= dy then
+		dy = 0
+	end
+	return dx, dy
 end
 
 ---@param ctx Context
 ---@return number
-function Block:get_scale(ctx)
+function Block:_compute_scale(ctx)
 	local rec = self.scale
 	if not rec then
 		return 1
@@ -851,7 +1286,7 @@ function Block:get_scale(ctx)
 	if self._scale_fn then
 		local env = self._env
 		env.t, env.dt = ctx.t, ctx.dt
-		env.block = self
+		env.block = Sandbox.block_view(self)
 		env.state = self._scale_state
 		local result, runaway, err = safe_call(self._scale_fn)
 		env.state, env.block, env.t, env.dt = nil, nil, nil, nil
@@ -875,6 +1310,47 @@ function Block:get_scale(ctx)
 		return SCALE_MAX
 	end
 	return static
+end
+
+---@param ctx Context
+---@return number
+function Block:get_scale(ctx)
+	local scale = self:_compute_scale(ctx)
+	self._scale_now = scale
+	return scale
+end
+
+---@param ctx Context
+---@return number dx, number dy
+function Block:get_shift(ctx)
+	local dx, dy = self:_compute_shift(ctx)
+	self._shift_x_now, self._shift_y_now = dx, dy
+	return dx, dy
+end
+
+---@param ctx Context
+---@param target boolean
+---@return boolean
+function Block:_step_block_fade(ctx, target)
+	if ctx.force_shown then
+		self._block_fade = 1
+		return target
+	end
+	local duration = target and self:_get_block_fade_in_duration() or self:_get_block_fade_out_duration()
+	self._block_fade = step_fade(self._block_fade, target, ctx.dt, duration)
+	return self._block_fade > 0
+end
+
+function Block:hold_shown()
+	self._block_fade = 1
+end
+
+---@param ctx Context
+---@return boolean
+function Block:is_visible(ctx)
+	local visible = self:_compute_visible(ctx)
+	self._visible_now = visible
+	return visible
 end
 
 ---@type table<Node, table>
@@ -923,7 +1399,7 @@ function Block:evaluate(ctx)
 
 	env.t = ctx.t
 	env.dt = ctx.dt
-	env.block = self
+	env.block = Sandbox.block_view(self)
 
 	local editor_active = mod.hud_studio_editor_active == true
 
@@ -950,8 +1426,11 @@ function Block:evaluate(ctx)
 				node_log_prefix(self.name, node, "visible")
 			)
 		end
-		if not visible and ctx.force_nodes and ctx.force_nodes[node] then
+		local forced = ctx.force_nodes ~= nil and ctx.force_nodes[node] == true
+		if not visible and forced then
 			visible = true
+
+			self._fade[i] = 1
 		end
 
 		self._fade[i] = self._fade[i] or 0
@@ -1076,6 +1555,14 @@ function Block:binding_error(node, field)
 			return self:scale_error()
 		end
 
+		if field == "shift" then
+			return self:shift_error()
+		end
+
+		if field == "opacity" or (field and field:sub(1, 8) == "opacity/") then
+			return self:opacity_error()
+		end
+
 		if field and self._visible_row_errors then
 			return self._visible_row_errors[field]
 		end
@@ -1139,12 +1626,27 @@ function Block:scale_error()
 	return self._scale_error or (self._scale_fn and self._runtime_errors[self._scale_fn]) or nil
 end
 
+---@return string?
+function Block:shift_error()
+	return self._shift_error or (self._shift_fn and self._runtime_errors[self._shift_fn]) or nil
+end
+
+---@return string?
+function Block:opacity_error()
+	return self._opacity_error or (self._opacity_fn and self._runtime_errors[self._opacity_fn]) or nil
+end
+
 ---@param node Node|nil
 ---@return string?
 function Block:row_error(node)
 	if node == nil then
 
-		return self:requires_error() or self:binding_error(nil) or self:script_error() or self:scale_error()
+		return self:requires_error()
+			or self:binding_error(nil)
+			or self:script_error()
+			or self:scale_error()
+			or self:shift_error()
+			or self:opacity_error()
 	end
 
 	local per_node = self._compile_errors[node]

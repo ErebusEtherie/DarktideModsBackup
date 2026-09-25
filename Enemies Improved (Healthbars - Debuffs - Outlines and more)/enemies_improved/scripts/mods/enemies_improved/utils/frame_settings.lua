@@ -25,6 +25,27 @@ local function ensure_array_indexed(t, i2, i3, i4)
 	return t
 end
 
+-- Maps a saved value onto the 3-state dropdown.
+--   v == old checkbox default -> dont_override (behaviour unchanged: following the
+--     global toggle reproduces what the old default did)
+--   the other boolean         -> the matching force on/off override
+--   nil                       -> dont_override
+-- So old "on" for a default-off setting becomes "force on" (as requested), while old
+-- "off" for a default-on setting becomes "force off".
+local function override_value(v, old_default)
+	if v == "true_override" or v == "false_override" or v == "dont_override" then
+		return v
+	elseif v == nil or v == old_default then
+		return "dont_override"
+	elseif v == true then
+		return "true_override"
+	else
+		return "false_override"
+	end
+end
+
+mod.override_value = override_value
+
 mod.font_type = mod:get("font_type")
 mod.frame_settings = {}
 
@@ -115,11 +136,11 @@ mod.build_frame_settings = function(dt)
 				end
 			end
 
-			fs.breed_marker_toggle[enemy] = mod:get("markers_" .. enemy .. "_toggle")
-			fs.breed_debuff_toggle[enemy] = mod:get("debuff_" .. enemy .. "_enable")
-			fs.breed_outline_enabled[enemy] = mod:get("outline_" .. enemy .. "_enable")
+			fs.breed_marker_toggle[enemy] = override_value(mod:get("markers_" .. enemy .. "_toggle"), false)
+			fs.breed_debuff_toggle[enemy] = override_value(mod:get("debuff_" .. enemy .. "_enable"), true)
+			fs.breed_outline_enabled[enemy] = override_value(mod:get("outline_" .. enemy .. "_enable"), false)
 			fs.breed_healthbar_enabled[enemy] = mod:get("healthbar_" .. enemy .. "_enable")
-			fs.breed_healthbar_force[enemy] = mod:get("healthbar_" .. enemy .. "_force")
+			fs.breed_healthbar_force[enemy] = override_value(mod:get("healthbar_" .. enemy .. "_force"), false)
 			fs.breed_healthbar_always_show[enemy] = mod:get("healthbar_" .. enemy .. "_always_show")
 
 			fs.breed_healthbar_y_offset_enabled[enemy] = mod:get("healthbar_" .. enemy .. "_y_offset_enabled")
@@ -135,15 +156,15 @@ mod.build_frame_settings = function(dt)
 	for _, options in next, mod.breed_types do
 		local breed = options.value
 		if breed and breed ~= "select" then
-			fs.breed_type_outline_enabled[breed] = mod:get("outline_" .. breed .. "_enable")
-			fs.breed_type_debuff_enabled[breed] = mod:get("debuff_" .. breed .. "_enable")
-			fs.breed_type_healthbar_enabled[breed] = mod:get("healthbar_" .. breed .. "_enable")
+			fs.breed_type_outline_enabled[breed] = override_value(mod:get("outline_" .. breed .. "_enable"), true)
+			fs.breed_type_debuff_enabled[breed] = override_value(mod:get("debuff_" .. breed .. "_enable"), true)
+			fs.breed_type_healthbar_enabled[breed] = override_value(mod:get("healthbar_" .. breed .. "_enable"), true)
 			fs.breed_type_healthbar_always_show[breed] = mod:get("healthbar_" .. breed .. "_always_show")
 			fs.breed_type_healthbar_y_offset_enabled[breed] = mod:get("healthbar_" .. breed .. "_y_offset_enabled")
 			fs.breed_type_healthbar_y_offset[breed] = mod:get("healthbar_" .. breed .. "_y_offset")
 					and -mod:get("healthbar_" .. breed .. "_y_offset")
 				or nil
-			fs.breed_marker_type_enabled[breed] = mod:get("marker_" .. breed .. "_enable")
+			fs.breed_marker_type_enabled[breed] = override_value(mod:get("marker_" .. breed .. "_enable"), false)
 			fs.breed_type_debuff_show_on_body_override[breed] = mod:get("debuff_" .. breed .. "_show_on_body_override")
 		end
 	end
@@ -264,9 +285,22 @@ mod.build_frame_settings = function(dt)
 	fs.damage_number_duration = mod:get("damage_number_duration")
 	fs.hb_ghostbar_opacity = mod:get("hb_ghostbar_opacity")
 	fs.hb_toggle_ghostbar_colour = mod:get("hb_toggle_ghostbar_colour")
+	fs.hb_ghostbar_speed = mod:get("hb_ghostbar_speed") or 1
+
+	local r_ghost = mod:get("hb_ghostbar_colour_R")
+	local g_ghost = mod:get("hb_ghostbar_colour_G")
+	local b_ghost = mod:get("hb_ghostbar_colour_B")
+	fs.hb_ghostbar_colour = ensure_array(
+		fs.hb_ghostbar_colour,
+		255,
+		r_ghost or 255,
+		g_ghost or 255,
+		b_ghost or 255
+	)
 	fs.readable_max_damage_numbers = mod:get("readable_max_damage_numbers")
 	fs.readable_damage_number_gap = mod:get("readable_damage_number_gap") or 1
 	fs.hb_show_dps = mod:get("hb_show_dps")
+	fs.widget_removal_delay = mod:get("widget_removal_delay") or 0
 	fs.damage_number_scale = mod:get("damage_number_scale")
 	fs.damage_number_y_offset = mod:get("damage_number_y_offset")
 	fs.show_dn_in_range_only = mod:get("show_dn_in_range_only")
@@ -300,6 +334,15 @@ mod.build_frame_settings = function(dt)
 	fs.healthbar_only_in_meatgrinder = mod:get("healthbar_only_in_meatgrinder")
 	fs.hb_endcaps_enabled = mod:get("hb_endcaps_enabled")
 	fs.healthbar_colour_preset = mod:get("healthbar_colour_preset")
+
+	-- WEAKENED BOSS HEALTHBAR COLOUR
+	fs.healthbar_weakened_enable = mod:get("healthbar_weakened_enable")
+
+	local r_weak = mod:get("healthbar_weakened_colour_R")
+	local g_weak = mod:get("healthbar_weakened_colour_G")
+	local b_weak = mod:get("healthbar_weakened_colour_B")
+	fs.healthbar_weakened_colour =
+		ensure_array(fs.healthbar_weakened_colour, 255, r_weak or 255, g_weak or 122, b_weak or 0)
 
 	-- TOUGHNESS
 	fs.toughness_enabled = mod:get("toughness_enabled")
@@ -357,7 +400,7 @@ mod.build_frame_settings = function(dt)
 	fs.debuff_utility_enable = mod:get("debuff_utility_enable")
 	fs.debuff_names = mod:get("debuff_names")
 	fs.debuff_names_fade = mod:get("debuff_names_fade")
-	fs.debuff_horde_enable = mod:get("debuff_horde_enable")
+	fs.debuff_horde_global_enable = mod:get("debuff_horde_global_enable")
 	fs.debuff_show_on_body = mod:get("debuff_show_on_body")
 	fs.debuffs_abrv = mod:get("debuffs_abrv")
 	fs.debuffs_combine = mod:get("debuffs_combine")

@@ -10,6 +10,8 @@ local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
 ---@class Rebind
 local Rebind = {}
 
+Rebind.ANY_PLAYER = "*any_player"
+
 ---@param binding Binding|nil
 ---@param visit fun(binding: Binding)
 local function walk(binding, visit)
@@ -112,6 +114,17 @@ end
 function Rebind.run(block, from, to, include_code, dry_run)
 	local changed, skipped, code = 0, 0, 0
 	if not (block and from and to) or from == to then
+		return changed, skipped, code
+	end
+
+	if from == Rebind.ANY_PLAYER then
+		local used = Rebind.sources_used(block)
+		for i = 1, #used do
+			if string.match(used[i], "^player_%d+$") then
+				local slot_changed, slot_skipped, slot_code = Rebind.run(block, used[i], to, include_code, dry_run)
+				changed, skipped, code = changed + slot_changed, skipped + slot_skipped, code + slot_code
+			end
+		end
 		return changed, skipped, code
 	end
 

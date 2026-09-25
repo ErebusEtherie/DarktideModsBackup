@@ -15,32 +15,40 @@ local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/text_metri
 local IdePanel = mod:core(mod.ide_panel_component, "hud/editor/elements/ide/ide_panel")
 local DocsTree = mod:core(mod.ide_docs_tree_component, "hud/editor/elements/ide/ide_docs_tree")
 local FuncDesc = mod:core(mod.ide_func_desc_component, "hud/editor/elements/ide/ide_func_desc")
+local ScriptList = mod:core(mod.ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
+local IdeTarget = mod:core(mod.ide_target_component, "hud/editor/elements/ide/ide_target")
 
 local PANEL = Constants.PANEL
 local node_label = Geometry.node_label
 
+local DEFAULT_SCOPE = { "t", "dt", "state", "block" }
+
 local ERROR_LABEL = "ERROR: "
+local EDITOR_MIN_ROWS = 6 
+local FLUFF_H = 12
+local FLUFF_SIG_H = 14 
+local HINTS_H = 14
+local EDITOR_INDENT = 20
 
 local CodeEditor = {}
 
 local function selected(ctx)
-	local block = ctx.sel_block and Session.block_at(ctx.sel_block)
-	local node = block and ctx.sel_node and block.nodes[ctx.sel_node]
+	local ide = ctx.ide
+	local block = ide and ide.block
+	if block and not Session.index_of(block) then
+		return nil, nil
+	end
+	local node = ide and ide.node
+	if node and (not block or select(2, Session.node_index(block, node)) == nil) then
+		return nil, nil
+	end
 	return node, block
 end
 
 ---@return table|nil
-local function condition_record(ctx, ide)
-	local rec
-	if ide.block_conditions then
-		local block = ctx.sel_block and Session.block_at(ctx.sel_block)
-		rec = block and block.visible
-	else
-		local node = selected(ctx)
-		rec = node and node.callbacks and node.callbacks.value and node.callbacks.value[ide.field]
-	end
+local function condition_record(rec, condition_slot)
 	local spec = rec and rec.conditions
-	local row_index, slot = tostring(ide.condition_slot):match("^(%d+)%.(%w+)$")
+	local row_index, slot = tostring(condition_slot):match("^(%d+)%.(%w+)$")
 	local row = spec and row_index and spec.rows[tonumber(row_index)]
 	return row and row[slot] or nil
 end
@@ -51,20 +59,24 @@ function CodeEditor.record(ctx)
 	if not ide then
 		return nil
 	end
-	if ide.condition_slot then
-		return condition_record(ctx, ide)
+
+	local rec = CodeEditor.carrier_record(ctx)
+	if rec and ide.threshold_slot then
+		rec = rec.thresholds and rec.thresholds[ide.threshold_slot]
 	end
-	if ide.block_visible then
-		local block = ctx.sel_block and Session.block_at(ctx.sel_block)
-		return block and block.visible
+	if rec and ide.condition_slot then
+		rec = condition_record(rec, ide.condition_slot)
 	end
-	if ide.block_script then
-		local block = ctx.sel_block and Session.block_at(ctx.sel_block)
-		return block and block.script
-	end
-	if ide.block_scale then
-		local block = ctx.sel_block and Session.block_at(ctx.sel_block)
-		return block and block.scale
+	return rec
+end
+
+---@return table|nil
+function CodeEditor.carrier_record(ctx)
+	local ide = ctx.ide
+	local desc = IdeTarget.describe(ide)
+	if desc.block_level then
+		local _, block = selected(ctx)
+		return block and block[desc.carrier]
 	end
 	local node = selected(ctx)
 	if not node or not node.callbacks then
@@ -73,11 +85,7 @@ function CodeEditor.record(ctx)
 	if ide.style then
 		return node.callbacks.style
 	end
-	local rec = node.callbacks.value and node.callbacks.value[ide.field]
-	if rec and ide.threshold_slot then
-		return rec.thresholds and rec.thresholds[ide.threshold_slot]
-	end
-	return rec
+	return node.callbacks.value and node.callbacks.value[ide.field]
 end
 
 ---@return table|nil
@@ -87,23 +95,26 @@ function CodeEditor.body_ctrl(ctx)
 		return nil
 	end
 	local ide = ctx.ide
-	local slot = (ide.block_visible and "block_visible")
-		or (ide.block_script and "block_script")
-		or (ide.block_scale and "block_scale")
-		or (ide.style and "style")
-		or tostring(ide.field)
+
+	local desc = IdeTarget.describe(ide)
+	local slot = desc.block_level and ("block_" .. desc.carrier) or desc.carrier
 	if ide.threshold_slot then
-
 		slot = slot .. "/" .. ide.threshold_slot
-	elseif ide.condition_slot then
-
+	end
+	if ide.condition_slot then
 		slot = slot .. "/" .. ide.condition_slot
 	end
-	local token = "ide:" .. tostring(ctx.sel_block) .. ":" .. tostring(ctx.sel_node) .. ":" .. slot
+
+	local node, block = selected(ctx)
+	local bi = block and Session.index_of(block)
+	local ni = node and select(2, Session.node_index(block, node))
+	local token = "ide:" .. tostring(bi) .. ":" .. tostring(ni) .. ":" .. slot
 	return {
 		kind = "text",
 		multiline = true,
 		token = token,
+
+		owner = block,
 
 		rebinds = true, 
 		get = function()
@@ -112,15 +123,15 @@ function CodeEditor.body_ctrl(ctx)
 		set = function(v)
 			rec.body = (v ~= "" and v) or nil
 
-			if ide and (ide.style or ide.block_visible or ide.block_scale) then
+			if ide and (ide.style or ide.block_visible or ide.block_scale or ide.block_shift or ide.block_opacity) then
 				rec.kind = "code"
 			end
-			ctx.commit(true)
+			ctx.commit(true, block)
 		end,
 	}
 end
 
----@return boolean
+---@return table<string, argb_table>
 function CodeEditor.dirty(ctx)
 	if ctx.baseline == nil then
 		return false
@@ -146,17 +157,12 @@ function CodeEditor.layout(ctx)
 	end
 	local node, block = selected(ctx)
 
-	local block_visible = ide.block_visible
-	local block_script = ide.block_script
-	local block_scale = ide.block_scale
-	local no_node = block_visible
-		or block_script
-		or block_scale
-		or (ide.condition_slot and ide.block_conditions)
-		or false
-	if no_node then
-		block = ctx.sel_block and Session.block_at(ctx.sel_block)
-	end
+	local desc = IdeTarget.describe(ide)
+	local rv, error_key, fn = desc.rv, desc.error_key, desc.fn
+
+	local is_block_script = desc.block_level and desc.carrier == "script"
+
+	local no_node = desc.block_level
 	if not node and not no_node then
 		return nil
 	end
@@ -165,23 +171,6 @@ function CodeEditor.layout(ctx)
 	end
 
 	local node_type = node and NodeTypes.get(node.type)
-
-	local rv = (block_visible and "visible")
-		or (block_script and "script")
-		or (block_scale and "scale")
-		or (ide.style and "style")
-		or tostring(ide.field)
-	local error_key = rv
-	if ide.threshold_slot then
-		rv = ide.threshold_slot
-		error_key = error_key .. "/" .. ide.threshold_slot
-	elseif ide.condition_slot then
-
-		rv = "value"
-		error_key = no_node and ide.condition_slot or (error_key .. "/" .. ide.condition_slot)
-	end
-
-	local fn = block_script and "block_script" or (rv .. "_func")
 
 	local scope
 	if no_node then
@@ -194,7 +183,7 @@ function CodeEditor.layout(ctx)
 			scope = node_type.callbacks.value and node_type.callbacks.value.scope
 		end
 	end
-	scope = scope or { "t", "dt", "state", "block" }
+	scope = scope or DEFAULT_SCOPE
 
 	local p = ctx.panel
 	local ui_renderer = ctx.ui_renderer
@@ -203,11 +192,14 @@ function CodeEditor.layout(ctx)
 
 	local title = { x = x, y = y, w = w, h = PANEL.TITLE_H }
 
+	x = x + ScriptList.WIDTH
+	w = w - ScriptList.WIDTH
+
 	local cy = y + PANEL.TITLE_H + pad
 
 	local docs = ui_renderer
 			and DocsTree.prepare(
-				{ scope = scope, node_type = node_type, path = ctx.docs_path },
+				{ scope = scope, node_type = node_type, path = ctx.docs_path, view = ctx.docs_view },
 				x + pad,
 				cy,
 				w - pad * 2,
@@ -215,20 +207,21 @@ function CodeEditor.layout(ctx)
 			)
 		or nil
 	if docs then
-		cy = cy + docs.h + 6
+		cy = cy + docs.h
 	end
 
-	local desc = ui_renderer
+	local blurb = ui_renderer
 			and FuncDesc.prepare(
-				{ rv = rv, node_type = node_type, reset = CodeEditor.dirty(ctx) },
-				x + pad,
+				{ rv = rv, target = desc, node_type = node_type, reset = CodeEditor.dirty(ctx) },
+				x + pad - 2,
 				cy,
 				w - pad * 2,
 				ui_renderer
 			)
 		or nil
-	if desc then
-		cy = cy + desc.h + 6
+
+	if blurb then
+		cy = cy + blurb.h + 4
 	end
 
 	local error_text = block and block.binding_error and block:binding_error(not no_node and node or nil, error_key)
@@ -243,16 +236,16 @@ function CodeEditor.layout(ctx)
 			lines[i] = wrapped[i]
 		end
 		err = { x = x + pad, y = cy, w = content_w, lines = lines }
-		cy = cy + #lines * PANEL.IDE_SIG_H + 6
+		cy = cy + #lines * FLUFF_SIG_H + 4
 	end
 
 	local sig = { x = x + pad, y = cy }
-	cy = cy + (PANEL.IDE_SIG_H * 2)
+	cy = cy + (FLUFF_SIG_H * 2) + 6
 
-	local body_x = x + pad + PANEL.IDE_BODY_INDENT
-	local body_w = w - pad * 2 - PANEL.IDE_BODY_INDENT
+	local body_x = x + pad + EDITOR_INDENT
+	local body_w = w - pad * 2 - EDITOR_INDENT
 	local ctrl = CodeEditor.body_ctrl(ctx)
-	local rows = PANEL.IDE_MIN_ROWS
+	local rows = EDITOR_MIN_ROWS
 	if ctrl and ui_renderer then
 		local rr = TextMetrics.multiline_rows(ui_renderer, ctrl, body_w - 8)
 		if #rr > rows then
@@ -260,47 +253,25 @@ function CodeEditor.layout(ctx)
 		end
 	end
 	local body_h = rows * PANEL.MULTILINE_LINE_H + PANEL.MULTILINE_PAD * 2
-	local body = { x = body_x, y = cy - 2, w = body_w, h = body_h }
-	cy = cy + body_h + 2
+	local body = { x = body_x, y = cy, w = body_w, h = body_h }
+	cy = cy + body_h - 6
 
 	local ret = { x = body_x, y = cy }
-	cy = cy + PANEL.IDE_SIG_H
-	local end_line = { x = x + pad, y = cy }
-	cy = cy + PANEL.IDE_SIG_H + pad + 4
+	cy = cy + FLUFF_SIG_H + 4
 
-	local end_undo_redo_warning = { x = x + pad, y = cy }
-	cy = cy + PANEL.IDE_FLUFF_H + pad
+	local end_line = { x = x + pad, y = cy }
+	cy = cy + FLUFF_SIG_H + pad
+
+	local combo_hints = { x = x + pad, y = cy }
+	cy = cy + HINTS_H + pad
 
 	local end_fluff = { x = x + pad, y = cy }
-	cy = cy + PANEL.IDE_FLUFF_H + pad
+	cy = cy + FLUFF_H + pad
 
 	local end_warning = { x = x + pad, y = cy }
-	cy = cy + (PANEL.IDE_FLUFF_H * 2)
+	cy = cy + FLUFF_H + pad + 2
 
-	local field_label
-	if block_visible then
-		field_label = "Visible"
-	elseif block_script then
-		field_label = "Script"
-	elseif block_scale then
-		field_label = "Zoom"
-	elseif ide.style then
-		field_label = "Style"
-	else
-		field_label = (tostring(ide.field):gsub("^%l", string.upper):gsub("_", " "))
-		if ide.threshold_slot then
-
-			field_label = field_label .. " > " .. (ide.threshold_slot:gsub("^%l", string.upper))
-		elseif ide.condition_slot then
-
-			local row_index, slot = tostring(ide.condition_slot):match("^(%d+)%.(%w+)$")
-			field_label = field_label
-				.. " > Row "
-				.. (row_index or "?")
-				.. " "
-				.. (slot or "?"):gsub("^%l", string.upper)
-		end
-	end
+	local field_label = desc.path
 
 	local title_text
 	if no_node then
@@ -311,23 +282,34 @@ function CodeEditor.layout(ctx)
 			.. string.format(" - %s > %s > %s", (block and block.name) or "?", node_label(node), field_label)
 	end
 
+	local frame_h = cy - y
+
+	local scripts = ScriptList.prepare({
+		rows = ScriptList.collect(ctx.frame),
+		view = ctx.scripts_view,
+		ide = ide,
+	}, p.x, y + PANEL.TITLE_H, ScriptList.WIDTH, frame_h - PANEL.TITLE_H)
+
 	return {
-		frame = { x = x, y = y, w = w, h = cy - y },
+		frame = { x = p.x, y = y, w = p.w, h = frame_h },
+
+		content_w = w,
+		scripts = scripts,
 		title = title,
 		title_text = title_text,
 		docs = docs,
-		desc = desc,
+		desc = blurb,
 		error = err,
 		sig = sig,
 		sig_text = "function " .. fn .. "(" .. table.concat(scope, ", ") .. ")",
 
-		declare_text = block_script and mod:localize("ide_block_script_declare") or ("local " .. rv .. " = nil"),
+		declare_text = is_block_script and mod:localize("ide_block_script_declare") or ("local " .. rv .. " = nil"),
 		body = body,
 		body_token = ctrl and ctrl.token,
 		ret = ret,
-		ret_text = block_script and mod:localize("ide_block_script_return") or ("return " .. rv),
-		end_undo_redo_warning = end_undo_redo_warning,
+		ret_text = is_block_script and mod:localize("ide_block_script_return") or ("return " .. rv),
 		end_line = end_line,
+		combo_hints = combo_hints,
 		end_fluff = end_fluff,
 		end_warning = end_warning,
 	}
@@ -346,6 +328,8 @@ function CodeEditor.draw(d, ctx, lay, dragging, z, close_hover)
 		ctrl = ctrl,
 		focused = ctrl ~= nil and TextField.is_focused(ctrl.token),
 	})
+
+	ScriptList.draw(d, lay.scripts, z + 2, { cx = d.cx, cy = d.cy })
 
 	if lay.docs then
 		DocsTree.draw(d, lay.docs, z + 2, { cx = d.cx, cy = d.cy })

@@ -1,4 +1,4 @@
-# Realms Loadout
+# Realms Loadout 0.6.1
 
 在同一窗口中管理自定义配装、外观、锻造、天赋树及渣滓兴奋剂配方。适用于 SoloPlay 和 Realms；Realms 房间由房主统一制定并校验规则。
 
@@ -31,6 +31,12 @@
 ## 运行要求
 
 需要 Darktide Mod Loader、Darktide Mod Framework，以及用于自定义游玩的 SoloPlay 或 Realms。使用 Realms 时请安装其依赖，房主和客机使用同一统一版 realms_loadout。独立 TalentPointManager 由此版本替代。
+
+## 0.6.0 准备页配装修复
+
+修复已有 RL 配装的 `loadout_item_data.custom` 布尔标记被误当成装备槽位、导致事务在提交前被拒绝的问题。保留这个官方／RL 隔离标记，装备身份及槽位数据仍严格校验；无需删除存档或重新创建配装。
+
+本地提交失败按原因变化记录，不随每次重试刷屏；正常加载和工作区切换等待只记录调试信息。主客机完整重启后，在准备页切换已有配装，使用 `/realms_loadout_transaction` 检查最终是否达到 `mode=realms`、`status=committed`，再进图检查装备和天赋。构造恢复日志不代表网络提交已经完成。
 
 ## Vortex 安装
 

@@ -124,7 +124,7 @@ end
 
 local NO_MERGE = { set_shown = true, set_eye = true, checklist = true }
 
-local SUBJECT_TAIL = { set_key = 3, set_xy = 3, set_rows = 3 }
+local SUBJECT_TAIL = { set_key = 3, set_xy = 3, set_rows = 3, set_node_label = 3 }
 
 local function merges(prev, entry)
 	if not prev or not last_push_t or (now_t - last_push_t) > MERGE_WINDOW then
@@ -259,6 +259,12 @@ History.ops = {
 	set_xy = function(block, tbl, x, y)
 		tbl[1] = x
 		tbl[2] = y
+		save_owner(block)
+	end,
+
+	set_node_label = function(block, node, label, id)
+		node.label = label
+		node.id = id
 		save_owner(block)
 	end,
 

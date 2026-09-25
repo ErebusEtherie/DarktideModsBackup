@@ -9,11 +9,12 @@ local Ability = mod:core(mod.hud_studio_player_ability_read, "sources/player/rea
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Localize = mod:core(mod.hud_studio_source_localize, "sources/localize")
 local LoadoutCache = mod:core(mod.hud_studio_player_loadout_cache, "sources/player/cache/loadout_cache")
+local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
 local Player = mod.dl.player
 
 local ABILITY_ID = "grenade_ability"
 
-local ABILITY_SLOT = "slot_grenade_ability"
+local ABILITY_SLOT = WieldedSlot.BLITZ
 
 local HARDCODED_ICON_FROM_ABILITY = {
 	["content/ui/materials/icons/throwables/hud/cryptic_servo_skull_order_shooting"] = true,
@@ -58,26 +59,17 @@ local Field = {
 	fields = {
 		blitz = {
 
-			is_equipped = DataTypes.field("boolean", "[true/false] whether the blitz is currently in hand"),
-			icon = DataTypes.field("material", "[string|nil] path of material to blitz icon"),
-			count = DataTypes.field("integer", "[0..n] number of currently available blitz charges"),
-			max_count = DataTypes.field("integer", "[0..n] maximum number of blitz charges"),
-			uses_charges = DataTypes.field("boolean", "[true/false] does the blitz use charges"),
-			progress_percent_to_next_charge = DataTypes.field(
-				"number",
-				"[0..100] % recharge progress to the next blitz charge being ready"
-			),
-			progress_percent_to_max_charges = DataTypes.field(
-				"number",
-				"[0..100] % recharge progress to all blitz charges being ready"
-			),
-			cooldown_seconds_to_next_charge = DataTypes.field(
-				"number",
-				"[0..n] [seconds] seconds left until the next blitz charge is ready"
-			),
-			is_ready = DataTypes.field("boolean", "[true/false] whether at least one blitz charge is ready"),
+			is_equipped = DataTypes.field("boolean", "whether the blitz is currently in hand"),
+			icon = DataTypes.field("material", "path of material to blitz icon"),
+			count = DataTypes.field("integer", "number of currently available blitz charges"),
+			max_count = DataTypes.field("integer", "maximum number of blitz charges"),
+			uses_charges = DataTypes.field("boolean", "does the blitz use charges?"),
+			progress_percent_to_next_charge = DataTypes.field("%", "% progress to next blitz charge"),
+			progress_percent_to_max_charges = DataTypes.field("%", "% progress to all blitz charges"),
+			cooldown_seconds_to_next_charge = DataTypes.field("number", "seconds left until the next blitz charge"),
+			is_ready = DataTypes.field("boolean", "whether at least one blitz charge is ready"),
 
-			is_refilling = DataTypes.field("boolean", "[true/false] whether the blitz refills by itself"),
+			is_refilling = DataTypes.field("boolean", "whether the blitz refills by itself"),
 
 		},
 	},
@@ -87,7 +79,7 @@ local Field = {
 		{ id = "charges", label = "Charges" },
 	},
 	field_meta = {
-		["blitz.icon"] = { section = "state" },
+		["blitz.icon"] = { section = "icon" },
 		["blitz.is_equipped"] = { section = "state" },
 		["blitz.count"] = { section = "charges" },
 		["blitz.max_count"] = { section = "charges" },
@@ -122,8 +114,7 @@ local Field = {
 		local item = LoadoutCache.item(player, visual_loadout, ABILITY_SLOT) or master_item(ability.inventory_item_name)
 		blitz.icon = HARDCODED_ICON_FROM_ABILITY[ability.icon] and ability.icon or item and (item.hud_icon or item.icon)
 
-		local inventory_comp = unit_data and unit_data:read_component("inventory")
-		blitz.is_equipped = inventory_comp and inventory_comp.wielded_slot == ABILITY_SLOT or false
+		blitz.is_equipped = WieldedSlot.read(unit_data) == ABILITY_SLOT
 
 		blitz.name = (item and Localize.game(item.display_name)) or Localize.game(ability.name_loc) or nil
 

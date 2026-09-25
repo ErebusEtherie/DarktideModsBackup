@@ -132,6 +132,7 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 	local hide_hidden = Session.hides_hidden_blocks()
 	local hidden = Session.hidden_blocks
 	local block_scales = Session.block_scales
+	local block_shifts = Session.block_shifts
 
 	Profiler.eval_begin()
 
@@ -142,6 +143,14 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 
 		local blocked = block:missing_requires() ~= nil
 		local visible = false
+
+		ctx.force_shown = not hide_hidden
+			and not blocked
+			and (block == force_block or block == force_hover_block)
+		if ctx.force_shown and folder_off then
+
+			block:hold_shown()
+		end
 		if not blocked and not folder_off then
 			local ok_vis, result = pcall(block.is_visible, block, ctx)
 
@@ -153,12 +162,53 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 			self._evaluated[b] = false
 
 			block_scales[block] = nil
+
+			local stale_shift = block_shifts[block]
+			if stale_shift then
+				stale_shift[1], stale_shift[2] = 0, 0
+			end
+
+			local nodes = block.nodes
+			for i = 1, #nodes do
+				local stale_node_shift = Session.node_shifts[nodes[i]]
+				if stale_node_shift then
+					stale_node_shift[1], stale_node_shift[2] = 0, 0
+				end
+			end
 		else
+
+			if not visible then
+				pcall(block.run_script, block, ctx)
+			end
 			local ok, evaluated = pcall(block.evaluate, block, ctx)
 			self._evaluated[b] = ok and evaluated or nil
 
 			local ok_scale, block_scale = pcall(block.get_scale, block, ctx)
 			block_scales[block] = (ok_scale and block_scale) or 1
+
+			local ok_shift, shift_x, shift_y = pcall(block.get_shift, block, ctx)
+			local shift = block_shifts[block]
+			if not shift then
+				shift = { 0, 0 }
+				block_shifts[block] = shift
+			end
+			if ok_shift then
+				shift[1], shift[2] = shift_x, shift_y
+			else
+				shift[1], shift[2] = 0, 0
+			end
+
+			local node_values = self._evaluated[b]
+			if node_values then
+				local nodes = block.nodes
+				for i = 1, #nodes do
+					local values = node_values[i] and node_values[i].values
+
+					if (values and values.shift) or Session.node_shifts[nodes[i]] then
+						Session.set_node_shift(nodes[i], values and values.shift)
+					end
+				end
+			end
 		end
 	end
 
@@ -190,6 +240,11 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 
 	local node_z = z_base
 
+	local z_ceiling = z_base
+	for b = 1, #blocks do
+		z_ceiling = z_ceiling + #blocks[b].nodes * NODE_Z_STEP
+	end
+
 	for b = 1, #blocks do
 		local block = blocks[b]
 		local evaluated = self._evaluated[b]
@@ -197,10 +252,14 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 		if evaluated ~= false then
 			local nodes = block.nodes
 			local block_off = block.offset or ZERO
-			local bx = center_x + (block_off[1] or 0) * scale
-			local by = center_y + (block_off[2] or 0) * scale
+
+			local shift_x, shift_y = Session.shift_of(block)
 
 			local block_scale = block_scales[block] or 1
+
+			local anchor_x, anchor_y = block:scale_anchor_offset(block_scale)
+			local bx = center_x + ((block_off[1] or 0) + shift_x + anchor_x) * scale
+			local by = center_y + ((block_off[2] or 0) + shift_y + anchor_y) * scale
 			local node_scale = scale * block_scale
 
 			local block_fade = block:get_fade_state()
@@ -219,8 +278,13 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 					local values = (ev and ev.values) or node.values or EMPTY
 
 					local node_off = values.offset or (ev and ev.style and ev.style.offset) or node.offset or ZERO
-					local x = bx + (node_off[1] or 0) * node_scale
-					local y = by + (node_off[2] or 0) * node_scale
+
+					local node_shift_x, node_shift_y, node_z_boost = Session.node_shift_of(node)
+					if node_z_boost ~= 0 then
+						z = math.clamp(z + node_z_boost, z_base, z_ceiling)
+					end
+					local x = bx + ((node_off[1] or 0) + node_shift_x) * node_scale
+					local y = by + ((node_off[2] or 0) + node_shift_y) * node_scale
 
 					local draw_it = true
 

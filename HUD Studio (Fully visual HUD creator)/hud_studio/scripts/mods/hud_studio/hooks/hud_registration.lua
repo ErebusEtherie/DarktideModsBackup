@@ -7,6 +7,7 @@ end
 
 local CanvasConstants = mod:core(mod.canvas_constants, "hud/canvas/constants")
 local EditorConstants = mod:core(mod.editor_constants, "hud/editor/constants")
+local EditorInput = mod:core(mod.hud_studio_editor_input, "hooks/editor_input")
 
 mod:register_hud_element({
 	class_name = CanvasConstants.CLASS_NAME,
@@ -23,8 +24,20 @@ mod:register_hud_element({
 })
 
 ---@param is_pressed boolean
-function mod.toggle_editor(self, is_pressed)
-	if is_pressed == false then
+function mod.toggle_editor(self, is_pressed, from_news)
+	local chat_is_open = Managers.ui and Managers.ui.chat_using_input and Managers.ui:chat_using_input()
+
+	if chat_is_open then
+
+		mod.hud_studio_editor_active = false
+		EditorInput.sync()
+	end
+
+	if
+		is_pressed == false
+		or chat_is_open
+		or (not from_news and Managers.ui and Managers.ui.has_active_view and Managers.ui:has_active_view())
+	then
 		return
 	end
 
@@ -38,10 +51,13 @@ function mod.toggle_editor(self, is_pressed)
 	end
 
 	mod.hud_studio_editor_active = not mod.hud_studio_editor_active
-	if mod.hud_studio_editor_active then
 
-		mod:core(mod.hud_studio_history, "document/history").reset()
-	end
+	EditorInput.sync()
+
+end
+
+if mod:get("debug_auto_open_editor") then
+	mod:toggle_editor(true, false)
 end
 
 ---@class HudRegistration

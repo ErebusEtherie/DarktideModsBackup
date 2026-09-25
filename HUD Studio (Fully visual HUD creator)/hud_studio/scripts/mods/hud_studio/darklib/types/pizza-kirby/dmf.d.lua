@@ -1,15 +1,17 @@
 ---@meta
+
+---@editor-doc
 ---@class DMFMod : DarktideClass
----@field update fun(dt:number): nil | nil Callback executed every game tick.
----@field on_unload fun(exit_game: boolean): nil | nil Callback executed when mods are unloaded by the game. Triggers either on reload or the game exiting.
----@field on_game_state_changed fun(status: string,state_name: string): nil | nil Callback executed when the game state changes. Game state names can be found in the source code under scripts/game_states/game
----@field on_setting_changed fun(setting_id: string): nil | nil Callback executed when a mod setting is changed.<br>This callback is executed whenever mod:set is called with it’s notify_mod argument set to true. Eg,<br> `mod:set("foo", 42, true) --> Will trigger mod.on_setting_changed`<br>This can happen if the setting has an associated widget.<br>Use [mod:get(setting_id)](lua://DMFMod.get) inside the callback to get the new value.
----@field on_enabled fun(initial_call: boolean): nil | nil Callback executed when the mod is enabled.<br><br>This callback is only executed for togglable mods. When this callback is executed, all hooks and chat commands will already have been re-enabled. You can disable them here to counteract this behaviour.
----@field on_disabled fun(initial_call: boolean): nil | nil Callback executed whenever the mod is disabled.<br><br>This callback is only executed for togglable mods. When this callback is executed, all hooks and chat commands will already have been disabled. You can re-enable them here to counteract this behaviour.
----@field on_user_joined fun(player: Player): nil | nil Callback executed when a player with the same mod joins the game.<br><br>his event will only be called for mods which have registered a network call.
----@field on_user_left fun(player: Player): nil | nil Callback executed when a player with the same mod leaves the game.<br><br>This event will only be called for mods which have registered a network call.
----@field on_all_mods_loaded fun(dt: integer): nil | nil Callback executed when the game finishes loading all mods.
----@field io_dofile fun(self : DMFMod, path: mod_path): nil | nil Execute file
+---@field update fun(dt:number): nil -- Callback executed every game tick.
+---@field on_unload fun(exit_game: boolean): nil -- Callback executed when mods are unloaded by the game.
+---@field on_game_state_changed fun(status: string,state_name: string): nil -- Callback executed when the game state changes.
+---@field on_setting_changed fun(setting_id: string): nil -- Callback executed when a mod setting is changed.
+---@field on_enabled fun(initial_call: boolean): nil -- Callback executed when the mod is enabled.
+---@field on_disabled fun(initial_call: boolean): nil -- Callback executed whenever the mod is disabled.
+---@field on_user_joined fun(player: Player): nil -- Callback executed when a player with the same mod joins the game.
+---@field on_user_left fun(player: Player): nil -- Callback executed when a player with the same mod leaves the game.
+---@field on_all_mods_loaded fun(dt: integer): nil -- Callback executed when the game finishes loading all mods.
+---@field io_dofile fun(self : DMFMod, path: mod_path): nil -- Execute file
 DMFMod = {}
 
 ---@param command_name string Command name, without the leading `/`. Should contain only alphanumeric characters and underscores.

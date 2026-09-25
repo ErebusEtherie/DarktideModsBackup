@@ -10,12 +10,6 @@ local stepper_templates = mod:io_dofile("HavocConditionManager/scripts/mods/Havo
 local addon_localization_keys = {
 	label_add_havoc_circumstance = true,
 	label_remove_havoc_circumstance = true,
-	spawn_generation_mode = true,
-	spawn_multiplier_title = true,
-	spawn_multiplier_common = true,
-	spawn_multiplier_elite = true,
-	spawn_multiplier_special = true,
-	spawn_multiplier_boss = true,
 }
 
 local function localize(key)
@@ -221,34 +215,6 @@ local scenegraph_definition = {
 			0,
 		}
 	},
-	spawn_multiplier_common = {
-		parent = "havoc_section",
-		vertical_alignment = "top",
-		horizontal_alignment = "left",
-		size = view_settings.spawn_multiplier_size,
-		position = { 580, 800, 0 },
-	},
-	spawn_multiplier_elite = {
-		parent = "havoc_section",
-		vertical_alignment = "top",
-		horizontal_alignment = "left",
-		size = view_settings.spawn_multiplier_size,
-		position = { 860, 800, 0 },
-	},
-	spawn_multiplier_special = {
-		parent = "havoc_section",
-		vertical_alignment = "top",
-		horizontal_alignment = "left",
-		size = view_settings.spawn_multiplier_size,
-		position = { 580, 852, 0 },
-	},
-	spawn_multiplier_boss = {
-		parent = "havoc_section",
-		vertical_alignment = "top",
-		horizontal_alignment = "left",
-		size = view_settings.spawn_multiplier_size,
-		position = { 860, 852, 0 },
-	},
 }
 
 local widget_definitions = {
@@ -446,20 +412,6 @@ local widget_definitions = {
 					550,
 					36,
 				},
-			}),
-		}
-	}, "havoc_section"),
-	spawn_multiplier_title = UIWidget.create_definition({
-		{
-			value_id = "spawn_multiplier_title",
-			style_id = "spawn_multiplier_title",
-			pass_type = "text",
-			value = localize("spawn_multiplier_title"),
-			style = table.merge_recursive(table.clone(UIFontSettings.header_4), {
-				text_horizontal_alignment = "left",
-				text_vertical_alignment = "center",
-				offset = { 580, 765, 0 },
-				size = { 550, 32 },
 			}),
 		}
 	}, "havoc_section"),

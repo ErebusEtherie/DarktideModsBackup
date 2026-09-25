@@ -17,11 +17,14 @@ local REFERENCE = "hud_studio"
 ---@class LibraryEntry
 ---@field name string       on-disk name, also the filename under blocks/library/
 ---@field label string      display label, seeded from the block's own at save time
+---@field summary string?    the details pane's description, likewise, and editable there
 ---@field kind "block"|"folder"  a single block, or a bundle of them saved as a folder
 ---@field block_count integer?   members, on folder entries only
 ---@field requires string[]?     mod ids the saved block (or any member of a saved folder) needs,
 
----@field saved_at string?  save stamp, absent where the sandbox exposes no clock
+---@field tags string[]?         the block's own tags, mirrored the same way and for the same
+
+---@field saved_at string?  save stamp
 
 ---@class Store
 local Store = {}
@@ -189,17 +192,9 @@ end
 
 ---@return string?
 local function stamp_now()
-	if type(_os.date) == "function" then
-		local ok, stamp = pcall(_os.date, "%Y-%m-%d %H:%M")
-		if ok and type(stamp) == "string" then
-			return stamp
-		end
-	end
-	if type(_os.time) == "function" then
-		local ok, epoch = pcall(_os.time)
-		if ok and epoch then
-			return tostring(epoch)
-		end
+	local ok, stamp = pcall(_os.date, "%Y-%m-%d %H:%M")
+	if ok and type(stamp) == "string" then
+		return stamp
 	end
 	return nil
 end
@@ -236,6 +231,7 @@ local function read_library_index()
 				kind = entry.kind == "folder" and "folder" or "block",
 				block_count = type(entry.block_count) == "number" and entry.block_count or nil,
 				requires = type(entry.requires) == "table" and entry.requires or nil,
+				tags = type(entry.tags) == "table" and entry.tags or nil,
 				saved_at = type(entry.saved_at) == "string" and entry.saved_at or nil,
 			}
 		end
@@ -320,14 +316,15 @@ local function library_copy(block, name)
 end
 
 ---@param blocks BlockData[]
+---@param field string
 ---@return string[]?
-local function folder_requires(blocks)
+local function folder_union(blocks, field)
 	local seen, out = {}, {}
 	for i = 1, #blocks do
-		local requires = blocks[i].requires
-		if type(requires) == "table" then
-			for r = 1, #requires do
-				local id = requires[r]
+		local list = blocks[i][field]
+		if type(list) == "table" then
+			for r = 1, #list do
+				local id = list[r]
 				if type(id) == "string" and id ~= "" and not seen[id] then
 					seen[id] = true
 					out[#out + 1] = id
@@ -381,9 +378,13 @@ function Store.save_library(block, name, label)
 	return put_library_entry({
 		name = name,
 		label = label or block.label or name,
+
+		summary = stored.summary,
 		kind = "block",
 
 		requires = stored.requires,
+
+		tags = stored.tags,
 		saved_at = stamp_now(),
 	})
 end
@@ -448,9 +449,11 @@ end
 ---@param blocks BlockData[]
 ---@param name string
 ---@param label string?
+---@param summary string?  the library's own description, edited in the details pane
+---@param tags string[]?   likewise; nil falls back to the union of the members' own
 ---@return boolean ok
 ---@return string? reason
-function Store.save_library_folder(blocks, name, label)
+function Store.save_library_folder(blocks, name, label, summary, tags)
 	if type(blocks) ~= "table" or #blocks == 0 then
 		return false, "the folder is empty"
 	end
@@ -458,7 +461,7 @@ function Store.save_library_folder(blocks, name, label)
 		return false, "invalid library name"
 	end
 
-	local stored = { kind = "folder", label = label or name, blocks = {} }
+	local stored = { kind = "folder", label = label or name, summary = summary, tags = tags, blocks = {} }
 	for i = 1, #blocks do
 		local member = library_copy(blocks[i], blocks[i].name)
 		local valid, reason = Schema.validate_block(member)
@@ -476,10 +479,13 @@ function Store.save_library_folder(blocks, name, label)
 	return put_library_entry({
 		name = name,
 		label = stored.label,
+		summary = stored.summary,
 		kind = "folder",
 		block_count = #stored.blocks,
 
-		requires = folder_requires(stored.blocks),
+		requires = folder_union(stored.blocks, "requires"),
+
+		tags = stored.tags or folder_union(stored.blocks, "tags"),
 		saved_at = stamp_now(),
 	})
 end

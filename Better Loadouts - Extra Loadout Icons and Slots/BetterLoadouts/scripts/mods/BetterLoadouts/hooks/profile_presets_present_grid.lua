@@ -15,6 +15,7 @@ require("scripts/foundation/utilities/table")
 local s_format = string.format
 local t_clear_array = table.clear_array
 local t_append = table.append
+local Localize = Localize
 
 -- UTF-8 encoder
 local bytemarkers = {
@@ -111,26 +112,29 @@ end
 mod:hook(CLASS.ViewElementProfilePresets, "_present_tooltip_grid_layout", function(func, self, layout)
     mod.position_preset_tooltip(self)
 
-    -- Build a fresh layout from the private pool, but keep the delete button
-    -- (if present) from the original layout.
+    -- Build a fresh layout from the private pool while preserving any vanilla
+    -- or third-party dynamic buttons in their original order.
     local icons = self._vp_icons or (Script and Script.new_array and Script.new_array(64)) or {}
-    local delete_entry = nil
+    local button_entries = self._vp_button_entries or {}
 
     t_clear_array(icons, #icons)
+    t_clear_array(button_entries, #button_entries)
     self._vp_icons = icons
+    self._vp_button_entries = button_entries
 
     local current_color_key
+    local profile_preset
     local customize_index = self._active_customize_preset_index
     if customize_index then
         local profile_preset_id = self:_get_profile_preset_id_by_widget_index(customize_index)
-        local profile_preset = ProfileUtils.get_profile_preset(profile_preset_id)
+        profile_preset = ProfileUtils.get_profile_preset(profile_preset_id)
         current_color_key = profile_preset and profile_preset.betterloadouts_color_key
     end
 
     for i = 1, #layout do
         local e = layout[i]
-        if e.delete_button or e.widget_type == "dynamic_button" then
-            delete_entry = e
+        if e.widget_type == "dynamic_button" then
+            button_entries[#button_entries + 1] = e
         end
     end
 
@@ -190,11 +194,30 @@ mod:hook(CLASS.ViewElementProfilePresets, "_present_tooltip_grid_layout", functi
 
     new_layout[#new_layout + 1] = spacing_proto
 
+    for i = 1, #mod.BL.PRESET_CLIPBOARD_CATEGORIES do
+        local category = mod.BL.PRESET_CLIPBOARD_CATEGORIES[i]
+        local clipboard_ready, apply_enabled = mod.preset_clipboard_row_state(self, category.key, profile_preset)
+
+        new_layout[#new_layout + 1] = {
+            widget_type = "betterloadouts_copy_paste_row",
+            category = category.key,
+            text = Localize(category.localization_key),
+            copy_selected = clipboard_ready,
+            apply_enabled = apply_enabled,
+            size = { grid_w, 34 },
+        }
+    end
+
+    new_layout[#new_layout + 1] = spacing_proto
+
     t_append(new_layout, icons)
     new_layout[#new_layout + 1] = spacing_proto
 
-    if delete_entry then
-        new_layout[#new_layout + 1] = delete_entry
+    for i = 1, #button_entries do
+        new_layout[#new_layout + 1] = button_entries[i]
+        if i < #button_entries then
+            new_layout[#new_layout + 1] = spacing_proto
+        end
     end
 
     new_layout[#new_layout + 1] = spacing_proto
@@ -215,12 +238,7 @@ mod:hook(CLASS.ViewElementProfilePresets, "_present_tooltip_grid_layout", functi
             nil
         )
 
-        local profile_preset
-        if customize_index then
-            local profile_preset_id = self:_get_profile_preset_id_by_widget_index(customize_index)
-            profile_preset = ProfileUtils.get_profile_preset(profile_preset_id)
-        end
         mod.sync_preset_customization_selection(self, profile_preset)
-
+        mod.sync_preset_clipboard_rows(self, profile_preset)
     end
 end)

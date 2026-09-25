@@ -10,6 +10,18 @@ local DrawCalls = mod:core(mod.draw_calls, "hud/editor/elements/draw_calls")
 local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
 local Color = mod:core(mod.hud_studio_color, "blocks/color")
 
+---@class RectFields : EditorDoc
+---@field visible boolean
+---@field offset number[]
+---@field color number[]
+---@field size number[]
+---@field material string
+---@field material_fallback string
+---@field color_fallback number[]
+---@field uvs number[]
+---@field clip number
+---@field rotation number
+
 ---@class RectNode : NodeType
 local Rect = {
 	id = "rect",
@@ -33,9 +45,9 @@ local Rect = {
 				"material_fallback",
 				"color_fallback",
 			},
-			scope = { "sources", "state", "block", "t", "dt" },
+			scope = { "sources", "my", "state", "block", "t", "dt" },
 		},
-		style = { scope = { "sources", "value", "state", "block", "t", "dt" } },
+		style = { scope = { "sources", "my", "value", "state", "block", "t", "dt" } },
 	},
 }
 

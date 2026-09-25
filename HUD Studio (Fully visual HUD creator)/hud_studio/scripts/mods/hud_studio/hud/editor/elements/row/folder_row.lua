@@ -43,7 +43,7 @@ function Folder.draw(d, name, x, row_y, w, z, selected, hovered, on_toggle, coll
 	Row.draw(d, x, row_y, w, z, {
 		label = Folder.label(name),
 
-		folder = { open = not collapsed },
+		folder = { open = not collapsed, is_trash = is_trash },
 		selected = selected,
 		hovered = hovered,
 		editing = editing,

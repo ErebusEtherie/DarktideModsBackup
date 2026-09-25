@@ -68,6 +68,54 @@ Session.hidden_blocks = {}
 ---@type table<table, number>
 Session.block_scales = {}
 
+---@type table<table, number[]>
+Session.block_shifts = {}
+
+---@param block Block?
+---@return number dx, number dy
+function Session.shift_of(block)
+	if block == nil then
+		return 0, 0
+	end
+	local shift = Session.block_shifts[block]
+	if not shift then
+		return 0, 0
+	end
+	return shift[1], shift[2]
+end
+
+---@type table<table, number[]>
+Session.node_shifts = {}
+
+---@param node Node?
+---@return number dx, number dy, number dz
+function Session.node_shift_of(node)
+	local shift = node ~= nil and Session.node_shifts[node]
+	if not shift then
+		return 0, 0, 0
+	end
+	return shift[1], shift[2], shift[3] or 0
+end
+
+---@param node Node
+---@param shift any  whatever the node's `shift` binding produced this frame
+function Session.set_node_shift(node, shift)
+	local is_table = type(shift) == "table"
+	local dx = tonumber(is_table and shift[1]) or 0
+	local dy = tonumber(is_table and shift[2]) or 0
+	local dz = tonumber(is_table and shift[3]) or 0
+	local stored = Session.node_shifts[node]
+	if not stored then
+		if dx == 0 and dy == 0 and dz == 0 then
+
+			return
+		end
+		stored = { 0, 0, 0 }
+		Session.node_shifts[node] = stored
+	end
+	stored[1], stored[2], stored[3] = dx, dy, dz
+end
+
 ---@param block Block?
 ---@return number
 function Session.scale_of(block)
@@ -92,6 +140,11 @@ end
 ---@return boolean
 function Session.hides_hidden_blocks()
 	return Session.canvas().hide_hidden_in_editor == true
+end
+
+---@return boolean
+function Session.shows_raw_row_names()
+	return Session.canvas().show_raw_row_names == true
 end
 
 local function clear(t)
@@ -321,6 +374,13 @@ function Session.reload()
 	for block in pairs(Session.block_scales) do
 		Session.block_scales[block] = nil
 	end
+	for block in pairs(Session.block_shifts) do
+		Session.block_shifts[block] = nil
+	end
+
+	for node in pairs(Session.node_shifts) do
+		Session.node_shifts[node] = nil
+	end
 
 	local loaded_datas = Store.load_all()
 	for i = 1, #loaded_datas do
@@ -365,6 +425,7 @@ function Session.reload()
 	canvas.vanilla = (loaded_canvas and loaded_canvas.vanilla) or {}
 
 	canvas.hide_hidden_in_editor = (loaded_canvas and loaded_canvas.hide_hidden_in_editor) or nil
+	canvas.show_raw_row_names = (loaded_canvas and loaded_canvas.show_raw_row_names) or nil
 
 	local loaded_buffs_offset = loaded_canvas and loaded_canvas.buffs_offset
 	if
@@ -388,6 +449,11 @@ function Session.reload()
 		if not iok then
 			mod.dl.log.error("failed to write block index after folder normalize: %s", tostring(ireason))
 		end
+	end
+
+	local VanillaHud = mod.hud_studio_vanilla_hud
+	if VanillaHud then
+		VanillaHud.sync()
 	end
 end
 
@@ -482,6 +548,35 @@ function Session.canvas()
 	return canvas
 end
 
+---@param block Block
+---@param node Node
+---@param label string?
+---@return string
+function Session.node_id_for(block, node, label)
+	local base = Schema.slugify(label or "")
+	if base == "" then
+		base = Schema.slugify((node and node.type) or "")
+	end
+	if base == "" then
+		base = "node"
+	end
+	local nodes = block.nodes or EMPTY_NODES
+	local function taken(candidate)
+		for i = 1, #nodes do
+			if nodes[i] ~= node and nodes[i].id == candidate then
+				return true
+			end
+		end
+		return false
+	end
+	local id, suffix = base, 2
+	while taken(id) do
+		id = base .. "_" .. suffix
+		suffix = suffix + 1
+	end
+	return id
+end
+
 ---@return boolean ok
 ---@return string? reason
 function Session.save_canvas()
@@ -513,6 +608,14 @@ function Session.save(i)
 	data.visible = block.visible
 
 	data.scale = block.scale
+
+	data.scale_anchor = block.scale_anchor
+
+	data.screen_anchor = block.screen_anchor
+
+	data.shift = block.shift
+
+	data.opacity = block.opacity
 
 	data.script = block.script
 
@@ -1078,6 +1181,10 @@ function Session.set_block_folder(bi, folder)
 		block.trashed_from = nil
 	end
 
+	if Session.is_trash_folder(folder) ~= Session.is_trash_folder(from_folder) and block.recompile then
+		block:recompile()
+	end
+
 	local dest
 	if folder then
 		local _, last = Session.folder_bounds(folder)
@@ -1279,8 +1386,9 @@ end
 ---@param exclude_i integer
 ---@return boolean
 local function name_taken(name, exclude_i)
+	local folded = name:lower()
 	for n = 1, #datas do
-		if n ~= exclude_i and datas[n].name == name then
+		if n ~= exclude_i and datas[n].name:lower() == folded then
 			return true
 		end
 	end

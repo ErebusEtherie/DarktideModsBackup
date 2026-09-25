@@ -467,6 +467,13 @@ local sounds_to_toggle = {
         do_not_disable_by_default = true,
         group_name = "mod_option_group_misc",
     },
+    -- Crit Indicator
+    {
+        internal_id = "attack_crit_indicator",
+        sound_event = "wwise/events/weapon/play_indicator_crit",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_misc",
+    },
     -- EVERYTHING
     {
         internal_id = "anything_and_everything",

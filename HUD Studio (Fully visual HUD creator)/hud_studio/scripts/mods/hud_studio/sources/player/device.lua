@@ -15,15 +15,9 @@ local OBJECTIVE_SLOT = "slot_device"
 local Field = {
 	fields = {
 		device = {
-			icon = DataTypes.field("material", "[string|nil] path of material to the carried objective item's icon"),
-			held = DataTypes.field(
-				"boolean",
-				"[true/false] whether an objective item is currently carried in the slot"
-			),
-			is_equipped = DataTypes.field(
-				"boolean",
-				"[true/false] whether the carried objective item is currently in hand"
-			),
+			icon = DataTypes.field("material", "path of material to the carried objective item's icon"),
+			held = DataTypes.field("boolean", "whether an objective item is currently carried in the slot"),
+			is_equipped = DataTypes.field("boolean", "whether the carried objective item is currently in hand"),
 		},
 	},
 	write = function(values, player, unit)

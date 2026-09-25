@@ -11,8 +11,8 @@ local Session = mod:core(mod.hud_studio_session, "document/session")
 
 local Keyboard = rawget(_G, "Keyboard")
 
-local ARROW_HOLD_DELAY = 0.75
-local ARROW_REPEAT_INTERVAL = 0.02
+local ARROW_HOLD_DELAY = 0.35
+local ARROW_REPEAT_INTERVAL = 0.01
 
 ---@class KeyNavCtx
 ---@field now number                                       self._t
@@ -43,6 +43,7 @@ local function ensure_key_indices()
 			"y",
 			"left shift",
 			"right shift",
+			"delete",
 		}) do
 			_key_idx[name] = Keyboard.button_index(name)
 		end
@@ -80,6 +81,12 @@ KeyboardNav.history_key = function()
 	return nil
 end
 
+---@return boolean
+KeyboardNav.delete_pressed = function()
+	ensure_key_indices()
+	return key_pressed("delete")
+end
+
 ---@param ctx KeyNavCtx
 ---@return number[]|nil
 local function target_offset(ctx)
@@ -96,11 +103,30 @@ local function target_offset(ctx)
 		if not node then
 			return nil
 		end
+
+		if Session.is_mod_block(block) then
+			return nil
+		end
 		node.offset = node.offset or { 0, 0 }
 		return node.offset
 	end
 	block.offset = block.offset or { 0, 0 }
 	return block.offset
+end
+
+---@param off number[]
+---@param peers table[]|nil
+local function step(off, peers, dx, dy)
+	off[1] = (off[1] or 0) + dx
+	off[2] = (off[2] or 0) + dy
+	if not peers then
+		return
+	end
+	for i = 1, #peers do
+		local peer_off = peers[i].off
+		peer_off[1] = (peer_off[1] or 0) + dx
+		peer_off[2] = (peer_off[2] or 0) + dy
+	end
 end
 
 ---@param ctx KeyNavCtx
@@ -144,15 +170,13 @@ KeyboardNav.update = function(ctx)
 	if not held or held.dx ~= dx or held.dy ~= dy then
 
 		KeyboardNav.release(ctx)
-		off[1] = (off[1] or 0) + dx
-		off[2] = (off[2] or 0) + dy
+		step(off, ctx.peers, dx, dy)
 		held = { dx = dx, dy = dy, next_at = t + ARROW_HOLD_DELAY, dirty = false }
 		ctx.commit_edit()
 	elseif t >= held.next_at then
 
 		repeat
-			off[1] = (off[1] or 0) + dx
-			off[2] = (off[2] or 0) + dy
+			step(off, ctx.peers, dx, dy)
 			held.next_at = held.next_at + ARROW_REPEAT_INTERVAL
 		until t < held.next_at
 		held.dirty = true

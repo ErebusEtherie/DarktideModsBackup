@@ -1,32 +1,24 @@
--- Realms Loadout equipment catalog sync (strategy A).
+-- Realms Loadout local-item catalog validation and rebuilding.
 --
--- A Realms client owns its forged weapons locally: the real data lives in
--- weapon_catalog_<character>.json / attachment_catalog_<character>.json, while
--- the profile only carries a local-item marker plus { id, overrides }. The
+-- The submitted profile's loadout_item_data owns the equipped item values;
+-- the local catalogs only supply metadata missing from older saved profiles. The
 -- official inventory view (used by the inspection button) has no rebuild step,
 -- so a teammate can only see the modified weapon once the receiving client
 -- knows the owner's catalog entry.
 --
--- The exchange mirrors the talent sync: the client submits a trimmed catalog
--- for the items it actually has equipped, the host validates and stores it in
--- memory (never on disk, never in the local catalog), and every profile that is
--- applied afterwards is rebuilt from that store. No host -> client broadcast is
--- needed because the profile itself still carries { id, overrides }.
+-- The v2 loadout transaction submits the trimmed equipped-item catalog beside
+-- the packed profile and talent build. Validation is side-effect free; the
+-- controller publishes the prepared catalog only after the profile commits.
 local mod = get_mod("realms_loadout")
 if mod._weapon_catalog_sync then return mod._weapon_catalog_sync end
 
 local WeaponCatalog = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
 local AttachmentCatalog = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/attachment_catalog")
 local Storage = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/storage")
-local WeaponSync = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/realms_weapon_sync")
--- Shared peer-event dispatcher: Realms keeps one peer callback per mod, so the
--- talent protocol and this one must not register competing callbacks.
-local PeerEvents = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/realms_peer_events")
 
 local MasterItems = require("scripts/backend/master_items")
 
-local PROTOCOL_VERSION = WeaponSync.VERSION
-local CATALOG_VERSION = WeaponSync.CATALOG_VERSION
+local CATALOG_VERSION = 1
 
 local KIND_WEAPON = "weapon"
 local KIND_ATTACHMENT = "attachment"
@@ -63,17 +55,11 @@ local INTEGER_OVERRIDE_KEYS = {
 }
 
 local state = {
-	connection = nil,
-	network_closed = false,
-	network_registered = false,
-	network_role = "local",
 	official_ui_profiles = {},
-	sync = nil,
-	sync_generation = 0,
 	suspended = false,
 }
 
--- remote[peer][local_player_id][character_id] = { by_source = { [source_gear_id] = entry }, revision, received_at, reconciled_revision }
+-- remote[peer][local_player_id][character_id] = { by_source = { [source_gear_id] = entry }, revision, received_at }
 -- Memory only: another player's catalog must never reach the local JSON files
 -- or WeaponCatalog's cache, or it would show up in the local forge.
 local remote = {}
@@ -92,26 +78,6 @@ local function profile_key(peer_id, local_player_id)
 	return string.format("%s|%s", normalize_peer_id(peer_id) or "local", tostring(local_player_id or 1))
 end
 
-local function clear_official_ui_profile(peer_id)
-	local prefix = (normalize_peer_id(peer_id) or "local") .. "|"
-
-	for key in pairs(state.official_ui_profiles) do
-		if string.sub(key, 1, #prefix) == prefix then
-			state.official_ui_profiles[key] = nil
-		end
-	end
-end
-
-local function current_connection()
-	local manager = Managers.connection
-
-	return manager and (manager._connection_host or manager._connection_client) or nil
-end
-
-local function realms_mod()
-	return get_mod("Realms")
-end
-
 local function player_for_peer(peer_id, local_player_id)
 	local player_manager = Managers.player
 
@@ -121,12 +87,6 @@ local function player_for_peer(peer_id, local_player_id)
 
 	return player_manager:player(peer_id, local_player_id)
 		or player_manager:player(normalize_peer_id(peer_id), local_player_id)
-end
-
-local function active_profile_synchronizer_host()
-	local manager = Managers.profile_synchronization
-
-	return manager and manager:synchronizer_host() or nil
 end
 
 -- remote[peer][local_player_id][character_id]
@@ -144,8 +104,8 @@ end
 --------------------------------------------------------------------------------
 
 local function trim_entry(entry, kind, item_data)
-	local source_gear_id = entry and entry.source_gear_id or item_data and item_data.source_gear_id
-	local master_id = entry and entry.id or item_data and item_data.id
+	local source_gear_id = item_data and item_data.source_gear_id or entry and entry.source_gear_id
+	local master_id = item_data and item_data.id or entry and entry.id
 
 	if type(source_gear_id) ~= "string" or source_gear_id == "" then
 		return nil
@@ -154,7 +114,7 @@ local function trim_entry(entry, kind, item_data)
 		return nil
 	end
 
-	return {
+	local result = {
 		kind = kind,
 		source_gear_id = source_gear_id,
 		id = master_id,
@@ -166,8 +126,21 @@ local function trim_entry(entry, kind, item_data)
 		baseItemLevel = entry and entry.baseItemLevel or nil,
 		characterLevel = entry and entry.characterLevel or nil,
 		weapon_template = entry and entry.weapon_template or nil,
-		overrides = entry and entry.overrides or item_data and item_data.overrides or nil,
+		overrides = item_data and item_data.overrides or entry and entry.overrides or nil,
 	}
+	local overrides = result.overrides
+	local level_keys = { "rarity", "itemLevel", "baseItemLevel", "characterLevel" }
+
+	for i = 1, #level_keys do
+		local key = level_keys[i]
+		local value = type(overrides) == "table" and overrides[key] or item_data and item_data[key]
+
+		if value ~= nil then
+			result[key] = value
+		end
+	end
+
+	return result
 end
 
 local function collect_candidates(profile)
@@ -209,37 +182,22 @@ local function collect_candidates(profile)
 		end
 	end
 
-	-- A Realms client pushes the saved loadout instead of applying it locally,
-	-- so the saved file is the authoritative list for that role as well.
-	local saved = Storage.get_active_loadout(profile)
-	local compact = saved and saved.profile and saved.profile.loadout_item_data
-
-	if type(compact) == "table" then
-		for _, item_data in pairs(compact) do
-			add(item_data)
-		end
-	end
-
 	return result
 end
 
-local function local_catalog()
+local function local_catalog(profile_override)
 	if state.suspended then
 		return nil
 	end
 
 	local player = Managers.player and Managers.player:local_player_safe(1)
-	local profile = player and player:profile()
+	local profile = profile_override or player and player:profile()
 
 	if type(profile) ~= "table" or type(profile.character_id) ~= "string" then
 		return nil
 	end
 
 	local candidates = collect_candidates(profile)
-
-	if #candidates == 0 then
-		return nil
-	end
 
 	local entries = {}
 
@@ -254,10 +212,6 @@ local function local_catalog()
 		if trimmed then
 			entries[#entries + 1] = trimmed
 		end
-	end
-
-	if #entries == 0 then
-		return nil
 	end
 
 	table.sort(entries, function (a, b)
@@ -279,8 +233,8 @@ local function local_catalog()
 	return payload, signature
 end
 
-local function safe_local_catalog()
-	local ok, payload, signature = pcall(local_catalog)
+local function safe_local_catalog(profile_override)
+	local ok, payload, signature = pcall(local_catalog, profile_override)
 
 	if not ok then
 		mod:warning("realms_loadout weapon sync could not build the local catalog: %s", tostring(payload))
@@ -459,6 +413,23 @@ local function safe_number(value, maximum)
 	return value
 end
 
+local function same_values(left, right)
+	if type(left) ~= "table" or type(right) ~= "table" then
+		return left == right
+	end
+	for key, value in pairs(left) do
+		if not same_values(value, right[key]) then
+			return false
+		end
+	end
+	for key in pairs(right) do
+		if left[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 local function valid_entry(raw)
 	if type(raw) ~= "table" then
 		return nil, "malformed"
@@ -524,7 +495,12 @@ end
 
 local function build_instance(entry, slot_name)
 	if entry.kind == KIND_ATTACHMENT then
-		return AttachmentCatalog.make_local_attachment_instance(entry)
+		-- The attachment builder writes to its master-item snapshot. Never let
+		-- preparing a transaction mutate the game's shared master-item cache.
+		local isolated = table.clone_instance(entry)
+		isolated.__master_item = table.clone_instance(MasterItems.get_item(entry.id))
+
+		return AttachmentCatalog.make_local_attachment_instance(isolated)
 	end
 
 	return WeaponCatalog.make_local_weapon_instance(entry, slot_name)
@@ -620,58 +596,7 @@ local function apply_synced_weapons(peer_id, local_player_id, profile)
 	return rebuilt or profile
 end
 
--- When the catalog arrives after the host already applied that peer's profile,
--- the queued profile has to be re-applied once so the host (and the clients it
--- forwards to) use the rebuilt instances.
-local function reconcile_peer_weapons(peer, local_player_id)
-	if peer == local_peer_id() then
-		return
-	end
-
-	local player = player_for_peer(peer, local_player_id)
-
-	if not player or player.__deleted then
-		return
-	end
-
-	local profile = player:profile()
-
-	if type(profile) ~= "table" then
-		return
-	end
-
-	local stored = remote_store(peer, local_player_id, profile.character_id)
-
-	if not stored or stored.reconciled_revision == stored.revision then
-		return
-	end
-
-	local rebuilt = apply_synced_weapons(player:peer_id(), local_player_id, profile)
-
-	if rebuilt == profile then
-		stored.reconciled_revision = stored.revision
-
-		return
-	end
-
-	local synchronizer = active_profile_synchronizer_host()
-
-	if not synchronizer then
-		return
-	end
-
-	local ok, err = pcall(function ()
-		synchronizer:override_singleplay_profile(player:peer_id(), player:local_player_id(), rebuilt)
-	end)
-
-	if ok then
-		stored.reconciled_revision = stored.revision
-	else
-		mod:warning("realms_loadout weapon sync could not re-apply the profile for %s: %s", tostring(peer), tostring(err))
-	end
-end
-
-local function apply_catalog(peer, payload)
+local function prepare_catalog(peer, payload, profile)
 	if type(payload) ~= "table" or type(payload.character_id) ~= "string" then
 		return { accepted = false, reason = "malformed" }
 	end
@@ -688,12 +613,17 @@ local function apply_catalog(peer, payload)
 
 	local entries = payload.entries
 
-	if type(entries) ~= "table" or #entries == 0 or #entries > MAX_ENTRIES then
+	if type(entries) ~= "table" or #entries > MAX_ENTRIES then
 		return { accepted = false, reason = "entries" }
+	end
+	for key in pairs(entries) do
+		if type(key) ~= "number" or key % 1 ~= 0 or key < 1 or key > #entries then
+			return { accepted = false, reason = "entries" }
+		end
 	end
 
 	local player = player_for_peer(peer, local_player_id)
-	local profile = player and player:profile()
+	profile = profile or player and player:profile()
 
 	if not player or type(profile) ~= "table" then
 		return { accepted = false, retry = true, reason = "loading" }
@@ -724,36 +654,109 @@ local function apply_catalog(peer, payload)
 			return { accepted = false, reason = "oversized" }
 		end
 
+		if clean[entry.source_gear_id] then
+			return { accepted = false, reason = "duplicate_source" }
+		end
+
 		clean[entry.source_gear_id] = entry
 	end
 
-	local by_peer = remote[peer]
+	local rebuilt = table.clone_instance(profile)
+	local item_ids = rebuilt.loadout_item_ids
+	local item_data = rebuilt.loadout_item_data
+	local used = {}
 
-	if not by_peer then
-		by_peer = {}
-		remote[peer] = by_peer
+	if type(item_ids) ~= "table" or type(item_data) ~= "table" then
+		return { accepted = false, reason = "loadout" }
 	end
 
-	local by_player = by_peer[local_player_id]
+	for slot_name, data in pairs(item_data) do
+		-- Storage's root marker is profile metadata, not an equipment slot.
+		-- Retain it for workspace isolation; all actual slots still need tables.
+		if slot_name == "custom" then
+			if type(data) ~= "boolean" then return { accepted = false, reason = "loadout" } end
+		elseif type(data) ~= "table" then
+			return { accepted = false, reason = "loadout" }
+		end
 
-	if not by_player then
-		by_player = {}
-		by_peer[local_player_id] = by_player
+		local kind = slot_name ~= "custom" and (data.local_attachment == true and KIND_ATTACHMENT
+			or data.local_weapon == true and KIND_WEAPON)
+
+		if kind then
+			local entry = clean[data.source_gear_id]
+			local gear_id = item_ids[slot_name]
+
+			if not entry or entry.kind ~= kind or entry.id ~= data.id
+				or (gear_id ~= entry.source_gear_id and gear_id ~= expected_gear_id(slot_name, entry)) then
+				return { accepted = false, reason = "item_identity" }
+			end
+
+			local canonical, reason = valid_entry(trim_entry(entry, kind, data))
+
+			if not canonical then
+				return { accepted = false, reason = reason or "overrides" }
+			end
+
+			-- Put all inherited levels into the same override layer that the
+			-- game's pack/unpack path consumes, including for attachments.
+			canonical.overrides = canonical.overrides or {}
+			local level_keys = { "rarity", "itemLevel", "baseItemLevel", "characterLevel" }
+
+			for i = 1, #level_keys do
+				local key = level_keys[i]
+				if canonical.overrides[key] == nil then
+					canonical.overrides[key] = canonical[key]
+				end
+			end
+
+			local item = build_instance(canonical, slot_name)
+
+			if not item then
+				return { accepted = false, retry = true, reason = "item_loading" }
+			end
+
+			local gear = item.__gear or item.gear
+			local instance_data = gear and gear.masterDataInstance
+			local overrides = instance_data and instance_data.overrides or item.overrides
+			local normalized = sanitize_overrides(overrides)
+
+			if type(normalized) ~= "table" then
+				return { accepted = false, reason = "overrides" }
+			end
+
+			canonical.overrides = normalized
+			if used[data.source_gear_id]
+				and not same_values(clean[data.source_gear_id].overrides, normalized) then
+				return { accepted = false, reason = "source_conflict" }
+			end
+			clean[data.source_gear_id] = canonical
+			used[data.source_gear_id] = true
+			data.overrides = table.clone_instance(normalized)
+			item.gear_id = gear_id
+			item.__gear_id = gear_id
+			rebuilt.loadout = rebuilt.loadout or {}
+			rebuilt.visual_loadout = rebuilt.visual_loadout or {}
+			rebuilt.loadout[slot_name] = item
+			rebuilt.visual_loadout[slot_name] = item
+		end
 	end
 
-	local previous = by_player[payload.character_id]
-	local revision = (previous and previous.revision or 0) + 1
+	for source in pairs(clean) do
+		if not used[source] then
+			return { accepted = false, reason = "unequipped_item" }
+		end
+	end
 
-	by_player[payload.character_id] = {
-		by_source = clean,
-		revision = revision,
-		received_at = os.time(),
-		reconciled_revision = previous and previous.reconciled_revision or nil,
+	return {
+		accepted = true,
+		profile = rebuilt,
+		prepared = {
+			peer = normalize_peer_id(peer),
+			local_player_id = local_player_id,
+			character_id = payload.character_id,
+			by_source = clean,
+		},
 	}
-
-	reconcile_peer_weapons(peer, local_player_id)
-
-	return { accepted = true }
 end
 
 --------------------------------------------------------------------------------
@@ -856,168 +859,88 @@ local function apply_inspect_preview(view)
 end
 
 --------------------------------------------------------------------------------
--- Network wiring (same shape as custom_talents.lua).
---------------------------------------------------------------------------------
-
-state.sync_generation = state.sync_generation + 1
-state.sync = WeaponSync.new({
-	generation = state.sync_generation,
-	local_ready = function ()
-		local player = Managers.player and Managers.player:local_player_safe(1)
-		local profile = player and player:profile()
-
-		return not state.suspended and type(profile) == "table" and type(profile.character_id) == "string"
-	end,
-	warn_peer = function (peer, status)
-		mod:warning("realms_loadout weapon sync peer %s: %s", tostring(peer), tostring(status))
-	end,
-	local_catalog = safe_local_catalog,
-	apply_catalog = apply_catalog,
-	peer_left = function (peer)
-		remote[peer] = nil
-		clear_official_ui_profile(peer)
-	end,
-	reset = function (old_peers, role)
-		for peer in pairs(old_peers or {}) do
-			remote[peer] = nil
-		end
-
-		remote = {}
-		state.official_ui_profiles = {}
-		state.network_role = role
-	end,
-	send = function (peer, message)
-		local realms = realms_mod()
-
-		if not realms or not state.sync.ready then
-			return false
-		end
-
-		return realms.network_send(mod, WeaponSync.RPC, peer, message)
-	end,
-})
-
-local function sync_network_context()
-	local realms = realms_mod()
-	local session = realms and realms._session
-	local connection = current_connection()
-	local role = "local"
-
-	if connection and session and not state.network_closed then
-		if type(session.is_active_host) == "function" and session:is_active_host() then
-			role = "host"
-		elseif type(session.is_active_client) == "function" and session:is_active_client() then
-			role = "client"
-		end
-	end
-
-	local host = role == "client" and normalize_peer_id(Managers.connection:host()) or nil
-	local ready = role ~= "local" and realms and type(realms.network_is_available) == "function"
-		and realms.network_is_available() == true
-
-	state.connection, state.network_role = connection, role
-
-	return state.sync:context({ connection = connection, role = role, host = host, ready = ready })
-end
-
-local function register_realms_network(replay)
-	local realms = realms_mod()
-
-	if not realms or type(realms.network_register) ~= "function"
-		or type(realms.network_on_peer_joined) ~= "function" or type(realms.network_on_peer_left) ~= "function" then
-		return
-	end
-
-	-- Realms keeps one peer callback per mod, so all RL protocols share one
-	-- dispatcher (realms_peer_events) instead of overwriting each other.
-	PeerEvents.install(realms)
-
-	if state.network_registered ~= realms then
-		local registered = realms.network_register(mod, WeaponSync.RPC, function (peer, message)
-			sync_network_context()
-			state.sync:receive(normalize_peer_id(peer), message)
-		end)
-
-		if not registered then
-			return
-		end
-
-		state.network_registered = realms
-		replay = true
-	end
-
-	if replay then
-		PeerEvents.set_left("weapon_sync", function (peer)
-			sync_network_context()
-			state.sync:left(normalize_peer_id(peer))
-		end)
-		-- Subscribing replays currently known members when enabling mid-session.
-		PeerEvents.set_joined("weapon_sync", function (peer)
-			sync_network_context()
-			state.sync:joined(normalize_peer_id(peer))
-		end)
-	end
-end
-
-local function update_realms_network(dt)
-	local changed = sync_network_context()
-
-	register_realms_network(changed)
-	state.sync:update(dt)
-end
-
---------------------------------------------------------------------------------
 -- Public API and lifecycle.
 --------------------------------------------------------------------------------
 
-mod.realms_weapon_deployment = function (peer)
+-- Transaction API. An empty entries array is authoritative and clears the
+-- previous catalog, so switching back to an official item cannot resurrect a
+-- stale local weapon by source id.
+mod.realms_loadout_transaction_catalog = function (profile)
+	local payload, signature = safe_local_catalog(profile)
+
+	if not payload then
+		return nil, nil, "catalog_loading"
+	end
+
+	return payload, signature
+end
+
+mod.realms_loadout_apply_catalog_transaction = function (peer, payload, profile)
+	local result = prepare_catalog(peer, payload, profile)
+
+	if not result.accepted then
+		return nil, result.reason, result.retry
+	end
+
+	return result.profile, nil, nil, result.prepared
+end
+
+mod.realms_loadout_commit_catalog_transaction = function (peer, prepared)
 	peer = normalize_peer_id(peer)
+	if not peer or type(prepared) ~= "table" or prepared.peer ~= peer then
+		return false
+	end
 
+	remote[peer] = remote[peer] or {}
+	local by_peer = remote[peer]
+	local local_player_id = prepared.local_player_id
+	by_peer[local_player_id] = by_peer[local_player_id] or {}
+	local by_player = by_peer[local_player_id]
+	local previous = by_player[prepared.character_id]
+
+	by_player[prepared.character_id] = {
+		by_source = table.clone_instance(prepared.by_source),
+		revision = (previous and previous.revision or 0) + 1,
+		received_at = os.time(),
+	}
+	state.official_ui_profiles[profile_key(peer, local_player_id)] = nil
+
+	return true
+end
+
+mod.realms_loadout_forget_catalog_transaction = function (peer)
+	peer = normalize_peer_id(peer)
 	if not peer then
-		return nil
-	end
-	if peer == local_peer_id() then
-		return { status = "accepted", version = WeaponSync.DEPLOYMENT_VERSION }
+		remote = {}
+		state.official_ui_profiles = {}
+		return
 	end
 
-	return state.sync:deployment(peer)
+	remote[peer] = nil
+	for local_player_id = 1, 4 do
+		state.official_ui_profiles[profile_key(peer, local_player_id)] = nil
+	end
 end
 
-mod.update_weapon_catalog_sync = function (dt)
-	update_realms_network(dt)
-end
+mod.update_weapon_catalog_sync = function () end
 
 mod.weapon_catalog_sync_pause = function ()
 	state.suspended = true
 end
 
 mod.weapon_catalog_sync_resume = function ()
-	state.network_closed = false
 	state.suspended = false
-	state.sync:queue_catalog()
-	update_realms_network(0)
 end
 
-mod.weapon_catalog_sync_cleanup = function (full_exit)
-	if full_exit then
-		state.network_closed = true
-		state.sync:close()
-		state.network_registered = false
-	end
-
+mod.weapon_catalog_sync_cleanup = function ()
 	state.suspended = true
-	state.sync:queue_catalog()
 	remote = {}
 	state.official_ui_profiles = {}
 end
 
 mod:command("realms_weapon_sync", "Realms Loadout weapon catalog sync status", function ()
-	local sync = state.sync
 	local lines = {
-		"Realms weapon sync: role=" .. tostring(sync.role) .. " status=" .. tostring(sync.status)
-			.. " ready=" .. tostring(sync.ready),
-		"  rpc=" .. WeaponSync.RPC .. " protocol=" .. tostring(PROTOCOL_VERSION)
-			.. " catalog=" .. tostring(CATALOG_VERSION),
+		"Realms weapon catalog: transaction-owned catalog=" .. tostring(CATALOG_VERSION),
 	}
 
 	for peer, by_player in pairs(remote) do
@@ -1040,6 +963,10 @@ local ProfileHooks = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/t
 -- Priority 10: rebuild the synced weapon/attachment instances before the talent
 -- transform (priority 20) clones the profile.
 ProfileHooks.set_transform("weapon_catalog", function (peer_id, local_player_id, profile)
+	if mod._realms_loadout_transaction_v2 then
+		return profile
+	end
+
 	return apply_synced_weapons(peer_id, local_player_id, profile)
 end, 10)
 
@@ -1055,9 +982,22 @@ local function resolve_class(name)
 	return classes and rawget(classes, name) or nil
 end
 
-local InventoryBackgroundView = resolve_class("InventoryBackgroundView")
+-- The official inventory view is required lazily by the game, so it may not
+-- exist yet when this module loads. Install through DMF's delayed require path
+-- (and immediately when the class is already available) instead of probing once
+-- at startup: a missing class is a load-order timing difference, not a failure.
+local hooked_inventory_views = setmetatable({}, { __mode = "k" })
 
-if type(InventoryBackgroundView) == "table" and type(InventoryBackgroundView._setup_inventory) == "function" then
+local function install_inventory_view_hook(InventoryBackgroundView)
+	if type(InventoryBackgroundView) ~= "table" or hooked_inventory_views[InventoryBackgroundView] then
+		return
+	end
+	if type(InventoryBackgroundView._setup_inventory) ~= "function" then
+		return
+	end
+
+	hooked_inventory_views[InventoryBackgroundView] = true
+
 	mod:hook(InventoryBackgroundView, "_setup_inventory", function (func, self, ...)
 		local result = func(self, ...)
 		local ok, err = pcall(apply_inspect_preview, self)
@@ -1068,12 +1008,15 @@ if type(InventoryBackgroundView) == "table" and type(InventoryBackgroundView._se
 
 		return result
 	end)
-else
-	mod:warning("realms_loadout weapon sync could not hook the official inventory view")
 end
 
+install_inventory_view_hook(resolve_class("InventoryBackgroundView"))
+
+mod:hook_require("scripts/ui/views/inventory_background_view/inventory_background_view", function (InventoryBackgroundView)
+	install_inventory_view_hook(InventoryBackgroundView)
+end)
+
 mod._weapon_catalog_sync = {
-	protocol = WeaponSync,
 	state = state,
 	remote = function ()
 		return remote

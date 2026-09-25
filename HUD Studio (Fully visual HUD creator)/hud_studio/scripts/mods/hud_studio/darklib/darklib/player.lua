@@ -26,6 +26,7 @@ return function(mod)
 	---@field name fun(self:DL_PlayerObject):string
 	---@field account_id fun(self: DL_PlayerObject) : string
 	---@field is_human_controlled fun(self: DL_PlayerObject) : boolean
+	---@field camera_handler { camera_follow_unit: fun(self: any): Unit|nil }|nil  Local player only, and only while a gameplay state is running.
 
 	---@alias DL_PlayerOrUnit DL_PlayerObject|Unit  A player object (table) or a unit (userdata).
 
@@ -47,7 +48,7 @@ return function(mod)
 	---@field max_toughness fun(self:DL_ToughnessExtension):number
 	---@field current_toughness_percent fun(self:DL_ToughnessExtension):number
 
-	---@alias DL_NamedExtension "health_system" | "toughness_system" | "buff_system" | "unit_data_system" | "visual_loadout_system"
+	---@alias DL_NamedExtension "health_system" | "toughness_system" | "buff_system" | "unit_data_system" | "visual_loadout_system" | "weapon_system"
 
 	local function ensure_managers()
 		FS_Managers = FS_Managers or _G.Managers
@@ -128,6 +129,12 @@ return function(mod)
 		elseif count == 3 then
 			local first, second, third = ...
 			return has_extension(unit, first), has_extension(unit, second), has_extension(unit, third)
+		elseif count == 4 then
+			local first, second, third, fourth = ...
+			return has_extension(unit, first),
+				has_extension(unit, second),
+				has_extension(unit, third),
+				has_extension(unit, fourth)
 		end
 
 		local results = {}
@@ -399,6 +406,63 @@ return function(mod)
 			return false, nil
 		end
 		return PlayerUnitStatus.is_grabbed(component)
+	end
+
+	---@param player_or_unit DL_PlayerObject | Unit | nil
+	---@return boolean mutant_charged, Unit | nil disabling_unit
+	function Player.is_mutant_charged(player_or_unit)
+		local component = read_component(resolve_unit(player_or_unit), "disabled_character_state")
+		if not component then
+			return false, nil
+		end
+		return PlayerUnitStatus.is_mutant_charged(component)
+	end
+
+	---@param player_or_unit DL_PlayerObject | Unit | nil
+	---@return boolean consumed, Unit | nil disabling_unit
+	function Player.is_consumed(player_or_unit)
+		local component = read_component(resolve_unit(player_or_unit), "disabled_character_state")
+		if not component then
+			return false, nil
+		end
+		return PlayerUnitStatus.is_consumed(component)
+	end
+
+	---@param player_or_unit DL_PlayerObject | Unit | nil
+	---@return boolean vortex_grabbed, Unit | nil disabling_unit
+	function Player.is_vortex_grabbed(player_or_unit)
+		local component = read_component(resolve_unit(player_or_unit), "disabled_character_state")
+		if not component then
+			return false, nil
+		end
+		return PlayerUnitStatus.is_vortex_grabbed(component)
+	end
+
+	---@return DL_PlayerObject | nil
+	function Player.spectated_player()
+		local local_player = Player.local_player()
+		local camera_handler = local_player and local_player.camera_handler
+		if not camera_handler then
+			return nil
+		end
+		local follow_unit = camera_handler:camera_follow_unit()
+		return follow_unit and Player.from_unit(follow_unit) or nil
+	end
+
+	---@return boolean
+	function Player.is_spectating()
+		local spectated = Player.spectated_player()
+		return spectated ~= nil and spectated ~= Player.local_player()
+	end
+
+	---@param player_or_unit DL_PlayerObject | Unit | nil
+	---@return boolean grabbed, Unit | nil disabling_unit
+	function Player.is_warp_grabbed(player_or_unit)
+		local component = read_component(resolve_unit(player_or_unit), "disabled_character_state")
+		if not component then
+			return false, nil
+		end
+		return PlayerUnitStatus.is_warp_grabbed(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil

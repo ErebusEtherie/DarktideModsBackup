@@ -21,7 +21,12 @@ local CbController = {}
 ---@param block table|nil   the Block, when the target is block-level visibility
 ---@param node Node|nil     the node, when the target is a node's visible field
 ---@return table|nil spec
-function CbController.spec(block, node, field)
+
+---@param target { spec_get: fun(): table|nil, threshold_slot: string }|nil
+function CbController.spec(block, node, field, target)
+	if target and target.spec_get then
+		return target.spec_get()
+	end
 	if node then
 		return NodeForm.condition_spec(node, field)
 	end
@@ -84,20 +89,19 @@ local JOIN_OPTIONS = {
 
 local function join_ctrl(spec, i)
 	return {
-		kind = "dropdown",
-
-		rebinds = true,
-		options = function()
-			return JOIN_OPTIONS
-		end,
-		get = function()
+		kind = "button",
+		field = "cb_toggle_join",
+		cb_toggle_join = i,
+		text = function()
 			local row = spec.rows[i]
-			return (row and row.join == "or") and "or" or "and"
-		end,
-		set = function(v)
-			ensure_row(spec, i).join = (v == "or") and "or" or "and"
+			return (row and row.join == JOIN_OPTIONS[2].value) and JOIN_OPTIONS[2].text or JOIN_OPTIONS[1].text
 		end,
 	}
+end
+
+function CbController.toggle_join(spec, i)
+	local row = ensure_row(spec, i)
+	row.join = (row.join == JOIN_OPTIONS[2].value) and JOIN_OPTIONS[1].value or JOIN_OPTIONS[2].value
 end
 
 local function negate_ctrl(spec, i)
@@ -151,6 +155,9 @@ local function operand_ctrl(spec, i, slot, cache)
 			local row = spec.rows[i]
 			return NodeForm.condition_operand_summary(row and row[slot])
 		end,
+		button_opts = {
+			align = "left"
+		},
 
 		cb_expand = { row = i, slot = slot },
 		selected = function()
@@ -175,7 +182,54 @@ function CbController.toggle(cache, row)
 end
 
 local function add_ctrl()
-	return { kind = "button", text = mod:localize("cb_add_condition"), cb_add = true }
+	return { kind = "button", field = "cb_add", text = mod:localize("cb_add_condition"), cb_add = true }
+end
+
+---@return boolean
+function CbController.has_stash()
+	return mod.hud_studio_cb_stash ~= nil
+end
+
+function CbController.copy(spec)
+	mod.hud_studio_cb_stash = History.copy(spec.rows or {})
+	mod.dl.log.notify(mod:localize("cb_copied", #(spec.rows or {})))
+end
+
+---@return boolean pasted
+function CbController.paste(block, spec)
+	local stash = mod.hud_studio_cb_stash
+	if not stash then
+		return false
+	end
+	return CbController.edit_rows(block, spec, function(target)
+		target.rows = History.copy(stash)
+		return true
+	end)
+end
+
+local function copy_ctrl()
+	return {
+		kind = "button",
+		field = "cb_copy",
+		text = mod:localize("cb_copy"),
+
+		tooltip = mod:localize("cb_copy_tooltip"),
+		cb_copy = true,
+	}
+end
+
+local function paste_ctrl()
+	return {
+		kind = "button",
+		field = "cb_paste",
+		text = mod:localize("cb_paste"),
+		tooltip = mod:localize("cb_paste_tooltip"),
+		cb_paste = true,
+
+		disabled = function()
+			return not CbController.has_stash()
+		end,
+	}
 end
 
 local function seconds_ctrl(spec, key, token)
@@ -193,7 +247,7 @@ local function seconds_ctrl(spec, key, token)
 	}
 end
 
-function CbController.ctrls(cache, block, node, field, spec, row_count)
+function CbController.ctrls(cache, block, node, field, spec, row_count, target)
 
 	if cache.block ~= block or cache.node ~= node or cache.field ~= field or cache.spec ~= spec then
 		cache.block, cache.node, cache.field, cache.spec = block, node, field, spec
@@ -203,10 +257,19 @@ function CbController.ctrls(cache, block, node, field, spec, row_count)
 		cache.operand_groups = nil
 		cache.operand_groups_arity = nil
 		cache.add = nil
+		cache.copy, cache.paste = nil, nil
 		cache.linger, cache.delay = nil, nil
 	end
-	local prefix = "cb/" .. tostring(node and (node.id or node.type) or "block") .. "/" .. field
+
+	local threshold_slot = target and target.threshold_slot or nil
+	local prefix = "cb/"
+		.. tostring(node and (node.id or node.type) or "block")
+		.. "/"
+		.. field
+		.. (threshold_slot and ("/" .. threshold_slot) or "")
 	cache.add = cache.add or add_ctrl()
+	cache.copy = cache.copy or copy_ctrl()
+	cache.paste = cache.paste or paste_ctrl()
 	cache.linger = cache.linger or seconds_ctrl(spec, "linger", prefix .. "/linger")
 	cache.delay = cache.delay or seconds_ctrl(spec, "delay", prefix .. "/delay")
 	for i = 1, row_count do
@@ -245,19 +308,24 @@ local function item(ctrl, rect)
 end
 
 ---@return table|nil lay
-function CbController.layout(panel, block, node, field, cache, truth_of)
-	local spec = CbController.spec(block, node, field)
+function CbController.layout(panel, block, node, field, cache, truth_of, target)
+	local spec = CbController.spec(block, node, field, target)
 	if not spec then
 		return nil
 	end
 	local row_count = CbController.row_count(spec)
-	CbController.ctrls(cache, block, node, field, spec, row_count)
+	CbController.ctrls(cache, block, node, field, spec, row_count, target)
 
 	if cache.expanded and cache.expanded > row_count then
 		CbController.toggle(cache, nil)
 	end
 
-	local prefix = "cb/" .. tostring(node and (node.id or node.type) or "block") .. "/" .. field
+	local threshold_slot = target and target.threshold_slot or nil
+	local prefix = "cb/"
+		.. tostring(node and (node.id or node.type) or "block")
+		.. "/"
+		.. field
+		.. (threshold_slot and ("/" .. threshold_slot) or "")
 
 	local expanded = cache.expanded
 
@@ -267,7 +335,8 @@ function CbController.layout(panel, block, node, field, cache, truth_of)
 		local slots = { "lhs", "rhs", "rhs2" }
 		for k = 1, 1 + expanded_arity do
 			local slot = slots[k]
-			groups[slot] = NodeForm.condition_operand_group(node, prefix, field, spec, expanded, slot) or nil
+			groups[slot] = NodeForm.condition_operand_group(node, prefix, field, spec, expanded, slot, threshold_slot)
+				or nil
 		end
 		cache.operand_groups = groups
 		cache.operand_groups_arity = expanded_arity
@@ -330,6 +399,8 @@ function CbController.layout(panel, block, node, field, cache, truth_of)
 	end
 
 	items[#items + 1] = item(cache.add, geo.add)
+	items[#items + 1] = item(cache.copy, geo.copy)
+	items[#items + 1] = item(cache.paste, geo.paste)
 	items[#items + 1] = item(cache.linger, geo.linger.ctrl)
 	items[#items + 1] = item(cache.delay, geo.delay.ctrl)
 	labels[#labels + 1] = {

@@ -37,12 +37,6 @@ local modifier_slider_template = settings_slider_template(
 	view_settings.slider_setting_width,
 	18
 )
-local spawn_multiplier_slider_template = settings_slider_template(
-	view_settings.spawn_multiplier_size,
-	view_settings.spawn_multiplier_setting_width,
-	20
-)
-
 local slider_init_function = function (parent, widget, entry, callback_name)
 	local view = parent
 	if parent.__class_name == "ViewElementGrid" then
@@ -475,12 +469,6 @@ local blueprints = {
 	modifier_slider = {
 		size = view_settings.slider_size,
 		pass_template = modifier_slider_template,
-		init = slider_init_function,
-		update = slider_update_function,
-	},
-	spawn_multiplier_slider = {
-		size = view_settings.spawn_multiplier_size,
-		pass_template = spawn_multiplier_slider_template,
 		init = slider_init_function,
 		update = slider_update_function,
 	},

@@ -31,24 +31,26 @@ local function ability_identities()
 	if identities then
 		return identities
 	end
-	identities = {}
+
+	local built = {}
 
 	local ok_abilities, PlayerAbilities = pcall(mod.original_require, mod, PLAYER_ABILITIES_PATH)
 	if not ok_abilities or type(PlayerAbilities) ~= "table" then
-		return identities
+		return built
 	end
 
 	for ability_key, config in pairs(PlayerAbilities) do
 		if type(config) == "table" then
-			identities[config] = { id = ability_key, group = config.ability_group }
+			built[config] = { id = ability_key, group = config.ability_group }
 		end
 	end
 
 	local ok_talents, ArchetypeTalents = pcall(mod.original_require, mod, ARCHETYPE_TALENTS_PATH)
 	if not ok_talents or type(ArchetypeTalents) ~= "table" then
-		return identities
+		return built
 	end
 	archetype_talents_by_name = ArchetypeTalents
+	identities = built
 
 	for _, archetype_talents in pairs(ArchetypeTalents) do
 		if type(archetype_talents) == "table" then
@@ -80,12 +82,12 @@ local function profile_abilities(profile)
 	end
 
 	local configs = {}
-	abilities_by_profile[profile] = configs
 
 	local archetype = profile.archetype
 	local talents = profile.talents
 	local archetype_talents = archetype_talents_by_name and archetype and archetype_talents_by_name[archetype.name]
 	if type(talents) ~= "table" or type(archetype_talents) ~= "table" then
+
 		return configs
 	end
 
@@ -96,6 +98,10 @@ local function profile_abilities(profile)
 		if type(config) == "table" and player_ability.ability_type then
 			configs[player_ability.ability_type] = config
 		end
+	end
+
+	if next(configs) then
+		abilities_by_profile[profile] = configs
 	end
 
 	return configs
@@ -166,6 +172,13 @@ function Ability.read(unit, ability_id, out, player)
 
 	local equipped = call(ext, "equipped_abilities", ability_id)
 	local config = type(equipped) == "table" and equipped[ability_id] or nil
+
+	if not config then
+		ability_identities()
+		local profile = player and Player.profile(player) or nil
+		config = profile and profile_abilities(profile)[ability_id] or nil
+	end
+
 	Ability.apply_config(out, config)
 
 	out.charges = call(ext, "remaining_ability_charges", ability_id) or 0

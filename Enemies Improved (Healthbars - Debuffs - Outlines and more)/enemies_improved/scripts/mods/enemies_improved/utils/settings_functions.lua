@@ -4,23 +4,20 @@ local next = next
 local string_find = string.find
 local string_gsub = string.gsub
 
--- Re-entrancy guard: prevents recursive on_setting_changed calls
--- (e.g. init_healthbar_defaults calling mod:set which triggers on_setting_changed again)
 local _in_settings_update = false
 
 -----------------------------------------------------------------------
 -- Settings changed
 -----------------------------------------------------------------------
 
--- list of settings to monitor PER enemy type, needs to be updated if more types are added...
 -- REQUIRES "_type_" AS THAT IS WHERE THE SPECIFIC ENEMY GROUP NAME IS PLACED...
 local enemy_type_settings = {
-	["outline_type_enable"] = true,
+	["outline_type_enable"] = "dont_override",
 	["outline_type_colour_R"] = 50,
 	["outline_type_colour_G"] = 10,
 	["outline_type_colour_B"] = 0,
 
-	["healthbar_type_enable"] = true,
+	["healthbar_type_enable"] = "dont_override",
 	["healthbar_type_colour_R"] = 255,
 	["healthbar_type_colour_G"] = 0,
 	["healthbar_type_colour_B"] = 0,
@@ -33,13 +30,13 @@ local enemy_type_settings = {
 	["healthbar_icon_type_colour_G"] = 150,
 	["healthbar_icon_type_colour_B"] = 0,
 
-	["debuff_type_enable"] = true,
+	["debuff_type_enable"] = "dont_override",
 
 	["healthbar_type_y_offset"] = 0,
 	["healthbar_type_y_offset_enabled"] = false,
 
 	["debuff_type_show_on_body_override"] = false,
-	["marker_type_enable"] = false,
+	["marker_type_enable"] = "dont_override",
 
 	["reset_type_to_default"] = false,
 }
@@ -47,15 +44,15 @@ local enemy_type_settings = {
 -- REQUIRES "_individual_" AS THAT IS WHERE THE SPECIFIC ENEMY NAME IS PLACED...
 local enemy_override_settings = {
 
-	["markers_individual_toggle"] = false,
+	["markers_individual_toggle"] = "dont_override",
 	["healthbar_individual_enable"] = false,
-	["healthbar_individual_force"] = false,
+	["healthbar_individual_force"] = "dont_override",
 	["healthbar_individual_always_show"] = false,
 	["healthbar_individual_colour_R"] = 255,
 	["healthbar_individual_colour_G"] = 0,
 	["healthbar_individual_colour_B"] = 0,
 
-	["outline_individual_enable"] = false,
+	["outline_individual_enable"] = "dont_override",
 	["outline_individual_colour_R"] = 255,
 	["outline_individual_colour_G"] = 50,
 	["outline_individual_colour_B"] = 10,
@@ -66,7 +63,7 @@ local enemy_override_settings = {
 	["outline_distance_individual_enable"] = false,
 	["outline_distance_individual_value"] = 30,
 
-	["debuff_individual_enable"] = true,
+	["debuff_individual_enable"] = "dont_override",
 
 	["healthbar_individual_y_offset"] = 0,
 	["healthbar_individual_y_offset_enabled"] = false,
@@ -76,24 +73,82 @@ local enemy_override_settings = {
 	["reset_individual_to_default"] = false,
 }
 
+local is_override_setting = function(setting_name)
+	return setting_name == "marker_type_enable"
+		or setting_name == "markers_individual_toggle"
+		or setting_name == "outline_type_enable"
+		or setting_name == "healthbar_type_enable"
+		or setting_name == "debuff_type_enable"
+		or setting_name == "outline_individual_enable"
+		or setting_name == "healthbar_individual_force"
+		or setting_name == "debuff_individual_enable"
+end
+
+local migrate_override_value = function(setting_name)
+	local v = mod:get(setting_name)
+	if v == true then
+		mod:set(setting_name, "true_override")
+	elseif v == false then
+		mod:set(setting_name, "dont_override")
+	end
+end
+
+mod.migrate_override_settings = function()
+	for setting_name in next, enemy_type_settings do
+		if is_override_setting(setting_name) then
+			migrate_override_value(setting_name)
+
+			for _, options in next, mod.breed_types do
+				local breed = options.value
+				if breed and breed ~= "select" then
+					migrate_override_value((setting_name:gsub("_type_", "_" .. breed .. "_")))
+				end
+			end
+		end
+	end
+
+	for setting_name in next, enemy_override_settings do
+		if is_override_setting(setting_name) then
+			migrate_override_value(setting_name)
+
+			for _, options in next, mod.breed_names do
+				local enemy = options.value
+				if enemy and enemy ~= "select" then
+					migrate_override_value((setting_name:gsub("_individual_", "_" .. enemy .. "_")))
+				end
+			end
+		end
+	end
+
+	if type(mod:get("debuff_horde_global_enable")) ~= "boolean" then
+		local legacy = mod:get("debuff_horde_enable")
+		if type(legacy) == "boolean" then
+			mod:set("debuff_horde_global_enable", legacy)
+			mod:set("debuff_horde_enable", nil)
+		else
+			mod:set("debuff_horde_global_enable", false)
+		end
+	end
+end
+
+local clear_group_overrides = function(enemy_type)
+	for setting_name in next, enemy_type_settings do
+		if setting_name ~= "reset_type_to_default" then
+			mod:set((setting_name:gsub("_type_", "_" .. enemy_type .. "_")), nil)
+		end
+	end
+end
+
+local clear_individual_overrides = function(enemy_type)
+	for setting_name in next, enemy_override_settings do
+		if setting_name ~= "reset_individual_to_default" then
+			mod:set((setting_name:gsub("_individual_", "_" .. enemy_type .. "_")), nil)
+		end
+	end
+end
+
 mod.reset_type_to_default = function(enemy_type)
-	-- reset all options to nil so that the defaults will be loaded...
-	mod:set("healthbar_" .. enemy_type .. "_colour_R", nil)
-	mod:set("healthbar_" .. enemy_type .. "_enable", nil)
-	mod:set("healthbar_" .. enemy_type .. "_always_show", nil)
-
-	mod:set("healthbar_icon_" .. enemy_type .. "_enable", nil)
-	mod:set("healthbar_icon_" .. enemy_type .. "_scale", nil)
-	mod:set("healthbar_icon_" .. enemy_type .. "_glow_intensity", nil)
-	mod:set("healthbar_icon_" .. enemy_type .. "_colour_R", nil)
-
-	mod:set("outline_" .. enemy_type .. "_enable", nil)
-	mod:set("outline_" .. enemy_type .. "_colour_R", nil)
-
-	mod:set("debuff_" .. enemy_type .. "_enable", nil)
-	mod:set("debuff_" .. enemy_type .. "_show_on_body_override", nil)
-
-	mod:set("healthbar_" .. enemy_type .. "_y_offset_enabled", nil)
+	clear_group_overrides(enemy_type)
 
 	local reset_message = mod.custom_localize("reset_type_to_default_message") or ""
 	mod:notify(reset_message:gsub("_type_", "_" .. enemy_type .. "_"))
@@ -102,34 +157,44 @@ mod.reset_type_to_default = function(enemy_type)
 end
 
 mod.reset_individual_to_default = function(enemy_type)
-	-- reset all options to nil so that the defaults will be loaded...
-	mod:set("healthbar_" .. enemy_type .. "_colour_R", nil)
-	mod:set("healthbar_" .. enemy_type .. "_enable", nil)
-	mod:set("healthbar_" .. enemy_type .. "_force", nil)
-	mod:set("healthbar_" .. enemy_type .. "_always_show", nil)
-
-	mod:set("distance_" .. enemy_type .. "_enable", nil)
-	mod:set("distance_" .. enemy_type .. "_value", nil)
-
-	mod:set("outline_" .. enemy_type .. "_enable", nil)
-	mod:set("outline_" .. enemy_type .. "_colour_R", nil)
-
-	mod:set("outline_distance_" .. enemy_type .. "_enable", nil)
-	mod:set("outline_distance_" .. enemy_type .. "_value", nil)
-
-	mod:set("markers_" .. enemy_type .. "_enable", nil)
-
-	mod:set("debuff_" .. enemy_type .. "_enable", nil)
-
-	mod:set("healthbar_" .. enemy_type .. "_y_offset_enabled", nil)
-	mod:set("healthbar_" .. enemy_type .. "_y_offset", nil)
-
-	mod:set("debuff_" .. enemy_type .. "_show_on_body_override", nil)
+	clear_individual_overrides(enemy_type)
 
 	local reset_message = mod.custom_localize("reset_individual_to_default_message") or ""
 	mod:notify(reset_message:gsub("_individual_", "_" .. enemy_type .. "_"))
 
 	mod.init_healthbar_defaults()
+end
+
+-- Resets every group AND individual override for all enemies (not just the one
+-- currently selected in the dropdowns).
+mod.reset_all_overrides = function()
+	for _, options in next, mod.breed_types do
+		local breed = options.value
+		if breed and breed ~= "select" then
+			clear_group_overrides(breed)
+		end
+	end
+
+	for _, options in next, mod.breed_names do
+		local enemy = options.value
+		if enemy and enemy ~= "select" then
+			clear_individual_overrides(enemy)
+		end
+	end
+
+	local reset_message = mod.custom_localize("reset_all_to_default_message") or ""
+	mod:notify(reset_message)
+
+	mod.init_healthbar_defaults()
+
+	-- colour defaults changed, so refresh the DMF option titles that embed them
+	for setting_name in next, enemy_type_settings do
+		mod.update_dmf_settings_colours(setting_name)
+	end
+
+	for setting_name in next, enemy_override_settings do
+		mod.update_dmf_settings_colours(setting_name)
+	end
 end
 
 local BreedQueries = require("scripts/utilities/breed_queries")
@@ -682,7 +747,7 @@ mod._on_setting_changed_impl = function(setting_id)
 
 	-- HANDLE GROUP RESET TO DEFAULT LOGIC...
 	if mod:get(reset_setting_id) == true then
-		mod.reset_type_to_default(mod:get("enemy_group"))
+		mod.reset_type_to_default(selected_enemy_type)
 		mod.update_settings_values(reset_setting_id)
 	end
 
@@ -703,13 +768,15 @@ mod._on_setting_changed_impl = function(setting_id)
 	mod.update_breed_colours()
 
 	-- Only rebuild outlines when outline-related settings changed
-	if setting_id == "outlines_enable"
+	if
+		setting_id == "outlines_enable"
 		or string_find(setting_id, "outline_")
 		or setting_id == "enemy_group"
 		or setting_id == "individual_overrides"
 	then
 		local outline_settings = require("scripts/settings/outline/outline_settings")
 		mod.apply_enemy_outlines(outline_settings)
+		mod.remove_all_enemy_outlines()
 	end
 
 	-- update breed settings
@@ -752,6 +819,7 @@ mod:hook_safe(CLASS.UIViewHandler, "close_view", function(self, view_name, ...)
 	if view_name == "dmf_options_view" or view_name == "options_view" then
 		mod.clear_caches()
 		mod.build_frame_settings()
+		mod.remove_all_enemy_outlines()
 	end
 end)
 

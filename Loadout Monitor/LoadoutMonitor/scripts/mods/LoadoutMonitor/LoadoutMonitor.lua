@@ -6,103 +6,134 @@ local UIWidget = require("scripts/managers/ui/ui_widget")
 local UISettings = require("scripts/settings/ui/ui_settings")
 local MasterItems = require("scripts/backend/master_items")
 local ItemUtils = require("scripts/utilities/items")
-local moddir = "LoadoutMonitor/scripts/mods/LoadoutMonitor/"
-local datalookup = mod:io_dofile(moddir.."LoadoutMonitor_lookup")
-local lid = Managers and Managers.localization and Managers.localization:language() or Application.user_setting("language_id")
 local function get_local_player()
 	return Managers.player:local_player(1)
 end
-local scoreboard = get_mod("scoreboard")
+local domodfile = mod.domodfile
+local datalookup = mod.datalookup
+mod.noteworthy_talents = datalookup.noteworthy_talents
 local default_feats_order = datalookup.default_feats_order
 local feats_symbol = datalookup.feats_symbol
+for k,v in pairs (feats_symbol) do
+	feats_symbol[k] = mod:localize(v)
+end
 local talents_index = datalookup.talents_index
 local weapon_slot = datalookup.weapon_slot
-local noteworthy_talents = datalookup.noteworthy_talents
+local noteworthy_talents = mod.noteworthy_talents
 local trait_offsets = datalookup.trait_offsets
+local plugin_file = datalookup.plugins
+mod.text_color = datalookup.mod_text_color
+local mod_callbacks = {}
 local feats_abbreviations = {}
 local teammates = {}
-mod.user_custom_feats_abbreviation = mod:get("user_custom_feats_abbreviation") or {}
-
+local Plugins = {}
+local plugin_check
+local feat_is_default_order = true
+mod.display,mod.font_size,mod.trait_display_by = {},{},{}
+mod.display.player_Feats_order = {}
+mod.offsets = { notable_talents = {}, PlayerName = {}, companion_name = {}, Feats = {}, Class= {}, }
 mod.left_panel_lift = 0 - mod:get("left_panel_lift")
-
+mod.default_sep = mod.color_text(255,255,255," | ",150)
+local function load_plugins(check)
+	if table.is_empty(plugin_file) then return end
+	
+	plugin_check = check
+	for name,path in pairs(plugin_file) do
+		Plugins[name] = Plugins[name] or domodfile(path)	
+	end
+	if plugin_check then
+		mod.trigger_cb("load_plugin_"..plugin_check)
+	end
+	plugin_check = nil
+end
 local function clean_teammates()
 	if not table.is_empty(teammates) then
 		table.clear(teammates)
 	end
 end
-
+mod.loading_plugin_round = function(...)
+	local checks = {...}
+	if not plugin_check or table.is_empty(checks) then return end
+	return table.contains(checks,plugin_check)
+end
+mod.hastalent = function(player_or_profile,talent)
+	local profile = player_or_profile.profile and player_or_profile:profile()
+	local talents = player_or_profile.talents or profile and profile.talents
+	return talents and talents[talent]
+end
 mod.init = function(self)
-	mod.display = {
-		player_Feats = mod:get("display_player_feats"),
-		player_Feats_display_type = mod:get("player_feats_display_type"),
-		player_Feats_order = {},
-		player_Feats_default_order = true,
-		notable_talents = mod:get("display_notable_talents"),
-		player_name = mod:get("display_player_name"),
-		companion_name = mod:get("display_companion_name"),
-		main_class = mod:get("display_main_class"),
-	}
-	mod.offsets = {
-		lobby = {mod:get("lobby_weapon_offset"),mod:get("lobby_weapon_gap"),mod:get("lobby_talent_offset"),mod:get("lobby_talent_offset_y")},
-		notable_talents = {mod:get("notable_talents_offset_x"),mod:get("notable_talents_offset_y"),mod:get("notable_talents_separation")},
-		PlayerName = { mod:get("player_name_offset_x"), mod:get("player_name_offset_y"),},
-		companion_name = { mod:get("companion_name_offset_x"), mod:get("companion_name_offset_y"),},
-		Feats = { mod:get("player_feats_offset_x"), mod:get("player_feats_offset_y"),},
-		Class = { mod:get("player_class_offset_x"), mod:get("player_class_offset_y"),},
-	}
-	mod.font_size = {
-		lobby = {mod:get("lobby_weapon_font_size"),mod:get("lobby_Keystone_font_size")},
-		feats = mod:get("player_feats_font_size"),
-		notable_talents = mod:get("notable_talents_icon_size"),
-		PlayerName = mod:get("player_name_font_size"),
-		companion_name = mod:get("companion_name_font_size"),
-		Feats = mod:get("player_feats_font_size"),
-		Class = mod:get("player_class_font_size"),
-	}
+	mod.display.player_Feats = mod:get("display_player_feats")
+	mod.display.player_Feats_display_type = mod:get("player_feats_display_type")
+	mod.display.feat_order = mod:get("display_feat_order")
+	
+	mod.display.notable_talents = mod:get("display_notable_talents")
+	mod.display.player_name = mod:get("display_player_name")
+	mod.display.companion_name = mod:get("display_companion_name")
+	mod.display.main_class_toggle = mod:get("toggle_main_class")
+	mod.display.main_class = mod:get("display_main_class")
+	
+	mod.offsets.notable_talents[1] = mod:get("notable_talents_offset_x")
+	mod.offsets.notable_talents[2] = mod:get("notable_talents_offset_y")
+	mod.offsets.notable_talents[3] = mod:get("notable_talents_separation")
+	
+	mod.offsets.PlayerName[1] = mod:get("player_name_offset_x")
+	mod.offsets.PlayerName[2] = mod:get("player_name_offset_y")
+	mod.offsets.companion_name[1] = mod:get("companion_name_offset_x")
+	mod.offsets.companion_name[2] = mod:get("companion_name_offset_y")
+	
+	mod.offsets.Feats[1] = mod:get("player_feats_offset_x")
+	mod.offsets.Feats[2] = mod:get("player_feats_offset_y")
+	mod.offsets.Class[1] = mod:get("player_class_offset_x")
+	mod.offsets.Class[2] = mod:get("player_class_offset_y")
+	
+	mod.font_size.feats = mod:get("player_feats_font_size")
+	mod.font_size.notable_talents = mod:get("notable_talents_icon_size")
+	mod.font_size.PlayerName = mod:get("player_name_font_size")
+	mod.font_size.companion_name = mod:get("companion_name_font_size")
+	mod.font_size.Feats = mod:get("player_feats_font_size")
+	mod.font_size.Class = mod:get("player_class_font_size")
 	
 	mod.weapon_enable = mod:get("display_player_weapon")
 	mod.weapon_name_lenghth = mod:get("user_weapon_name_lenghth")
 	mod.weapon_name_size = mod:get("user_weapon_name_size")
-	mod.weapon_name_multiplier = mod:get("user_weapon_name_multiplier") / 100
+	mod.weapon_name_multiplier = mod:get("user_weapon_name_multiplier") / 100	
 	
-	mod.trait_display_by = {
-		bless = mod:get("blessing_level_rule"),
-		bless_offset = mod:get("user_bless_offset"),
-		perk = mod:get("perk_level_rule"),
-		perk_offset = mod:get("user_perk_offset"),
-		font_size = mod:get("user_bless_perk_font_size")
-	}
-	scoreboard = get_mod("scoreboard")
+	mod.trait_display_by.bless = mod:get("blessing_level_rule")
+	mod.trait_display_by.bless_offset = mod:get("user_bless_offset")
+	mod.trait_display_by.perk = mod:get("perk_level_rule")
+	mod.trait_display_by.perk_offset = mod:get("user_perk_offset")
+	mod.trait_display_by.font_size = mod:get("user_bless_perk_font_size")
+	
 	mod.left_panel_lift = 0 - mod:get("left_panel_lift")
-	mod.lobby_exhibition = { weapon = mod:get("lobby_exhibition_weapons"), keystone = mod:get("lobby_exhibition_Keystone")}
-	mod.endview_scoreboard_length = mod:get("endview_scoreboard_length")
+	
+	feat_is_default_order = true
 	for i =1,#default_feats_order do
 		mod.display.player_Feats_order[i] = mod:get(string.format("player_Feats_order_%s",i))
-		mod.display.player_Feats_default_order = mod.display.player_Feats_order[i] == default_feats_order[i] and mod.display.player_Feats_default_order ~= false
+		feat_is_default_order = mod.display.player_Feats_order[i] == default_feats_order[i] and feat_is_default_order ~= false
 	end
 	mod.set_feat_abbreviation()
 	clean_teammates()
+	mod.trigger_cb("init")
 end
 
-local function check_player_class(archetype,target_class)
-	local archetypes = {adamant = "adamant"}
-	return archetype and archetypes[archetype] == target_class
-end
-local function player_career(profile)
+mod.player_career = function(profile)
 	local archetype = profile.archetype
+	if not archetype then return "","" end
 	local archetypename = archetype.archetype_name
 	local name = archetype.name or "404"
-	local symbol = name and UISettings.archetype_font_icon[name] or ""
+	local symbol = name and UISettings.archetype_font_icon[name] or ""
 	return Localize(archetypename),symbol
 end
+local player_career = mod.player_career
 
-local function check_talent(player_talents,list,none)
-	local selected_feat = none or "X" 
+local function check_talent(player_talents,list,none,display_mode)
+	local selected_feat = none or "X"
+	local mode = display_mode or mod.display.player_Feats_display_type
 	for i = 1,#list do
 		if player_talents[list[i]] then
-			if mod.display.player_Feats_display_type == "character" then
+			if mode == "character" then
 				selected_feat = feats_abbreviations[list[i]]
-			elseif mod.display.player_Feats_display_type == "number" then
+			elseif mode == "number" then
 				selected_feat = tostring(i)
 			end
 			break
@@ -110,16 +141,20 @@ local function check_talent(player_talents,list,none)
 	end
 	return selected_feat
 end
-mod.check_selected_feat = function(player_talents,archetype,feat_type,none)
+local function check_player_class(archetype,target_class)
+	local archetypes = {adamant = "adamant"}
+	return archetype and archetypes[archetype] == target_class
+end
+mod.check_selected_feat = function(player_talents,archetype,feat_type,empty,display_mode)
 	if not player_talents then return "??" end
-	local empty_symbol = none or "X"
+	local empty_symbol = empty or "X"
 	local talent = empty_symbol
 	local feat_types = talents_index[archetype]
 	local feat_list = feat_types and feat_types[feat_type]
 	if feat_list then
-		talent = check_talent(player_talents,feat_list,empty_symbol)
+		talent = check_talent(player_talents,feat_list,empty_symbol,display_mode)
 		if check_player_class(archetype,"adamant") and feat_type == "Keystone" then
-			local feat_dog = check_talent(player_talents,feat_types.Keystone_dog,empty_symbol)
+			local feat_dog = check_talent(player_talents,feat_types.Keystone_dog,empty_symbol,display_mode)
 			if feat_dog ~= empty_symbol then
 				talent = talent .. "-" .. feat_dog
 			end
@@ -128,62 +163,53 @@ mod.check_selected_feat = function(player_talents,archetype,feat_type,none)
 	return talent
 end
 
-mod.get_player_feats = function(profile)	
+mod.get_player_feats = function(profile,empty,display_mode)	
 	local archetype = profile.archetype.name
 	local talents = profile.talents
 	
-    if mod.display.player_Feats then
-		local slots = 0
-		local feats = {}
-		if talents_index[archetype] then
-			for i = 1,#default_feats_order do
-				local feat_slot = mod.display.player_Feats_order[i]
-				if feat_slot ~= "Disable" then
-					slots = slots + 1
-					feats[slots] = mod.check_selected_feat(talents,archetype,feat_slot)
-					if not mod.display.player_Feats_default_order then
-						feats[slots] = feats[slots]..feats_symbol[feat_slot]
-					end					
+	local slots = 0
+	local feats,order = {},{}
+	if talents_index[archetype] then
+		for i = 1,#default_feats_order do
+			local feat_slot = mod.display.player_Feats_order[i]
+			if feat_slot ~= "Disable" then
+				slots = slots + 1
+				feats[slots] = mod.check_selected_feat(talents,archetype,feat_slot,empty,display_mode)
+				if not feat_is_default_order then
+					order[slots] = feats_symbol[feat_slot]
 				end
 			end
 		end
-		return table.concat(feats,"-")
 	end
-    return ""
+	feats = table.concat(feats,"-")
+	if not feat_is_default_order and mod.display.feat_order then
+		feats = table.concat(order,"|").." "..feats
+	end
+	return feats
 end
-
-local function notable_talents(profile,widget)
-	if not mod.display.notable_talents then
-		return
-	end	
+mod.notable_talents = function(profile,alpha)
 	local archetype = profile.archetype.name
 	local talents = profile.talents	
-	local display = noteworthy_talents[archetype]
-	if display then
-		local style, content = widget.style, widget.content
-		for i = 1, 3 do
-			local slot = "loadout_intel_notable_"..tostring(i)
-			if i <= #display then
-				local setting = display[i]
-				local check = setting[1]
-				if talents[check] then
-					content[slot] = setting[3] and mod:localize(setting[3]) or mod:localize("highlight_"..check) or "?"
-					style[slot].text_color = setting[2] or {255,255,255,255}
-					style[slot].font_size = mod.font_size.notable_talents
-					style[slot].offset[1] = mod.offsets.notable_talents[1] + mod.offsets.notable_talents[3] * (i - 1)
-					style[slot].offset[2] = mod.offsets.notable_talents[2]
-				end				
-			else
-				content[slot] = ""
-			end		
+	local index = noteworthy_talents[archetype]
+	local str = ""
+	if index then
+		for i = 1, #index do
+			local talent,color,kas = index[i][1],index[i][2] and table.clone(index[i][2]) or {255,255,255,255},index[i][3]
+			color[1] = alpha or color[1]
+			if talents[talent] then
+				local add = kas and mod:localize(kas) or mod:localize("highlight_"..talent) or "?"
+				str = str .. mod.tcolor_text(color,add) .. " "
+			end
 		end
 	end
+	return str
 end
-
-mod.get_weapon_perk_blessing = function(profile,weapon_type,trait_type)
-	local item = profile.loadout[weapon_slot[weapon_type]]
+--trait.1 trait.2 lv.1 lv.2
+mod.get_weapon_pt = function(profile,weapon_type,trait_type)
+	local item = profile and profile.loadout and profile.loadout[weapon_slot[weapon_type]]
+	local subjects = {"","","",""}
+	if not item then return subjects end
 	local traits = item[trait_type]
-	local subjects = {" "," "," "," ",}
 	if traits then
 		for i = 1, 2 do
 			if traits[i] then
@@ -193,7 +219,7 @@ mod.get_weapon_perk_blessing = function(profile,weapon_type,trait_type)
 					subjects[i] = ItemUtils.display_name(MasterItem)
 				elseif trait_type == "perks" then
 					local perk = mod:localize(string.format("trait_%s",MasterItem.trait))
-					if string.find(perk,"<") then perk = "????" end
+					if string.find(perk,"<") then perk = "censored" end
 					subjects[i] = perk
 				end
 				subjects[i+2] = traits[i].rarity
@@ -202,57 +228,88 @@ mod.get_weapon_perk_blessing = function(profile,weapon_type,trait_type)
 	end
 	return subjects
 end
-
-local function weapon_display_name(profile,slot)
-	local loadout = profile.loadout
-	local weapon = loadout[weapon_slot[slot]]
-	local name = " "
-	local status
-	if not slot or not weapon_slot[slot] then
-		return name
-	else		
-		status,name = pcall(ItemUtils.display_name,weapon)
-		if not status then name = " " end
+mod.display_pt = function(ptpack,setting)
+	local text = {"",""}
+	if setting == "hide" or setting == false then
+		return text
 	end
-	return name ~= " " and string.trim(name) or " "
+	for i = 1,2 do
+		local pt,lv = ptpack[i],ptpack[i + 2]		
+		if pt == "" or not lv then		
+		else
+			text[i] = pt
+			if setting == "number" or setting == "both" then
+				text[i] = string.format("%s(%s)",pt,lv)
+			end
+			if setting == "color" or setting == "both" then
+				local text_color = Color[string.format("item_rarity_%s",lv)](255,true)
+				text[i] = mod.tcolor_text(text_color,text[i])
+			end
+		end
+	end
+	return text
 end
 
+mod.weapon_display_name =function(profile,slot)
+	local loadout = profile and profile.loadout
+	local name = ""	
+	if not loadout or not slot or not weapon_slot[slot] then
+		return name
+	end
+	local weapon = loadout[weapon_slot[slot]]
+	name = ItemUtils.display_name(weapon)
+	
+	return name ~= "" and string.trim(name) or name
+end
 
+mod.get_player_name = function(profile)
+	return profile.name
+end
 mod.get_companion_name = function(profile)
 	return profile.talents and not profile.talents.adamant_disable_companion and profile.companion and profile.companion.name or ""
 end
-
+mod.get_class_display = function(profile,mode)
+	local class,symbol = player_career(profile)
+	local modes = {
+		name = class,
+		symbol = symbol,
+		both = symbol..class,
+		hide = "",
+	}
+	return modes[mode] or symbol
+end
 mod.get_playerloadout_intel = function(profile,widget)
 	local player_name = profile.name
-	local companion_name = mod.get_companion_name(profile)
-	local Melee, Range = profile.loadout["slot_primary"], profile.loadout["slot_secondary"]
 	local content = widget.content
 	local style = widget.style
-	
-	local class,symbol = player_career(profile)
-	local main_class_method = {hide = "",name = class, symbol = symbol, both = symbol..class}
 	local weapons = {
 		Melee = {
-			name = weapon_display_name(profile,"Melee"),
-			bless = mod.get_weapon_perk_blessing(profile,"Melee","traits"),
-			perk = mod.get_weapon_perk_blessing(profile,"Melee","perks"),
+			name = mod.weapon_display_name(profile,"Melee"),
+			bless = mod.get_weapon_pt(profile,"Melee","traits"),
+			perk = mod.get_weapon_pt(profile,"Melee","perks"),
 			name_offset = 29.5,
 			--template = Melee.weapon_template,
 		},
 		Range = {
-			name = weapon_display_name(profile,"Range"),
-			bless = mod.get_weapon_perk_blessing(profile,"Range","traits"),
-			perk = mod.get_weapon_perk_blessing(profile,"Range","perks"),
+			name = mod.weapon_display_name(profile,"Range"),
+			bless = mod.get_weapon_pt(profile,"Range","traits"),
+			perk = mod.get_weapon_pt(profile,"Range","perks"),
 			name_offset = 59.5
 			--template = Range.weapon_template,
 		},
 	}
 	-- feats class name
-	content.loadout_intel_Feats = mod.get_player_feats(profile)
-	content.loadout_intel_Class = main_class_method[mod.display.main_class] or main_class_method.symbol
-	content.loadout_intel_PlayerName = mod.display.player_name and player_name or " "
-	content.loadout_intel_companion_name = mod.display.companion_name and companion_name or ""
-	notable_talents(profile,widget)
+	local player_class_mode = mod.display.main_class_toggle and mod.display.main_class or "hide"
+	content.loadout_intel_Feats = mod.display.player_Feats and mod.get_player_feats(profile) or ""
+	content.loadout_intel_Class = mod.get_class_display(profile,player_class_mode)
+	content.loadout_intel_PlayerName = mod.display.player_name and player_name or ""
+	content.loadout_intel_companion_name = mod.display.companion_name and mod.get_companion_name(profile) or ""
+	if mod.display.notable_talents then
+		content.loadout_intel_notable = mod.notable_talents(profile)
+		style.loadout_intel_notable.font_size = mod.font_size.notable_talents
+		style.loadout_intel_notable.offset[1] = mod.offsets.notable_talents[1]
+		style.loadout_intel_notable.offset[2] = mod.offsets.notable_talents[2]
+	end
 	for k,part in pairs({"Feats","Class","PlayerName","companion_name"}) do
 		table.merge(style["loadout_intel_"..part].offset,mod.offsets[part])
 		style["loadout_intel_"..part].font_size = mod.font_size[part]
@@ -268,25 +325,11 @@ mod.get_playerloadout_intel = function(profile,widget)
 			weapon_style.offset[2] = value.name_offset
 			weapon_style.font_size = mod.weapon_name_size * (string.len(value.name) >= mod.weapon_name_lenghth and mod.weapon_name_multiplier or 1)
 			
-			
 			for _,trait_type in pairs({"perk","bless"}) do
+				local text = mod.display_pt(value[trait_type],mod.trait_display_by[trait_type])
 				for i = 1,2 do
 					local id = string.format("loadout_intel_%s_%s_%s",weapon_type,trait_type,i)
-					local text = value[trait_type][i]
-					if text == " " or not value[trait_type][i + 2] or mod.trait_display_by[trait_type] == "hide" then
-						style[id].text_color = Color["item_rarity_1"](255,true)
-						text = ""
-					else
-						if mod.trait_display_by[trait_type] == "number" or mod.trait_display_by[trait_type] == "both" then
-							text = string.format("%s(%s)",text,value[trait_type][i+2])
-						end
-						if mod.trait_display_by[trait_type] == "color" or mod.trait_display_by[trait_type] == "both" then
-							style[id].text_color = Color["item_rarity_"..tostring(value[trait_type][i+2])](255,true)
-						else
-							style[id].text_color = datalookup.mod_text_color
-						end
-					end
-					content[id] = text
+					content[id] = text[i]
 					style[id].offset[1] = trait_offsets[trait_type][1] + (mod.trait_display_by[trait_type.."_offset"] or 0)
 					style[id].font_size = mod.trait_display_by.font_size
 				end
@@ -294,71 +337,6 @@ mod.get_playerloadout_intel = function(profile,widget)
 		end
 	end
 end
-local lobby_delay,lobby_interval = 0,1
-
-mod:hook_safe("LobbyView","init",function()
-	lobby_delay = 0
-	lobby_interval = 1
-end)
-mod.lobby_loadout = function (self,dt)
-	if not self._spawn_slots or not self._world_initialized then
-		return
-	end
-	
-	lobby_delay = lobby_delay + dt
-	if lobby_delay < lobby_interval then return end
-	lobby_delay = 0
-	if self._countdown then
-		lobby_interval = 10
-	end
-	
-	local spawn_slots = self._spawn_slots
-	for i = 1, #spawn_slots do
-		local slot = spawn_slots[i]
-		if slot then
-			local panel_widget = slot.panel_widget
-			local slot_player = slot.player
-			local profile_spawner = slot.profile_spawner
-			if panel_widget then				
-				if slot.occupied and slot_player and profile_spawner:spawned() then
-					local profile = slot_player:profile()
-					if profile and profile_spawner:spawned_character_unit() then
-						local panel_content = panel_widget.content
-						local panel_style = panel_widget.style					
-						panel_content.loadout_intel_Melee = ""
-						panel_content.loadout_intel_Range = ""
-						panel_content.loadout_intel_Keystone = ""
-						
-						if mod.lobby_exhibition.weapon then
-							local offset_M = mod.offsets.lobby[1] or 165
-							local offset_gap = mod.offsets.lobby[2] or 35
-							panel_content.loadout_intel_Melee = weapon_display_name(profile,"Melee")
-							panel_content.loadout_intel_Range = weapon_display_name(profile,"Range")
-							panel_style.loadout_intel_Melee.offset[2] = offset_M
-							panel_style.loadout_intel_Range.offset[2] = offset_M + offset_gap
-							panel_style.loadout_intel_Melee.font_size = mod.font_size.lobby[1] or 17
-							panel_style.loadout_intel_Range.font_size = mod.font_size.lobby[1] or 17
-						end
-						
-						if mod.lobby_exhibition.keystone then
-							local offset_x,offset_y = mod.offsets.lobby[3] or 200,mod.offsets.lobby[4] or 235
-							local archetype = profile.archetype and profile.archetype.name
-							local talents = profile.talents
-							if archetype and talents then
-								local Keystone = mod.check_selected_feat(talents,archetype,"Keystone","X")
-								panel_content.loadout_intel_Keystone = Keystone
-								panel_style.loadout_intel_Keystone.offset[1] = offset_x
-								panel_style.loadout_intel_Keystone.offset[2] = offset_y
-								panel_style.loadout_intel_Keystone.font_size = mod.font_size.lobby[2] or 17
-							end
-						end
-					end
-				end
-			end
-		end
-	end
-end
-
 local function spectating_hud_tactical_overlay()
 	local me = get_local_player()
 	local camera = me.camera_handler
@@ -370,29 +348,37 @@ local function spectating_hud_tactical_overlay()
 	return false
 end
 
-local player_loaded = function(account)
-	return teammates and teammates[account]
-end
-
-mod.update_loadout = function(self, dt, t, player, ui_renderer)
+local function update_loadout(self, dt, t, player, ui_renderer)
 	if not player:is_human_controlled() then
 		return
 	end
-	
+
 	local tactical_active = Managers.ui and Managers.ui._hud and Managers.ui._hud:tactical_overlay_active() or spectating_hud_tactical_overlay()
 	local widget = self._widgets_by_name.playerloadout_intel
-	local account = player._account_id	
-	if tactical_active and not player_loaded(account) then
-		local profile = player._profile
+	local uid = player:unique_id()
+	if tactical_active and not teammates[uid] then
+		local profile = player:profile()
 		mod.get_playerloadout_intel(profile,widget)
-		teammates[account] = true
+		teammates[uid] = true
 	end
+
 	self:_set_widget_visible(widget,tactical_active,ui_renderer)
 end
-mod:hook_safe("HudElementPersonalPlayerPanel", "_update_player_features", mod.update_loadout)
-mod:hook_safe("HudElementTeamPlayerPanel", "_update_player_features", mod.update_loadout)
 
+local function update_loadout_teammate(self, dt, t, player, ui_renderer)
+	update_loadout(self, dt, t, player, ui_renderer)
+	--mod.trigger_cb("update_player_features_team",self, dt, t, player, ui_renderer)
+end
+local function update_loadout_player(self, dt, t, player, ui_renderer)
+	update_loadout(self, dt, t, player, ui_renderer)
+	--mod.trigger_cb("update_loadout_player",self, dt, t, player, ui_renderer)
+end
+mod:hook_safe("HudElementTeamPlayerPanel", "_update_player_features", update_loadout_teammate)
+mod:hook_safe("HudElementPersonalPlayerPanel", "_update_player_features", update_loadout_player)
 
+mod:hook_safe("HudElementPlayerWeapon", "update", function (self, dt, t, ui_renderer)
+	mod.trigger_cb("PlayerWeapon_update",self, dt, t, ui_renderer)
+end)
 -- overlap with P1/P2
 mod:hook_safe("HudElementTacticalOverlay","_update_left_panel_elements",function(self, ui_renderer)
 	self:set_scenegraph_position("left_panel",nil,mod.left_panel_lift)
@@ -405,11 +391,30 @@ mod:hook_safe("PackageSynchronizerClient","add_bot",clean_teammates)
 mod:hook_safe("PackageSynchronizerClient","remove_bot",clean_teammates)
 mod:hook_safe("StateGameplay","on_enter",clean_teammates)
 
-mod.on_all_mods_loaded = function()
-	mod:init()
+mod.text_pass = function(value_id, font_size, offset,color,size,line_spacing,value,text_vertical,text_horizontal,vertical,horizontal)
+	return {
+			pass_type = "text",
+			value_id = value_id,
+			style_id = value_id,
+			value = value or "",
+			style = {
+				vertical_alignment = vertical or "top",
+				horizontal_alignment = horizontal or "left",
+				text_vertical_alignment = text_vertical or "top",
+				text_horizontal_alignment = text_horizontal or "left",
+				offset = offset or { 0, 0, 1 },
+				size = size or { 50, 50 },
+				text_color = color or mod.text_color,
+				font_size = font_size or 17,
+				line_spacing = line_spacing,
+			},
+		}
 end
-
-mod.playerloadout_definition = function(instance)
+local text_pass = mod.text_pass
+local playerloadout_definition = function(instance)
+	if instance.scenegraph_definition.player_loadout then
+		return
+	end
 	instance.scenegraph_definition.player_loadout = {
 		parent = "background",
 		vertical_alignment = "top",
@@ -417,637 +422,89 @@ mod.playerloadout_definition = function(instance)
 		size = {500,100},
 		position = {33,	-12,2}
 	}
-	
-	instance.widget_definitions.playerloadout_intel = UIWidget.create_definition(
-		{
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Feats",
-				style_id = "loadout_intel_Feats",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {0, 11.5, 150},
-					size = {500, 100},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},	
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_notable_1",
-				style_id = "loadout_intel_notable_1",
-				value = "",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {200, 0, 150},
-					size = {50, 50},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},	
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_notable_2",
-				style_id = "loadout_intel_notable_2",
-				value = "",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {200, 0, 150},
-					size = {50, 50},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},	
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_notable_3",
-				style_id = "loadout_intel_notable_3",
-				value = "",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {200, 0, 150},
-					size = {50, 50},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},	
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Class",
-				style_id = "loadout_intel_Class",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {105, 6.5, 150},
-					size = {500, 100},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_PlayerName",
-				style_id = "loadout_intel_PlayerName",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {300, 6.5, 150},
-					size = {500, 100},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_companion_name",
-				style_id = "loadout_intel_companion_name",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {300, 6.5, 150},
-					size = {500, 100},
-					text_color = Color.golden_rod(255, true),
-					font_size = 18,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Melee",
-				style_id = "loadout_intel_Melee",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {0, 29.5, 200},
-					size = {275, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 20,
-					line_spacing = 0.8,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Melee_bless_1",
-				style_id = "loadout_intel_Melee_bless_1",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {trait_offsets.bless[1], 22.5, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Melee_bless_2",
-				style_id = "loadout_intel_Melee_bless_2",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {trait_offsets.bless[1], 38.5, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Melee_perk_1",
-				style_id = "loadout_intel_Melee_perk_1",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {370, 23, 200},
-					size = {275, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Melee_perk_2",
-				style_id = "loadout_intel_Melee_perk_2",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {370, 39, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Range",
-				style_id = "loadout_intel_Range",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {0, 59.5, 200},
-					size = {275, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 20,
-					line_spacing = 0.8,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Range_bless_1",
-				style_id = "loadout_intel_Range_bless_1",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {trait_offsets.bless[1], 57, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Range_bless_2",
-				style_id = "loadout_intel_Range_bless_2",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {trait_offsets.bless[1], 72, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Range_perk_1",
-				style_id = "loadout_intel_Range_perk_1",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {370, 57, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Range_perk_2",
-				style_id = "loadout_intel_Range_perk_2",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "left",
-					text_horizontal_alignment = "left",
-					offset = {370, 72, 200},
-					size = {500, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 14,
-				},
-				
-			},
-		},"player_loadout")
-		--},"player_icon")
+	--(value_id, font_size, offset,color,size,line_spacing,value,text_vertical,text_horizontal,vertical,horizontal)
+	local passes = {
+		text_pass("loadout_intel_Feats",18,{0, 11.5, 150},Color.golden_rod(255, true),{500, 100}),
+		text_pass("loadout_intel_notable",18,{200, 0, 150},nil,{250,50}),
+		text_pass("loadout_intel_Class",18,{105, 6.5, 150},Color.golden_rod(255, true),{500, 100}),
+		text_pass("loadout_intel_PlayerName",18,{300, 6.5, 150},Color.golden_rod(255, true),{500, 100}),
+		text_pass("loadout_intel_companion_name",18,{300, 6.5, 150},Color.golden_rod(255, true),{500, 100}),
+		text_pass("loadout_intel_Melee",20,{0, 29.5, 200},nil,{275, 100},0.8),
+		text_pass("loadout_intel_Melee_bless_1",14,{trait_offsets.bless[1], 22.5, 200},nil,{500, 100}),
+		text_pass("loadout_intel_Melee_bless_2",14,{trait_offsets.bless[1], 38.5, 200},nil,{500, 100}),
+		text_pass("loadout_intel_Melee_perk_1",14,{370, 23, 200},nil,{275, 100}),
+		text_pass("loadout_intel_Melee_perk_2",14,{370, 39, 200},nil,{500, 100}),
+		text_pass("loadout_intel_Range",20,{0, 59.5, 200},nil,{275, 100},0.8),
+		text_pass("loadout_intel_Range_bless_1",14,{trait_offsets.bless[1], 57, 200},nil,{500, 100}),
+		text_pass("loadout_intel_Range_bless_2",14,{trait_offsets.bless[1], 72, 200},nil,{500, 100}),
+		text_pass("loadout_intel_Range_perk_1",14,{370, 57, 200},nil,{500, 100}),
+		text_pass("loadout_intel_Range_perk_2",14,{370, 72, 200},nil,{500, 100}),
+	}
+	instance.widget_definitions.playerloadout_intel = UIWidget.create_definition(passes,"player_loadout")
 end
 
 
 local personal_player_panel_definition_path = "scripts/ui/hud/elements/personal_player_panel/hud_element_personal_player_panel_definitions"
 local team_player_panel_definition_path = "scripts/ui/hud/elements/team_player_panel/hud_element_team_player_panel_definitions"
-mod:hook_require(personal_player_panel_definition_path,mod.playerloadout_definition)
-mod:hook_require(team_player_panel_definition_path,mod.playerloadout_definition)
-
-mod:hook_safe("LobbyView","update",mod.lobby_loadout)
-
-
-local lobby_view_definition_path = "scripts/ui/views/lobby_view/lobby_view_definitions"
-mod:hook_require(lobby_view_definition_path,function(instance)
-	local exist = false
-	for _,p in ipairs(instance.panel_definition.passes or {}) do
-		if p.value_id and p.value_id:find("loadout_intel_") then
-			exist = true
-			break
-		end
-	end
-	if exist then return end
-	local extra = {
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Melee",
-				style_id = "loadout_intel_Melee",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "center",
-					text_horizontal_alignment = "center",
-					offset = {0, 165, 1},
-					size = {250, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 17,
-					--line_spacing = 0.95,
-				},
-				
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Range",
-				style_id = "loadout_intel_Range",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "center",
-					text_horizontal_alignment = "center",
-					offset = {0, 200, 1},
-					size = {250, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 17,
-					--line_spacing = 0.95,
-				},
-			},
-			{
-				pass_type = "text",
-				value_id = "loadout_intel_Keystone",
-				style_id = "loadout_intel_Keystone",
-				value = " ",
-				style = {
-					vertical_alignment = "top",
-					text_vertical_alignment = "top",
-					horizontal_alignment = "center",
-					text_horizontal_alignment = "center",
-					offset = {200, 235, 1},
-					size = {250, 100},
-					text_color = datalookup.mod_text_color,
-					font_size = 17,
-					--line_spacing = 0.95,
-				},
-			},
-	}
-	for i = 1,#extra do
-		UIWidget.add_definition_pass(instance.panel_definition,extra[i])
-	end
-	
-end)
-
--- Make tactical overlay available in meat grinder
---[[
-mod:hook_require("scripts/ui/hud/hud_elements_player_onboarding", function(instance)
-    local found = false
-    -- Check if another mod already added tactical overlay
-    for _, entry in pairs(instance) do
-        if entry.class_name == "HudElementTacticalOverlay" then
-			found = true
-			break
-		end
-    end
-    if not found then
-        -- Add tactical overlay
-        instance[#instance+1] = {
-            package = "packages/ui/hud/tactical_overlay/tactical_overlay",
-            use_hud_scale = false,
-            class_name = "HudElementTacticalOverlay",
-            filename = "scripts/ui/hud/elements/tactical_overlay/hud_element_tactical_overlay",
-            visibility_groups = {
-                "tactical_overlay",
-                "alive",
-            }
-        }
-    end
-end)
---]]
-mod.on_setting_changed = function(setting_name)
-	mod:init()
-end
-
-mod:command("UCTA",mod:localize("user_custom_feats_abbreviation_description"),function(a,b,...)
-	if a == "lid" then
-		mod:set("user_lid",b)
-		mod:notify("Language set to %s",b)
-		return
-	end
-	if a and b then
-		
-		local order = {tonumber(a),tonumber(b)}
-		local player = get_local_player()
-		local archetype = player._profile.archetype.name
-		
-		if order[1] and order[2] and ((order[1] >= 1 and order[1] <= 4) and ((order[2] >= 1 and order[2] <= 3) or (check_player_class(archetype,"adamant") and order[2] >= 4 and order[2] <= 6))) then
-			local category
-			if order[2] >= 4 then
-				category = "Keystone_dog"
-				order[2] = order[2] - 3
-			else
-				category = default_feats_order[order[1]]
-			end			
-			local feat = talents_index[archetype][category][order[2]]
-			local custom = {...}
-			local new_abb = nil
-			if not table.is_empty(custom) then
-				new_abb = table.concat(custom," ")
-			end
-			feats_abbreviations[feat] = new_abb
-			mod.user_custom_feats_abbreviation[feat] = new_abb
-			mod:set("user_custom_feats_abbreviation",mod.user_custom_feats_abbreviation)
-			clean_teammates()
-		end
-	end
-end)
+mod:hook_require(personal_player_panel_definition_path,playerloadout_definition)
+mod:hook_require(team_player_panel_definition_path,playerloadout_definition)
 
 mod.set_feat_abbreviation = function()
 	local feat
-	for _,archetype in pairs(talents_index) do
-		for __,feat_type in pairs(archetype) do
+	local custom_char = {}
+	for class_name,archetype in pairs(talents_index) do
+		for feat_name,feat_type in pairs(archetype) do
+			table.clear(custom_char)
+			for chars in string.gmatch(mod:get("feat_custom_char_"..class_name.."_"..feat_name),"[^,]+") do
+				custom_char[#custom_char + 1] = chars
+			end
 			for i = 1, #feat_type do
 				feat = feat_type[i]
-				feats_abbreviations[feat] = mod.user_custom_feats_abbreviation[feat] or mod:localize("def_"..feat) or "?"
+				feats_abbreviations[feat] = custom_char[i] or mod:localize("def_"..feat) or "?"
 			end
 		end
 	end
 end
 
--- Define rows
-mod.scoreboard_rows = {
-	{name = "row_scoreboard_weapon_Melee_1",
-		text = "row_scoreboard_weapon_melee",
-		group = "offense",
-		setting = "Loadout_weapons",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Melee_2",
-		text = "row_scoreboard_blank",
-		group = "offense",
-		setting = "Loadout_weapons",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Melee_perk",
-		text = "row_scoreboard_perk",
-		group = "offense",
-		setting = "Loadout_weapons_perk",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Melee_blessing_1",
-		text = "row_scoreboard_blessing",
-		group = "offense",
-		setting = "Loadout_weapons_blessing",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Melee_blessing_2",
-		text = "row_scoreboard_blank",
-		group = "offense",
-		setting = "Loadout_weapons_blessing",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Range_1",
-		text = "row_scoreboard_weapon_range",
-		group = "offense",
-		setting = "Loadout_weapons",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Range_2",
-		text = "row_scoreboard_blank",
-		group = "offense",
-		setting = "Loadout_weapons",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Range_perk",
-		text = "row_scoreboard_perk",
-		group = "offense",
-		setting = "Loadout_weapons_perk",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Range_blessing_1",
-		text = "row_scoreboard_blessing",
-		group = "offense",
-		setting = "Loadout_weapons_blessing",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_weapon_Range_blessing_2",
-		text = "row_scoreboard_blank",
-		group = "offense",
-		setting = "Loadout_weapons_blessing",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_player_feat",
-		text = "row_scoreboard_player_feat",
-		group = "offense",
-		setting = "Loadout_feat",
-		is_text = true,
-		validation = "ASC",
-	},
-	{name = "row_scoreboard_blank_1",
-		text = "row_scoreboard_blank",
-		group = "offense",
-		setting = "Loadout_scoreboard_blank",
-		is_text = true,
-		big = true,
-		validation = "ASC",
-	},
-}
 
-
-mod.scoreboard_weaponname = function(profile,weapon_type)
-	local disname = weapon_display_name(profile,weapon_type)
-	local length = string.len(disname)
-	local line = {" "," "}
-	local all_remainders = {
-			["zh-cn"] = 3,
-			ja = 3,
-		}
-	local function get_charas(str)
-		local count = 0
-		if str then
-			for chara in string.gmatch(str,"[%.%w ]") do
-				count = count + 1
-			end
-		end
-		return count
-	end
-	
-	if length >= (mod.endview_scoreboard_length or 30) then
-		length = math.floor(length / 2)
-		if all_remainders[lid] then
-			local charas = get_charas(string.sub(disname,1,length))
-			local remainder = (length - charas) % all_remainders[lid]
-			if remainder > 0 then
-				length = length + all_remainders[lid] - remainder
-			end
-		end
-		line[1] = string.sub(disname,1,length)
-		line[2] = string.sub(disname,length + 1, -1)
-	else
-		line[1] = disname
-	end
-	return line
+mod.on_all_mods_loaded = function()
+	mod:init()
+	load_plugins("AML")
+end
+mod.on_setting_changed = function(setting_name)
+	mod:init()
+	mod.trigger_cb("change_setting")
 end
 
-mod.update_scoreboard = function(trigger)
-	if not scoreboard then return end
-	if trigger == "on" then
-		local players = Managers.player and Managers.player:players()
-		if players then
-			local update_weapon = mod:get("endview_scoreboard_weapons")
-			mod:set("Loadout_weapons",update_weapon)
-			mod:set("Loadout_weapons_perk",update_weapon and mod:get("endview_scoreboard_weapons_perk"))
-			mod:set("Loadout_weapons_blessing",update_weapon and mod:get("endview_scoreboard_weapons_blessing"))
-			mod:set("Loadout_feat",mod:get("endview_scoreboard_feat"))
-			mod:set("Loadout_scoreboard_blank",mod:get("endview_scoreboard_blank"))
-			for k,player in pairs(players) do
-				local profile = player._profile
-				local account_id = player:account_id() or player:name()
-				local human = player:is_human_controlled()
-				for k,weapon_type in pairs({"Melee","Range"}) do
-					local line = {"",""}
-					local traits_text = {perk = {"",""},blessing = {"",""}}
-					if human then
-						local traits = {perk = mod.get_weapon_perk_blessing(profile,weapon_type,"perks"),blessing = mod.get_weapon_perk_blessing(profile,weapon_type,"traits")}
-						line = mod.scoreboard_weaponname(profile,weapon_type)
-						for i = 1,2 do
-							for k,v in pairs(traits) do
-								if v[i] ~= " " then
-									traits_text[k][i] = string.format("%s(%s)",v[i],v[i + 2])
-								end
-							end
-						end
-					end
-					traits_text.perk = traits_text.perk[1]..(traits_text.perk[2] ~= "" and " "..traits_text.perk[2] or "")
-					scoreboard:update_stat("row_scoreboard_weapon_"..weapon_type.."_perk",account_id,traits_text.perk)
-					for i =1,2 do
-						scoreboard:update_stat(string.format("row_scoreboard_weapon_%s_%s",weapon_type,i), account_id, line[i])
-						scoreboard:update_stat(string.format("row_scoreboard_weapon_%s_blessing_%s",weapon_type,i), account_id, traits_text.blessing[i])
-					end
-				end
-				local feats = human and mod.get_player_feats(profile) or " "
-				scoreboard:update_stat("row_scoreboard_player_feat", account_id, feats)
-				scoreboard:update_stat("row_scoreboard_blank_1", account_id, " ")
-			end
-		end
-	elseif trigger == "off" then
-		mod:set("Loadout_weapons",false)
-		mod:set("Loadout_weapons_perk",false)
-		mod:set("Loadout_weapons_blessing",false)
-		mod:set("Loadout_feat",false)
-		mod:set("Loadout_scoreboard_blank",false)
-	end
-end
 mod:hook_safe(CLASS.EndView, "on_enter", function(...)
-	mod.update_scoreboard("on")
+	mod.trigger_cb("enter_endview")
 	clean_teammates()
 end)
 mod:hook_safe(CLASS.EndView, "on_exit", function(...)
-	mod.update_scoreboard("off")
+	mod.trigger_cb("exit_endview")
 end)
+
+mod.register_cb = function(condition,func)
+	if type(func) ~= "function" then
+		mod:echo("func is a %s",type(func))
+		return
+	end
+	mod_callbacks[condition] = mod_callbacks[condition] or {}
+	local len = #mod_callbacks[condition]
+	if len >= 1 then
+		for i = 1, len do
+			if mod_callbacks[condition][i] == func then return end
+		end
+	end
+	mod_callbacks[condition][len + 1] = func
+end
+
+mod.trigger_cb = function(condition,...)
+	local cbs = mod_callbacks[condition]
+	if cbs and #cbs > 0 then
+		for i = 1,#cbs do
+			cbs[i](...)
+		end
+	end
+end
+load_plugins("main")

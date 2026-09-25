@@ -22,6 +22,8 @@ local ELEMENTS = {
 
 local BUFFS_OFFSET_LIMIT = 2000
 
+local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
+
 local DarktideCanvasForm = {}
 
 local function is_shown(canvas, id)
@@ -45,6 +47,8 @@ local function toggle_row(canvas, element)
 			else
 				canvas.vanilla[id] = false
 			end
+
+			mod.hud_studio_vanilla_hud.sync()
 		end,
 	}
 end
@@ -65,15 +69,15 @@ local function buffs_offset_toggle(canvas)
 			else
 				canvas.buffs_offset = nil
 			end
+
+			mod.hud_studio_vanilla_hud.sync()
 		end,
 	}
 end
 
 local function buffs_offset_number(canvas, index, label)
-	return {
-		kind = "numeric",
+	return Rows.number(Rows.sub_handle(Rows.handle(canvas), "buffs_offset", { 0, 0 }), index, {
 		label = label,
-		half = true,
 		token = "canvas/buffs_offset." .. index,
 		step = 1,
 		min = -BUFFS_OFFSET_LIMIT,
@@ -82,29 +86,13 @@ local function buffs_offset_number(canvas, index, label)
 		hidden = function()
 			return not buffs_offset_on(canvas)
 		end,
-		get = function()
-			local offset = canvas.buffs_offset
-			return (offset and offset[index]) or 0
-		end,
-		set = function(value)
-
-			canvas.buffs_offset = canvas.buffs_offset or { 0, 0 }
-			canvas.buffs_offset[index] = value
-		end,
-	}
+	})
 end
 
 local function buffs_offset_group(canvas)
-	return {
-		group = true,
-		field = "buffs_offset",
-		label = mod:localize("dt_canvas_move_buffs"),
-		mode = buffs_offset_toggle(canvas),
-		controls = {
-			buffs_offset_number(canvas, 1, "X"),
-			buffs_offset_number(canvas, 2, "Y"),
-		},
-	}
+	return Rows.group("buffs_offset", mod:localize("dt_canvas_move_buffs"), buffs_offset_toggle(canvas), {
+		{ buffs_offset_number(canvas, 1, "X"), buffs_offset_number(canvas, 2, "Y") },
+	})
 end
 
 ---@param canvas CanvasData

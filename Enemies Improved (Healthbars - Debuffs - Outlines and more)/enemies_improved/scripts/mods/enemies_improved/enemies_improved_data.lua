@@ -1450,6 +1450,56 @@ table.insert(mod.settings_widgets, {
 })
 
 table.insert(mod.settings_widgets, {
+	setting_id = "healthbar_weakened_settings",
+	type = "group",
+	tab = "Healthbar",
+	sub_widgets = {
+		{
+			setting_id = "healthbar_weakened_enable",
+			type = "checkbox",
+			default_value = false,
+			tooltip = "healthbar_weakened_enable_tooltip",
+		},
+		{
+			setting_id = "healthbar_weakened_colour",
+			type = "group",
+			sub_widgets = {
+				{
+					setting_id = "healthbar_weakened_colour_R",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "healthbar_weakened_colour_tooltip",
+				},
+				{
+					setting_id = "healthbar_weakened_colour_G",
+					type = "numeric",
+					default_value = 122,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "healthbar_weakened_colour_tooltip",
+				},
+				{
+					setting_id = "healthbar_weakened_colour_B",
+					type = "numeric",
+					default_value = 0,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "healthbar_weakened_colour_tooltip",
+				},
+			},
+		},
+	},
+})
+
+table.insert(mod.settings_widgets, {
 	setting_id = "healthbar_ghostbar_customisation_settings",
 	type = "group",
 	tab = "Healthbar",
@@ -1477,6 +1527,54 @@ table.insert(mod.settings_widgets, {
 			type = "checkbox",
 			default_value = false,
 			tooltip = "hb_toggle_ghostbar_colour_tooltip",
+		},
+		{
+			setting_id = "hb_ghostbar_colour",
+			type = "group",
+			sub_widgets = {
+				{
+					setting_id = "hb_ghostbar_colour_R",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "hb_ghostbar_colour_tooltip",
+				},
+				{
+					setting_id = "hb_ghostbar_colour_G",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "hb_ghostbar_colour_tooltip",
+				},
+				{
+					setting_id = "hb_ghostbar_colour_B",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "hb_ghostbar_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "hb_ghostbar_speed",
+			type = "numeric",
+			default_value = 1.4,
+			range = {
+				0.25,
+				5,
+			},
+			decimals_number = 2,
+			step_size_value = 0.05,
+			tooltip = "hb_ghostbar_speed_tooltip",
 		},
 	},
 })
@@ -1637,6 +1735,18 @@ table.insert(mod.settings_widgets, {
 			type = "checkbox",
 			default_value = false,
 			tooltip = "hb_show_dps_tooltip",
+		},
+		{
+			setting_id = "widget_removal_delay",
+			type = "numeric",
+			default_value = 0,
+			decimals_number = 2,
+			step_size_value = 0.05,
+			range = {
+				0,
+				5,
+			},
+			tooltip = "widget_removal_delay_tooltip",
 		},
 		{
 			setting_id = "hb_damage_numbers_add_total",
@@ -1828,14 +1938,16 @@ table.insert(mod.settings_widgets, {
 			default_value = true,
 			tooltip = "debuff_keyword_enable_tooltip",
 		},
+
 		{
-			setting_id = "debuff_horde_enable",
+			setting_id = "debuff_horde_global_enable",
 			type = "checkbox",
 			default_value = false,
-			tooltip = "debuff_horde_enable_tooltip",
+			tooltip = "debuff_horde_global_enable_tooltip",
 		},
 	},
 })
+
 table.insert(mod.settings_widgets, {
 	setting_id = "debuff_customisation_settings",
 	type = "group",
@@ -2225,8 +2337,9 @@ mod.group_settings_widgets = {
 
 			{
 				setting_id = "outline_type_enable",
-				type = "checkbox",
-				default_value = true,
+				type = "dropdown",
+				options = table.clone(override_options),
+				default_value = "dont_override",
 				tooltip = "outline_type_enable_tooltip",
 			},
 
@@ -2277,8 +2390,9 @@ mod.group_settings_widgets = {
 
 			{
 				setting_id = "healthbar_type_enable",
-				type = "checkbox",
-				default_value = true,
+				type = "dropdown",
+				options = table.clone(override_options),
+				default_value = "dont_override",
 				tooltip = "healthbar_type_enable_tooltip",
 			},
 			{
@@ -2424,8 +2538,9 @@ mod.group_settings_widgets = {
 
 			{
 				setting_id = "debuff_type_enable",
-				type = "checkbox",
-				default_value = true,
+				type = "dropdown",
+				options = table.clone(override_options),
+				default_value = "dont_override",
 				tooltip = "debuff_type_enable_tooltip",
 			},
 			{
@@ -2444,20 +2559,11 @@ mod.group_settings_widgets = {
 
 			{
 				setting_id = "marker_type_enable",
-				type = "checkbox",
-				default_value = false,
-				tooltip = "marker_type_enable_tooltip",
-			},
-
-			--[[
-			{
-				setting_id = "marker_type_enable",
 				type = "dropdown",
-				options = override_options,
+				options = table.clone(override_options),
 				default_value = "dont_override",
 				tooltip = "marker_type_enable_tooltip",
 			},
-			]]
 		},
 	},
 }
@@ -2482,8 +2588,9 @@ mod.individual_override_settings = {
 				sub_widgets = {
 					{
 						setting_id = "outline_individual_enable",
-						type = "checkbox",
-						default_value = false,
+						type = "dropdown",
+						options = table.clone(override_options),
+						default_value = "dont_override",
 						tooltip = "outline_individual_enable_tooltip",
 					},
 					{
@@ -2527,8 +2634,9 @@ mod.individual_override_settings = {
 		sub_widgets = {
 			{
 				setting_id = "healthbar_individual_force",
-				type = "checkbox",
-				default_value = false,
+				type = "dropdown",
+				options = table.clone(override_options),
+				default_value = "dont_override",
 				tooltip = "healthbar_individual_force_tooltip",
 			},
 			{
@@ -2607,8 +2715,9 @@ mod.individual_override_settings = {
 		sub_widgets = {
 			{
 				setting_id = "markers_individual_toggle",
-				type = "checkbox",
-				default_value = false,
+				type = "dropdown",
+				options = table.clone(override_options),
+				default_value = "dont_override",
 				tooltip = "markers_individual_toggle_tooltip",
 			},
 		},
@@ -2621,8 +2730,9 @@ mod.individual_override_settings = {
 		sub_widgets = {
 			{
 				setting_id = "debuff_individual_enable",
-				type = "checkbox",
-				default_value = true,
+				type = "dropdown",
+				options = table.clone(override_options),
+				default_value = "dont_override",
 				tooltip = "debuff_individual_enable_tooltip",
 			},
 			{

@@ -1,10 +1,18 @@
 local mod = get_mod("mod_shrine")
 local dmf = get_mod("DMF")
 
-local _io = Mods.lua.io
 local _os = Mods.lua.os
 
-local VERSION = "0.5.5"
+-- v0.5.6 architecture refactor 01: move shared utility / file / roster helpers
+-- out of the main chunk. DMF io_dofile loads the module from the mod folder and
+-- returns its API table. Safety/state-machine behavior remains in this file.
+local core = mod:io_dofile("mod_shrine/scripts/mods/mod_shrine/mod_shrine_core")
+if type(core) ~= "table" then
+    error("[ModShrine] Failed to load mod_shrine_core.lua")
+end
+mod:info("[ModShrine][ARCH] Core module loaded; helpers=52 refactor=01 | snapshot_details=02 | ui_polish=03 | restore_verify=03")
+
+local VERSION = "0.5.6"
 local AUTO_DELAY_SECONDS = 0.85
 local STARTUP_SAFE_DELAY_SECONDS = 3.0
 local STARTUP_STATE_DELAY_AFTER_SCAN_SECONDS = 0.75
@@ -20,7 +28,6 @@ mod._hub_safe_fallback_seconds = 20.0
 -- top-level local in Darktide's 200-local Lua chunk.
 mod._perf_slow_phase_ms = 50
 local LIVE_BASELINE_DELAY_SECONDS = 1.50
-local HASH_MODULUS = 4294967296
 local MAX_DYNAMIC_ROSTER_ROWS = 20
 
 local pending_auto_backup_at = nil
@@ -31,7 +38,6 @@ local startup_check_done = false
 -- Performance hotfix state.
 -- Darktide/DMF Lua executes on the game thread, so expensive shell/process work
 -- must never be repeated in a single update.
-local ensured_dirs = {}
 local cached_installed_mods = nil
 local cached_installed_scan_ok = false
 local archive_presence_cache = {}
@@ -67,7 +73,6 @@ local live_baseline_at = nil
 local last_live_settings_hash = nil
 local pending_live_settings_hash = nil
 local pending_live_change_since = nil
-local dmf_flush_warned = false
 
 -- v0.5.4 guarded no-change fast path.
 -- Sentinels are armed only from a state that ModShrine has fully verified
@@ -90,6 +95,40 @@ mod._workflow_state_cache = nil
 -- guided workflow display, but actual Preview/Stage Restore operations always
 -- re-read and re-analyze the backup from disk.
 mod._preview_target_cache = nil
+
+-- v0.5.6 snapshot change-details UI. The expanded/collapsed state is session-only
+-- and never participates in backup, restore, or verification behavior.
+mod._snapshot_details_visible = false
+
+-- v0.5.6 restore launch verification. The detached watcher already performs a
+-- byte-for-byte copy check immediately after Darktide exits. Final verification
+-- must NOT run during title/boot initialization: DMF and individual mods may
+-- still rewrite settings after that point. v0.5.6 requires an explicit
+-- stable-state signal (settled main menu or initialized Mourningstar) before
+-- classifying RAW_MATCH / SEMANTIC_MATCH / POST_LAUNCH_CHANGED.
+mod._restore_launch_verification = nil
+mod._restore_verify_stable_context = nil
+mod._restore_verify_main_menu_delay_seconds = 2.50
+mod._restore_verify_hub_delay_seconds = 1.50
+
+function mod._arm_restore_launch_verification(reason, delay_seconds)
+    local verification = mod._restore_launch_verification
+    if not verification then
+        return
+    end
+
+    local now = core.wall_now()
+    local delay = tonumber(delay_seconds) or 0
+    verification.stable_context = tostring(reason or "stable_state")
+    verification.stable_signal_at = now
+    verification.ready_at = now + math.max(0, delay)
+
+    mod:info(
+        "[ModShrine][RC] RESTORE_VERIFY stable_state_armed context=%s delay=%.2fs",
+        verification.stable_context,
+        delay
+    )
+end
 
 -- Restore watcher lifecycle.
 local restore_watcher_launched_this_session = false
@@ -114,587 +153,48 @@ local DMF_NOISE_KEYS = {
     options_menu_toggle_mods_scroll_offset = true,
 }
 
-local function q(path)
-    return '"' .. tostring(path):gsub('"', '""') .. '"'
-end
-
-local function trim(value)
-    value = tostring(value or "")
-    value = value:gsub("^%s+", "")
-    value = value:gsub("%s+$", "")
-    return value
-end
-
-local function lower(value)
-    return string.lower(tostring(value or ""))
-end
-
-local function env(name)
-    if not _os or not _os.getenv then
-        return nil
-    end
-    return _os.getenv(name)
-end
-
-local function notify(text)
-    if mod:get("show_notifications") ~= false then
-        mod:notify(text)
-    end
-end
-
-local function wall_now()
-    return Application.time_since_launch()
-end
-
-local function perf_now()
-    if _os and _os.clock then
-        return _os.clock()
-    end
-
-    if os and os.clock then
-        return os.clock()
-    end
-
-    return Application.time_since_launch()
-end
-
-local function perf_ms(started_at)
-    return math.max((perf_now() - (started_at or perf_now())) * 1000, 0)
-end
-
-local function perf_log(label, started_at, extra)
-    local elapsed = perf_ms(started_at)
-    local suffix = extra and (" | " .. tostring(extra)) or ""
-
-    mod:info("[ModShrine][PERF] %s=%.2fms%s", tostring(label), elapsed, suffix)
-
-    if elapsed >= (mod._perf_slow_phase_ms or 50) then
-        mod:info(
-            "[ModShrine][PERF] SLOW_PHASE label=%s elapsed=%.2fms threshold=%.2fms%s",
-            tostring(label),
-            elapsed,
-            tonumber(mod._perf_slow_phase_ms) or 50,
-            suffix
-        )
-    end
-
-    return elapsed
-end
-
-local function perf_track(job, label, started_at, extra)
-    local elapsed = perf_log(label, started_at, extra)
-
-    if job then
-        job.work_sum_ms = (job.work_sum_ms or 0) + elapsed
-        job.max_phase_ms = math.max(job.max_phase_ms or 0, elapsed)
-    end
-
-    return elapsed
-end
-
-
-local function stable_setting_value(value, seen)
-    local value_type = type(value)
-
-    if value_type == "nil" then
-        return "nil"
-    elseif value_type == "boolean" then
-        return value and "true" or "false"
-    elseif value_type == "number" then
-        return string.format("%.17g", value)
-    elseif value_type == "string" then
-        return string.format("%q", value)
-    elseif value_type ~= "table" then
-        return "<" .. value_type .. ":" .. tostring(value) .. ">"
-    end
-
-    seen = seen or {}
-    if seen[value] then
-        return "<cycle>"
-    end
-    seen[value] = true
-
-    local keys = {}
-    for key in pairs(value) do
-        keys[#keys + 1] = key
-    end
-
-    table.sort(keys, function(a, b)
-        local ta, tb = type(a), type(b)
-        if ta == tb then
-            return tostring(a) < tostring(b)
-        end
-        return ta < tb
-    end)
-
-    local parts = {}
-    for _, key in ipairs(keys) do
-        parts[#parts + 1] =
-            "[" .. stable_setting_value(key, seen) .. "]=" ..
-            stable_setting_value(value[key], seen)
-    end
-
-    seen[value] = nil
-    return "{" .. table.concat(parts, ",") .. "}"
-end
-
-local function force_dmf_settings_flush(reason)
-    if not dmf or type(dmf.save_unsaved_settings_to_file) ~= "function" then
-        if not dmf_flush_warned then
-            dmf_flush_warned = true
-            mod:warning(
-                "[ModShrine] DMF save_unsaved_settings_to_file() is unavailable; live-flush protection disabled."
-            )
-        end
-        return false
-    end
-
-    local started = perf_now()
-    local ok, err = pcall(dmf.save_unsaved_settings_to_file)
-
-    if not ok then
-        mod:error(
-            "[ModShrine] DMF live settings flush failed (%s): %s",
-            tostring(reason or "unknown"),
-            tostring(err)
-        )
-        return false
-    end
-
-    perf_log("dmf_settings_flush", started, tostring(reason or "unknown"))
-    return true
-end
-
-local function hash_string(data)
-    if data == nil then
-        return nil
-    end
-
-    local hash = 5381
-    data = tostring(data)
-
-    for i = 1, #data do
-        hash = (hash * 33 + string.byte(data, i)) % HASH_MODULUS
-    end
-
-    return string.format("%08x", hash)
-end
-
-local function file_size(path)
-    if not _io or not _io.open or not path then
-        return nil
-    end
-
-    local file = _io.open(path, "rb")
-    if not file then
-        return nil
-    end
-
-    local size = file:seek("end")
-    file:close()
-    return size
-end
-
-local function file_exists(path)
-    return file_size(path) ~= nil
-end
-
-local function read_all(path)
-    if not _io or not _io.open or not path then
-        return nil
-    end
-
-    local file = _io.open(path, "rb")
-    if not file then
-        return nil
-    end
-
-    local data = file:read("*a")
-    file:close()
-    return data
-end
-
-local function write_all(path, data)
-    if not _io or not _io.open or not path then
-        return false
-    end
-
-    local file = _io.open(path, "wb")
-    if not file then
-        return false
-    end
-
-    file:write(data or "")
-    file:close()
-    return true
-end
-
-local function content_hash(path)
-    local data = read_all(path)
-    return data and hash_string(data) or nil
-end
-
-local function stamp()
-    if _os and _os.date then
-        return _os.date("%Y%m%d_%H%M%S")
-    end
-
-    return tostring(math.floor(Application.time_since_launch()))
-end
-
-local function vault_root()
-    local localappdata = env("LOCALAPPDATA") or env("LocalAppData")
-    if not localappdata then
-        return nil
-    end
-
-    return localappdata .. "\\ModShrine\\Darktide"
-end
-
-local function snapshots_path()
-    local root = vault_root()
-    return root and (root .. "\\snapshots") or nil
-end
-
-local function known_good_path()
-    local root = vault_root()
-    return root and (root .. "\\known_good") or nil
-end
-
-local function persistent_archive_path()
-    local root = vault_root()
-    return root and (root .. "\\mod_archive") or nil
-end
-
-local function exports_path()
-    local root = vault_root()
-    return root and (root .. "\\exports") or nil
-end
-
-local function restore_staging_path()
-    local root = vault_root()
-    return root and (root .. "\\restore_staging") or nil
-end
-
-local function restore_pending_path()
-    local root = vault_root()
-    return root and (root .. "\\RESTORE_PENDING.txt") or nil
-end
-
-local function restore_result_path()
-    local root = vault_root()
-    return root and (root .. "\\RESTORE_RESULT.txt") or nil
-end
-
-local function restore_cancel_path()
-    local root = vault_root()
-    return root and (root .. "\\RESTORE_CANCEL.txt") or nil
-end
-
-local function restore_watcher_path()
-    local root = vault_root()
-    return root and (root .. "\\apply_pending_restore.cmd") or nil
-end
-
-local function restore_launcher_path()
-    local root = vault_root()
-    return root and (root .. "\\apply_pending_restore_hidden.vbs") or nil
-end
-
-local function pre_restore_metadata_path()
-    local root = vault_root()
-    return root and (root .. "\\PRE_RESTORE_LATEST.txt") or nil
-end
-
-local function latest_metadata_path()
-    local root = vault_root()
-    return root and (root .. "\\LATEST.txt") or nil
-end
-
-local function auto_index_path()
-    local root = vault_root()
-    return root and (root .. "\\AUTO_SNAPSHOTS.txt") or nil
-end
-
-local function known_good_metadata_path()
-    local root = vault_root()
-    return root and (root .. "\\KNOWN_GOOD.txt") or nil
-end
-
-local function retired_mods_path()
-    local root = vault_root()
-    return root and (root .. "\\RETIRED_MODS.txt") or nil
-end
-
 -- Kept on the mod table to avoid adding another top-level local. Forgotten
 -- retired IDs are user-suppressed roster identities, not deleted settings.
 function mod._forgotten_mods_path()
-    local root = vault_root()
+    local root = core.vault_root()
     return root and (root .. "\\FORGOTTEN_MODS.txt") or nil
 end
 
-local function seen_mods_path()
-    local root = vault_root()
-    return root and (root .. "\\SEEN_MODS.txt") or nil
-end
-
-local function missing_alert_path()
-    local root = vault_root()
-    return root and (root .. "\\LAST_MISSING_ALERT.txt") or nil
-end
-
-local function directory_exists_fast(path)
-    if not path or not _os or type(_os.rename) ~= "function" then
-        return false
-    end
-
-    local ok, result = pcall(_os.rename, path, path)
-    return ok and result ~= nil and result ~= false
-end
-
-local function ensure_dir(path)
-    if not path then
-        return false
-    end
-
-    if ensured_dirs[path] then
-        return true
-    end
-
-    -- os.rename(path, path) is a cheap in-process existence test for existing
-    -- directories on the supported Windows runtime. This avoids spawning a
-    -- command shell for every already-existing vault folder on the first backup.
-    if directory_exists_fast(path) then
-        ensured_dirs[path] = true
-        return true
-    end
-
-    if not _os or not _os.execute then
-        return false
-    end
-
-    _os.execute('if not exist ' .. q(path) .. ' mkdir ' .. q(path) .. ' > nul 2>&1')
-    ensured_dirs[path] = true
-    return true
-end
-
-local function source_path()
-    local appdata = env("APPDATA") or env("AppData")
-    if not appdata then
-        return nil
-    end
-
-    local candidates = {
-        appdata .. "\\Fatshark\\Darktide\\user_settings.config",
-        appdata .. "\\Fatshark\\MicrosoftStore\\Darktide\\user_settings.config",
-    }
-
-    for _, candidate in ipairs(candidates) do
-        if file_exists(candidate) then
-            return candidate
-        end
-    end
-
-    return nil
-end
-
-local function find_load_order_path()
-    local candidates = {
-        "..\\mods\\mod_load_order.txt",
-        ".\\..\\mods\\mod_load_order.txt",
-    }
-
-    for _, candidate in ipairs(candidates) do
-        if file_exists(candidate) then
-            return candidate, candidate:gsub("\\mod_load_order%.txt$", "")
-        end
-    end
-
-    return nil, nil
-end
-
-local function sanitize_file_component(name)
-    local clean = tostring(name or "unknown")
-    clean = clean:gsub('[<>:"/\\|%?%*]', "_")
-    clean = clean:gsub("[%c]", "_")
-    clean = clean:gsub("%s+", "_")
-    clean = clean:gsub("_+", "_")
-    clean = clean:gsub("^_+", ""):gsub("_+$", "")
-
-    if clean == "" then
-        clean = "unnamed"
-    end
-
-    if #clean > 72 then
-        clean = clean:sub(1, 72)
-    end
-
-    return clean
-end
-
-local function sorted_names_from_map(map)
-    local names = {}
-
-    for _, value in pairs(map or {}) do
-        names[#names + 1] = value
-    end
-
-    table.sort(names, function(a, b)
-        return lower(a) < lower(b)
-    end)
-
-    return names
-end
-
-local function map_count(map)
-    local count = 0
-    for _ in pairs(map or {}) do
-        count = count + 1
-    end
-    return count
-end
-
-local function names_to_map(names)
-    local map = {}
-
-    for _, name in ipairs(names or {}) do
-        name = trim(name)
-        if name ~= "" then
-            map[lower(name)] = name
-        end
-    end
-
-    return map
-end
-
-local function map_union_into(target, source)
-    for key, name in pairs(source or {}) do
-        if not target[key] then
-            target[key] = name
-        end
-    end
-end
-
-local function map_difference(left, right)
-    local result = {}
-
-    for key, name in pairs(left or {}) do
-        if not right or not right[key] then
-            result[key] = name
-        end
-    end
-
-    return result
-end
-
-local function map_intersection(left, right)
-    local result = {}
-
-    for key, name in pairs(left or {}) do
-        if right and right[key] then
-            result[key] = name
-        end
-    end
-
-    return result
-end
-
-local function map_excluding(source, exclusions)
-    local result = {}
-
-    for key, name in pairs(source or {}) do
-        if not exclusions or not exclusions[key] then
-            result[key] = name
-        end
-    end
-
-    return result
-end
-
-local function read_name_map(path)
-    local data = read_all(path)
-    if not data then
-        return {}
-    end
-
-    local names = {}
-
-    for line in string.gmatch(data, "[^\r\n]+") do
-        line = trim(line)
-        if line ~= "" and not line:match("^#") then
-            names[#names + 1] = line
-        end
-    end
-
-    return names_to_map(names)
-end
-
-local function write_name_map(path, map)
-    local names = sorted_names_from_map(map)
-    return write_all(path, table.concat(names, "\n") .. (#names > 0 and "\n" or ""))
-end
-
-local function read_enabled_mods()
-    local load_order_path = find_load_order_path()
-    if not load_order_path then
-        return {}, false
-    end
-
-    local data = read_all(load_order_path)
-    if not data then
-        return {}, false
-    end
-
-    local names = {}
-
-    for line in string.gmatch(data, "[^\r\n]+") do
-        line = trim(line)
-
-        if line ~= ""
-            and not line:match("^%-%-")
-            and not line:match("^#")
-        then
-            names[#names + 1] = line
-        end
-    end
-
-    return names_to_map(names), true
-end
 
 local function request_installed_mod_scan()
     if cached_installed_mods ~= nil then
         return true
     end
 
-    local started = perf_now()
+    local started = core.perf_now()
     local installed = {}
     local registry = dmf and dmf.mods
 
     if type(registry) == "table" then
         for mod_name, _mod_object in pairs(registry) do
-            if type(mod_name) == "string" and trim(mod_name) ~= "" then
-                installed[lower(mod_name)] = mod_name
+            if type(mod_name) == "string" and core.trim(mod_name) ~= "" then
+                installed[core.lower(mod_name)] = mod_name
             end
         end
     end
 
     -- Defensive union: anything explicitly enabled in mod_load_order.txt
     -- counts even if a third-party loader exposes an unusual registry entry.
-    local enabled, enabled_ok = read_enabled_mods()
-    map_union_into(installed, enabled)
+    local enabled, enabled_ok = core.read_enabled_mods()
+    core.map_union_into(installed, enabled)
 
     cached_installed_mods = installed
     cached_installed_scan_ok = type(registry) == "table" or enabled_ok
 
-    perf_log(
+    core.perf_log(
         "installed_registry_snapshot",
         started,
-        string.format("mods=%d", map_count(cached_installed_mods))
+        string.format("mods=%d", core.map_count(cached_installed_mods))
     )
 
     mod:info(
         "[ModShrine] Installed roster cached from DMF registry/load order: %d mod(s). No Windows directory scan used.",
-        map_count(cached_installed_mods)
+        core.map_count(cached_installed_mods)
     )
 
     return true
@@ -734,7 +234,7 @@ local function parse_key(text, i)
             if c == '"' then
                 in_string = true
             elseif c == "=" then
-                local raw = trim(text:sub(start_i, i - 1))
+                local raw = core.trim(text:sub(start_i, i - 1))
                 if raw:sub(1, 1) == '"' and raw:sub(-1) == '"' then
                     raw = raw:sub(2, -2)
                 end
@@ -860,7 +360,7 @@ local function parse_direct_entries(block)
         end
 
         local value_end = parse_value_end(block, value_start)
-        local raw = trim(block:sub(entry_start, value_end))
+        local raw = core.trim(block:sub(entry_start, value_end))
 
         entries[key] = raw
         order[#order + 1] = key
@@ -913,7 +413,7 @@ local function extract_mod_blocks(text)
             i = value_start + 1
         else
             local value_end = parse_value_end(text, value_start)
-            blocks[lower(key)] = {
+            blocks[core.lower(key)] = {
                 name = key,
                 raw = text:sub(value_start, value_end),
             }
@@ -929,26 +429,26 @@ local function normalized_mod_info(mod_name, raw_block)
     local keys = {}
 
     for key in pairs(entries) do
-        if not (lower(mod_name) == "dmf" and DMF_NOISE_KEYS[key]) then
+        if not (core.lower(mod_name) == "dmf" and DMF_NOISE_KEYS[key]) then
             keys[#keys + 1] = key
         end
     end
 
     table.sort(keys, function(a, b)
-        return lower(a) < lower(b)
+        return core.lower(a) < core.lower(b)
     end)
 
     local parts = {}
     local setting_hashes = {}
 
     for _, key in ipairs(keys) do
-        local value_hash = hash_string(entries[key])
+        local value_hash = core.hash_string(entries[key])
         setting_hashes[key] = value_hash
         parts[#parts + 1] = key .. "=" .. tostring(value_hash)
     end
 
     return {
-        hash = hash_string(table.concat(parts, "\n")),
+        hash = core.hash_string(table.concat(parts, "\n")),
         setting_count = #keys,
         setting_hashes = setting_hashes,
     }
@@ -975,7 +475,7 @@ local function analyze_config_text(text)
 
     return {
         blocks = blocks,
-        hash = hash_string(table.concat(mod_parts, "\n")),
+        hash = core.hash_string(table.concat(mod_parts, "\n")),
         mod_count = mod_count,
         setting_count = setting_count,
     }
@@ -1000,7 +500,7 @@ local function live_dmf_settings_hash(analysis)
         end
 
         table.sort(setting_ids, function(a, b)
-            return lower(a) < lower(b)
+            return core.lower(a) < core.lower(b)
         end)
 
         for _, setting_id in ipairs(setting_ids) do
@@ -1009,20 +509,20 @@ local function live_dmf_settings_hash(analysis)
             if ok then
                 parts[#parts + 1] =
                     mod_key .. "." .. setting_id .. "=" ..
-                    stable_setting_value(value)
+                    core.stable_setting_value(value)
                 count = count + 1
             end
         end
     end
 
     table.sort(parts)
-    return hash_string(table.concat(parts, "\n")), count
+    return core.hash_string(table.concat(parts, "\n")), count
 end
 
 local function probe_live_dmf_settings(reason)
-    local started = perf_now()
-    local source = source_path()
-    local text = source and read_all(source) or nil
+    local started = core.perf_now()
+    local source = core.source_path()
+    local text = source and core.read_all(source) or nil
 
     if not text then
         return nil, false
@@ -1039,7 +539,7 @@ local function probe_live_dmf_settings(reason)
         last_live_settings_hash ~= nil
         and tostring(live_hash) ~= tostring(last_live_settings_hash)
 
-    perf_log(
+    core.perf_log(
         "live_settings_probe",
         started,
         string.format(
@@ -1052,7 +552,7 @@ local function probe_live_dmf_settings(reason)
 
     if changed then
         pending_live_settings_hash = live_hash
-        pending_live_change_since = wall_now()
+        pending_live_change_since = core.wall_now()
         mod._clear_no_change_fastpath("live_settings_changed")
 
         if mod._clear_restore_preview_unlock then
@@ -1070,9 +570,9 @@ local function probe_live_dmf_settings(reason)
 end
 
 local function refresh_live_settings_baseline(reason)
-    local started = perf_now()
-    local source = source_path()
-    local text = source and read_all(source) or nil
+    local started = core.perf_now()
+    local source = core.source_path()
+    local text = source and core.read_all(source) or nil
 
     if not text then
         return false
@@ -1089,7 +589,7 @@ local function refresh_live_settings_baseline(reason)
     pending_live_settings_hash = nil
     pending_live_change_since = nil
 
-    perf_log(
+    core.perf_log(
         "live_baseline_refresh",
         started,
         string.format(
@@ -1157,7 +657,7 @@ local function merge_mod_settings_block(current_raw, target_raw, mod_name)
     local target_entries, target_order = parse_direct_entries(target_raw or "{}")
     local merged_entries = {}
     local seen = {}
-    local is_dmf = lower(mod_name) == "dmf"
+    local is_dmf = core.lower(mod_name) == "dmf"
 
     for _, key in ipairs(current_order) do
         local raw = current_entries[key]
@@ -1195,12 +695,12 @@ local function count_safe_restore_setting_changes(current_analysis, target_analy
         if target_block then
             local current_entries = parse_direct_entries(current_block and current_block.raw or "{}")
             local target_entries = parse_direct_entries(target_block.raw)
-            local is_dmf = lower(name) == "dmf"
+            local is_dmf = core.lower(name) == "dmf"
 
             for setting_key, target_raw in pairs(target_entries) do
                 if not (is_dmf and DMF_NOISE_KEYS[setting_key]) then
                     local current_raw = current_entries[setting_key]
-                    if not current_raw or hash_string(current_raw) ~= hash_string(target_raw) then
+                    if not current_raw or core.hash_string(current_raw) ~= core.hash_string(target_raw) then
                         changed = changed + 1
                     end
                 end
@@ -1225,20 +725,20 @@ local function build_safe_restore_maps(current, target)
 
     -- Restore only mods that are BOTH currently installed and represented in
     -- the restore source. Explicitly retired mods are excluded.
-    local matching = map_intersection(current_installed, target_configured)
-    matching = map_excluding(matching, retired)
+    local matching = core.map_intersection(current_installed, target_configured)
+    matching = core.map_excluding(matching, retired)
 
     -- Current/new mods that did not exist in the target stay untouched.
-    local new_current = map_difference(current_installed, target.installed)
+    local new_current = core.map_difference(current_installed, target.installed)
 
     -- Mods represented in the target but not currently installed remain archived.
-    local missing_target = map_difference(target.installed, current_installed)
-    missing_target = map_excluding(missing_target, forgotten)
+    local missing_target = core.map_difference(target.installed, current_installed)
+    missing_target = core.map_excluding(missing_target, forgotten)
 
     -- Retired mods remain excluded even if they exist in the target. Forgotten
     -- retired IDs are intentionally absent from the restore workflow entirely.
-    local retired_target = map_intersection(target.installed, retired)
-    retired_target = map_excluding(retired_target, forgotten)
+    local retired_target = core.map_intersection(target.installed, retired)
+    retired_target = core.map_excluding(retired_target, forgotten)
 
     local setting_changes, current_only_preserved =
         count_safe_restore_setting_changes(current.analysis, target.analysis, matching)
@@ -1318,7 +818,7 @@ local function build_safe_restore_text(current, target, plan)
     local handled = {}
 
     for _, current_name in ipairs(current_order) do
-        local key = lower(current_name)
+        local key = core.lower(current_name)
         local current_entry = current_entries[current_name]
 
         if plan.matching[key] and target_blocks[key] then
@@ -1373,12 +873,12 @@ local function verify_safe_restore_text(current, target, plan, merged_text)
             local target_entries = parse_direct_entries(target_block.raw)
             local merged_entries = parse_direct_entries(merged_block.raw)
             local current_entries = parse_direct_entries(current_block and current_block.raw or "{}")
-            local is_dmf = lower(name) == "dmf"
+            local is_dmf = core.lower(name) == "dmf"
 
             for setting_key, target_raw in pairs(target_entries) do
                 if not (is_dmf and DMF_NOISE_KEYS[setting_key]) then
                     local merged_raw = merged_entries[setting_key]
-                    if not merged_raw or hash_string(merged_raw) ~= hash_string(target_raw) then
+                    if not merged_raw or core.hash_string(merged_raw) ~= core.hash_string(target_raw) then
                         errors[#errors + 1] =
                             tostring(name) .. "." .. tostring(setting_key) .. " != target"
                     end
@@ -1389,7 +889,7 @@ local function verify_safe_restore_text(current, target, plan, merged_text)
             for setting_key, current_raw in pairs(current_entries) do
                 if not target_entries[setting_key] or (is_dmf and DMF_NOISE_KEYS[setting_key]) then
                     local merged_raw = merged_entries[setting_key]
-                    if not merged_raw or hash_string(merged_raw) ~= hash_string(current_raw) then
+                    if not merged_raw or core.hash_string(merged_raw) ~= core.hash_string(current_raw) then
                         errors[#errors + 1] =
                             tostring(name) .. "." .. tostring(setting_key) .. " current-only setting lost"
                     end
@@ -1419,6 +919,7 @@ end
 local function compare_config_analyses(previous, current)
     local changed_mods = {}
     local changed_settings = 0
+    local changed_settings_by_mod = {}
     local all_keys = {}
 
     for key in pairs((previous and previous.blocks) or {}) do
@@ -1435,9 +936,11 @@ local function compare_config_analyses(previous, current)
 
         if not old or not new or old.hash ~= new.hash then
             local display = (new and new.name) or (old and old.name) or key
-            changed_mods[lower(display)] = display
+            local display_key = core.lower(display)
+            changed_mods[display_key] = display
 
             local setting_keys = {}
+            local mod_changed_settings = 0
 
             for setting_key in pairs((old and old.setting_hashes) or {}) do
                 setting_keys[setting_key] = true
@@ -1453,16 +956,19 @@ local function compare_config_analyses(previous, current)
 
                 if old_hash ~= new_hash then
                     changed_settings = changed_settings + 1
+                    mod_changed_settings = mod_changed_settings + 1
                 end
             end
+
+            changed_settings_by_mod[display_key] = mod_changed_settings
         end
     end
 
-    return changed_mods, changed_settings
+    return changed_mods, changed_settings, changed_settings_by_mod
 end
 
 local function read_metadata(path)
-    local data = read_all(path)
+    local data = core.read_all(path)
     if not data then
         return nil
     end
@@ -1486,11 +992,11 @@ local function write_simple_record(path, ordered_fields)
         lines[#lines + 1] = tostring(pair[1]) .. ": " .. tostring(pair[2] or "")
     end
 
-    return write_all(path, table.concat(lines, "\n") .. "\n")
+    return core.write_all(path, table.concat(lines, "\n") .. "\n")
 end
 
 local function remove_file(path)
-    if path and _os and _os.remove and file_exists(path) then
+    if path and _os and _os.remove and core.file_exists(path) then
         _os.remove(path)
     end
 end
@@ -1523,13 +1029,13 @@ local function write_metadata(path, fields)
         end
     end
 
-    return write_all(path, table.concat(lines, "\n") .. "\n")
+    return core.write_all(path, table.concat(lines, "\n") .. "\n")
 end
 
 local function latest_info()
-    local meta = read_metadata(latest_metadata_path())
+    local meta = read_metadata(core.latest_metadata_path())
 
-    if not meta or not meta.Snapshot or not file_exists(meta.Snapshot) then
+    if not meta or not meta.Snapshot or not core.file_exists(meta.Snapshot) then
         return nil
     end
 
@@ -1537,9 +1043,9 @@ local function latest_info()
 end
 
 local function known_good_info()
-    local meta = read_metadata(known_good_metadata_path())
+    local meta = read_metadata(core.known_good_metadata_path())
 
-    if not meta or not meta.Snapshot or not file_exists(meta.Snapshot) then
+    if not meta or not meta.Snapshot or not core.file_exists(meta.Snapshot) then
         return nil
     end
 
@@ -1560,26 +1066,26 @@ local function snapshot_manifest_txt_path(snapshot)
 end
 
 local function archive_identity(name)
-    return sanitize_file_component(name) .. "_" .. tostring(hash_string(lower(name)))
+    return core.sanitize_file_component(name) .. "_" .. tostring(core.hash_string(core.lower(name)))
 end
 
 local function legacy_persistent_mod_archive_dir(name)
-    local root = persistent_archive_path()
+    local root = core.persistent_archive_path()
     return root and (root .. "\\" .. archive_identity(name)) or nil
 end
 
 local function persistent_mod_archive_file(name)
-    local root = persistent_archive_path()
+    local root = core.persistent_archive_path()
     return root and (root .. "\\" .. archive_identity(name) .. ".configpart") or nil
 end
 
 local function persistent_mod_archive_info_file(name)
-    local root = persistent_archive_path()
+    local root = core.persistent_archive_path()
     return root and (root .. "\\" .. archive_identity(name) .. ".info.txt") or nil
 end
 
 local function archive_exists_for_mod(name)
-    local key = lower(name)
+    local key = core.lower(name)
     local cached = archive_presence_cache[key]
 
     if cached ~= nil then
@@ -1587,20 +1093,20 @@ local function archive_exists_for_mod(name)
     end
 
     local flat = persistent_mod_archive_file(name)
-    if flat and file_exists(flat) then
+    if flat and core.file_exists(flat) then
         archive_presence_cache[key] = true
         return true
     end
 
     -- Backward compatibility with the folder-per-mod layout created by v0.3.0.
     local legacy = legacy_persistent_mod_archive_dir(name)
-    local exists = legacy and file_exists(legacy .. "\\settings.configpart") or false
+    local exists = legacy and core.file_exists(legacy .. "\\settings.configpart") or false
     archive_presence_cache[key] = exists
     return exists
 end
 
 local function update_persistent_mod_archive(name, block, timestamp)
-    local root = persistent_archive_path()
+    local root = core.persistent_archive_path()
     local settings_file = persistent_mod_archive_file(name)
     local info_file = persistent_mod_archive_info_file(name)
 
@@ -1609,9 +1115,9 @@ local function update_persistent_mod_archive(name, block, timestamp)
     end
 
     -- One root directory for the whole archive. No per-mod mkdir / cmd.exe spawn.
-    ensure_dir(root)
+    core.ensure_dir(root)
 
-    if not write_all(settings_file, block.raw) then
+    if not core.write_all(settings_file, block.raw) then
         return false
     end
 
@@ -1623,8 +1129,8 @@ local function update_persistent_mod_archive(name, block, timestamp)
         "Archive: " .. settings_file,
     }
 
-    write_all(info_file, table.concat(info, "\n") .. "\n")
-    archive_presence_cache[lower(name)] = true
+    core.write_all(info_file, table.concat(info, "\n") .. "\n")
+    archive_presence_cache[core.lower(name)] = true
     return true
 end
 
@@ -1633,7 +1139,7 @@ local function queue_archive_update(name, block, timestamp)
         return
     end
 
-    local key = lower(name)
+    local key = core.lower(name)
 
     -- Keep only the newest pending copy for a mod.
     if archive_queue_keys[key] then
@@ -1715,9 +1221,9 @@ local function process_one_archive_item(now)
     local item = table.remove(archive_queue, 1)
     archive_queue_keys[item.key] = nil
 
-    local started = perf_now()
+    local started = core.perf_now()
     local ok = update_persistent_mod_archive(item.name, item.block, item.timestamp)
-    perf_log("archive_write", started, string.format("mod=%s remaining=%d", item.name, #archive_queue))
+    core.perf_log("archive_write", started, string.format("mod=%s remaining=%d", item.name, #archive_queue))
 
     if ok then
         mod:info(
@@ -1733,7 +1239,7 @@ local function process_one_archive_item(now)
 end
 
 local function read_snapshot_manifest(path)
-    local data = read_all(path)
+    local data = core.read_all(path)
     if not data then
         return nil
     end
@@ -1747,6 +1253,10 @@ local function read_snapshot_manifest(path)
         settings_counts = {},
         archive_present = {},
         archive_files = {},
+        changed_mods = {},
+        changed_settings_by_mod = {},
+        roster_added = {},
+        roster_removed = {},
     }
 
     for line in string.gmatch(data, "[^\r\n]+") do
@@ -1759,7 +1269,7 @@ local function read_snapshot_manifest(path)
             manifest[fields[2]] = fields[3]
         elseif fields[1] == "MOD" and fields[2] then
             local name = fields[2]
-            local key = lower(name)
+            local key = core.lower(name)
 
             if fields[3] == "1" then
                 manifest.enabled[key] = name
@@ -1780,6 +1290,17 @@ local function read_snapshot_manifest(path)
             local archive_file = fields[9] or ""
             manifest.archive_files[key] = archive_file
             manifest.archive_present[key] = archive_file ~= ""
+        elseif fields[1] == "CHANGE" and fields[2] then
+            local name = fields[2]
+            local key = core.lower(name)
+            manifest.changed_mods[key] = name
+            manifest.changed_settings_by_mod[key] = tonumber(fields[3]) or 0
+        elseif fields[1] == "ROSTER_ADDED" and fields[2] then
+            local name = fields[2]
+            manifest.roster_added[core.lower(name)] = name
+        elseif fields[1] == "ROSTER_REMOVED" and fields[2] then
+            local name = fields[2]
+            manifest.roster_removed[core.lower(name)] = name
         end
     end
 
@@ -1792,7 +1313,7 @@ local function manifest_for_snapshot(snapshot)
     end
 
     local flat = snapshot_manifest_tsv_path(snapshot)
-    if flat and file_exists(flat) then
+    if flat and core.file_exists(flat) then
         return read_snapshot_manifest(flat)
     end
 
@@ -1809,7 +1330,7 @@ local function cached_previous_snapshot_data(snapshot)
         return cached_previous_snapshot_analysis, cached_previous_snapshot_manifest
     end
 
-    local previous_text = read_all(snapshot)
+    local previous_text = core.read_all(snapshot)
     local previous_analysis = previous_text and analyze_config_text(previous_text) or nil
     local previous_manifest = manifest_for_snapshot(snapshot)
 
@@ -1828,13 +1349,13 @@ local function cache_completed_snapshot(snapshot, analysis, manifest_path)
 end
 
 local function build_roster()
-    local enabled, enabled_ok = read_enabled_mods()
+    local enabled, enabled_ok = core.read_enabled_mods()
     local installed, installed_ok = scan_installed_mods()
 
     if not installed_ok then
         -- Do not pretend an installation wipe happened if directory scanning failed.
         installed = {}
-        map_union_into(installed, enabled)
+        core.map_union_into(installed, enabled)
     end
 
     return {
@@ -1847,50 +1368,50 @@ local function build_roster()
 end
 
 local function seed_seen_map(current_roster, current_analysis)
-    local seen = read_name_map(seen_mods_path())
+    local seen = core.read_name_map(core.seen_mods_path())
 
-    if map_count(seen) > 0 then
+    if core.map_count(seen) > 0 then
         return seen
     end
 
-    map_union_into(seen, current_roster.installed)
-    map_union_into(seen, current_roster.enabled)
-    map_union_into(seen, configured_map_from_analysis(current_analysis))
+    core.map_union_into(seen, current_roster.installed)
+    core.map_union_into(seen, current_roster.enabled)
+    core.map_union_into(seen, configured_map_from_analysis(current_analysis))
 
     local latest = latest_info()
     if latest and latest.Snapshot then
-        local old_text = read_all(latest.Snapshot)
+        local old_text = core.read_all(latest.Snapshot)
         local old_analysis = old_text and analyze_config_text(old_text) or nil
-        map_union_into(seen, configured_map_from_analysis(old_analysis))
+        core.map_union_into(seen, configured_map_from_analysis(old_analysis))
     end
 
     local known = known_good_info()
     if known and known.Snapshot then
-        local known_text = read_all(known.Snapshot)
+        local known_text = core.read_all(known.Snapshot)
         local known_analysis = known_text and analyze_config_text(known_text) or nil
-        map_union_into(seen, configured_map_from_analysis(known_analysis))
+        core.map_union_into(seen, configured_map_from_analysis(known_analysis))
     end
 
-    write_name_map(seen_mods_path(), seen)
+    core.write_name_map(core.seen_mods_path(), seen)
     return seen
 end
 
 local function roster_hash(roster, retired)
     local parts = {}
 
-    for _, name in ipairs(sorted_names_from_map(roster.installed)) do
-        parts[#parts + 1] = "I:" .. lower(name)
+    for _, name in ipairs(core.sorted_names_from_map(roster.installed)) do
+        parts[#parts + 1] = "I:" .. core.lower(name)
     end
 
-    for _, name in ipairs(sorted_names_from_map(roster.enabled)) do
-        parts[#parts + 1] = "E:" .. lower(name)
+    for _, name in ipairs(core.sorted_names_from_map(roster.enabled)) do
+        parts[#parts + 1] = "E:" .. core.lower(name)
     end
 
-    for _, name in ipairs(sorted_names_from_map(retired)) do
-        parts[#parts + 1] = "R:" .. lower(name)
+    for _, name in ipairs(core.sorted_names_from_map(retired)) do
+        parts[#parts + 1] = "R:" .. core.lower(name)
     end
 
-    return hash_string(table.concat(parts, "\n"))
+    return core.hash_string(table.concat(parts, "\n"))
 end
 
 function mod._clear_no_change_fastpath(reason)
@@ -1950,7 +1471,7 @@ function mod._arm_no_change_fastpath(state, reason)
 end
 
 function mod._current_roster_hash_for_fastpath()
-    local started = perf_now()
+    local started = core.perf_now()
     local roster = build_roster()
 
     if not roster
@@ -1958,20 +1479,20 @@ function mod._current_roster_hash_for_fastpath()
         or not roster.enabled_scan_ok
         or not roster.installed_scan_ok
     then
-        perf_log("fast_roster_probe", started, "trusted=false")
+        core.perf_log("fast_roster_probe", started, "trusted=false")
         return nil, "roster_untrusted"
     end
 
-    local retired = read_name_map(retired_mods_path())
+    local retired = core.read_name_map(core.retired_mods_path())
     local current_hash = roster_hash(roster, retired)
 
-    perf_log(
+    core.perf_log(
         "fast_roster_probe",
         started,
         string.format(
             "trusted=true installed=%d enabled=%d",
-            map_count(roster.installed),
-            map_count(roster.enabled)
+            core.map_count(roster.installed),
+            core.map_count(roster.enabled)
         )
     )
 
@@ -2032,42 +1553,42 @@ function mod._can_skip_unchanged_menu_snapshot(live_hash, disk_settings_hash)
 end
 
 local function build_current_state()
-    local perf_started = perf_now()
-    local phase_started = perf_now()
-    local source = source_path()
+    local perf_started = core.perf_now()
+    local phase_started = core.perf_now()
+    local source = core.source_path()
     if not source then
         return nil, "source_missing"
     end
 
-    local text = read_all(source)
+    local text = core.read_all(source)
     if not text then
         return nil, "source_read_failed"
     end
-    perf_log("state_source_read", phase_started, string.format("bytes=%d", #text))
+    core.perf_log("state_source_read", phase_started, string.format("bytes=%d", #text))
 
-    phase_started = perf_now()
+    phase_started = core.perf_now()
     local analysis = analyze_config_text(text)
-    perf_log(
+    core.perf_log(
         "state_config_analysis",
         phase_started,
         string.format("configured=%d settings=%d", analysis.mod_count, analysis.setting_count)
     )
 
-    phase_started = perf_now()
+    phase_started = core.perf_now()
     local roster = build_roster()
-    perf_log(
+    core.perf_log(
         "state_roster_build",
         phase_started,
         string.format(
             "installed=%d enabled=%d trusted=%s",
-            map_count(roster.installed),
-            map_count(roster.enabled),
+            core.map_count(roster.installed),
+            core.map_count(roster.enabled),
             tostring(roster.installed_scan_ok and roster.enabled_scan_ok)
         )
     )
 
-    phase_started = perf_now()
-    local forgotten = read_name_map(mod._forgotten_mods_path())
+    phase_started = core.perf_now()
+    local forgotten = core.read_name_map(mod._forgotten_mods_path())
     local forgotten_changed = false
 
     -- Forgetting is intended for obsolete/missing IDs. If that exact ID is ever
@@ -2084,31 +1605,31 @@ local function build_current_state()
     end
 
     if forgotten_changed then
-        write_name_map(mod._forgotten_mods_path(), forgotten)
+        core.write_name_map(mod._forgotten_mods_path(), forgotten)
     end
 
-    local retired = map_excluding(read_name_map(retired_mods_path()), forgotten)
-    local seen_before = map_excluding(seed_seen_map(roster, analysis), forgotten)
+    local retired = core.map_excluding(core.read_name_map(core.retired_mods_path()), forgotten)
+    local seen_before = core.map_excluding(seed_seen_map(roster, analysis), forgotten)
     local latest = latest_info()
     local previous_analysis = nil
     local previous_manifest = nil
-    perf_log(
+    core.perf_log(
         "state_bookkeeping_seed",
         phase_started,
         string.format(
             "retired=%d forgotten=%d latest=%s",
-            map_count(retired),
-            map_count(forgotten),
+            core.map_count(retired),
+            core.map_count(forgotten),
             tostring(latest ~= nil)
         )
     )
 
-    phase_started = perf_now()
+    phase_started = core.perf_now()
     if latest and latest.Snapshot then
         previous_analysis, previous_manifest =
             cached_previous_snapshot_data(latest.Snapshot)
     end
-    perf_log(
+    core.perf_log(
         "state_previous_snapshot",
         phase_started,
         string.format("cached=%s", tostring(previous_analysis ~= nil))
@@ -2120,7 +1641,7 @@ local function build_current_state()
     local missing_active = {}
     local retired_missing = {}
     local retired_present = {}
-    local installed_disabled = map_difference(roster.installed, roster.enabled)
+    local installed_disabled = core.map_difference(roster.installed, roster.enabled)
 
     -- Never infer added/missing/returned inventory while the physical-folder scan
     -- is pending or unavailable. That avoids false wipe alarms from an incomplete roster.
@@ -2133,17 +1654,25 @@ local function build_current_state()
             end
         end
 
-        missing_all = map_difference(seen_before, roster.installed)
-        missing_active = map_excluding(missing_all, retired)
-        retired_missing = map_intersection(missing_all, retired)
-        retired_present = map_intersection(roster.installed, retired)
+        missing_all = core.map_difference(seen_before, roster.installed)
+        missing_active = core.map_excluding(missing_all, retired)
+        retired_missing = core.map_intersection(missing_all, retired)
+        retired_present = core.map_intersection(roster.installed, retired)
     end
 
-    local changed_mods, changed_settings = compare_config_analyses(previous_analysis, analysis)
+    local changed_mods, changed_settings, changed_settings_by_mod =
+        compare_config_analyses(previous_analysis, analysis)
+    local roster_added = {}
+    local roster_removed = {}
 
-    local previous_installed_count = previous_manifest and map_count(previous_manifest.installed) or map_count(roster.installed)
-    local current_installed_count = map_count(roster.installed)
-    local active_missing_count = map_count(missing_active)
+    if roster.installed_scan_ok and previous_manifest then
+        roster_added = core.map_difference(roster.installed, previous_manifest.installed)
+        roster_removed = core.map_difference(previous_manifest.installed, roster.installed)
+    end
+
+    local previous_installed_count = previous_manifest and core.map_count(previous_manifest.installed) or core.map_count(roster.installed)
+    local current_installed_count = core.map_count(roster.installed)
+    local active_missing_count = core.map_count(missing_active)
     local drop_count = math.max(previous_installed_count - current_installed_count, 0)
 
     local inventory_anomaly = false
@@ -2171,35 +1700,35 @@ local function build_current_state()
     end
 
     local r_hash = roster_hash(roster, retired)
-    local signature = hash_string(
+    local signature = core.hash_string(
         tostring(analysis.hash) .. "|" ..
         tostring(r_hash)
     )
 
-    phase_started = perf_now()
+    phase_started = core.perf_now()
     local seen_after = {}
-    map_union_into(seen_after, seen_before)
-    map_union_into(seen_after, roster.installed)
-    map_union_into(seen_after, roster.enabled)
-    map_union_into(seen_after, configured_map_from_analysis(analysis))
-    seen_after = map_excluding(seen_after, forgotten)
-    write_name_map(seen_mods_path(), seen_after)
-    perf_log(
+    core.map_union_into(seen_after, seen_before)
+    core.map_union_into(seen_after, roster.installed)
+    core.map_union_into(seen_after, roster.enabled)
+    core.map_union_into(seen_after, configured_map_from_analysis(analysis))
+    seen_after = core.map_excluding(seen_after, forgotten)
+    core.write_name_map(core.seen_mods_path(), seen_after)
+    core.perf_log(
         "state_compare_finalize",
         phase_started,
         string.format(
             "changed_mods=%d changed_settings=%d",
-            map_count(changed_mods),
+            core.map_count(changed_mods),
             changed_settings
         )
     )
 
-    perf_log(
+    core.perf_log(
         "build_current_state",
         perf_started,
         string.format(
             "installed=%d configured=%d settings=%d scan_ok=%s",
-            map_count(roster.installed),
+            core.map_count(roster.installed),
             analysis.mod_count,
             analysis.setting_count,
             tostring(roster.installed_scan_ok)
@@ -2227,6 +1756,9 @@ local function build_current_state()
         installed_disabled = installed_disabled,
         changed_mods = changed_mods,
         changed_settings = changed_settings,
+        changed_settings_by_mod = changed_settings_by_mod,
+        roster_added = roster_added,
+        roster_removed = roster_removed,
         inventory_anomaly = inventory_anomaly,
         settings_anomaly = settings_anomaly,
         roster_hash = r_hash,
@@ -2287,10 +1819,22 @@ function mod._store_workflow_state_cache(state, reason)
     end
     cached_state.latest = latest
 
+    -- Snapshot creation receives a state built against the previous latest
+    -- snapshot. Once the new snapshot is verified, point the UI-only cached
+    -- state at the new immutable manifest so Snapshot Change Details are
+    -- immediately accurate without requiring a restart/full rebuild.
+    if cached_previous_snapshot_path == latest.Snapshot
+        and cached_previous_snapshot_manifest
+    then
+        cached_state.previous_manifest = cached_previous_snapshot_manifest
+    else
+        cached_state.previous_manifest = manifest_for_snapshot(latest.Snapshot)
+    end
+
     mod._workflow_state_cache = {
         state = cached_state,
         source = state.source,
-        raw_hash = hash_string(state.text),
+        raw_hash = core.hash_string(state.text),
         roster_hash = state.roster_hash,
         signature = state.signature,
         latest_snapshot = latest.Snapshot,
@@ -2315,13 +1859,13 @@ function mod._refresh_workflow_cache_raw_hash(reason)
         return false
     end
 
-    local source = source_path()
+    local source = core.source_path()
     if not source or tostring(source) ~= tostring(cache.source) then
         mod._clear_workflow_state_cache("raw_refresh_source_changed")
         return false
     end
 
-    local raw_hash = content_hash(source)
+    local raw_hash = core.content_hash(source)
     if not raw_hash then
         return false
     end
@@ -2336,11 +1880,11 @@ function mod._refresh_workflow_cache_raw_hash(reason)
 end
 
 function mod._workflow_cached_state_if_fresh()
-    local started = perf_now()
+    local started = core.perf_now()
     local cache = mod._workflow_state_cache
 
     if not cache then
-        perf_log("workflow_cache_probe", started, "hit=false reason=empty")
+        core.perf_log("workflow_cache_probe", started, "hit=false reason=empty")
         return nil, "empty"
     end
 
@@ -2352,21 +1896,21 @@ function mod._workflow_cached_state_if_fresh()
         or tostring(mod._no_change_fastpath_signature) ~= tostring(cache.signature)
     then
         mod._clear_workflow_state_cache("verification_busy_or_disarmed")
-        perf_log("workflow_cache_probe", started, "hit=false reason=busy_or_disarmed")
+        core.perf_log("workflow_cache_probe", started, "hit=false reason=busy_or_disarmed")
         return nil, "busy_or_disarmed"
     end
 
-    local source = source_path()
+    local source = core.source_path()
     if not source or tostring(source) ~= tostring(cache.source) then
         mod._clear_workflow_state_cache("source_changed")
-        perf_log("workflow_cache_probe", started, "hit=false reason=source_changed")
+        core.perf_log("workflow_cache_probe", started, "hit=false reason=source_changed")
         return nil, "source_changed"
     end
 
-    local raw_hash = content_hash(source)
+    local raw_hash = core.content_hash(source)
     if not raw_hash or tostring(raw_hash) ~= tostring(cache.raw_hash) then
         mod._clear_workflow_state_cache("disk_changed")
-        perf_log("workflow_cache_probe", started, "hit=false reason=disk_changed")
+        core.perf_log("workflow_cache_probe", started, "hit=false reason=disk_changed")
         return nil, "disk_changed"
     end
 
@@ -2375,7 +1919,7 @@ function mod._workflow_cached_state_if_fresh()
         or tostring(current_roster_hash) ~= tostring(cache.roster_hash)
     then
         mod._clear_workflow_state_cache(roster_error or "roster_changed")
-        perf_log(
+        core.perf_log(
             "workflow_cache_probe",
             started,
             "hit=false reason=" .. tostring(roster_error or "roster_changed")
@@ -2389,11 +1933,11 @@ function mod._workflow_cached_state_if_fresh()
         or tostring(latest.Signature) ~= tostring(cache.latest_signature)
     then
         mod._clear_workflow_state_cache("latest_snapshot_changed")
-        perf_log("workflow_cache_probe", started, "hit=false reason=latest_snapshot_changed")
+        core.perf_log("workflow_cache_probe", started, "hit=false reason=latest_snapshot_changed")
         return nil, "latest_snapshot_changed"
     end
 
-    perf_log("workflow_cache_probe", started, "hit=true reason=verified_unchanged")
+    core.perf_log("workflow_cache_probe", started, "hit=true reason=verified_unchanged")
     return cache.state, "verified_unchanged"
 end
 
@@ -2417,8 +1961,13 @@ local function write_snapshot_assets(snapshot, state, timestamp, kind, reason)
         "META\tSignature\t" .. tostring(state.signature),
         "META\tSettingsCount\t" .. tostring(state.analysis.setting_count),
         "META\tConfiguredMods\t" .. tostring(state.analysis.mod_count),
-        "META\tInstalledMods\t" .. tostring(map_count(state.roster.installed)),
-        "META\tEnabledMods\t" .. tostring(map_count(state.roster.enabled)),
+        "META\tInstalledMods\t" .. tostring(core.map_count(state.roster.installed)),
+        "META\tEnabledMods\t" .. tostring(core.map_count(state.roster.enabled)),
+        "META\tChangeDetailsVersion\t1",
+        "META\tChangedMods\t" .. tostring(core.map_count(state.changed_mods)),
+        "META\tChangedSettings\t" .. tostring(state.changed_settings),
+        "META\tRosterAdded\t" .. tostring(core.map_count(state.roster_added)),
+        "META\tRosterRemoved\t" .. tostring(core.map_count(state.roster_removed)),
     }
 
     local human = {
@@ -2431,36 +1980,78 @@ local function write_snapshot_assets(snapshot, state, timestamp, kind, reason)
         "",
         "SUMMARY",
         "-------",
-        "Enabled mods: " .. tostring(map_count(state.roster.enabled)),
-        "Installed mods: " .. tostring(map_count(state.roster.installed)),
+        "Enabled mods: " .. tostring(core.map_count(state.roster.enabled)),
+        "Installed mods: " .. tostring(core.map_count(state.roster.installed)),
         "Configured mod blocks: " .. tostring(state.analysis.mod_count),
         "Meaningful stored settings: " .. tostring(state.analysis.setting_count),
-        "Changed mods vs previous snapshot: " .. tostring(map_count(state.changed_mods)),
+        "Changed mods vs previous snapshot: " .. tostring(core.map_count(state.changed_mods)),
         "Changed settings vs previous snapshot: " .. tostring(state.changed_settings),
-        "Missing active mods: " .. tostring(map_count(state.missing_active)),
-        "New mods: " .. tostring(map_count(state.new_mods)),
-        "Returned mods: " .. tostring(map_count(state.returned_mods)),
-        "Retired mods: " .. tostring(map_count(state.retired)),
+        "Missing active mods: " .. tostring(core.map_count(state.missing_active)),
+        "New mods: " .. tostring(core.map_count(state.new_mods)),
+        "Returned mods: " .. tostring(core.map_count(state.returned_mods)),
+        "Retired mods: " .. tostring(core.map_count(state.retired)),
         "Inventory anomaly: " .. tostring(state.inventory_anomaly),
         "Settings anomaly: " .. tostring(state.settings_anomaly),
         "",
-        "NOTE",
-        "----",
-        "The full raw snapshot contains the exact historical settings for every mod.",
-        "Persistent per-mod archives are maintained separately under mod_archive.",
-        "",
+        "SNAPSHOT CHANGE DETAILS",
+        "-----------------------",
     }
+
+    local changed_names = core.sorted_names_from_map(state.changed_mods)
+    if #changed_names == 0 then
+        human[#human + 1] = "(no stored setting changes vs previous snapshot)"
+    else
+        for _, name in ipairs(changed_names) do
+            local key = core.lower(name)
+            local count = tonumber(state.changed_settings_by_mod[key]) or 0
+            human[#human + 1] =
+                "- " .. name .. ": " .. tostring(count) ..
+                (count == 1 and " setting changed" or " settings changed")
+            tsv[#tsv + 1] = table.concat({
+                "CHANGE",
+                name:gsub("\t", " "),
+                tostring(count),
+            }, "\t")
+        end
+    end
+
+    human[#human + 1] = ""
+    human[#human + 1] = "ROSTER CHANGES VS PREVIOUS SNAPSHOT"
+    human[#human + 1] = "-----------------------------------"
+
+    local added_names = core.sorted_names_from_map(state.roster_added)
+    local removed_names = core.sorted_names_from_map(state.roster_removed)
+
+    if #added_names == 0 and #removed_names == 0 then
+        human[#human + 1] = "(no installed-mod roster changes)"
+    else
+        for _, name in ipairs(added_names) do
+            human[#human + 1] = "- ADDED: " .. name
+            tsv[#tsv + 1] = "ROSTER_ADDED\t" .. name:gsub("\t", " ")
+        end
+        for _, name in ipairs(removed_names) do
+            human[#human + 1] = "- REMOVED: " .. name
+            tsv[#tsv + 1] = "ROSTER_REMOVED\t" .. name:gsub("\t", " ")
+        end
+    end
+
+    human[#human + 1] = ""
+    human[#human + 1] = "NOTE"
+    human[#human + 1] = "----"
+    human[#human + 1] = "The full raw snapshot contains the exact historical settings for every mod."
+    human[#human + 1] = "Persistent per-mod archives are maintained separately under mod_archive."
+    human[#human + 1] = ""
 
     local expected_archive_presence =
         queue_persistent_archive_updates(state, timestamp)
 
     local all_names = {}
-    map_union_into(all_names, state.roster.installed)
-    map_union_into(all_names, state.roster.enabled)
-    map_union_into(all_names, configured_map_from_analysis(state.analysis))
-    map_union_into(all_names, state.retired)
-    map_union_into(all_names, state.missing_all)
-    all_names = map_excluding(all_names, state.forgotten)
+    core.map_union_into(all_names, state.roster.installed)
+    core.map_union_into(all_names, state.roster.enabled)
+    core.map_union_into(all_names, configured_map_from_analysis(state.analysis))
+    core.map_union_into(all_names, state.retired)
+    core.map_union_into(all_names, state.missing_all)
+    all_names = core.map_excluding(all_names, state.forgotten)
 
     local function archive_present_for_manifest(name, key)
         if expected_archive_presence[key] ~= nil then
@@ -2479,8 +2070,8 @@ local function write_snapshot_assets(snapshot, state, timestamp, kind, reason)
         return archive_exists_for_mod(name)
     end
 
-    for _, name in ipairs(sorted_names_from_map(all_names)) do
-        local key = lower(name)
+    for _, name in ipairs(core.sorted_names_from_map(all_names)) do
+        local key = core.lower(name)
         local block = state.analysis.blocks[key]
         local archive_file = archive_present_for_manifest(name, key)
             and tostring(persistent_mod_archive_file(name) or "legacy")
@@ -2502,13 +2093,13 @@ local function write_snapshot_assets(snapshot, state, timestamp, kind, reason)
     local function add_section(title, map)
         human[#human + 1] = title
         human[#human + 1] = string.rep("-", #title)
-        local names = sorted_names_from_map(map)
+        local names = core.sorted_names_from_map(map)
 
         if #names == 0 then
             human[#human + 1] = "(none)"
         else
             for _, name in ipairs(names) do
-                local key = lower(name)
+                local key = core.lower(name)
                 local archived =
                     archive_present_for_manifest(name, key)
                     and " [settings archived]"
@@ -2526,8 +2117,16 @@ local function write_snapshot_assets(snapshot, state, timestamp, kind, reason)
     add_section("RETURNED", state.returned_mods)
     add_section("RETIRED", state.retired)
 
-    write_all(manifest_tsv, table.concat(tsv, "\n") .. "\n")
-    write_all(manifest_txt, table.concat(human, "\n") .. "\n")
+    core.write_all(manifest_tsv, table.concat(tsv, "\n") .. "\n")
+    core.write_all(manifest_txt, table.concat(human, "\n") .. "\n")
+
+    mod:info(
+        "[ModShrine][UX] SNAPSHOT_CHANGE_DETAILS recorded mods=%d settings=%d added=%d removed=%d",
+        core.map_count(state.changed_mods),
+        state.changed_settings,
+        core.map_count(state.roster_added),
+        core.map_count(state.roster_removed)
+    )
 
     return manifest_tsv
 end
@@ -2545,10 +2144,10 @@ local function remove_snapshot_assets(snapshot)
     -- legacy directory actually exists. Repeated 20/20 retention logs showed
     -- this unconditional process launch dominating snapshot_finalize.
     local assets = snapshot_assets_path(snapshot)
-    if assets and _os and _os.execute and directory_exists_fast(assets) then
-        local started = perf_now()
-        _os.execute('start "" /b cmd.exe /d /c if exist ' .. q(assets) .. ' rmdir /s /q ' .. q(assets) .. ' > nul 2>&1')
-        perf_log("retention_legacy_cleanup_launch", started, "legacy_assets=true")
+    if assets and _os and _os.execute and core.directory_exists_fast(assets) then
+        local started = core.perf_now()
+        _os.execute('start "" /b cmd.exe /d /c if exist ' .. core.q(assets) .. ' rmdir /s /q ' .. core.q(assets) .. ' > nul 2>&1')
+        core.perf_log("retention_legacy_cleanup_launch", started, "legacy_assets=true")
     end
 end
 
@@ -2566,11 +2165,11 @@ function mod._queue_retention_reconcile(entries, limit, reason)
         cursor = 1,
         limit = limit,
         reason = reason or "post_snapshot",
-        wall_started_at = wall_now(),
+        wall_started_at = core.wall_now(),
         work_sum_ms = 0,
         max_check_ms = 0,
     }
-    mod._retention_reconcile_next_at = wall_now() + mod._retention_reconcile_delay_seconds
+    mod._retention_reconcile_next_at = core.wall_now() + mod._retention_reconcile_delay_seconds
 
     mod:info(
         "[ModShrine] Retention index reconciliation queued cooperatively: %d entry(s).",
@@ -2594,9 +2193,9 @@ function mod._process_retention_reconcile(now)
 
     if job.cursor <= #job.entries then
         local path = job.entries[job.cursor]
-        local started = perf_now()
-        local exists = file_exists(path)
-        local elapsed = perf_ms(started)
+        local started = core.perf_now()
+        local exists = core.file_exists(path)
+        local elapsed = core.perf_ms(started)
 
         job.work_sum_ms = (job.work_sum_ms or 0) + elapsed
         job.max_check_ms = math.max(job.max_check_ms or 0, elapsed)
@@ -2611,14 +2210,14 @@ function mod._process_retention_reconcile(now)
         return
     end
 
-    local index_path = auto_index_path()
+    local index_path = core.auto_index_path()
     if index_path then
-        local write_started = perf_now()
-        write_all(
+        local write_started = core.perf_now()
+        core.write_all(
             index_path,
             table.concat(job.valid_entries, "\n") .. (#job.valid_entries > 0 and "\n" or "")
         )
-        local write_ms = perf_ms(write_started)
+        local write_ms = core.perf_ms(write_started)
         job.work_sum_ms = (job.work_sum_ms or 0) + write_ms
         job.max_check_ms = math.max(job.max_check_ms or 0, write_ms)
     end
@@ -2630,7 +2229,7 @@ function mod._process_retention_reconcile(now)
         #job.valid_entries,
         math.max(#job.entries - #job.valid_entries, 0),
         job.max_check_ms or 0,
-        math.max((wall_now() - job.wall_started_at) * 1000, 0),
+        math.max((core.wall_now() - job.wall_started_at) * 1000, 0),
         tostring(job.reason)
     )
 
@@ -2640,26 +2239,26 @@ end
 
 local function cleanup_auto_snapshots(new_snapshot)
     local limit = tonumber(mod:get("auto_backup_limit")) or 20
-    local index_path = auto_index_path()
+    local index_path = core.auto_index_path()
 
     if not index_path or not new_snapshot then
         return
     end
 
-    local cleanup_started = perf_now()
-    local parse_started = perf_now()
+    local cleanup_started = core.perf_now()
+    local parse_started = core.perf_now()
     local entries = {}
     local seen = {}
     local reconcile_needed = false
-    local data = read_all(index_path)
+    local data = core.read_all(index_path)
 
     -- AUTO_SNAPSHOTS.txt is written by ModShrine, so finalization can trust its
     -- paths long enough to enforce the rolling count. Validating all paths with
-    -- file_exists() here caused repeatable 94-118 ms cold-I/O stalls on the game
+    -- core.file_exists() here caused repeatable 94-118 ms cold-I/O stalls on the game
     -- thread. Existence reconciliation now runs later, one entry per safe update.
     if data then
         for line in string.gmatch(data, "[^\r\n]+") do
-            line = trim(line)
+            line = core.trim(line)
             if line ~= "" then
                 if not seen[line] then
                     entries[#entries + 1] = line
@@ -2671,7 +2270,7 @@ local function cleanup_auto_snapshots(new_snapshot)
         end
     end
 
-    perf_log("retention_index_parse", parse_started, string.format("indexed=%d limit=%d", #entries, limit))
+    core.perf_log("retention_index_parse", parse_started, string.format("indexed=%d limit=%d", #entries, limit))
 
     if not seen[new_snapshot] then
         entries[#entries + 1] = new_snapshot
@@ -2680,14 +2279,14 @@ local function cleanup_auto_snapshots(new_snapshot)
 
     local pruned = 0
     while #entries > limit do
-        local prune_started = perf_now()
+        local prune_started = core.perf_now()
         local old_path = table.remove(entries, 1)
         remove_snapshot_assets(old_path)
 
         if _os and _os.remove then
-            local delete_started = perf_now()
+            local delete_started = core.perf_now()
             local ok = _os.remove(old_path)
-            perf_log("retention_snapshot_delete", delete_started, string.format("ok=%s", tostring(ok == true)))
+            core.perf_log("retention_snapshot_delete", delete_started, string.format("ok=%s", tostring(ok == true)))
             if ok then
                 mod:info("[ModShrine] Pruned indexed automatic snapshot: %s", old_path)
             else
@@ -2700,12 +2299,12 @@ local function cleanup_auto_snapshots(new_snapshot)
         end
 
         pruned = pruned + 1
-        perf_log("retention_prune_one", prune_started, string.format("remaining=%d", #entries))
+        core.perf_log("retention_prune_one", prune_started, string.format("remaining=%d", #entries))
     end
 
-    local write_started = perf_now()
-    write_all(index_path, table.concat(entries, "\n") .. (#entries > 0 and "\n" or ""))
-    perf_log("retention_index_write", write_started, string.format("indexed=%d", #entries))
+    local write_started = core.perf_now()
+    core.write_all(index_path, table.concat(entries, "\n") .. (#entries > 0 and "\n" or ""))
+    core.perf_log("retention_index_write", write_started, string.format("indexed=%d", #entries))
 
     -- Normal retention does not need to reopen all 20 snapshots. If the index
     -- shows evidence of staleness (duplicate lines or a missing prune target),
@@ -2715,7 +2314,7 @@ local function cleanup_auto_snapshots(new_snapshot)
         mod._queue_retention_reconcile(entries, limit, "index_anomaly")
     end
 
-    perf_log(
+    core.perf_log(
         "retention_cleanup_total",
         cleanup_started,
         string.format(
@@ -2773,7 +2372,7 @@ local function create_snapshot(requested_kind, reason, allow_duplicate, provided
         phase = "flush",
         flush_reason = reason,
         live_retry_count = 0,
-        wall_started_at = wall_now(),
+        wall_started_at = core.wall_now(),
         work_sum_ms = 0,
         max_phase_ms = 0,
     }
@@ -2800,12 +2399,12 @@ local function process_snapshot_job(now)
     end
 
     local job = snapshot_job
-    local phase_started = perf_now()
+    local phase_started = core.perf_now()
 
     if job.phase == "flush" then
-        force_dmf_settings_flush(job.flush_reason or job.reason or job.requested_kind)
+        core.force_dmf_settings_flush(job.flush_reason or job.reason or job.requested_kind)
         job.phase = "prepare"
-        perf_track(job, "snapshot_dmf_flush", phase_started, tostring(job.reason))
+        core.perf_track(job, "snapshot_dmf_flush", phase_started, tostring(job.reason))
         snapshot_next_at = now + SNAPSHOT_STEP_SECONDS
         return
 
@@ -2819,8 +2418,8 @@ local function process_snapshot_job(now)
 
         if not state then
             mod:error("[ModShrine] Could not build current state: %s", tostring(state_error))
-            notify("ModShrine: current configuration could not be analyzed.")
-            perf_track(job, "snapshot_prepare", phase_started, "failed")
+            core.notify("ModShrine: current configuration could not be analyzed.")
+            core.perf_track(job, "snapshot_prepare", phase_started, "failed")
             finish_snapshot_job(false, state_error)
             return
         end
@@ -2855,7 +2454,7 @@ local function process_snapshot_job(now)
                     "[ModShrine] Live DMF settings changed but disk still matches latest snapshot; forcing save again (%d/3).",
                     job.live_retry_count
                 )
-                perf_track(job, "snapshot_prepare", phase_started, "live_change_disk_stale")
+                core.perf_track(job, "snapshot_prepare", phase_started, "live_change_disk_stale")
                 return
             end
 
@@ -2863,18 +2462,18 @@ local function process_snapshot_job(now)
                 mod:error(
                     "[ModShrine] LIVE/DISK mismatch survived 3 forced DMF saves. Backup NOT trusted as unchanged."
                 )
-                notify(
+                core.notify(
                     "ModShrine: live mod settings changed but the settings file did not update. Do not stage a restore yet; send the console log."
                 )
-                perf_track(job, "snapshot_prepare", phase_started, "live_disk_mismatch")
+                core.perf_track(job, "snapshot_prepare", phase_started, "live_disk_mismatch")
                 finish_snapshot_job(false, "live_disk_mismatch")
                 return
             end
 
             mod:info("[ModShrine] Snapshot skipped: meaningful settings and roster are unchanged.")
-            perf_track(job, "snapshot_prepare", phase_started, "duplicate")
+            core.perf_track(job, "snapshot_prepare", phase_started, "duplicate")
             if job.requested_kind == "manual" then
-                notify("ModShrine: no meaningful settings or roster changes since the latest backup.")
+                core.notify("ModShrine: no meaningful settings or roster changes since the latest backup.")
             end
             if refresh_live_settings_baseline("duplicate_confirmed") then
                 if mod._arm_no_change_fastpath(state, "duplicate_confirmed") then
@@ -2887,17 +2486,17 @@ local function process_snapshot_job(now)
             return
         end
 
-        local dir = snapshots_path()
+        local dir = core.snapshots_path()
         if not dir then
-            notify("ModShrine: backup vault path is unavailable.")
+            core.notify("ModShrine: backup vault path is unavailable.")
             finish_snapshot_job(false, "vault_missing")
             return
         end
 
-        ensure_dir(vault_root())
-        ensure_dir(dir)
-        ensure_dir(persistent_archive_path())
-        ensure_dir(exports_path())
+        core.ensure_dir(core.vault_root())
+        core.ensure_dir(dir)
+        core.ensure_dir(core.persistent_archive_path())
+        core.ensure_dir(core.exports_path())
 
         local actual_kind = job.requested_kind
         if job.requested_kind == "auto" and (state.inventory_anomaly or state.settings_anomaly) then
@@ -2906,28 +2505,28 @@ local function process_snapshot_job(now)
 
         job.state = state
         job.actual_kind = actual_kind
-        job.timestamp = stamp()
+        job.timestamp = core.stamp()
         job.destination = dir .. "\\user_settings_" .. job.timestamp .. "_" .. actual_kind .. ".config"
         job.source_bytes = #state.text
-        job.source_raw_hash = hash_string(state.text)
+        job.source_raw_hash = core.hash_string(state.text)
         job.provided_state = nil
         job.phase = "write"
-        perf_track(job, "snapshot_prepare", phase_started, string.format("changed=%d", state.changed_settings))
+        core.perf_track(job, "snapshot_prepare", phase_started, string.format("changed=%d", state.changed_settings))
 
     elseif job.phase == "write" then
-        if not write_all(job.destination, job.state.text) then
-            notify("ModShrine: backup could not be written.")
-            perf_track(job, "snapshot_write", phase_started, "failed")
+        if not core.write_all(job.destination, job.state.text) then
+            core.notify("ModShrine: backup could not be written.")
+            core.perf_track(job, "snapshot_write", phase_started, "failed")
             finish_snapshot_job(false, "copy_unavailable")
             return
         end
-        perf_track(job, "snapshot_write", phase_started, string.format("bytes=%d", job.source_bytes))
+        core.perf_track(job, "snapshot_write", phase_started, string.format("bytes=%d", job.source_bytes))
         job.phase = "verify"
 
     elseif job.phase == "verify" then
-        job.backup_bytes = file_size(job.destination)
-        job.backup_raw_hash = content_hash(job.destination)
-        perf_track(job, "snapshot_verify", phase_started, "raw_copy")
+        job.backup_bytes = core.file_size(job.destination)
+        job.backup_raw_hash = core.content_hash(job.destination)
+        core.perf_track(job, "snapshot_verify", phase_started, "raw_copy")
 
         if not job.source_bytes
             or not job.backup_bytes
@@ -2942,7 +2541,7 @@ local function process_snapshot_job(now)
                 tostring(job.backup_bytes),
                 tostring(job.backup_raw_hash)
             )
-            notify("ModShrine: backup failed verification.")
+            core.notify("ModShrine: backup failed verification.")
             finish_snapshot_job(false, "verification_failed")
             return
         end
@@ -2957,11 +2556,11 @@ local function process_snapshot_job(now)
             job.actual_kind,
             job.reason
         )
-        perf_track(job, "snapshot_manifest", phase_started, string.format("queued_archive=%d", #archive_queue))
+        core.perf_track(job, "snapshot_manifest", phase_started, string.format("queued_archive=%d", #archive_queue))
         job.phase = "metadata"
 
     elseif job.phase == "metadata" then
-        write_metadata(latest_metadata_path(), {
+        write_metadata(core.latest_metadata_path(), {
             Version = VERSION,
             Timestamp = job.timestamp,
             Kind = job.actual_kind,
@@ -2975,8 +2574,8 @@ local function process_snapshot_job(now)
             Signature = job.state.signature,
             SettingsCount = job.state.analysis.setting_count,
             ConfiguredMods = job.state.analysis.mod_count,
-            InstalledMods = map_count(job.state.roster.installed),
-            EnabledMods = map_count(job.state.roster.enabled),
+            InstalledMods = core.map_count(job.state.roster.installed),
+            EnabledMods = core.map_count(job.state.roster.enabled),
             Manifest = job.manifest or "",
         })
 
@@ -2986,7 +2585,7 @@ local function process_snapshot_job(now)
             job.manifest
         )
 
-        perf_track(job, "snapshot_metadata", phase_started, job.actual_kind)
+        core.perf_track(job, "snapshot_metadata", phase_started, job.actual_kind)
         job.phase = "finalize"
 
     elseif job.phase == "finalize" then
@@ -2997,11 +2596,11 @@ local function process_snapshot_job(now)
             job.destination,
             state.analysis.mod_count,
             state.analysis.setting_count,
-            map_count(state.changed_mods),
+            core.map_count(state.changed_mods),
             state.changed_settings,
-            map_count(state.missing_active),
-            map_count(state.new_mods),
-            map_count(state.returned_mods)
+            core.map_count(state.missing_active),
+            core.map_count(state.new_mods),
+            core.map_count(state.returned_mods)
         )
 
         if job.actual_kind == "auto" then
@@ -3013,24 +2612,24 @@ local function process_snapshot_job(now)
                 and tostring(state.latest.RosterHash) ~= tostring(state.roster_hash)
 
             if state.changed_settings > 0 and roster_changed then
-                notify(string.format(
+                core.notify(string.format(
                     "ModShrine: %d setting change(s) + mod roster change, automatic backup secured.",
                     state.changed_settings
                 ))
             elseif state.changed_settings > 0 then
-                notify(string.format(
+                core.notify(string.format(
                     "ModShrine: %d setting change(s), automatic backup secured.",
                     state.changed_settings
                 ))
             elseif roster_changed then
-                notify("ModShrine: mod roster changed, automatic backup secured.")
+                core.notify("ModShrine: mod roster changed, automatic backup secured.")
             else
-                notify("ModShrine: automatic backup secured.")
+                core.notify("ModShrine: automatic backup secured.")
             end
         elseif job.actual_kind == "incident" then
-            notify("ModShrine: unusual settings/mod inventory change detected. Protected incident snapshot created; auto-pruning skipped.")
+            core.notify("ModShrine: unusual settings/mod inventory change detected. Protected incident snapshot created; auto-pruning skipped.")
         else
-            notify("ModShrine: manual backup secured with roster + per-mod archives.")
+            core.notify("ModShrine: manual backup secured with roster + per-mod archives.")
         end
 
         if refresh_live_settings_baseline("snapshot_created") then
@@ -3040,12 +2639,12 @@ local function process_snapshot_job(now)
         else
             mod._clear_no_change_fastpath("snapshot_baseline_refresh_failed")
         end
-        perf_track(job, "snapshot_finalize", phase_started, job.actual_kind)
+        core.perf_track(job, "snapshot_finalize", phase_started, job.actual_kind)
         mod:info(
             "[ModShrine][PERF] snapshot_work_sum=%.2fms | max_phase=%.2fms | wall_elapsed=%.2fms | staged kind=%s changed=%d",
             job.work_sum_ms or 0,
             job.max_phase_ms or 0,
-            math.max((wall_now() - job.wall_started_at) * 1000, 0),
+            math.max((core.wall_now() - job.wall_started_at) * 1000, 0),
             tostring(job.actual_kind),
             state.changed_settings
         )
@@ -3064,41 +2663,41 @@ local function process_snapshot_job(now)
 end
 
 local function write_current_roster_export()
-    local perf_started = perf_now()
+    local perf_started = core.perf_now()
     local state, err = build_current_state()
 
     if not state then
-        notify("ModShrine: roster could not be built.")
+        core.notify("ModShrine: roster could not be built.")
         mod:error("[ModShrine] Roster export failed: %s", tostring(err))
         return nil
     end
 
-    local dir = exports_path()
-    ensure_dir(vault_root())
-    ensure_dir(dir)
+    local dir = core.exports_path()
+    core.ensure_dir(core.vault_root())
+    core.ensure_dir(dir)
 
-    local path = dir .. "\\ModRoster_" .. stamp() .. ".txt"
+    local path = dir .. "\\ModRoster_" .. core.stamp() .. ".txt"
     local lines = {
         "MODSHRINE MOD ROSTER",
         "====================",
-        "Generated: " .. stamp(),
+        "Generated: " .. core.stamp(),
         "Version: " .. VERSION,
         "",
         "CURRENT SUMMARY",
         "---------------",
-        "Installed: " .. tostring(map_count(state.roster.installed)),
-        "Enabled: " .. tostring(map_count(state.roster.enabled)),
-        "Installed but disabled: " .. tostring(map_count(state.installed_disabled)),
+        "Installed: " .. tostring(core.map_count(state.roster.installed)),
+        "Enabled: " .. tostring(core.map_count(state.roster.enabled)),
+        "Installed but disabled: " .. tostring(core.map_count(state.installed_disabled)),
         "Configured settings blocks: " .. tostring(state.analysis.mod_count),
         "Stored meaningful settings: " .. tostring(state.analysis.setting_count),
         "",
         "ROSTER MEMORY",
         "-------------",
-        "Previously seen mods: " .. tostring(map_count(state.seen_after)),
-        "Missing: " .. tostring(map_count(state.missing_active)),
-        "New: " .. tostring(map_count(state.new_mods)),
-        "Returned: " .. tostring(map_count(state.returned_mods)),
-        "Retired: " .. tostring(map_count(state.retired)),
+        "Previously seen mods: " .. tostring(core.map_count(state.seen_after)),
+        "Missing: " .. tostring(core.map_count(state.missing_active)),
+        "New: " .. tostring(core.map_count(state.new_mods)),
+        "Returned: " .. tostring(core.map_count(state.returned_mods)),
+        "Retired: " .. tostring(core.map_count(state.retired)),
         "",
     }
 
@@ -3106,7 +2705,7 @@ local function write_current_roster_export()
         lines[#lines + 1] = title
         lines[#lines + 1] = string.rep("-", #title)
 
-        local names = sorted_names_from_map(map)
+        local names = core.sorted_names_from_map(map)
 
         if #names == 0 then
             lines[#lines + 1] = "(none)"
@@ -3127,39 +2726,39 @@ local function write_current_roster_export()
     add("RETURNED MODS", state.returned_mods)
     add("RETIRED MODS", state.retired)
 
-    write_all(path, table.concat(lines, "\n") .. "\n")
+    core.write_all(path, table.concat(lines, "\n") .. "\n")
     mod:info("[ModShrine] Exported mod roster: %s", path)
-    notify("ModShrine: human-readable mod roster exported.")
-    perf_log(
+    core.notify("ModShrine: human-readable mod roster exported.")
+    core.perf_log(
         "roster_export_total",
         perf_started,
-        string.format("installed=%d", map_count(state.roster.installed))
+        string.format("installed=%d", core.map_count(state.roster.installed))
     )
     return path
 end
 
 local function set_retired(name, should_retire)
-    local retired = read_name_map(retired_mods_path())
-    local key = lower(name)
+    local retired = core.read_name_map(core.retired_mods_path())
+    local key = core.lower(name)
 
     if should_retire then
         retired[key] = name
-        notify("ModShrine: " .. name .. " marked Retired. Its archived settings were preserved.")
+        core.notify("ModShrine: " .. name .. " marked Retired. Its archived settings were preserved.")
     else
         retired[key] = nil
-        notify("ModShrine: " .. name .. " removed from Retired. Archived settings are still available.")
+        core.notify("ModShrine: " .. name .. " removed from Retired. Archived settings are still available.")
     end
 
-    write_name_map(retired_mods_path(), retired)
+    core.write_name_map(core.retired_mods_path(), retired)
     mod:info("[ModShrine] Retired state changed: %s => %s", name, tostring(should_retire))
 end
 
 function mod._forget_retired_mod(name)
-    local key = lower(name)
+    local key = core.lower(name)
     local roster = build_roster()
 
     if roster.installed and roster.installed[key] then
-        notify(
+        core.notify(
             "ModShrine: " .. tostring(name) ..
             " is installed again. Tracking was not forgotten."
         )
@@ -3170,16 +2769,16 @@ function mod._forget_retired_mod(name)
         return false
     end
 
-    local forgotten = read_name_map(mod._forgotten_mods_path())
-    local retired = read_name_map(retired_mods_path())
-    local seen = read_name_map(seen_mods_path())
+    local forgotten = core.read_name_map(mod._forgotten_mods_path())
+    local retired = core.read_name_map(core.retired_mods_path())
+    local seen = core.read_name_map(core.seen_mods_path())
 
     forgotten[key] = name
     retired[key] = nil
     seen[key] = nil
 
-    if not write_name_map(mod._forgotten_mods_path(), forgotten) then
-        notify("ModShrine: could not save the forgotten-mod list. Nothing was intentionally deleted.")
+    if not core.write_name_map(mod._forgotten_mods_path(), forgotten) then
+        core.notify("ModShrine: could not save the forgotten-mod list. Nothing was intentionally deleted.")
         mod:error(
             "[ModShrine] Forget Retired failed to write forgotten map: %s",
             tostring(name)
@@ -3187,8 +2786,8 @@ function mod._forget_retired_mod(name)
         return false
     end
 
-    local retired_ok = write_name_map(retired_mods_path(), retired)
-    local seen_ok = write_name_map(seen_mods_path(), seen)
+    local retired_ok = core.write_name_map(core.retired_mods_path(), retired)
+    local seen_ok = core.write_name_map(core.seen_mods_path(), seen)
 
     if not retired_ok or not seen_ok then
         mod:warning(
@@ -3207,7 +2806,7 @@ function mod._forget_retired_mod(name)
         mod._clear_restore_preview_unlock("retired_mod_forgotten")
     end
 
-    notify(
+    core.notify(
         "ModShrine: stopped tracking retired mod " .. tostring(name) ..
         ". Historical snapshots and its existing archive were preserved."
     )
@@ -3230,11 +2829,11 @@ function mod._clear_preview_target_cache(reason)
 end
 
 function mod._preview_target_cached_if_fresh(target, source_id)
-    local started = perf_now()
+    local started = core.perf_now()
     local cache = mod._preview_target_cache
 
     if not cache then
-        perf_log("preview_target_cache_probe", started, "hit=false reason=empty")
+        core.perf_log("preview_target_cache_probe", started, "hit=false reason=empty")
         return nil, "empty"
     end
 
@@ -3246,23 +2845,23 @@ function mod._preview_target_cached_if_fresh(target, source_id)
         or tostring(cache.manifest) ~= tostring(target.Manifest)
     then
         mod._clear_preview_target_cache("identity_changed")
-        perf_log("preview_target_cache_probe", started, "hit=false reason=identity_changed")
+        core.perf_log("preview_target_cache_probe", started, "hit=false reason=identity_changed")
         return nil, "identity_changed"
     end
 
-    if not file_exists(target.Snapshot) then
+    if not core.file_exists(target.Snapshot) then
         mod._clear_preview_target_cache("snapshot_missing")
-        perf_log("preview_target_cache_probe", started, "hit=false reason=snapshot_missing")
+        core.perf_log("preview_target_cache_probe", started, "hit=false reason=snapshot_missing")
         return nil, "snapshot_missing"
     end
 
-    if target.Manifest and tostring(target.Manifest) ~= "" and not file_exists(target.Manifest) then
+    if target.Manifest and tostring(target.Manifest) ~= "" and not core.file_exists(target.Manifest) then
         mod._clear_preview_target_cache("manifest_missing")
-        perf_log("preview_target_cache_probe", started, "hit=false reason=manifest_missing")
+        core.perf_log("preview_target_cache_probe", started, "hit=false reason=manifest_missing")
         return nil, "manifest_missing"
     end
 
-    perf_log("preview_target_cache_probe", started, "hit=true reason=identity_match")
+    core.perf_log("preview_target_cache_probe", started, "hit=true reason=identity_match")
     return cache.target, "identity_match"
 end
 
@@ -3292,7 +2891,7 @@ function mod._store_preview_target_cache(target, result, source_id)
 end
 
 local function target_state_for_preview(allow_ui_cache)
-    local perf_started = perf_now()
+    local perf_started = core.perf_now()
     local known = known_good_info()
     local target = known or latest_info()
 
@@ -3306,7 +2905,7 @@ local function target_state_for_preview(allow_ui_cache)
         local cached, cache_reason =
             mod._preview_target_cached_if_fresh(target, source_id)
         if cached then
-            perf_log(
+            core.perf_log(
                 "preview_target_total",
                 perf_started,
                 string.format("source=%s cached=true", source_id)
@@ -3321,40 +2920,40 @@ local function target_state_for_preview(allow_ui_cache)
         )
     end
 
-    local phase_started = perf_now()
-    local text = read_all(target.Snapshot)
+    local phase_started = core.perf_now()
+    local text = core.read_all(target.Snapshot)
     if not text then
         return nil, "snapshot_unreadable"
     end
-    perf_log(
+    core.perf_log(
         "preview_target_read",
         phase_started,
         string.format("source=%s bytes=%d", known and "known_good" or "latest", #text)
     )
 
-    phase_started = perf_now()
+    phase_started = core.perf_now()
     local analysis = analyze_config_text(text)
-    perf_log(
+    core.perf_log(
         "preview_target_analysis",
         phase_started,
         string.format("configured=%d settings=%d", analysis.mod_count, analysis.setting_count)
     )
 
-    phase_started = perf_now()
+    phase_started = core.perf_now()
     local manifest = manifest_for_snapshot(target.Snapshot)
-    perf_log("preview_target_manifest", phase_started, tostring(manifest ~= nil))
+    core.perf_log("preview_target_manifest", phase_started, tostring(manifest ~= nil))
 
     local target_installed = {}
     local target_enabled = {}
 
     if manifest then
-        map_union_into(target_installed, manifest.installed)
-        map_union_into(target_enabled, manifest.enabled)
+        core.map_union_into(target_installed, manifest.installed)
+        core.map_union_into(target_enabled, manifest.enabled)
     else
         -- Legacy v0.1/v0.2 snapshots did not yet contain roster manifests.
         -- Configured mod blocks are the safest non-destructive approximation.
-        map_union_into(target_installed, configured_map_from_analysis(analysis))
-        map_union_into(target_enabled, configured_map_from_analysis(analysis))
+        core.map_union_into(target_installed, configured_map_from_analysis(analysis))
+        core.map_union_into(target_enabled, configured_map_from_analysis(analysis))
     end
 
     local result = {
@@ -3372,7 +2971,7 @@ local function target_state_for_preview(allow_ui_cache)
         mod._store_preview_target_cache(target, result, source_id)
     end
 
-    perf_log(
+    core.perf_log(
         "preview_target_total",
         perf_started,
         string.format("source=%s cached=false", result.source_id)
@@ -3405,7 +3004,7 @@ local function set_restore_preview_unlock(current, target, plan)
     restore_preview_source_snapshot = target.meta and target.meta.Snapshot or nil
     restore_preview_source_id = target.source_id or target.source_kind
     restore_preview_setting_changes = plan.setting_changes
-    restore_preview_completed_at = wall_now()
+    restore_preview_completed_at = core.wall_now()
 
     mod:info(
         "[ModShrine][UX] STEP3_COMPLETE source_id=%s source_label=%s changes=%d signature=%s",
@@ -3435,11 +3034,11 @@ local function restore_preview_matches(current, target)
 end
 
 local function write_safe_restore_preview()
-    local perf_started = perf_now()
+    local perf_started = core.perf_now()
     local target, target_error = target_state_for_preview()
 
     if not target then
-        notify("ModShrine: no usable backup exists for restore preview.")
+        core.notify("ModShrine: no usable backup exists for restore preview.")
         mod:warning("[ModShrine] Restore preview unavailable: %s", tostring(target_error))
         return nil
     end
@@ -3447,7 +3046,7 @@ local function write_safe_restore_preview()
     local current, current_error = build_current_state()
 
     if not current then
-        notify("ModShrine: current roster could not be analyzed.")
+        core.notify("ModShrine: current roster could not be analyzed.")
         mod:error("[ModShrine] Restore preview current-state error: %s", tostring(current_error))
         return nil
     end
@@ -3464,7 +3063,7 @@ local function write_safe_restore_preview()
         for i = 1, math.min(#plan_errors, 20) do
             mod:error("[ModShrine] Preview plan validation: %s", tostring(plan_errors[i]))
         end
-        notify("ModShrine: Safe Restore Preview rejected an invalid restore plan. Nothing was modified.")
+        core.notify("ModShrine: Safe Restore Preview rejected an invalid restore plan. Nothing was modified.")
         return nil
     end
 
@@ -3473,11 +3072,11 @@ local function write_safe_restore_preview()
     local missing_target = plan.missing_target
     local retired_target = plan.retired_target
 
-    local dir = exports_path()
-    ensure_dir(vault_root())
-    ensure_dir(dir)
+    local dir = core.exports_path()
+    core.ensure_dir(core.vault_root())
+    core.ensure_dir(dir)
 
-    local path = dir .. "\\SafeRestorePreview_" .. stamp() .. ".txt"
+    local path = dir .. "\\SafeRestorePreview_" .. core.stamp() .. ".txt"
     local lines = {
         "MODSHRINE SAFE RESTORE PREVIEW",
         "==============================",
@@ -3491,10 +3090,10 @@ local function write_safe_restore_preview()
         "",
         "SAFE RESTORE PLAN",
         "-----------------",
-        tostring(map_count(matching)) .. " currently installed mod(s) have archived settings that WOULD be restored.",
-        tostring(map_count(new_current)) .. " current/new mod(s) WOULD remain unchanged.",
-        tostring(map_count(missing_target)) .. " snapshot mod(s) are currently missing and WOULD remain archived.",
-        tostring(map_count(retired_target)) .. " retired mod(s) WOULD be excluded from restore.",
+        tostring(core.map_count(matching)) .. " currently installed mod(s) have archived settings that WOULD be restored.",
+        tostring(core.map_count(new_current)) .. " current/new mod(s) WOULD remain unchanged.",
+        tostring(core.map_count(missing_target)) .. " snapshot mod(s) are currently missing and WOULD remain archived.",
+        tostring(core.map_count(retired_target)) .. " retired mod(s) WOULD be excluded from restore.",
         tostring(plan.setting_changes) .. " saved setting value(s) WOULD change.",
         tostring(plan.current_only_preserved) .. " current-only/newer setting(s) WOULD be preserved.",
         "0 settings are modified by this preview.",
@@ -3505,7 +3104,7 @@ local function write_safe_restore_preview()
         lines[#lines + 1] = title
         lines[#lines + 1] = string.rep("-", #title)
 
-        local names = sorted_names_from_map(map)
+        local names = core.sorted_names_from_map(map)
 
         if #names == 0 then
             lines[#lines + 1] = "(none)"
@@ -3523,56 +3122,56 @@ local function write_safe_restore_preview()
     add("MISSING - SETTINGS REMAIN ARCHIVED", missing_target)
     add("RETIRED - EXCLUDED", retired_target)
 
-    if not write_all(path, table.concat(lines, "\n") .. "\n") then
+    if not core.write_all(path, table.concat(lines, "\n") .. "\n") then
         mod:error("[ModShrine] Safe Restore Preview export write failed: %s", tostring(path))
-        notify("ModShrine: preview analysis completed, but the preview file could not be written. Nothing was modified.")
+        core.notify("ModShrine: preview analysis completed, but the preview file could not be written. Nothing was modified.")
         return nil
     end
 
     mod:info(
         "[ModShrine] Safe restore preview: restore=%d unchanged=%d missing=%d retired=%d setting_changes=%d preserved_newer=%d -> %s",
-        map_count(matching),
-        map_count(new_current),
-        map_count(missing_target),
-        map_count(retired_target),
+        core.map_count(matching),
+        core.map_count(new_current),
+        core.map_count(missing_target),
+        core.map_count(retired_target),
         plan.setting_changes,
         plan.current_only_preserved,
         path
     )
 
-    notify(
+    core.notify(
         string.format(
             "ModShrine preview: %d mod(s) restore, %d setting value(s) change, %d current/new mod(s) untouched, %d missing, %d retired. Nothing was modified.",
-            map_count(matching),
+            core.map_count(matching),
             plan.setting_changes,
-            map_count(new_current),
-            map_count(missing_target),
-            map_count(retired_target)
+            core.map_count(new_current),
+            core.map_count(missing_target),
+            core.map_count(retired_target)
         )
     )
 
-    perf_log(
+    core.perf_log(
         "restore_preview_total",
         perf_started,
-        string.format("restore=%d", map_count(matching))
+        string.format("restore=%d", core.map_count(matching))
     )
     mod:info(
         "[ModShrine][RC] RESTORE_PREVIEW source_id=%s source=%s mods=%d changes=%d untouched=%d missing=%d retired=%d",
         tostring(target.source_id or "legacy"),
         tostring(target.source_kind),
-        map_count(matching),
+        core.map_count(matching),
         plan.setting_changes,
-        map_count(new_current),
-        map_count(missing_target),
-        map_count(retired_target)
+        core.map_count(new_current),
+        core.map_count(missing_target),
+        core.map_count(retired_target)
     )
 
     if set_restore_preview_unlock(current, target, plan) then
-        notify(
+        core.notify(
             "ModShrine: Step 3 complete. Preview validated. Step 4 is now unlocked."
         )
     else
-        notify(
+        core.notify(
             "ModShrine: restore is not needed; current settings already match the trusted restore point."
         )
     end
@@ -3582,11 +3181,11 @@ end
 
 
 local function pending_restore_info()
-    return read_metadata(restore_pending_path())
+    return read_metadata(core.restore_pending_path())
 end
 
 local function pending_restore_is_armed()
-    return file_exists(restore_pending_path()) and not file_exists(restore_result_path())
+    return core.file_exists(core.restore_pending_path()) and not core.file_exists(core.restore_result_path())
 end
 
 local function batch_escape(value)
@@ -3594,15 +3193,15 @@ local function batch_escape(value)
 end
 
 local function write_restore_watcher_paths(staged_path, live_path)
-    local script_path = restore_watcher_path()
+    local script_path = core.restore_watcher_path()
     if not script_path or not staged_path or not live_path then
         return false
     end
 
     local staged = batch_escape(staged_path)
     local live = batch_escape(live_path)
-    local result = batch_escape(restore_result_path())
-    local cancel = batch_escape(restore_cancel_path())
+    local result = batch_escape(core.restore_result_path())
+    local cancel = batch_escape(core.restore_cancel_path())
 
     local lines = {
         "@echo off",
@@ -3646,7 +3245,7 @@ local function write_restore_watcher_paths(staged_path, live_path)
         "exit /b 1",
     }
 
-    return write_all(script_path, table.concat(lines, "\r\n") .. "\r\n")
+    return core.write_all(script_path, table.concat(lines, "\r\n") .. "\r\n")
 end
 
 local function write_restore_watcher(job)
@@ -3658,8 +3257,8 @@ local function vbs_escape(value)
 end
 
 local function write_restore_hidden_launcher()
-    local script_path = restore_watcher_path()
-    local launcher_path = restore_launcher_path()
+    local script_path = core.restore_watcher_path()
+    local launcher_path = core.restore_launcher_path()
 
     if not script_path or not launcher_path then
         return false
@@ -3675,11 +3274,11 @@ local function write_restore_hidden_launcher()
         '',
     }, "\r\n")
 
-    return write_all(launcher_path, vbs)
+    return core.write_all(launcher_path, vbs)
 end
 
 local function launch_restore_watcher_hidden()
-    local launcher_path = restore_launcher_path()
+    local launcher_path = core.restore_launcher_path()
 
     if not _os or not _os.execute or not launcher_path then
         return false
@@ -3690,15 +3289,15 @@ local function launch_restore_watcher_hidden()
     end
 
     -- wscript.exe is a GUI host. The long-lived cmd.exe it creates is hidden.
-    _os.execute('wscript.exe //B //Nologo ' .. q(launcher_path) .. ' > nul 2>&1')
+    _os.execute('wscript.exe //B //Nologo ' .. core.q(launcher_path) .. ' > nul 2>&1')
     restore_watcher_launched_this_session = true
 
     return true
 end
 
 local function write_restore_plan_file(job)
-    local dir = exports_path()
-    ensure_dir(dir)
+    local dir = core.exports_path()
+    core.ensure_dir(dir)
 
     local path = dir .. "\\SafeRestorePlan_" .. job.timestamp .. ".txt"
     local lines = {
@@ -3712,10 +3311,10 @@ local function write_restore_plan_file(job)
         "",
         "PLAN",
         "----",
-        "Installed matching mods restored: " .. tostring(map_count(job.plan.matching)),
-        "New/current mods left unchanged: " .. tostring(map_count(job.plan.new_current)),
-        "Missing target mods left archived: " .. tostring(map_count(job.plan.missing_target)),
-        "Retired mods excluded: " .. tostring(map_count(job.plan.retired_target)),
+        "Installed matching mods restored: " .. tostring(core.map_count(job.plan.matching)),
+        "New/current mods left unchanged: " .. tostring(core.map_count(job.plan.new_current)),
+        "Missing target mods left archived: " .. tostring(core.map_count(job.plan.missing_target)),
+        "Retired mods excluded: " .. tostring(core.map_count(job.plan.retired_target)),
         "Saved setting values changed: " .. tostring(job.plan.setting_changes),
         "Current-only/newer settings preserved: " .. tostring(job.plan.current_only_preserved),
         "",
@@ -3733,7 +3332,7 @@ local function write_restore_plan_file(job)
     local function add(title, map)
         lines[#lines + 1] = title
         lines[#lines + 1] = string.rep("-", #title)
-        local names = sorted_names_from_map(map)
+        local names = core.sorted_names_from_map(map)
         if #names == 0 then
             lines[#lines + 1] = "(none)"
         else
@@ -3749,7 +3348,7 @@ local function write_restore_plan_file(job)
     add("MISSING / ARCHIVED", job.plan.missing_target)
     add("RETIRED / EXCLUDED", job.plan.retired_target)
 
-    write_all(path, table.concat(lines, "\n") .. "\n")
+    core.write_all(path, table.concat(lines, "\n") .. "\n")
     return path
 end
 
@@ -3758,17 +3357,17 @@ local function cancel_pending_restore(reason)
         return false, false
     end
 
-    if pending_restore_cancel_requested or file_exists(restore_cancel_path()) then
+    if pending_restore_cancel_requested or core.file_exists(core.restore_cancel_path()) then
         pending_restore_cancel_requested = true
         if not pending_cancel_cleanup_at then
-            pending_cancel_cleanup_at = wall_now() + 3.0
+            pending_cancel_cleanup_at = core.wall_now() + 3.0
         end
         return true, false
     end
 
-    ensure_dir(vault_root())
-    write_all(
-        restore_cancel_path(),
+    core.ensure_dir(core.vault_root())
+    core.write_all(
+        core.restore_cancel_path(),
         "Cancel requested: " .. tostring(reason or "user") .. "\n"
     )
 
@@ -3776,7 +3375,7 @@ local function cancel_pending_restore(reason)
 
     -- A healthy watcher will consume this immediately. If the watcher was
     -- manually killed/orphaned, clear the stale armed state after a short grace.
-    pending_cancel_cleanup_at = wall_now() + 3.0
+    pending_cancel_cleanup_at = core.wall_now() + 3.0
 
     mod:warning("[ModShrine] Pending Safe Restore cancellation requested: %s", tostring(reason))
     return true, true
@@ -3797,7 +3396,7 @@ cancel_pending_restore_if_state_changed = function(state)
             cancel_pending_restore("meaningful settings/roster changed after restore staging")
 
         if newly_requested then
-            notify("ModShrine: pending Safe Restore canceled because settings changed after it was staged.")
+            core.notify("ModShrine: pending Safe Restore canceled because settings changed after it was staged.")
         end
     end
 end
@@ -3822,16 +3421,16 @@ local function pending_restore_recovery_valid(pending)
         end
     end
 
-    if pending.Staged and not file_exists(pending.Staged) then
+    if pending.Staged and not core.file_exists(pending.Staged) then
         errors[#errors + 1] = "staged restore file missing"
     end
 
-    if pending.PreRestoreGuard and not file_exists(pending.PreRestoreGuard) then
+    if pending.PreRestoreGuard and not core.file_exists(pending.PreRestoreGuard) then
         errors[#errors + 1] = "pre-restore guard missing"
     end
 
-    if pending.Staged and file_exists(pending.Staged) and pending.ExpectedHash then
-        local staged_hash = content_hash(pending.Staged)
+    if pending.Staged and core.file_exists(pending.Staged) and pending.ExpectedHash then
+        local staged_hash = core.content_hash(pending.Staged)
         if tostring(staged_hash) ~= tostring(pending.ExpectedHash) then
             errors[#errors + 1] = "staged restore hash mismatch"
         end
@@ -3856,7 +3455,7 @@ local function rearm_pending_restore_hidden(reason)
         for i = 1, math.min(#errors, 20) do
             mod:error("[ModShrine] Pending recovery: %s", tostring(errors[i]))
         end
-        notify(
+        core.notify(
             "ModShrine: an old pending restore could not be safely recovered. " ..
             "Nothing will be applied; use Cancel Restore to clear it."
         )
@@ -3865,9 +3464,9 @@ local function rearm_pending_restore_hidden(reason)
 
     -- If the expected restore is already live, synthesize a SUCCESS result so
     -- normal verification/cleanup can finish without running another watcher.
-    local live_hash = content_hash(pending.Live)
+    local live_hash = core.content_hash(pending.Live)
     if tostring(live_hash) == tostring(pending.ExpectedHash) then
-        write_simple_record(restore_result_path(), {
+        write_simple_record(core.restore_result_path(), {
             { "Status", "SUCCESS" },
             { "Applied", "already_live_recovery" },
             { "Staged", pending.Staged },
@@ -3892,14 +3491,14 @@ local function rearm_pending_restore_hidden(reason)
             cancel_pending_restore("recovery detected changed settings/roster")
 
         if newly_requested then
-            notify(
+            core.notify(
                 "ModShrine: old pending restore was canceled because your settings/roster changed after it was staged."
             )
         end
         return false, "state_changed"
     end
 
-    remove_file(restore_cancel_path())
+    remove_file(core.restore_cancel_path())
     pending_restore_cancel_requested = false
 
     if not write_restore_watcher_paths(pending.Staged, pending.Live) then
@@ -3916,7 +3515,7 @@ local function rearm_pending_restore_hidden(reason)
         "[ModShrine] Pending Safe Restore recovered and re-armed invisibly (%s).",
         tostring(reason or "unknown")
     )
-    notify(
+    core.notify(
         "ModShrine: recovered the pending Safe Restore and re-armed it invisibly. " ..
         "Keep playing; it will apply only after you exit Darktide."
     )
@@ -3936,7 +3535,7 @@ local function process_pending_restore_recovery(now)
     pending_restore_recovery_at = nil
     pending_restore_recovery_attempted = true
 
-    if file_exists(restore_result_path()) then
+    if core.file_exists(core.restore_result_path()) then
         return
     end
 
@@ -3944,7 +3543,7 @@ local function process_pending_restore_recovery(now)
         return
     end
 
-    if file_exists(restore_cancel_path()) then
+    if core.file_exists(core.restore_cancel_path()) then
         pending_cancel_cleanup_at = now + 3.0
         return
     end
@@ -3960,23 +3559,41 @@ local function process_pending_cancel_cleanup(now)
     pending_cancel_cleanup_at = nil
 
     -- Healthy watcher wrote a result. Let normal result handling consume it.
-    if file_exists(restore_result_path()) then
+    if core.file_exists(core.restore_result_path()) then
         return
     end
 
     -- Dead/orphaned watcher: clear only the ARMED control files.
     -- Preserve staged candidate + pre-restore guard as forensic/safety evidence.
-    remove_file(restore_pending_path())
-    remove_file(restore_watcher_path())
-    remove_file(restore_launcher_path())
-    remove_file(restore_cancel_path())
+    remove_file(core.restore_pending_path())
+    remove_file(core.restore_watcher_path())
+    remove_file(core.restore_launcher_path())
+    remove_file(core.restore_cancel_path())
 
     restore_watcher_launched_this_session = false
     pending_restore_cancel_requested = false
 
     mod:warning("[ModShrine] Cleared stale pending restore after cancellation grace period.")
-    notify(
+    core.notify(
         "ModShrine: stale pending restore cleared. The staged file and pre-restore backup were preserved."
+    )
+end
+
+function mod._cleanup_restore_control_files()
+    remove_file(core.restore_result_path())
+    remove_file(core.restore_pending_path())
+    remove_file(core.restore_cancel_path())
+    remove_file(core.restore_watcher_path())
+    remove_file(core.restore_launcher_path())
+    restore_watcher_launched_this_session = false
+    pending_restore_cancel_requested = false
+end
+
+function mod._write_restore_result_report(fields)
+    core.ensure_dir(core.exports_path())
+    write_simple_record(
+        core.exports_path() .. "\\LastRestoreResult.txt",
+        fields
     )
 end
 
@@ -3985,7 +3602,7 @@ local function check_restore_result_unsafe()
         return
     end
 
-    local result = read_metadata(restore_result_path())
+    local result = read_metadata(core.restore_result_path())
     if not result or not result.Status then
         return
     end
@@ -3994,63 +3611,293 @@ local function check_restore_result_unsafe()
 
     local pending = pending_restore_info()
     local status = tostring(result.Status)
-    local live = source_path()
-    local actual_hash = live and content_hash(live) or nil
+    local live = core.source_path()
+    local actual_hash = live and core.content_hash(live) or nil
     local expected_hash = pending and pending.ExpectedHash or nil
-    local verified =
+    local initial_raw_match =
         status == "SUCCESS"
         and expected_hash ~= nil
         and tostring(actual_hash) == tostring(expected_hash)
 
-    ensure_dir(exports_path())
-    write_simple_record(exports_path() .. "\\LastRestoreResult.txt", {
-        { "Status", status },
-        { "ExpectedHash", expected_hash or "" },
-        { "ActualHash", actual_hash or "" },
-        { "VerifiedOnLaunch", verified and "true" or "false" },
-        { "ResultApplied", result.Applied or "" },
-        { "Staged", result.Staged or "" },
-        { "Live", result.Live or "" },
-    })
+    if status == "SUCCESS" then
+        -- Watcher SUCCESS means the staged file and live settings were proven
+        -- byte-identical immediately after Darktide exited. Even an exact raw
+        -- match during early boot is only provisional: DMF/mod initialization
+        -- may still rewrite values before StateMainMenu or Mourningstar settles.
+        mod._restore_launch_verification = {
+            expected_hash = expected_hash,
+            initial_hash = actual_hash,
+            initial_raw_match = initial_raw_match,
+            staged_path = (pending and pending.Staged) or result.Staged,
+            live_path = (pending and pending.Live) or result.Live or live,
+            applied = result.Applied or "",
+            watcher_status = status,
+            stable_context = nil,
+            stable_signal_at = nil,
+            ready_at = nil,
+        }
 
-    if status == "SUCCESS" and verified then
-        notify("ModShrine: Safe Restore applied after exit and verified on this launch.")
-        mod:info("[ModShrine] Offline Safe Restore verified. hash=%s", tostring(actual_hash))
         mod:info(
-            "[ModShrine][RC] RESTORE_RESULT status=SUCCESS verified=true expected=%s actual=%s",
+            "[ModShrine][RC] RESTORE_RESULT watcher=SUCCESS launch_verify=DEFERRED expected=%s initial=%s initial_raw_match=%s",
             tostring(expected_hash),
-            tostring(actual_hash)
+            tostring(actual_hash),
+            tostring(initial_raw_match)
         )
-    elseif status == "SUCCESS" then
-        mod:info(
-            "[ModShrine][RC] RESTORE_RESULT status=SUCCESS verified=false expected=%s actual=%s",
-            tostring(expected_hash),
-            tostring(actual_hash)
+        core.notify(
+            "ModShrine: Safe Restore was applied and byte-verified after exit. " ..
+            "Final settings verification will wait for a settled menu or Mourningstar state."
         )
-        notify("ModShrine: restore copy completed, but launch verification did not match the staged hash. Check the vault.")
-        mod:error(
-            "[ModShrine] Restore launch verification mismatch. expected=%s actual=%s",
-            tostring(expected_hash),
-            tostring(actual_hash)
-        )
+
+        -- Normally SUCCESS is discovered during title-screen boot and the state
+        -- hooks below will arm final verification later. This fallback covers a
+        -- result file discovered after a stable context was already reached.
+        if mod._restore_verify_stable_context == "main_menu" then
+            mod._arm_restore_launch_verification(
+                "main_menu",
+                mod._restore_verify_main_menu_delay_seconds
+            )
+        elseif mod._restore_verify_stable_context == "mourningstar" then
+            mod._arm_restore_launch_verification(
+                "mourningstar",
+                mod._restore_verify_hub_delay_seconds
+            )
+        end
+        return
     elseif status == "CANCELED" then
-        mod:info("[ModShrine][RC] RESTORE_RESULT status=CANCELED verified=false")
-        notify("ModShrine: pending Safe Restore was canceled. Live settings were not replaced.")
+        mod._write_restore_result_report({
+            { "Status", status },
+            { "WatcherCopyVerified", "false" },
+            { "ExpectedHash", expected_hash or "" },
+            { "InitialLaunchHash", actual_hash or "" },
+            { "StableLaunchHash", actual_hash or "" },
+            { "ActualHash", actual_hash or "" },
+            { "VerifiedOnLaunch", "false" },
+            { "VerificationMode", "CANCELED" },
+            { "SemanticChangedMods", "" },
+            { "SemanticChangedSettings", "" },
+            { "ResultApplied", result.Applied or "" },
+            { "Staged", result.Staged or "" },
+            { "Live", result.Live or "" },
+        })
+
+        mod:info("[ModShrine][RC] RESTORE_RESULT watcher=CANCELED launch_verify=NOT_APPLICABLE")
+        core.notify("ModShrine: pending Safe Restore was canceled. Live settings were not replaced.")
         mod:info("[ModShrine] Pending Safe Restore canceled.")
     else
-        mod:info("[ModShrine][RC] RESTORE_RESULT status=%s verified=false", tostring(status))
-        notify("ModShrine: Safe Restore failed to apply after exit. Your pre-restore backup remains protected.")
+        mod._write_restore_result_report({
+            { "Status", status },
+            { "WatcherCopyVerified", "false" },
+            { "ExpectedHash", expected_hash or "" },
+            { "InitialLaunchHash", actual_hash or "" },
+            { "StableLaunchHash", actual_hash or "" },
+            { "ActualHash", actual_hash or "" },
+            { "VerifiedOnLaunch", "false" },
+            { "VerificationMode", "WATCHER_FAILED" },
+            { "SemanticChangedMods", "" },
+            { "SemanticChangedSettings", "" },
+            { "ResultApplied", result.Applied or "" },
+            { "Staged", result.Staged or "" },
+            { "Live", result.Live or "" },
+        })
+
+        mod:info(
+            "[ModShrine][RC] RESTORE_RESULT watcher=%s launch_verify=NOT_APPLICABLE",
+            tostring(status)
+        )
+        core.notify("ModShrine: Safe Restore failed to apply after exit. Your pre-restore backup remains protected.")
         mod:error("[ModShrine] Offline Safe Restore watcher reported FAILED.")
     end
 
-    remove_file(restore_result_path())
-    remove_file(restore_pending_path())
-    remove_file(restore_cancel_path())
-    remove_file(restore_watcher_path())
-    remove_file(restore_launcher_path())
-    restore_watcher_launched_this_session = false
-    pending_restore_cancel_requested = false
+    mod._cleanup_restore_control_files()
 end
+
+
+function mod._process_restore_launch_verification(now)
+    local verification = mod._restore_launch_verification
+    if not verification then
+        return
+    end
+
+    -- v0.5.6: archive_processing_allowed alone is not a sufficient signal.
+    -- It is true during portions of title boot. Require an explicit state hook
+    -- to arm ready_at, then wait its settle delay before reading live settings.
+    if not verification.stable_context or not verification.ready_at then
+        return
+    end
+
+    if not archive_processing_allowed then
+        return
+    end
+
+    if now < verification.ready_at then
+        return
+    end
+
+    local staged_text =
+        verification.staged_path and core.read_all(verification.staged_path) or nil
+    local live_text =
+        verification.live_path and core.read_all(verification.live_path) or nil
+    local stable_hash =
+        verification.live_path and core.content_hash(verification.live_path) or nil
+
+    if not staged_text or not live_text then
+        mod._write_restore_result_report({
+            { "Status", verification.watcher_status or "SUCCESS" },
+            { "WatcherCopyVerified", "true" },
+            { "ExpectedHash", verification.expected_hash or "" },
+            { "InitialLaunchHash", verification.initial_hash or "" },
+            { "StableLaunchHash", stable_hash or "" },
+            { "ActualHash", stable_hash or "" },
+            { "VerifiedOnLaunch", "false" },
+            { "VerificationMode", "SEMANTIC_CHECK_UNAVAILABLE" },
+            { "StableContext", verification.stable_context or "" },
+            { "SemanticChangedMods", "" },
+            { "SemanticChangedSettings", "" },
+            { "ResultApplied", verification.applied or "" },
+            { "Staged", verification.staged_path or "" },
+            { "Live", verification.live_path or "" },
+        })
+
+        mod:warning(
+            "[ModShrine][RC] RESTORE_RESULT watcher=SUCCESS launch_verify=UNAVAILABLE context=%s staged_read=%s live_read=%s",
+            tostring(verification.stable_context),
+            tostring(staged_text ~= nil),
+            tostring(live_text ~= nil)
+        )
+        core.notify(
+            "ModShrine: Safe Restore was byte-verified after exit, but the stable-startup " ..
+            "settings comparison could not be completed. Vault evidence was preserved."
+        )
+
+        mod._restore_launch_verification = nil
+        mod._cleanup_restore_control_files()
+        return
+    end
+
+    local stable_raw_match =
+        verification.expected_hash ~= nil
+        and tostring(stable_hash) == tostring(verification.expected_hash)
+
+    local staged_analysis = analyze_config_text(staged_text)
+    local live_analysis = analyze_config_text(live_text)
+    local semantic_match =
+        tostring(staged_analysis.hash) == tostring(live_analysis.hash)
+
+    if stable_raw_match then
+        mod._write_restore_result_report({
+            { "Status", verification.watcher_status or "SUCCESS" },
+            { "WatcherCopyVerified", "true" },
+            { "ExpectedHash", verification.expected_hash or "" },
+            { "InitialLaunchHash", verification.initial_hash or "" },
+            { "StableLaunchHash", stable_hash or "" },
+            { "ActualHash", stable_hash or "" },
+            { "VerifiedOnLaunch", "true" },
+            { "VerificationMode", "RAW_MATCH" },
+            { "StableContext", verification.stable_context or "" },
+            { "SemanticChangedMods", "0" },
+            { "SemanticChangedSettings", "0" },
+            { "ResultApplied", verification.applied or "" },
+            { "Staged", verification.staged_path or "" },
+            { "Live", verification.live_path or "" },
+        })
+
+        mod:info(
+            "[ModShrine][RC] RESTORE_RESULT watcher=SUCCESS launch_verify=RAW_MATCH context=%s expected=%s initial=%s stable=%s",
+            tostring(verification.stable_context),
+            tostring(verification.expected_hash),
+            tostring(verification.initial_hash),
+            tostring(stable_hash)
+        )
+        core.notify(
+            "ModShrine: Safe Restore applied after exit and remained byte-identical " ..
+            "after startup settled."
+        )
+    elseif semantic_match then
+        mod._write_restore_result_report({
+            { "Status", verification.watcher_status or "SUCCESS" },
+            { "WatcherCopyVerified", "true" },
+            { "ExpectedHash", verification.expected_hash or "" },
+            { "InitialLaunchHash", verification.initial_hash or "" },
+            { "StableLaunchHash", stable_hash or "" },
+            { "ActualHash", stable_hash or "" },
+            { "VerifiedOnLaunch", "true" },
+            { "VerificationMode", "SEMANTIC_MATCH" },
+            { "StableContext", verification.stable_context or "" },
+            { "SemanticChangedMods", "0" },
+            { "SemanticChangedSettings", "0" },
+            { "ResultApplied", verification.applied or "" },
+            { "Staged", verification.staged_path or "" },
+            { "Live", verification.live_path or "" },
+        })
+
+        mod:info(
+            "[ModShrine][RC] RESTORE_RESULT watcher=SUCCESS launch_verify=SEMANTIC_MATCH context=%s expected=%s initial=%s stable=%s",
+            tostring(verification.stable_context),
+            tostring(verification.expected_hash),
+            tostring(verification.initial_hash),
+            tostring(stable_hash)
+        )
+        core.notify(
+            "ModShrine: Safe Restore applied after exit and remained semantically " ..
+            "identical after startup settled. Only serialization/noise bytes changed."
+        )
+    else
+        local changed_mods, changed_settings, changed_settings_by_mod =
+            compare_config_analyses(staged_analysis, live_analysis)
+        local changed_mod_count = core.map_count(changed_mods)
+
+        mod._write_restore_result_report({
+            { "Status", verification.watcher_status or "SUCCESS" },
+            { "WatcherCopyVerified", "true" },
+            { "ExpectedHash", verification.expected_hash or "" },
+            { "InitialLaunchHash", verification.initial_hash or "" },
+            { "StableLaunchHash", stable_hash or "" },
+            { "ActualHash", stable_hash or "" },
+            { "VerifiedOnLaunch", "false" },
+            { "VerificationMode", "POST_LAUNCH_CHANGED" },
+            { "StableContext", verification.stable_context or "" },
+            { "SemanticChangedMods", tostring(changed_mod_count) },
+            { "SemanticChangedSettings", tostring(changed_settings) },
+            { "ResultApplied", verification.applied or "" },
+            { "Staged", verification.staged_path or "" },
+            { "Live", verification.live_path or "" },
+        })
+
+        mod:warning(
+            "[ModShrine][RC] RESTORE_RESULT watcher=SUCCESS launch_verify=POST_LAUNCH_CHANGED context=%s changed_mods=%d changed_settings=%d expected=%s initial=%s stable=%s",
+            tostring(verification.stable_context),
+            changed_mod_count,
+            changed_settings,
+            tostring(verification.expected_hash),
+            tostring(verification.initial_hash),
+            tostring(stable_hash)
+        )
+
+        local names = core.sorted_names_from_map(changed_mods)
+        for i = 1, math.min(#names, 16) do
+            local name = names[i]
+            mod:info(
+                "[ModShrine][RC] RESTORE_POST_LAUNCH_CHANGED mod=%s settings=%d",
+                tostring(name),
+                tonumber(changed_settings_by_mod[core.lower(name)]) or 0
+            )
+        end
+
+        core.notify(
+            string.format(
+                "ModShrine: Safe Restore was applied and byte-verified after exit, " ..
+                "but after startup settled %d mod(s) / %d setting value(s) had changed again. " ..
+                "The current state will be protected normally.",
+                changed_mod_count,
+                changed_settings
+            )
+        )
+    end
+
+    mod._restore_launch_verification = nil
+    mod._cleanup_restore_control_files()
+end
+
 
 
 local function check_restore_result()
@@ -4067,7 +3914,7 @@ local function check_restore_result()
         "[ModShrine] Restore-result verification failed safely: %s",
         tostring(err)
     )
-    notify(
+    core.notify(
         "ModShrine: restore-result verification hit an internal error. " ..
         "The vault files were left in place for inspection."
     )
@@ -4083,7 +3930,7 @@ local function process_restore_job_unsafe(now)
     end
 
     local job = restore_job
-    local phase_started = perf_now()
+    local phase_started = core.perf_now()
 
     if job.phase == "prepare" then
         local current, current_error = build_current_state()
@@ -4095,7 +3942,7 @@ local function process_restore_job_unsafe(now)
                 tostring(current_error),
                 tostring(target_error)
             )
-            notify("ModShrine: Safe Restore could not analyze the current/backup state.")
+            core.notify("ModShrine: Safe Restore could not analyze the current/backup state.")
             restore_job = nil
             return
         end
@@ -4111,7 +3958,7 @@ local function process_restore_job_unsafe(now)
             for i = 1, math.min(#plan_errors, 20) do
                 mod:error("[ModShrine] Restore plan validation: %s", tostring(plan_errors[i]))
             end
-            notify("ModShrine: Safe Restore plan validation failed. Live settings remain untouched.")
+            core.notify("ModShrine: Safe Restore plan validation failed. Live settings remain untouched.")
             restore_job = nil
             return
         end
@@ -4120,13 +3967,13 @@ local function process_restore_job_unsafe(now)
 
         if not merged_text then
             mod:error("[ModShrine] Safe Restore merge failed: %s", tostring(merge_error))
-            notify("ModShrine: Safe Restore merge failed. Nothing was changed.")
+            core.notify("ModShrine: Safe Restore merge failed. Nothing was changed.")
             restore_job = nil
             return
         end
 
         if plan.setting_changes == 0 then
-            notify("ModShrine: Safe Restore found no saved setting values that need changing.")
+            core.notify("ModShrine: Safe Restore found no saved setting values that need changing.")
             mod:info("[ModShrine] Safe Restore aborted: no setting changes required.")
             restore_job = nil
             return
@@ -4140,7 +3987,7 @@ local function process_restore_job_unsafe(now)
             for i = 1, math.min(#errors, 20) do
                 mod:error("[ModShrine] Restore validation: %s", tostring(errors[i]))
             end
-            notify("ModShrine: Safe Restore validation failed. Live settings remain untouched.")
+            core.notify("ModShrine: Safe Restore validation failed. Live settings remain untouched.")
             restore_job = nil
             return
         end
@@ -4150,85 +3997,85 @@ local function process_restore_job_unsafe(now)
         job.plan = plan
         job.merged_text = merged_text
         job.merged_analysis = merged_analysis
-        job.timestamp = stamp()
+        job.timestamp = core.stamp()
         job.guard_path =
-            snapshots_path() .. "\\user_settings_" .. job.timestamp .. "_pre_restore.config"
+            core.snapshots_path() .. "\\user_settings_" .. job.timestamp .. "_pre_restore.config"
         job.staged_path =
-            vault_root() .. "\\RESTORE_STAGED_" .. job.timestamp .. ".config"
-        job.expected_hash = hash_string(merged_text)
+            core.vault_root() .. "\\RESTORE_STAGED_" .. job.timestamp .. ".config"
+        job.expected_hash = core.hash_string(merged_text)
         job.phase = "guard_write"
 
-        perf_track(
+        core.perf_track(
             job,
             "restore_prepare",
             phase_started,
             string.format(
                 "mods=%d setting_changes=%d preserved_newer=%d",
-                map_count(plan.matching),
+                core.map_count(plan.matching),
                 plan.setting_changes,
                 plan.current_only_preserved
             )
         )
 
     elseif job.phase == "guard_write" then
-        ensure_dir(vault_root())
-        ensure_dir(snapshots_path())
-        ensure_dir(exports_path())
+        core.ensure_dir(core.vault_root())
+        core.ensure_dir(core.snapshots_path())
+        core.ensure_dir(core.exports_path())
 
-        if not write_all(job.guard_path, job.current.text) then
-            notify("ModShrine: pre-restore emergency backup could not be written. Restore canceled.")
+        if not core.write_all(job.guard_path, job.current.text) then
+            core.notify("ModShrine: pre-restore emergency backup could not be written. Restore canceled.")
             mod:error("[ModShrine] Could not write pre-restore guard: %s", tostring(job.guard_path))
             restore_job = nil
             return
         end
 
         job.phase = "guard_verify"
-        perf_track(job, "restore_guard_write", phase_started)
+        core.perf_track(job, "restore_guard_write", phase_started)
 
     elseif job.phase == "guard_verify" then
-        local guard = read_all(job.guard_path)
+        local guard = core.read_all(job.guard_path)
 
         if not guard
             or #guard ~= #job.current.text
-            or hash_string(guard) ~= hash_string(job.current.text)
+            or core.hash_string(guard) ~= core.hash_string(job.current.text)
         then
-            notify("ModShrine: pre-restore emergency backup failed verification. Restore canceled.")
+            core.notify("ModShrine: pre-restore emergency backup failed verification. Restore canceled.")
             mod:error("[ModShrine] Pre-restore guard verification failed.")
             restore_job = nil
             return
         end
 
-        write_simple_record(pre_restore_metadata_path(), {
+        write_simple_record(core.pre_restore_metadata_path(), {
             { "Version", VERSION },
             { "Timestamp", job.timestamp },
             { "Snapshot", job.guard_path },
             { "Bytes", #guard },
-            { "RawHash", hash_string(guard) },
+            { "RawHash", core.hash_string(guard) },
             { "ConfiguredMods", job.current.analysis.mod_count },
             { "MeaningfulSettings", job.current.analysis.setting_count },
             { "RestoreSource", job.target.meta.Snapshot },
         })
 
         job.phase = "stage_write"
-        perf_track(job, "restore_guard_verify", phase_started)
+        core.perf_track(job, "restore_guard_verify", phase_started)
 
     elseif job.phase == "stage_write" then
-        if not write_all(job.staged_path, job.merged_text) then
-            notify("ModShrine: merged restore file could not be staged. Live settings remain untouched.")
+        if not core.write_all(job.staged_path, job.merged_text) then
+            core.notify("ModShrine: merged restore file could not be staged. Live settings remain untouched.")
             mod:error("[ModShrine] Could not write staged restore file.")
             restore_job = nil
             return
         end
 
         job.phase = "stage_verify"
-        perf_track(job, "restore_stage_write", phase_started)
+        core.perf_track(job, "restore_stage_write", phase_started)
 
     elseif job.phase == "stage_verify" then
-        local staged = read_all(job.staged_path)
+        local staged = core.read_all(job.staged_path)
         local ok =
             staged
             and #staged == #job.merged_text
-            and hash_string(staged) == job.expected_hash
+            and core.hash_string(staged) == job.expected_hash
 
         if ok then
             local semantic_ok, errors =
@@ -4243,19 +4090,19 @@ local function process_restore_job_unsafe(now)
         end
 
         if not ok then
-            notify("ModShrine: staged restore failed verification. Live settings remain untouched.")
+            core.notify("ModShrine: staged restore failed verification. Live settings remain untouched.")
             mod:error("[ModShrine] Staged restore verification failed.")
             restore_job = nil
             return
         end
 
         job.phase = "plan"
-        perf_track(job, "restore_stage_verify", phase_started)
+        core.perf_track(job, "restore_stage_verify", phase_started)
 
     elseif job.phase == "plan" then
         job.plan_path = write_restore_plan_file(job)
 
-        write_simple_record(restore_pending_path(), {
+        write_simple_record(core.restore_pending_path(), {
             { "Version", VERSION },
             { "Timestamp", job.timestamp },
             { "Status", "ARMED" },
@@ -4266,56 +4113,56 @@ local function process_restore_job_unsafe(now)
             { "Live", job.current.source },
             { "ExpectedHash", job.expected_hash },
             { "CurrentSignature", job.current.signature },
-            { "MatchingMods", map_count(job.plan.matching) },
+            { "MatchingMods", core.map_count(job.plan.matching) },
             { "SettingChanges", job.plan.setting_changes },
             { "PreservedCurrentOnlySettings", job.plan.current_only_preserved },
             { "Plan", job.plan_path or "" },
         })
 
-        remove_file(restore_result_path())
-        remove_file(restore_cancel_path())
+        remove_file(core.restore_result_path())
+        remove_file(core.restore_cancel_path())
         pending_restore_cancel_requested = false
 
         if not write_restore_watcher(job) then
-            remove_file(restore_pending_path())
-            notify("ModShrine: restore watcher could not be created. Live settings remain untouched.")
+            remove_file(core.restore_pending_path())
+            core.notify("ModShrine: restore watcher could not be created. Live settings remain untouched.")
             mod:error("[ModShrine] Could not write restore watcher.")
             restore_job = nil
             return
         end
 
         job.phase = "launch"
-        perf_track(job, "restore_plan_write", phase_started)
+        core.perf_track(job, "restore_plan_write", phase_started)
 
     elseif job.phase == "launch" then
-        local script = restore_watcher_path()
+        local script = core.restore_watcher_path()
 
         if not _os or not _os.execute or not script then
-            remove_file(restore_pending_path())
-            notify("ModShrine: restore watcher could not be launched. Live settings remain untouched.")
+            remove_file(core.restore_pending_path())
+            core.notify("ModShrine: restore watcher could not be launched. Live settings remain untouched.")
             mod:error("[ModShrine] OS launch unavailable for restore watcher.")
             restore_job = nil
             return
         end
 
         if not launch_restore_watcher_hidden() then
-            remove_file(restore_pending_path())
-            notify("ModShrine: hidden restore watcher could not be launched. Live settings remain untouched.")
+            remove_file(core.restore_pending_path())
+            core.notify("ModShrine: hidden restore watcher could not be launched. Live settings remain untouched.")
             mod:error("[ModShrine] Hidden restore watcher launch failed.")
             restore_job = nil
             return
         end
 
-        perf_track(job, "restore_watcher_launch", phase_started)
+        core.perf_track(job, "restore_watcher_launch", phase_started)
         mod:info(
             "[ModShrine][PERF] restore_work_sum=%.2fms | max_phase=%.2fms | wall_elapsed=%.2fms",
             job.work_sum_ms or 0,
             job.max_phase_ms or 0,
-            math.max((wall_now() - job.wall_started_at) * 1000, 0)
+            math.max((core.wall_now() - job.wall_started_at) * 1000, 0)
         )
         mod:info(
             "[ModShrine] Safe Restore ARMED: %d mod(s), %d setting value(s), %d newer/current-only setting(s) preserved.",
-            map_count(job.plan.matching),
+            core.map_count(job.plan.matching),
             job.plan.setting_changes,
             job.plan.current_only_preserved
         )
@@ -4323,12 +4170,12 @@ local function process_restore_job_unsafe(now)
             "[ModShrine][RC] RESTORE_ARMED source_id=%s source=%s mods=%d changes=%d preserved_newer=%d hidden_watcher=true",
             tostring(job.target.source_id or "legacy"),
             tostring(job.target.source_kind),
-            map_count(job.plan.matching),
+            core.map_count(job.plan.matching),
             job.plan.setting_changes,
             job.plan.current_only_preserved
         )
 
-        notify(
+        core.notify(
             string.format(
                 "ModShrine: Safe Restore staged for %d setting change(s). EXIT Darktide completely, then relaunch to apply and verify.",
                 job.plan.setting_changes
@@ -4365,18 +4212,18 @@ local function process_restore_job(now)
     -- Do not arm/apply anything after an unexpected staging exception.
     -- If a pending record was created before the exception, request cancellation
     -- so the detached watcher cannot replace the live config.
-    if file_exists(restore_pending_path()) then
-        write_all(
-            restore_cancel_path(),
+    if core.file_exists(core.restore_pending_path()) then
+        core.write_all(
+            core.restore_cancel_path(),
             "Cancel requested: restore staging exception in phase " ..
             tostring(failed_phase) .. "\n"
         )
     end
 
     restore_job = nil
-    restore_next_at = wall_now() + RESTORE_STEP_SECONDS
+    restore_next_at = core.wall_now() + RESTORE_STEP_SECONDS
 
-    notify(
+    core.notify(
         "ModShrine: Safe Restore hit an internal error and was canceled safely. " ..
         "Your live settings were not intentionally replaced; you can keep playing and send the console log later."
     )
@@ -4386,12 +4233,12 @@ function mod.ui_safe_restore()
     check_restore_result()
 
     if not archive_processing_allowed then
-        notify("ModShrine: Safe Restore can only be staged from the Mourningstar or main menu.")
+        core.notify("ModShrine: Safe Restore can only be staged from the Mourningstar or main menu.")
         return
     end
 
     if restore_job then
-        notify("ModShrine: Safe Restore staging is already in progress.")
+        core.notify("ModShrine: Safe Restore staging is already in progress.")
         return
     end
 
@@ -4400,9 +4247,9 @@ function mod.ui_safe_restore()
 
         if ok then
             if reason == "already_launched" then
-                notify("ModShrine: Safe Restore is already armed invisibly. Keep playing and exit normally when finished.")
+                core.notify("ModShrine: restore is already staged. Exit Darktide normally when ready; it applies only after the game fully exits.")
             elseif reason == "already_live" then
-                notify("ModShrine: the pending restore already matches the live config; verification will finish automatically.")
+                core.notify("ModShrine: the pending restore already matches the live config; verification will finish automatically.")
             end
         end
 
@@ -4410,13 +4257,13 @@ function mod.ui_safe_restore()
     end
 
     if snapshot_job or #snapshot_queue > 0 or known_good_job then
-        notify("ModShrine: wait for the current backup/Known Good operation to finish first.")
+        core.notify("ModShrine: wait for the current backup/Known Good operation to finish first.")
         return
     end
 
     if not known_good_info() then
         mod._clear_restore_preview_unlock("known_good_missing")
-        notify(
+        core.notify(
             "ModShrine: Step 2 is required first. Mark a trusted Known Good backup before restoring."
         )
         return
@@ -4432,13 +4279,13 @@ function mod.ui_safe_restore()
             tostring(current_error),
             tostring(target_error)
         )
-        notify("ModShrine: restore validation is unavailable. Nothing was staged.")
+        core.notify("ModShrine: restore validation is unavailable. Nothing was staged.")
         return
     end
 
     if not restore_preview_matches(current, target) then
         mod._clear_restore_preview_unlock("preview_stale_or_missing")
-        notify(
+        core.notify(
             "ModShrine: Step 3 is required first. Preview the current restore plan before staging. If settings changed after Preview, preview again."
         )
         return
@@ -4446,22 +4293,22 @@ function mod.ui_safe_restore()
 
     restore_job = {
         phase = "prepare",
-        wall_started_at = wall_now(),
+        wall_started_at = core.wall_now(),
         work_sum_ms = 0,
         max_phase_ms = 0,
     }
-    restore_next_at = wall_now()
+    restore_next_at = core.wall_now()
     mod._clear_restore_preview_unlock("step4_started")
 
     mod:info("[ModShrine][UX] STEP4_STARTED guided_preview_gate=passed")
     mod:info("[ModShrine] Safe Restore staging queued.")
-    notify("ModShrine: Safe Restore staging started. Live settings will NOT be overwritten while Darktide is running.")
+    core.notify("ModShrine: Safe Restore staging started. Live settings will NOT be overwritten while Darktide is running.")
 end
 
 function mod.ui_cancel_pending_restore()
     if restore_job then
         restore_job = nil
-        notify("ModShrine: in-progress Safe Restore staging canceled before arming.")
+        core.notify("ModShrine: in-progress Safe Restore staging canceled before arming.")
         mod:info("[ModShrine] In-progress Safe Restore staging canceled.")
         return
     end
@@ -4469,23 +4316,23 @@ function mod.ui_cancel_pending_restore()
     local canceled, newly_requested = cancel_pending_restore("user button")
 
     if canceled and newly_requested then
-        notify("ModShrine: pending Safe Restore cancellation requested.")
+        core.notify("ModShrine: pending Safe Restore cancellation requested.")
     elseif canceled then
-        notify("ModShrine: Safe Restore cancellation is already pending.")
+        core.notify("ModShrine: Safe Restore cancellation is already pending.")
     else
-        notify("ModShrine: there is no armed Safe Restore to cancel.")
+        core.notify("ModShrine: there is no armed Safe Restore to cancel.")
     end
 end
 
 function mod.ui_create_backup()
     if not archive_processing_allowed then
-        notify("ModShrine: manual backup is paused during missions/loading. Use it in the Mourningstar or main menu.")
+        core.notify("ModShrine: manual backup is paused during missions/loading. Use it in the Mourningstar or main menu.")
         return
     end
 
     local queued = create_snapshot("manual", "manual_button", false)
     if queued then
-        notify("ModShrine: manual backup queued.")
+        core.notify("ModShrine: manual backup queued.")
     end
 end
 
@@ -4494,7 +4341,7 @@ local function known_good_fail(message, log_message)
         mod:error("[ModShrine] Known Good job failed: %s", tostring(log_message))
     end
 
-    notify(message or "ModShrine: Known Good protection failed.")
+    core.notify(message or "ModShrine: Known Good protection failed.")
     known_good_job = nil
 end
 
@@ -4504,39 +4351,39 @@ local function process_known_good_job(now)
         return
     end
 
-    local phase_started = perf_now()
+    local phase_started = core.perf_now()
 
     if job.phase == "prepare" then
-        ensure_dir(vault_root())
-        ensure_dir(known_good_path())
+        core.ensure_dir(core.vault_root())
+        core.ensure_dir(core.known_good_path())
         job.phase = "read"
-        perf_track(job, "known_good_prepare", phase_started)
+        core.perf_track(job, "known_good_prepare", phase_started)
 
     elseif job.phase == "read" then
-        job.source_data = read_all(job.latest.Snapshot)
+        job.source_data = core.read_all(job.latest.Snapshot)
         if not job.source_data then
             known_good_fail("ModShrine: Known Good source could not be read.", "source_read_failed")
             return
         end
 
         job.source_bytes = #job.source_data
-        job.source_hash = hash_string(job.source_data)
+        job.source_hash = core.hash_string(job.source_data)
         job.phase = "write"
-        perf_track(job, "known_good_read", phase_started, string.format("bytes=%d", job.source_bytes))
+        core.perf_track(job, "known_good_read", phase_started, string.format("bytes=%d", job.source_bytes))
 
     elseif job.phase == "write" then
-        if not write_all(job.destination, job.source_data) then
+        if not core.write_all(job.destination, job.source_data) then
             known_good_fail("ModShrine: Known Good copy could not be written.", "copy_write_failed")
             return
         end
 
         job.phase = "verify"
-        perf_track(job, "known_good_write", phase_started)
+        core.perf_track(job, "known_good_write", phase_started)
 
     elseif job.phase == "verify" then
-        local copy_data = read_all(job.destination)
+        local copy_data = core.read_all(job.destination)
         local copy_bytes = copy_data and #copy_data or nil
-        local copy_hash = copy_data and hash_string(copy_data) or nil
+        local copy_hash = copy_data and core.hash_string(copy_data) or nil
 
         if not copy_bytes
             or job.source_bytes ~= copy_bytes
@@ -4551,36 +4398,36 @@ local function process_known_good_job(now)
         job.copy_hash = copy_hash
         job.source_data = nil
         job.phase = "manifest"
-        perf_track(job, "known_good_verify", phase_started)
+        core.perf_track(job, "known_good_verify", phase_started)
 
     elseif job.phase == "manifest" then
         job.manifest = ""
 
-        local source_tsv = read_all(snapshot_manifest_tsv_path(job.latest.Snapshot))
-        local source_txt = read_all(snapshot_manifest_txt_path(job.latest.Snapshot))
+        local source_tsv = core.read_all(snapshot_manifest_tsv_path(job.latest.Snapshot))
+        local source_txt = core.read_all(snapshot_manifest_txt_path(job.latest.Snapshot))
 
         -- Backward compatibility with v0.3.0-v0.3.2 _assets folders.
         if not source_tsv and not source_txt then
             local source_assets = snapshot_assets_path(job.latest.Snapshot)
-            source_tsv = source_assets and read_all(source_assets .. "\\manifest.tsv") or nil
-            source_txt = source_assets and read_all(source_assets .. "\\manifest.txt") or nil
+            source_tsv = source_assets and core.read_all(source_assets .. "\\manifest.tsv") or nil
+            source_txt = source_assets and core.read_all(source_assets .. "\\manifest.txt") or nil
         end
 
         if source_tsv then
             local destination_tsv = snapshot_manifest_tsv_path(job.destination)
-            write_all(destination_tsv, source_tsv)
+            core.write_all(destination_tsv, source_tsv)
             job.manifest = destination_tsv
         end
 
         if source_txt then
-            write_all(snapshot_manifest_txt_path(job.destination), source_txt)
+            core.write_all(snapshot_manifest_txt_path(job.destination), source_txt)
         end
 
         job.phase = "metadata"
-        perf_track(job, "known_good_manifest", phase_started)
+        core.perf_track(job, "known_good_manifest", phase_started)
 
     elseif job.phase == "metadata" then
-        write_metadata(known_good_metadata_path(), {
+        write_metadata(core.known_good_metadata_path(), {
             Version = VERSION,
             Timestamp = job.timestamp,
             Kind = "known_good",
@@ -4599,15 +4446,15 @@ local function process_known_good_job(now)
             Manifest = job.manifest,
         })
 
-        perf_track(job, "known_good_metadata", phase_started)
+        core.perf_track(job, "known_good_metadata", phase_started)
         mod:info(
             "[ModShrine][PERF] known_good_work_sum=%.2fms | max_phase=%.2fms | wall_elapsed=%.2fms | staged",
             job.work_sum_ms or 0,
             job.max_phase_ms or 0,
-            math.max((wall_now() - job.wall_started_at) * 1000, 0)
+            math.max((core.wall_now() - job.wall_started_at) * 1000, 0)
         )
         mod:info("[ModShrine] Known Good protected via staged verification: %s", job.destination)
-        notify("ModShrine: Step 2 complete. Known Good is protected. Exit Mod Options to the Mourningstar, then reopen ModShrine to continue to Step 3.")
+        core.notify("ModShrine: Step 2 complete. Known Good is protected. Exit Mod Options to the Mourningstar, then reopen ModShrine to continue to Step 3.")
         mod._clear_restore_preview_unlock("known_good_replaced")
         mod._clear_preview_target_cache("known_good_replaced")
         known_good_job = nil
@@ -4619,54 +4466,54 @@ end
 
 function mod.ui_mark_known_good()
     if known_good_job then
-        notify("ModShrine: Known Good protection is already in progress.")
+        core.notify("ModShrine: Known Good protection is already in progress.")
         return
     end
 
     local latest = latest_info()
 
     if not latest then
-        notify("ModShrine: create a verified backup first.")
+        core.notify("ModShrine: create a verified backup first.")
         return
     end
 
-    local dir = known_good_path()
+    local dir = core.known_good_path()
     if not dir then
-        notify("ModShrine: Known Good vault path is unavailable.")
+        core.notify("ModShrine: Known Good vault path is unavailable.")
         return
     end
 
-    local timestamp = latest.Timestamp or stamp()
+    local timestamp = latest.Timestamp or core.stamp()
     known_good_job = {
         latest = latest,
         timestamp = timestamp,
         destination = dir .. "\\known_good_" .. timestamp .. ".config",
         phase = "prepare",
-        wall_started_at = wall_now(),
+        wall_started_at = core.wall_now(),
         work_sum_ms = 0,
         max_phase_ms = 0,
         manifest = "",
     }
-    known_good_next_at = wall_now()
+    known_good_next_at = core.wall_now()
 
     mod:info("[ModShrine] Known Good protection queued as staged job.")
-    notify("ModShrine: Known Good protection queued.")
+    core.notify("ModShrine: Known Good protection queued.")
 end
 
 function mod.ui_open_backup_folder()
-    local root = vault_root()
+    local root = core.vault_root()
     if not root then
-        notify("ModShrine: vault path is unavailable.")
+        core.notify("ModShrine: vault path is unavailable.")
         return
     end
 
-    ensure_dir(root)
-    ensure_dir(snapshots_path())
-    ensure_dir(persistent_archive_path())
-    ensure_dir(exports_path())
+    core.ensure_dir(root)
+    core.ensure_dir(core.snapshots_path())
+    core.ensure_dir(core.persistent_archive_path())
+    core.ensure_dir(core.exports_path())
 
     if _os and _os.execute then
-        _os.execute('start "" explorer.exe ' .. q(root) .. ' > nul 2>&1')
+        _os.execute('start "" explorer.exe ' .. core.q(root) .. ' > nul 2>&1')
         mod:info("[ModShrine] Opened vault: %s", root)
     end
 end
@@ -4677,7 +4524,7 @@ end
 
 function mod.ui_preview_safe_restore()
     if not archive_processing_allowed then
-        notify("ModShrine: restore preview is only available from the Mourningstar or main menu.")
+        core.notify("ModShrine: restore preview is only available from the Mourningstar or main menu.")
         return
     end
 
@@ -4685,7 +4532,7 @@ function mod.ui_preview_safe_restore()
 
     if not ok then
         mod:error("[ModShrine] Safe Restore Preview failed safely: %s", tostring(result))
-        notify("ModShrine: Safe Restore Preview hit an internal error. Nothing was modified; check the console log.")
+        core.notify("ModShrine: Safe Restore Preview hit an internal error. Nothing was modified; check the console log.")
         return
     end
 
@@ -4696,7 +4543,7 @@ function mod.ui_check_status()
     local state, err = build_current_state()
 
     if not state then
-        notify("ModShrine: status unavailable.")
+        core.notify("ModShrine: status unavailable.")
         mod:error("[ModShrine] Status state error: %s", tostring(err))
         return
     end
@@ -4709,15 +4556,15 @@ function mod.ui_check_status()
     mod:info("[ModShrine] Roster hash: %s", tostring(state.roster_hash))
     mod:info("[ModShrine] Signature: %s", tostring(state.signature))
     mod:info("[ModShrine] Configured mods/settings: %d / %d", state.analysis.mod_count, state.analysis.setting_count)
-    mod:info("[ModShrine] Installed/enabled: %d / %d", map_count(state.roster.installed), map_count(state.roster.enabled))
+    mod:info("[ModShrine] Installed/enabled: %d / %d", core.map_count(state.roster.installed), core.map_count(state.roster.enabled))
     mod:info("[ModShrine] Missing/new/returned/retired: %d / %d / %d / %d",
-        map_count(state.missing_active),
-        map_count(state.new_mods),
-        map_count(state.returned_mods),
-        map_count(state.retired)
+        core.map_count(state.missing_active),
+        core.map_count(state.new_mods),
+        core.map_count(state.returned_mods),
+        core.map_count(state.retired)
     )
     mod:info("[ModShrine] Changed mods/settings vs latest: %d / %d",
-        map_count(state.changed_mods),
+        core.map_count(state.changed_mods),
         state.changed_settings
     )
     mod:info("[ModShrine] Inventory anomaly=%s Settings anomaly=%s",
@@ -4730,43 +4577,71 @@ function mod.ui_check_status()
     mod:info("[ModShrine] Known Good: %s", known and tostring(known.Snapshot) or "none")
     mod:info("[ModShrine] Restore source: %s", restore_source)
 
-    notify(
+    local latest_manifest = state.previous_manifest
+    if latest_manifest and tostring(latest_manifest.ChangeDetailsVersion or "") == "1" then
+        mod:info(
+            "[ModShrine] Latest snapshot details: changed_mods=%s changed_settings=%s roster_added=%s roster_removed=%s",
+            tostring(latest_manifest.ChangedMods or core.map_count(latest_manifest.changed_mods)),
+            tostring(latest_manifest.ChangedSettings or 0),
+            tostring(latest_manifest.RosterAdded or core.map_count(latest_manifest.roster_added)),
+            tostring(latest_manifest.RosterRemoved or core.map_count(latest_manifest.roster_removed))
+        )
+
+        for _, name in ipairs(core.sorted_names_from_map(latest_manifest.changed_mods)) do
+            local count = tonumber(latest_manifest.changed_settings_by_mod[core.lower(name)]) or 0
+            mod:info(
+                "[ModShrine] Latest snapshot changed: %s | settings=%d",
+                tostring(name),
+                count
+            )
+        end
+
+        for _, name in ipairs(core.sorted_names_from_map(latest_manifest.roster_added)) do
+            mod:info("[ModShrine] Latest snapshot roster added: %s", tostring(name))
+        end
+
+        for _, name in ipairs(core.sorted_names_from_map(latest_manifest.roster_removed)) do
+            mod:info("[ModShrine] Latest snapshot roster removed: %s", tostring(name))
+        end
+    end
+
+    core.notify(
         string.format(
             "ModShrine: %d installed, %d enabled | %d missing, %d new, %d returned, %d retired.",
-            map_count(state.roster.installed),
-            map_count(state.roster.enabled),
-            map_count(state.missing_active),
-            map_count(state.new_mods),
-            map_count(state.returned_mods),
-            map_count(state.retired)
+            core.map_count(state.roster.installed),
+            core.map_count(state.roster.enabled),
+            core.map_count(state.missing_active),
+            core.map_count(state.new_mods),
+            core.map_count(state.returned_mods),
+            core.map_count(state.retired)
         ) .. " Restore source: " .. restore_source .. "."
     )
 end
 
 maybe_alert_missing = function(state)
-    if not state or map_count(state.missing_active) == 0 then
+    if not state or core.map_count(state.missing_active) == 0 then
         return
     end
 
-    local names = sorted_names_from_map(state.missing_active)
-    local signature = hash_string(table.concat(names, "\n"))
-    local prior = trim(read_all(missing_alert_path()) or "")
+    local names = core.sorted_names_from_map(state.missing_active)
+    local signature = core.hash_string(table.concat(names, "\n"))
+    local prior = core.trim(core.read_all(core.missing_alert_path()) or "")
 
     if prior == signature then
         return
     end
 
-    write_all(missing_alert_path(), signature .. "\n")
+    core.write_all(core.missing_alert_path(), signature .. "\n")
 
     if state.inventory_anomaly then
-        notify(
+        core.notify(
             string.format(
                 "ModShrine: large mod inventory drop detected. %d previously seen mods are missing; archived settings preserved.",
                 #names
             )
         )
     else
-        notify(
+        core.notify(
             string.format(
                 "ModShrine: %d previously seen mod(s) are missing. Their archived settings are preserved.",
                 #names
@@ -4780,7 +4655,7 @@ local function queue_auto_backup(reason)
         return
     end
 
-    pending_auto_backup_at = wall_now() + AUTO_DELAY_SECONDS
+    pending_auto_backup_at = core.wall_now() + AUTO_DELAY_SECONDS
     mod:info("[ModShrine] Queued changed-state check: %s", tostring(reason))
 end
 
@@ -4789,7 +4664,7 @@ local function arm_startup_scan(reason)
         return
     end
 
-    local target = wall_now() + STARTUP_SAFE_DELAY_SECONDS
+    local target = core.wall_now() + STARTUP_SAFE_DELAY_SECONDS
     if not startup_scan_at or target < startup_scan_at then
         startup_scan_at = target
     end
@@ -4807,17 +4682,23 @@ function mod._enable_hub_processing(reason)
     end
 
     archive_processing_allowed = true
+    mod._restore_verify_stable_context = "mourningstar"
     mod._hub_processing_pending = false
     mod._hub_processing_fallback_at = nil
     arm_startup_scan("hub_ship")
 
     if not last_live_settings_hash then
-        live_baseline_at = wall_now() + LIVE_BASELINE_DELAY_SECONDS
+        live_baseline_at = core.wall_now() + LIVE_BASELINE_DELAY_SECONDS
     end
 
     if not pending_restore_recovery_attempted and pending_restore_is_armed() then
-        pending_restore_recovery_at = wall_now() + 2.0
+        pending_restore_recovery_at = core.wall_now() + 2.0
     end
+
+    mod._arm_restore_launch_verification(
+        "mourningstar",
+        mod._restore_verify_hub_delay_seconds
+    )
 
     mod:info(
         "[ModShrine] Mourningstar safe state confirmed (%s); secondary archive work allowed.",
@@ -4828,6 +4709,7 @@ end
 if CLASS and CLASS.StateLoading and CLASS.StateLoading.on_enter then
     mod:hook_safe(CLASS.StateLoading, "on_enter", function()
         archive_processing_allowed = false
+        mod._restore_verify_stable_context = nil
         mod._hub_processing_pending = false
         mod._hub_processing_fallback_at = nil
         current_mission_name = "loading"
@@ -4838,16 +4720,21 @@ end
 if CLASS and CLASS.StateMainMenu and CLASS.StateMainMenu.on_enter then
     mod:hook_safe(CLASS.StateMainMenu, "on_enter", function()
         archive_processing_allowed = true
+        mod._restore_verify_stable_context = "main_menu"
         mod._hub_processing_pending = false
         mod._hub_processing_fallback_at = nil
         current_mission_name = nil
         arm_startup_scan("main_menu")
         if not last_live_settings_hash then
-            live_baseline_at = wall_now() + LIVE_BASELINE_DELAY_SECONDS
+            live_baseline_at = core.wall_now() + LIVE_BASELINE_DELAY_SECONDS
         end
         if not pending_restore_recovery_attempted and pending_restore_is_armed() then
-            pending_restore_recovery_at = wall_now() + 2.0
+            pending_restore_recovery_at = core.wall_now() + 2.0
         end
+        mod._arm_restore_launch_verification(
+            "main_menu",
+            mod._restore_verify_main_menu_delay_seconds
+        )
         mod:info("[ModShrine] Main menu entered; secondary archive work allowed.")
     end)
 end
@@ -4856,6 +4743,7 @@ if CLASS and CLASS.StateGameplay and CLASS.StateGameplay.on_enter and CLASS.Stat
     mod:hook_safe(CLASS.StateGameplay, "on_enter", function(_self, _parent, params, _creation_context)
         local mission_name = params and params.mission_name or nil
         current_mission_name = mission_name
+        mod._restore_verify_stable_context = nil
 
         if mission_name == "hub_ship" then
             archive_processing_allowed = false
@@ -4873,7 +4761,7 @@ if CLASS and CLASS.StateGameplay and CLASS.StateGameplay.on_enter and CLASS.Stat
                 -- Compatibility path only. If a future game build no longer
                 -- exposes GameplayStateRun.on_enter, wait generously before
                 -- allowing non-critical hub maintenance.
-                mod._hub_processing_fallback_at = wall_now() + mod._hub_safe_fallback_seconds
+                mod._hub_processing_fallback_at = core.wall_now() + mod._hub_safe_fallback_seconds
                 mod:info(
                     "[ModShrine] Mourningstar detected (hub_ship); GameplayStateRun hook unavailable, delayed safety fallback armed."
                 )
@@ -4891,6 +4779,7 @@ if CLASS and CLASS.StateGameplay and CLASS.StateGameplay.on_enter and CLASS.Stat
 
     mod:hook_safe(CLASS.StateGameplay, "on_exit", function()
         archive_processing_allowed = false
+        mod._restore_verify_stable_context = nil
         mod._hub_processing_pending = false
         mod._hub_processing_fallback_at = nil
         mod:info(
@@ -4920,7 +4809,7 @@ if Managers and Managers.ui and Managers.ui.close_view then
         if view_name == "dmf_options_view" then
             local live_hash, live_changed, disk_settings_hash =
                 probe_live_dmf_settings("mod_options_closed")
-            local flush_ok = force_dmf_settings_flush("mod_options_closed")
+            local flush_ok = core.force_dmf_settings_flush("mod_options_closed")
 
             if live_changed then
                 queue_auto_backup("mod_options_closed_live_change")
@@ -4963,7 +4852,7 @@ else
 end
 
 function mod.update(dt)
-    local now = wall_now()
+    local now = core.wall_now()
 
     if mod._hub_processing_pending
         and current_mission_name == "hub_ship"
@@ -4978,6 +4867,7 @@ function mod.update(dt)
     end
 
     check_restore_result()
+    mod._process_restore_launch_verification(now)
     process_pending_restore_recovery(now)
     process_pending_cancel_cleanup(now)
 
@@ -5111,10 +5001,10 @@ local function guided_workflow_state()
         return result
     end
 
-    result.missing_count = map_count(result.state.missing_active)
-    result.new_count = map_count(result.state.new_mods)
-    result.returned_count = map_count(result.state.returned_mods)
-    result.retired_count = map_count(result.state.retired)
+    result.missing_count = core.map_count(result.state.missing_active)
+    result.new_count = core.map_count(result.state.new_mods)
+    result.returned_count = core.map_count(result.state.returned_mods)
+    result.retired_count = core.map_count(result.state.retired)
 
     -- Public guided restore intentionally requires Known Good.
     if result.known then
@@ -5214,14 +5104,14 @@ local function guided_current_state_text(workflow)
 end
 
 local function guided_locked_notice(step)
-    notify(
+    core.notify(
         "ModShrine: complete " .. tostring(step) ..
         " first. The locked step cannot modify anything."
     )
 end
 
 local function guided_completed_notice(message)
-    notify("ModShrine: " .. tostring(message))
+    core.notify("ModShrine: " .. tostring(message))
 end
 
 function mod._guided_preview_is_unlocked()
@@ -5233,6 +5123,64 @@ end
 function mod._guided_preview_is_locked()
     return not mod._guided_preview_is_unlocked()
 end
+
+function mod._snapshot_details_is_visible()
+    return mod._snapshot_details_visible == true
+end
+
+function mod._snapshot_details_is_hidden()
+    return not mod._snapshot_details_is_visible()
+end
+
+function mod._set_snapshot_details_visible(visible)
+    mod._snapshot_details_visible = visible == true
+    mod:info(
+        "[ModShrine][UX] SNAPSHOT_DETAILS visible=%s",
+        tostring(mod._snapshot_details_visible)
+    )
+end
+
+-- Presentation-only cleanup for raw DMF mod IDs. The exact raw ID is still
+-- used for tracking, archive paths, restore planning, and callbacks.
+local function friendly_mod_name(name)
+    local display = tostring(name or "")
+    display = display:gsub("[_%-]+", " ")
+    display = display:gsub("%s+", " ")
+    return core.trim(display)
+end
+
+-- DMF positions settings tooltips left of the hovered row and does not clamp
+-- the resulting X coordinate. On some aspect/UI-scale combinations the box can
+-- extend past the left edge. Clamp ModShrine tooltips only; do not alter DMF
+-- presentation for other mods.
+mod._tooltip_clamp_logged = false
+mod:hook_safe("DMFOptionsView", "_set_tooltip_data", function(self, widget, _identifier_text)
+    local entry = widget and widget.content and widget.content.entry
+    if not entry or entry.mod_name ~= "mod_shrine" then
+        return
+    end
+
+    local tooltip = self._widgets_by_name and self._widgets_by_name.tooltip
+    local offset = tooltip and tooltip.offset
+    local x = offset and offset[1]
+
+    if tooltip
+        and tooltip.content
+        and tooltip.content.visible
+        and type(x) == "number"
+        and x < 20
+    then
+        offset[1] = 20
+
+        if not mod._tooltip_clamp_logged then
+            mod._tooltip_clamp_logged = true
+            mod:info(
+                "[ModShrine][UX] TOOLTIP_CLAMP left_edge old_x=%.1f new_x=20.0",
+                x
+            )
+        end
+    end
+end)
 
 local function has_setting(settings, setting_id)
     for _, entry in ipairs(settings or {}) do
@@ -5333,13 +5281,188 @@ if dmf and dmf.create_mod_options_settings then
             settings,
             category,
             "modshrine_ux_current_state",
-            "Current State",
+            known and "Known Good Comparison" or "Current State",
             guided_current_state_text(workflow),
-            "Quick comparison against Known Good plus any missing-mod attention. Click for detailed status.",
+            known
+                and "Difference between your live settings and the trusted Known Good restore point, plus any missing-mod attention. These are restore-plan differences, not unsaved changes. Click for detailed status."
+                or "Current protection state plus any missing-mod attention. Click for detailed status.",
             function()
                 mod.ui_check_status()
             end
         )
+
+        -- ---------------------------------------------------------------
+        -- LATEST SNAPSHOT CHANGE DETAILS
+        -- Read-only presentation of data captured in the latest snapshot's
+        -- sidecar manifest. Safety/restore logic does not consume these rows.
+        -- ---------------------------------------------------------------
+        if state and state.latest then
+            local manifest = state.previous_manifest
+            local details_available =
+                manifest and tostring(manifest.ChangeDetailsVersion or "") == "1"
+
+            if not details_available then
+                add_button(
+                    settings,
+                    category,
+                    "modshrine_ux_snapshot_details_legacy",
+                    "Latest Snapshot Changes",
+                    "DETAILS AFTER NEXT BACKUP",
+                    "This latest snapshot predates Snapshot Change Details. The next verified backup created by v0.5.6 or later will record which mods changed, how many settings changed per mod, and installed-mod roster additions/removals.",
+                    function()
+                        guided_completed_notice(
+                            "Snapshot Change Details will populate after the next verified backup."
+                        )
+                    end
+                )
+            else
+                local changed_mod_count =
+                    tonumber(manifest.ChangedMods) or core.map_count(manifest.changed_mods)
+                local changed_setting_count =
+                    tonumber(manifest.ChangedSettings) or 0
+                local roster_added_count =
+                    tonumber(manifest.RosterAdded) or core.map_count(manifest.roster_added)
+                local roster_removed_count =
+                    tonumber(manifest.RosterRemoved) or core.map_count(manifest.roster_removed)
+                local roster_change_count = roster_added_count + roster_removed_count
+                local summary =
+                    tostring(changed_mod_count) ..
+                    (changed_mod_count == 1 and " MOD" or " MODS") ..
+                    " | " ..
+                    tostring(changed_setting_count) ..
+                    (changed_setting_count == 1 and " SETTING" or " SETTINGS")
+
+                if roster_change_count > 0 then
+                    summary = summary .. " | " .. tostring(roster_change_count) .. " ROSTER"
+                end
+
+                add_button(
+                    settings,
+                    category,
+                    "modshrine_ux_snapshot_details_show",
+                    "Latest Snapshot Changes",
+                    summary .. " | SHOW",
+                    "Expand a read-only summary of what caused the latest verified backup. No settings are modified.",
+                    function()
+                        mod._set_snapshot_details_visible(true)
+                    end,
+                    nil,
+                    nil,
+                    mod._snapshot_details_is_hidden
+                )
+
+                add_button(
+                    settings,
+                    category,
+                    "modshrine_ux_snapshot_details_hide",
+                    -- DMF maps runtime validation by display_name. Keep this
+                    -- visually identical but technically distinct from SHOW.
+                    "Latest Snapshot Changes ",
+                    summary .. " | HIDE",
+                    "Collapse the read-only latest-snapshot change rows.",
+                    function()
+                        mod._set_snapshot_details_visible(false)
+                    end,
+                    nil,
+                    nil,
+                    mod._snapshot_details_is_visible
+                )
+
+                mod:info(
+                    "[ModShrine][UX] SNAPSHOT_DETAILS_UI registered summary=%s expanded=%s",
+                    summary,
+                    tostring(mod._snapshot_details_visible == true)
+                )
+
+                local detail_rows = {}
+
+                for _, name in ipairs(core.sorted_names_from_map(manifest.changed_mods)) do
+                    local count =
+                        tonumber(manifest.changed_settings_by_mod[core.lower(name)]) or 0
+                    local display_name = friendly_mod_name(name)
+                    detail_rows[#detail_rows + 1] = {
+                        id = "settings_" .. core.hash_string(core.lower(name)),
+                        title = "Changed Settings: " .. display_name,
+                        button = tostring(count) ..
+                            (count == 1 and " SETTING" or " SETTINGS"),
+                        tooltip =
+                            display_name .. " changed " .. tostring(count) ..
+                            (count == 1 and " stored setting value" or " stored setting values") ..
+                            " compared with the previous verified snapshot.",
+                    }
+                end
+
+                for _, name in ipairs(core.sorted_names_from_map(manifest.roster_added)) do
+                    local display_name = friendly_mod_name(name)
+                    detail_rows[#detail_rows + 1] = {
+                        id = "added_" .. core.hash_string(core.lower(name)),
+                        title = "Roster Added: " .. display_name,
+                        button = "MOD ADDED",
+                        tooltip =
+                            display_name .. " was installed in this snapshot but was not installed in the previous verified snapshot.",
+                    }
+                end
+
+                for _, name in ipairs(core.sorted_names_from_map(manifest.roster_removed)) do
+                    local display_name = friendly_mod_name(name)
+                    detail_rows[#detail_rows + 1] = {
+                        id = "removed_" .. core.hash_string(core.lower(name)),
+                        title = "Roster Removed: " .. display_name,
+                        button = "MOD REMOVED",
+                        tooltip =
+                            display_name .. " was installed in the previous verified snapshot but is not installed in this snapshot. Its historical backup/archive data remains protected.",
+                    }
+                end
+
+                if #detail_rows == 0 then
+                    detail_rows[1] = {
+                        id = "none",
+                        title = "Snapshot Detail",
+                        button = "NO MEANINGFUL CHANGES",
+                        tooltip =
+                            "This snapshot recorded no stored-setting changes and no installed-mod roster additions/removals versus the previous verified snapshot.",
+                    }
+                end
+
+                local visible_limit = math.min(#detail_rows, 12)
+                for i = 1, visible_limit do
+                    local row = detail_rows[i]
+                    add_button(
+                        settings,
+                        category,
+                        "modshrine_ux_snapshot_detail_" .. row.id,
+                        row.title,
+                        row.button,
+                        row.tooltip .. " Read-only detail; clicking does not change anything.",
+                        function()
+                            guided_completed_notice(
+                                "Snapshot detail is read-only. No settings were changed."
+                            )
+                        end,
+                        nil,
+                        nil,
+                        mod._snapshot_details_is_visible
+                    )
+                end
+
+                if #detail_rows > visible_limit then
+                    add_button(
+                        settings,
+                        category,
+                        "modshrine_ux_snapshot_detail_overflow",
+                        "Additional Snapshot Changes",
+                        tostring(#detail_rows - visible_limit) .. " MORE - CHECK DETAILS",
+                        "The Mod Options summary is capped at 12 rows to stay readable. Click to write every latest-snapshot change detail to the console log.",
+                        function()
+                            mod.ui_check_status()
+                        end,
+                        nil,
+                        nil,
+                        mod._snapshot_details_is_visible
+                    )
+                end
+            end
+        end
 
         -- ---------------------------------------------------------------
         -- ALWAYS-VISIBLE GUIDED CHECKLIST
@@ -5429,7 +5552,7 @@ if dmf and dmf.create_mod_options_settings then
                 "LOCKED - COMPLETE STEP 2",
                 "Step 3 becomes available after Known Good exists. After completing Step 2, exit Mod Options to the Mourningstar, then reopen ModShrine.",
                 function()
-                    notify(
+                    core.notify(
                         "ModShrine: complete Step 2, then exit Mod Options to the Mourningstar and reopen ModShrine to continue."
                     )
                 end
@@ -5507,7 +5630,7 @@ if dmf and dmf.create_mod_options_settings then
                 category,
                 "modshrine_ux_step4_pending",
                 "4. Restore Known Good",
-                "PENDING - APPLIES AFTER EXIT",
+                "RESTORE STAGED - APPLIES AFTER EXIT",
                 "Step 4 is armed. Live settings are not replaced while Darktide is running. The hidden watcher applies the staged restore only after Darktide fully exits.",
                 function()
                     guided_completed_notice(
@@ -5541,8 +5664,8 @@ if dmf and dmf.create_mod_options_settings then
                 category,
                 "modshrine_ux_step4_restore",
                 "4. Restore Known Good",
-                "STAGE KNOWN GOOD RESTORE",
-                "Step 4 is unlocked because Step 3 Preview validated this exact configuration. Creates an emergency pre-restore backup, stages a verified merge, and applies it only after Darktide fully exits.",
+                "STAGE RESTORE - APPLIES AFTER EXIT",
+                "This is a real restore action. Holding the button creates an emergency pre-restore backup, stages a verified Known Good merge, and arms it to apply only after Darktide fully exits.",
                 function()
                     mod.ui_safe_restore()
                 end,
@@ -5575,20 +5698,21 @@ if dmf and dmf.create_mod_options_settings then
         -- Missing/retired rows exist only when the roster actually needs it.
         -- ---------------------------------------------------------------
         if mod:get("show_missing_mod_rows") ~= false and state then
-            local missing = sorted_names_from_map(state.missing_active)
-            local retired = sorted_names_from_map(state.retired)
+            local missing = core.sorted_names_from_map(state.missing_active)
+            local retired = core.sorted_names_from_map(state.retired)
 
             for i = 1, math.min(#missing, MAX_DYNAMIC_ROSTER_ROWS) do
                 local name = missing[i]
+                local display_name = friendly_mod_name(name)
                 local setting_id =
-                    "modshrine_attention_retire_" .. hash_string(lower(name))
+                    "modshrine_attention_retire_" .. core.hash_string(core.lower(name))
 
                 add_button(
                     settings,
                     category,
                     setting_id,
-                    "Missing Mod Archived: " .. name,
-                    "RETIRE " .. string.upper(name),
+                    "Missing Mod Archived: " .. display_name,
+                    "RETIRE " .. string.upper(display_name),
                     "This mod is currently missing and its settings archive is already preserved. Do nothing if it may return. Hold RETIRE only if you want ModShrine to stop flagging its absence. Historical backups and archived settings are NOT deleted.",
                     function()
                         set_retired(name, true)
@@ -5600,14 +5724,15 @@ if dmf and dmf.create_mod_options_settings then
 
             for i = 1, math.min(#retired, MAX_DYNAMIC_ROSTER_ROWS) do
                 local name = retired[i]
+                local display_name = friendly_mod_name(name)
                 local setting_id =
-                    "modshrine_attention_unretire_" .. hash_string(lower(name))
+                    "modshrine_attention_unretire_" .. core.hash_string(core.lower(name))
 
                 add_button(
                     settings,
                     category,
                     setting_id,
-                    "Archived / Retired Mod: " .. name,
+                    "Archived / Retired Mod: " .. display_name,
                     "RESTORE TRACKING",
                     "Resume treating this mod as part of the remembered roster. Its archived settings remained preserved while retired.",
                     function()
@@ -5618,13 +5743,13 @@ if dmf and dmf.create_mod_options_settings then
                 )
 
                 local forget_setting_id =
-                    "modshrine_attention_forget_" .. hash_string(lower(name))
+                    "modshrine_attention_forget_" .. core.hash_string(core.lower(name))
 
                 add_button(
                     settings,
                     category,
                     forget_setting_id,
-                    "Forget Retired Mod: " .. name,
+                    "Forget Retired Mod: " .. display_name,
                     "FORGET TRACKING",
                     "Hold to stop tracking this obsolete retired mod ID. It will disappear from missing/retired workflow rows and restore missing-target counts. Live DMF settings are not deleted, and historical snapshots plus the existing per-mod archive are preserved. If this exact mod ID is installed again later, ModShrine automatically resumes tracking it.",
                     function()

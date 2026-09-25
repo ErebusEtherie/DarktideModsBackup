@@ -9,10 +9,9 @@ local C = mod:core(mod.editor_constants, "hud/editor/constants")
 local PanelHeader = mod:core(mod.panel_header_component, "hud/editor/elements/panel/panel_header")
 local PanelBody = mod:core(mod.panel_body_component, "hud/editor/elements/panel/panel_body")
 local PanelToolbar = mod:core(mod.panel_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_toolbar")
-local PanelTopToolbar = mod:core(mod.panel_top_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_top_toolbar")
+local PanelTopToolbar =
+	mod:core(mod.panel_top_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_top_toolbar")
 local Row = mod:core(mod.row_component, "hud/editor/elements/row/row")
-local DarktideCanvasRow = mod:core(mod.darktide_canvas_row_component, "hud/editor/elements/row/darktide_canvas_row")
-local CanvasRow = mod:core(mod.canvas_row_component, "hud/editor/elements/row/canvas_row")
 local BlockRow = mod:core(mod.block_row_component, "hud/editor/elements/row/block_row")
 local NodeRow = mod:core(mod.node_row_component, "hud/editor/elements/row/node_row")
 local FolderRow = mod:core(mod.folder_row_component, "hud/editor/elements/row/folder_row")
@@ -23,6 +22,7 @@ local COLOR = C.COLOR
 local ROW_H = Row.ROW_H 
 local ROW_INDENT = Row.ROW_INDENT 
 local MAX_VISIBLE = 24 
+local MIN_ROWS = 4 
 local EMPTY = {} 
 local SCROLLBAR_W = 3
 
@@ -56,8 +56,6 @@ end
 function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 	local rows = {}
 	local bin_open = folders and folders.bin_open
-	rows[#rows + 1] = { kind = "darktide" }
-	rows[#rows + 1] = { kind = "canvas" }
 
 	local folder_collapsed = folders and folders.collapsed
 	local function collapsed_folder(name)
@@ -136,6 +134,11 @@ function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 	if order and #order > 0 then
 		rows[#rows + 1] = { kind = "slot", folder = nil, root = true, empty = #root == 0 }
 	end
+
+	for _ = #rows + 1, MIN_ROWS do
+		rows[#rows + 1] = { kind = "pad" }
+	end
+
 	local trash = folders and folders.trash
 	if trash then
 		emit_folder(trash)
@@ -176,9 +179,16 @@ function BlocksPanel.body_region(panel, row_count, py, scroll)
 	return "toolbar", nil
 end
 
+local mod_name = mod.blocks_panel_mod_headline
+local HEADING_FONT = mod.dl.fonts.validated("mono_tide_bold")
+
 function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 	PanelBody.draw(d, panel, height, z, { color = { 255, 60, 60, 60 } })
-	PanelHeader.draw(d, panel, z, dragging)
+	PanelHeader.draw(d, panel, z, dragging, {
+		title_right = mod_name,
+		title_right_color = { 150, 255, 255, 255 },
+		title_right_font = HEADING_FONT,
+	})
 
 	local body_z = z + 1
 	local x, y, w = panel.x, panel.y, panel.w
@@ -192,8 +202,17 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 		all_collapsed = ctx.all_collapsed,
 		on_collapse_all = ctx.on_collapse_all,
 		on_open_library = ctx.on_open_library,
+		on_open_ide = ctx.on_open_ide,
+		has_scripts = ctx.has_scripts,
+		script_errors = ctx.script_errors,
 		hide_hidden = ctx.hide_hidden,
 		on_hide_hidden = ctx.on_hide_hidden,
+		on_toggle_grid = ctx.on_toggle_grid,
+		select_darktide_canvas = ctx.select_darktide_canvas,
+
+		show_raw_row_names = ctx.show_raw_row_names,
+		dt_canvas_active = ctx.sel_darktide == true,
+		on_toggle_raw_row_names = ctx.on_toggle_raw_row_names,
 	})
 
 	for vis = 1, visible do
@@ -203,11 +222,7 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 			local ry = top + (vis - 1) * ROW_H
 			local block = ctx.blocks[r.bi]
 
-			if r.kind == "darktide" then
-				DarktideCanvasRow.draw(d, x, ry, w, body_z, ctx.sel_darktide == true, ctx.hover_row == idx)
-			elseif r.kind == "canvas" then
-				CanvasRow.draw(d, x, ry, w, body_z, ctx.sel_canvas == true, ctx.hover_row == idx)
-			elseif r.kind == "folder" then
+			if r.kind == "folder" then
 
 				local folder = r.folder
 				FolderRow.draw(
@@ -225,7 +240,7 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					ctx.is_folder_collapsed and ctx.is_folder_collapsed(folder),
 					ctx.rename_row == idx
 				)
-			elseif r.kind == "slot" then
+			elseif r.kind == "slot" or r.kind == "pad" then
 
 				BlankFolderRow.draw(d, x, ry, w, body_z, r.empty, r.root)
 			elseif r.kind == "bin" then
@@ -258,7 +273,8 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					)
 				end
 			elseif r.kind == "block" then
-				local selected = ctx.sel_block == r.bi and ctx.sel_node == nil
+				local selected = ctx.in_selection and ctx.in_selection(r.bi, nil)
+					or (ctx.sel_block == r.bi and ctx.sel_node == nil)
 				if block then
 					local bi = r.bi
 					local on_toggle = ctx.on_toggle_visible
@@ -286,6 +302,7 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 						editing,
 						row_error(block, nil),
 						ctx.hide_hidden,
+						ctx.show_raw_row_names,
 
 						ctx.is_hidden ~= nil and ctx.is_hidden(block) or false,
 						(r.depth or 0) * ROW_INDENT,
@@ -294,7 +311,8 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 				end
 			else
 
-				local selected = ctx.sel_block == r.bi and ctx.sel_node == r.ni
+				local selected = ctx.in_selection and ctx.in_selection(r.bi, r.ni)
+					or (ctx.sel_block == r.bi and ctx.sel_node == r.ni)
 				local node = block and block.nodes[r.ni]
 				local next_r = rows[idx + 1]
 
@@ -326,7 +344,8 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 						editing,
 						row_error(block, node),
 						(r.depth or 1) * ROW_INDENT,
-						r.trunks
+						r.trunks,
+						ctx.show_raw_row_names
 					)
 				end
 			end

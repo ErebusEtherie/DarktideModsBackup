@@ -15,21 +15,14 @@ local ProgressionCache = mod:core(mod.hud_studio_progression_cache, "sources/pla
 local Field = {
 	fields = {
 		profile = {
-			name = DataTypes.field("string", "[string|nil] character name of player in this slot"),
-			syn_display_name = DataTypes.field(
-				"string",
-				"[string|nil] character name with State Your Name's formatting; falls back to the plain name when that mod is switched off or has not captured this player yet, and to a notice when it is not installed at all"
-			),
-			tl_display_name = DataTypes.field(
-				"string",
-				"[string|nil] character name with True Level's level suffix, formatted per the user's True Level settings; falls back to the plain name when that mod is switched off or has not cached this character yet, and to a notice when it is not installed at all"
-			),
-
+			name = DataTypes.field("string", "character name of player in this slot"),
+			syn_display_name = DataTypes.field("string", "character name with State Your Name's formatting"),
+			tl_display_name = DataTypes.field("string", "character name with True Level's level suffix"),
 			level = DataTypes.field("integer", "[0..30|nil] character level, clamped at the level cap"),
-			total_level = DataTypes.field("integer", "[0..n|nil] character level including levels earned past the cap"),
-			extra_levels = DataTypes.field("integer", "[0..n|nil] levels earned past the level cap"),
-			prestige = DataTypes.field("integer", "[0..n|nil] number of times total XP covers the entire level track"),
-			havoc_rank = DataTypes.field("integer", "[0..n|nil] highest Havoc rank reached in the current cadence"),
+			total_level = DataTypes.field("integer", "character level including levels earned past the cap"),
+			extra_levels = DataTypes.field("integer", "levels earned past the level cap"),
+			prestige = DataTypes.field("integer", "number of times total XP covers the entire level track"),
+			havoc_rank = DataTypes.field("integer", "[0..40] highest Havoc rank reached in the current cadence"),
 		},
 	},
 	sections = {

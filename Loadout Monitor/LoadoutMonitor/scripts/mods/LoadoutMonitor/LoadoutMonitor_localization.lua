@@ -1,10 +1,24 @@
 local mod = get_mod("LoadoutMonitor")
 local locr = {}
-local lid = Managers and Managers.localization and Managers.localization:language() or mod:get("user_lid") or "en"
+mod.lid = Managers and Managers.localization and Managers.localization:language() or Application.user_setting("language_id") or "en"
+local lid = mod.lid
 local default_lid_order = {"en","zh-cn"}
 local _io = Mods.lua.io
-mod.color_text = function(R,G,B,text)
-	return string.format("{#color(%s,%s,%s)}%s{#reset()}",R,G,B,text)
+mod.domodfile = function(name,folder)
+	local file = folder and folder..name or name
+	return mod:io_dofile("LoadoutMonitor/scripts/mods/LoadoutMonitor/"..file)
+end
+mod.datalookup = mod.domodfile("LoadoutMonitor_lookup")
+local datalookup = mod.datalookup
+mod.color_text = function(R,G,B,text,alpha)
+	if alpha then
+		return string.format("{#color(%s,%s,%s,%s)}%s{#reset()}",R,G,B,alpha,text)
+	else
+		return string.format("{#color(%s,%s,%s)}%s{#reset()}",R,G,B,text)
+	end
+end
+mod.tcolor_text = function(RGB,text)
+	return mod.color_text(RGB[2],RGB[3],RGB[4],text,RGB[1])
 end
 local dnt = function(text,R,G,B)
 	local L_text = Localize(text)
@@ -42,10 +56,10 @@ locr = {
 	mod_description = {
 		en = generate_notable_talents_description("Notable talents"),
 		["zh-cn"] = generate_notable_talents_description("特别天赋"),
-		},
+	},
 	lobby_exhibition = {
 		en = "In lobby",
-		["zh-cn"] = "在准备大厅中",
+		["zh-cn"] = "准备大厅",
 	},
 	lobby_exhibition_weapons = {
 		en = "Display weapons",
@@ -555,17 +569,8 @@ locr = {
 		["zh-cn"] = "基石",
 	},
 	player_feats_display_type = {
-		en = "Display type",
-		["zh-cn"] = "显示方式",
-	},
-	
-
-	user_custom_feats_abbreviation_description = {
-		en = "1:Ability   2:Blitz   3:Aura   4:Keystone",
-		["zh-cn"] = "1：技能   2：闪击   3：光环   4：基石",		
-	},
-	lobby_log_debug = {
-		en = "Debug:lobby",
+		en = "Talent display mode",
+		["zh-cn"] = "天赋显示方式",
 	},
 }
 for i = 1,4 do
@@ -574,120 +579,135 @@ for i = 1,4 do
 		["zh-cn"] = "槽位："..tostring(i),
 	}
 end
+local common = {
+	in_game_group = {"In Game","游戏中"},
+	in_hub_group = {"In Mourningstar","哀星号"},
+	setting_display_feats = {"Talents","天赋"},
+	tooltip_expandcollapseswitch = {"Expand / Collapse options","展开 / 折叠 设置"},
+	custom_char_Ability = {"Ability","技能"},
+	custom_char_Blitz = {"Blitz","闪击"},
+	custom_char_Aura = {"Aura","光环"},
+	custom_char_Keystone = {"Keystone","基石"},
+	custom_char_Keystone_dog = {"Dog","狗"},
+	setting_reset = {"Reset","重置"},
+	id_reset_abb = {"Reset abbreviations","重置指代字符"},
+	display_feat_order = {"Display feats order","显示天赋顺序"},
+	tooltip_display_feat_order = {"Auto-hide when feat slot settings are set to default","天赋槽位均为默认设定时自动隐藏"},
+}
 local def_abb = {
 	--veteran
-	veteran_combat_ability_elite_and_special_outlines = {"ES","刽",},
-	veteran_combat_ability_stagger_nearby_enemies = {"VoC","令",},
-	veteran_invisibility_on_combat_ability = {"Inf","渗",},
+	veteran_combat_ability_elite_and_special_outlines = {"ES","高亮",},
+	veteran_combat_ability_stagger_nearby_enemies = {"VoC","战吼",},
+	veteran_invisibility_on_combat_ability = {"Inf","渗透",},
 	
-	veteran_grenade_apply_bleed = {"F","碎",},
-	veteran_krak_grenade = {"K","穿",},
-	veteran_smoke_grenade = {"S","烟",},
+	veteran_grenade_apply_bleed = {"F","破片",},
+	veteran_krak_grenade = {"K","穿甲",},
+	veteran_smoke_grenade = {"S","烟雾",},
 	
-	veteran_aura_gain_ammo_on_elite_kill_improved = {"Amo","回",},
-	veteran_increased_damage_coherency = {"Dmg","伤",},
-	veteran_movement_speed_coherency = {"Spe","速",},
+	veteran_aura_gain_ammo_on_elite_kill_improved = {"Amo","回弹",},
+	veteran_increased_damage_coherency = {"Dmg","伤害",},
+	veteran_movement_speed_coherency = {"Spe","速度",},
 	
-	veteran_snipers_focus = {"MF","专",},
-	veteran_improved_tag = {"FT","聚",},
-	veteran_weapon_switch_passive = {"WS","武",},
+	veteran_snipers_focus = {"MF","专注",},
+	veteran_improved_tag = {"FT","聚焦",},
+	veteran_weapon_switch_passive = {"WS","武器",},
 	--zealot
-	zealot_attack_speed_post_ability = {"FF","冲",},
-	zealot_bolstering_prayer = {"CSF","祷",},
-	zealot_stealth = {"Sf","隐",},
+	zealot_attack_speed_post_ability = {"FF","冲锋",},
+	zealot_bolstering_prayer = {"CSF","祷告",},
+	zealot_stealth = {"Sf","隐身",},
 	
-	zealot_improved_stun_grenade = {"S","晕",},
-	zealot_flame_grenade = {"I","燃",},
-	zealot_throwing_knives = {"B","刃",},
+	zealot_improved_stun_grenade = {"S","晕眩",},
+	zealot_flame_grenade = {"I","燃烧",},
+	zealot_throwing_knives = {"B","飞刀",},
 	
-	zealot_toughness_damage_reduction_coherency_improved = {"Bene","赐",},
-	zealot_corruption_healing_coherency_improved = {"BoP","纯",},
-	zealot_always_in_coherency = {"Z","孤",},
+	zealot_toughness_damage_reduction_coherency_improved = {"Bene","赐福",},
+	zealot_corruption_healing_coherency_improved = {"BoP","信标",},
+	zealot_always_in_coherency = {"Z","孤狼",},
 	zealot_stamina_cost_multiplier_aura = {"L","狂",},
 	
-	zealot_fanatic_rage = {"BP","炽",},
-	zealot_martyrdom = {"M","殉",},
-	zealot_quickness_passive = {"IJ","审",},
+	zealot_fanatic_rage = {"BP","炽热",},
+	zealot_martyrdom = {"M","殉道",},
+	zealot_quickness_passive = {"IJ","势能",},
 	--psyker
-	psyker_shout_vent_warp_charge = {"VS","啸",},
-	psyker_combat_ability_force_field = {"TS","盾",},
-	psyker_combat_ability_stance = {"SG","凝",},
+	psyker_shout_vent_warp_charge = {"VS","尖啸",},
+	psyker_combat_ability_force_field = {"TS","护盾",},
+	psyker_combat_ability_stance = {"SG","占卜",},
 	
-	psyker_brain_burst_improved = {"B","脑",},
-	psyker_grenade_chain_lightning = {"S","电",},
-	psyker_grenade_throwing_knives = {"A","袭",},
+	psyker_brain_burst_improved = {"B","脑爆",},
+	psyker_grenade_chain_lightning = {"S","电手",},
+	psyker_grenade_throwing_knives = {"A","强袭",},
 	
-	psyker_aura_damage_vs_elites = {"KP","伤",},
-	psyker_cooldown_aura_improved = {"SP","回",},
-	psyker_aura_crit_chance_aura = {"Pr","暴",},
+	psyker_aura_damage_vs_elites = {"KP","伤害",},
+	psyker_cooldown_aura_improved = {"SP","冷却",},
+	psyker_aura_crit_chance_aura = {"Pr","暴击",},
 	
-	psyker_passive_souls_from_elite_kills = {"WP","虹",},
-	psyker_empowered_ability = {"EP","强",},
-	psyker_new_mark_passive = {"DD","命",},
+	psyker_passive_souls_from_elite_kills = {"WP","虹吸",},
+	psyker_empowered_ability = {"EP","强效",},
+	psyker_new_mark_passive = {"DD","命运",},
 	--ogryn
-	ogryn_longer_charge = {"I","冲",},
-	ogryn_taunt_shout = {"L","护",},
-	ogryn_special_ammo = {"P","弹",},
+	ogryn_longer_charge = {"I","冲锋",},
+	ogryn_taunt_shout = {"L","嘲讽",},
+	ogryn_special_ammo = {"P","弹幕",},
 	
-	ogryn_grenade_friend_rock = {"BR","石",},
-	ogryn_grenade_frag = {"FG","雷",},
-	ogryn_box_explodes = {"BA","盒",},
+	ogryn_grenade_friend_rock = {"BR","石头",},
+	ogryn_grenade_frag = {"FG","核弹",},
+	ogryn_box_explodes = {"BA","盒子",},
 	
-	ogryn_melee_damage_coherency_improved = {"B","伤",},
-	ogryn_toughness_regen_aura = {"S","韧",},
-	ogryn_damage_vs_suppressed_coherency = {"C","压",},
+	ogryn_melee_damage_coherency_improved = {"B","伤害",},
+	ogryn_toughness_regen_aura = {"S","韧性",},
+	ogryn_damage_vs_suppressed_coherency = {"C","压制",},
 	
-	ogryn_passive_heavy_hitter = {"HH","重",},
-	ogryn_carapace_armor = {"FNP","痛",},
-	ogryn_leadbelcher_no_ammo_chance = {"BLO","覆",},
+	ogryn_passive_heavy_hitter = {"HH","重击",},
+	ogryn_carapace_armor = {"FNP","麻木",},
+	ogryn_leadbelcher_no_ammo_chance = {"BLO","幸运",},
 	--adamant
-	adamant_stance = {"CS","惩",},
-	adamant_area_buff_drone_improved = {"NA","谕",},
-	adamant_charge = {"BL","突",},
+	adamant_stance = {"CS","惩戒",},
+	adamant_area_buff_drone_improved = {"NA","天鹰",},
+	adamant_charge = {"BL","突破",},
 	
-	adamant_whistle = {"RD","引",},
-	adamant_shock_mine = {"SM","电",},
-	adamant_grenade_improved = {"AG","雷",},
+	adamant_whistle = {"RD","引爆",},
+	adamant_shock_mine = {"SM","电击",},
+	adamant_grenade_improved = {"AG","手雷",},
 	
-	adamant_companion_coherency = {"PoS","协",},
-	adamant_reload_speed_aura = {"RE","效",},
-	adamant_damage_vs_staggered_aura = {"BD","压",},
+	adamant_companion_coherency = {"PoS","协同",},
+	adamant_reload_speed_aura = {"RE","装填",},
+	adamant_damage_vs_staggered_aura = {"BD","踉跄",},
 	
-	adamant_execution_order = {"EO","处",},
-	adamant_terminus_warrant = {"TW","终",},
-	adamant_forceful = {"F","力",},
+	adamant_execution_order = {"EO","处决",},
+	adamant_terminus_warrant = {"TW","最终",},
+	adamant_forceful = {"F","力量",},
 
-	adamant_companion_focus_elite = {"UB","野",},
-	adamant_disable_companion = {"LW","独",},
-	adamant_companion_focus_ranged = {"GGM","追",},
+	adamant_companion_focus_elite = {"UB","精英",},
+	adamant_disable_companion = {"LW","独狼",},
+	adamant_companion_focus_ranged = {"GGM","远程",},
 	--broker
-	broker_ability_focus_improved = {"Desp","亡",},
-	broker_ability_punk_rage = {"Ram","怒",},
-	broker_ability_stimm_field = {"Sup","箱",},
+	broker_ability_focus_improved = {"Desp","亡命",},
+	broker_ability_punk_rage = {"Ram","怒火",},
+	broker_ability_stimm_field = {"Sup","箱子",},
 	 
-	broker_blitz_flash_grenade_improved = {"BO","熄",},
-	broker_blitz_missile_launcher = {"RPG","爆",},
-	broker_blitz_tox_grenade = {"CG","化",},
+	broker_blitz_flash_grenade_improved = {"BO","瞎眼",},
+	broker_blitz_missile_launcher = {"RPG","火箭",},
+	broker_blitz_tox_grenade = {"CG","毒雷",},
 	
-	broker_aura_gunslinger_improved = {"Gun","枪",},
-	broker_coherency_melee_damage = {"Ruf","恶",},
-	broker_coherency_anarchist = {"Anar","叛",},
+	broker_aura_gunslinger_improved = {"Gun","弹药",},
+	broker_coherency_melee_damage = {"Ruf","伤害",},
+	broker_coherency_anarchist = {"Anar","暴击",},
 
-	broker_keystone_vultures_mark_on_kill = {"VM","掠",},
-	broker_keystone_adrenaline_junkie = {"AF","肾",},
-	broker_keystone_chemical_dependency = {"CD","化",},
+	broker_keystone_vultures_mark_on_kill = {"VM","印记",},
+	broker_keystone_adrenaline_junkie = {"AF","激素",},
+	broker_keystone_chemical_dependency = {"CD","依赖",},
 	--cryptic
-	cryptic_chordclaw = {"Claw","爪",},
+	cryptic_chordclaw = {"Claw","爪击",},
 	cryptic_discharge = {"VE","电流",},
-	cryptic_precision_stance = {"ACD","高级",},
+	cryptic_precision_stance = {"ACD","自瞄",},
 	
 	cryptic_servo_skull_improved = {"S","头骨",},
 	cryptic_grenade_ability_arc_grenade = {"Arc","电弧"},
 	cryptic_grenade_ability_force_field = {"IRE","折射"},
 	
-	cryptic_coherency_regen_aura_improved = {"Res","振",},
-	cryptic_aura_weapon_improved = {"FRC","裂",},
-	cryptic_ammo_aura = {"AD","弹",},
+	cryptic_coherency_regen_aura_improved = {"Res","韧性",},
+	cryptic_aura_weapon_improved = {"FRC","劈裂",},
+	cryptic_ammo_aura = {"AD","弹药",},
 	
 	cryptic_redline = {"RC","红线",},
 	cryptic_dissector = {"FP","剥皮",},
@@ -699,9 +719,35 @@ local highlights = {
 	veteran_combat_ability_revive_nearby_allies = {"Rv","活"},
 	cryptic_servo_skull_inject_ally = {"MS","疗"},
 }
+
+local groupfinder = {
+	groupfinder_request = {"Group finder", "组队查找"},
+	setting_name_font_size = {"Name font size","名称字体大小"},
+	groupfinder_request_toggle = {"Toggle", "开关"},
+	groupfinder_request_talent = {"Talent", "天赋"},
+	groupfinder_request_weapon = {"Weapon", "武器"},
+	setting_weapon_font_size = {"Weapon font size","武器字体大小"},
+	setting_weapon_spacing = {"Weapon spacing", "武器行距"},
+	setting_pt_font_size = {"P&B font size","专长祝福字体大小"},
+	setting_blessing_gap = {"X:Blessing", "祝福距离"},
+	setting_perk_gap = {"X:Perk", "专长距离"},
+	groupfinder_perk_rule = {"Display perk by", "专长显示方式"},
+	groupfinder_trait_rule = {"Display blessing by", "祝福显示方式"},
+	setting_line_spacing = {"Line spacing", "行距"},
+}
+local FI = {
+	FI_crate_toggle = {"FI crate","临场发挥箱"},
+	FI_color = {"Crate color","箱子图标颜色"},
+}
 generate_translation(def_abb,"def_","",default_lid_order)
 generate_translation(highlights,"highlight_","",default_lid_order)
-
+generate_translation(groupfinder,"","",default_lid_order)
+generate_translation(common,nil,nil,default_lid_order)
+generate_translation(FI,nil,nil,default_lid_order)
+for _,class in pairs(datalookup.class_index) do
+	locr["game_class_name_"..class] = locr["game_class_name_"..class] or {}
+	locr["game_class_name_"..class][lid] = Localize("loc_class_"..class.."_name")
+end
 if lid and type(lid) == "string" then
 	local _mod_directory = "./../mods/"
 	local my_lid = "LoadoutMonitor/scripts/mods/LoadoutMonitor/LoadoutMonitor_localization_" .. lid

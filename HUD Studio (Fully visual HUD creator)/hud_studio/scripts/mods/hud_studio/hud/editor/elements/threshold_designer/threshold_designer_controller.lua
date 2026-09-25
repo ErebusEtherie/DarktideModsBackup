@@ -15,22 +15,32 @@ local Dropdown = mod:core(mod.hud_studio_dropdown_component, "hud/editor/element
 local Rgba = mod:core(mod.hud_studio_rgba_component, "hud/editor/elements/field/rgba")
 local Checklist = mod:core(mod.hud_studio_checklist_component, "hud/editor/elements/field/checklist")
 local Checkbox = mod:core(mod.hud_studio_checkbox_component, "hud/editor/elements/field/checkbox")
+local ConditionBuilder =
+	mod:core(mod.hud_studio_condition_builder, "hud/editor/elements/condition_builder/condition_builder")
 local C = mod:core(mod.editor_constants, "hud/editor/constants")
 local Format = mod:core(mod.editor_format, "hud/editor/format")
+
+local NUMERIC_PAYLOAD = { step = 0.05, min = 0, max = 1, decimals = 2 }
 
 ---@class TdController
 local TdController = {}
 
+---@param spec table|nil
 ---@return table|nil spec
-function TdController.spec(node, field)
+function TdController.spec(node, field, spec)
+	if spec then
+		return spec
+	end
 	return node and NodeForm.threshold_spec(node, field)
 end
 
 local function ensure_rows(spec, i)
 	local list = spec.list
+	local payload = Thresholds.payload(spec)
 	for j = 1, i do
 		if not list[j] then
-			list[j] = { pct = 0, color = table.clone(Thresholds.DEFAULT_COLOR) }
+			local default = payload.default
+			list[j] = { pct = 0, [payload.key] = (type(default) == "table") and table.clone(default) or default }
 		end
 	end
 	return list[i]
@@ -61,8 +71,12 @@ function TdController.set_pct(spec, i, n)
 	entry.pct = n
 end
 
+function TdController.set_payload(spec, i, value)
+	ensure_rows(spec, i)[Thresholds.payload(spec).key] = value
+end
+
 function TdController.set_color(spec, i, color)
-	ensure_rows(spec, i).color = color
+	TdController.set_payload(spec, i, color)
 end
 
 ---@return table ctrl
@@ -98,36 +112,70 @@ function TdController.bool_label_ctrl(i)
 end
 
 ---@param always_default boolean?
+---@param token string?           focus key for the numeric shape (see TextField); unused by rgba
 ---@return table ctrl
-function TdController.value_ctrl(spec, i, always_default)
+function TdController.value_ctrl(spec, i, always_default, token)
+	local payload = Thresholds.payload(spec)
+	local key = payload.key
+	local shows_default = always_default or i == 1
+
+	if key == "number" then
+		return {
+			kind = "numeric",
+			token = token,
+			step = NUMERIC_PAYLOAD.step,
+			min = NUMERIC_PAYLOAD.min,
+			max = NUMERIC_PAYLOAD.max,
+			decimals = NUMERIC_PAYLOAD.decimals,
+			get = function()
+				local e = row_at(spec, i)
+				local held = e and e[key]
+				if held ~= nil then
+					return held
+				end
+
+				return payload.default
+			end,
+			set = function(v)
+				TdController.set_payload(spec, i, v)
+			end,
+		}
+	end
+
 	return {
 		kind = "rgba",
 		get = function()
 			local e = row_at(spec, i)
-			return (e and e.color) or ((always_default or i == 1) and Thresholds.DEFAULT_COLOR or nil)
+			return (e and e[key]) or (shows_default and payload.default or nil)
 		end,
 		set = function(c)
-			TdController.set_color(spec, i, c)
+			TdController.set_payload(spec, i, c)
 		end,
 	}
 end
 
-function TdController.ctrls(cache, node, field, spec, row_count)
+function TdController.ctrls(cache, node, field, spec, row_count, node_type, prefix)
 	local scale = NodeForm.threshold_scale(spec)
-	if cache.node ~= node or cache.field ~= field or cache.scale_mode ~= scale then
-		cache.node, cache.field, cache.scale_mode = node, field, scale
+	local mirrored = NodeForm.threshold_uses_mirror(spec)
+	if cache.spec ~= spec or cache.field ~= field or cache.scale_mode ~= scale or cache.mirrored ~= mirrored then
+		cache.spec, cache.field, cache.scale_mode, cache.mirrored = spec, field, scale, mirrored
+		cache.node = node
 		cache.pct = {}
 		cache.value = {}
 		cache.current = nil
 		cache.max = nil
 		cache.scale = nil
+		cache.ratio = nil
 	end
-	cache.scale = cache.scale or NodeForm.threshold_scale_control(node, field)
+	cache.scale = cache.scale or NodeForm.threshold_scale_control(node, field, spec)
+
+	cache.ratio = cache.ratio or NodeForm.threshold_ratio_control(node, node_type, spec)
 	local boolean_scale = scale == "boolean"
 	for i = 1, row_count do
 		cache.pct[i] = cache.pct[i]
 			or (boolean_scale and TdController.bool_label_ctrl(i) or TdController.pct_ctrl(spec, i))
-		cache.value[i] = cache.value[i] or TdController.value_ctrl(spec, i, boolean_scale)
+		cache.value[i] = cache.value[i]
+			or TdController.value_ctrl(spec, i, boolean_scale, prefix .. "/value/" .. i)
 	end
 	return cache
 end
@@ -141,6 +189,9 @@ local function control_parts(kind, r)
 		return TextInput.parts(r.x, r.y, r.w, r.h)
 	elseif kind == "checkbox" then
 		return Checkbox.parts(r.x, r.y, r.w, r.h)
+	elseif kind == "conditions" then
+
+		return ConditionBuilder.field_parts(r.x, r.y, r.w, r.h)
 	elseif kind == "button" then
 		return { box = { x = r.x, y = r.y, w = r.w, h = r.h } }
 	end
@@ -178,10 +229,17 @@ local function ratio_stacks(node, node_type, field, spec, prefix, panel, y, cach
 				{ label = mod:localize("field_label_current"), mode = mirror_ctrl(node, mirror.current), controls = {} }
 			cache.max = { label = mod:localize("field_label_max"), mode = mirror_ctrl(node, mirror.max), controls = {} }
 		else
-			cache.current =
-				NodeForm.threshold_input_group(node, prefix, field, "current", mod:localize("field_label_current"))
+			cache.current = NodeForm.threshold_input_group(
+				node,
+				prefix,
+				field,
+				"current",
+				mod:localize("field_label_current"),
+				spec
+			)
 
-			cache.max = NodeForm.threshold_input_group(node, prefix, field, "max", mod:localize("field_label_max"))
+			cache.max =
+				NodeForm.threshold_input_group(node, prefix, field, "max", mod:localize("field_label_max"), spec)
 		end
 	end
 
@@ -199,44 +257,68 @@ local function ratio_stacks(node, node_type, field, spec, prefix, panel, y, cach
 end
 
 ---@return table|nil lay { frame, title, bar, ratio, hint, scale, rows, items, labels, list }
-function TdController.layout(panel, node, field, cache)
-	local spec = TdController.spec(node, field)
+function TdController.layout(panel, node, field, cache, spec_override)
+	local spec = TdController.spec(node, field, spec_override)
 	if not spec then
 		return nil
 	end
-	local node_type = NodeTypes.get(node.type)
+
+	local node_type = node and node.type and NodeTypes.get(node.type)
 	local row_count = TdController.row_count(spec)
-	TdController.ctrls(cache, node, field, spec, row_count)
+
+	local prefix = "td/" .. tostring((node and (node.id or node.type)) or "block") .. "/" .. field
+	TdController.ctrls(cache, node, field, spec, row_count, node_type, prefix)
 
 	local scale = NodeForm.threshold_scale(spec)
 	local boolean_scale = scale == "boolean"
-	local prefix = "td/" .. tostring(node.id or node.type) .. "/" .. field
-	local ratio_items, ratio_labels, ratio_h, mirrored =
-		ratio_stacks(node, node_type, field, spec, prefix, panel, Layout.ratio_y(panel.y), cache, boolean_scale)
+	local bar_h = Layout.bar_h(Thresholds.payload(spec).bar)
+	local ratio_switch_h = cache.ratio and Checklist.LINE_H or 0
+	local ratio_items, ratio_labels, ratio_h, mirrored = ratio_stacks(
+		node,
+		node_type,
+		field,
+		spec,
+		prefix,
+		panel,
+		Layout.ratio_y(panel.y, bar_h, ratio_switch_h),
+		cache,
+		boolean_scale
+	)
 
 	local hint_h = mirrored and Layout.HINT_H or 0
-	local geo = Layout.layout(panel.x, panel.y, panel.w, row_count, ratio_h, hint_h, Checklist.LINE_H)
+	local geo = Layout.layout(panel.x, panel.y, panel.w, row_count, {
+		bar_h = bar_h,
+		ratio_h = ratio_h,
+		hint_h = hint_h,
+		ratio_switch_h = ratio_switch_h,
+		scale_h = Checklist.LINE_H,
+	})
 
 	local items = ratio_items
 
-	local scale_ctrl = cache.scale
-	if geo.scale and scale_ctrl then
+	local function add_switch(band, ctrl)
+		if not (band and ctrl) then
+			return
+		end
 		items[#items + 1] = {
 			t = "field",
-			ctrl = scale_ctrl,
-			parts = Layout.scale_parts(geo.scale.ctrl, scale_ctrl.items),
-			ctrl_rect = geo.scale.ctrl,
-			label_rect = { x = geo.scale.ctrl.x, y = geo.scale.ctrl.y, w = geo.scale.ctrl.w, h = 0 },
+			ctrl = ctrl,
+			parts = Layout.scale_parts(band.ctrl, ctrl.items),
+			ctrl_rect = band.ctrl,
+			label_rect = { x = band.ctrl.x, y = band.ctrl.y, w = band.ctrl.w, h = 0 },
 		}
 		ratio_labels[#ratio_labels + 1] = {
-			x = geo.scale.label.x,
-			y = geo.scale.label.y,
-			w = geo.scale.label.w,
-			h = geo.scale.label.h,
-			text = scale_ctrl.label,
+			x = band.label.x,
+			y = band.label.y,
+			w = band.label.w,
+			h = band.label.h,
+			text = ctrl.label,
 			group = true,
 		}
 	end
+
+	add_switch(geo.ratio_switch, cache.ratio)
+	add_switch(geo.scale, cache.scale)
 
 	for i = 1, #geo.rows do
 		local r = geo.rows[i]
@@ -250,10 +332,13 @@ function TdController.layout(panel, node, field, cache)
 			ctrl_rect = r.pct,
 			label_rect = { x = r.pct.x, y = r.pct.y, w = r.pct.w, h = 0 },
 		}
+		local value_ctrl = cache.value[i]
 		items[#items + 1] = {
 			t = "field",
-			ctrl = cache.value[i],
-			parts = Rgba.parts(r.value.x, r.value.y, r.value.w, r.value.h),
+			ctrl = value_ctrl,
+
+			parts = (value_ctrl.kind == "rgba") and Rgba.parts(r.value.x, r.value.y, r.value.w, r.value.h)
+				or control_parts(value_ctrl.kind, r.value),
 			ctrl_rect = r.value,
 			label_rect = { x = r.value.x, y = r.value.y, w = r.value.w, h = 0 },
 		}
@@ -264,6 +349,7 @@ function TdController.layout(panel, node, field, cache)
 	geo.hint_text = (hint_h > 0) and MIRROR_HINT or nil
 	geo.list = spec.list
 	geo.band_scale = scale
+	geo.spec = spec
 	return geo
 end
 

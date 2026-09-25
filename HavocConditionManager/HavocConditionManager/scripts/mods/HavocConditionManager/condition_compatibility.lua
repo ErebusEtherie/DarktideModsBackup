@@ -4,6 +4,12 @@ local MutatorManager = require("scripts/managers/mutator/mutator_manager")
 local GameModeExtensionHavoc = require("scripts/managers/game_mode/game_mode_extensions/game_mode_extension_havoc")
 local CircumstanceManager = require("scripts/managers/circumstance/circumstance_manager")
 local HealthStationSystem = require("scripts/extension_systems/health_station/health_station_system")
+local HazardPropSystem = require("scripts/extension_systems/hazard_prop/hazard_prop_system")
+mod:hook(HazardPropSystem,"_populate_hazard_props",function(fn,self)
+    local settings=mod.get_havoc_hazard_settings and mod.get_havoc_hazard_settings()
+    if settings then self._hazard_prop_settings=settings end
+    return fn(self)
+end)
 
 local function active_data()
     if not mod.has_local_gameplay_authority() then return end
@@ -41,11 +47,32 @@ mod:hook(MutatorManager, "_load_mutators", function(func, self, circumstance_nam
         for _, name in ipairs(template and template.mutators or {}) do
             if not seen[name] then
                 seen[name] = true
-                self:load_mutator_from_name(name)
+                local mutator = self:load_mutator_from_name(name)
+                local config = mutator and mutator._template
+                if self._is_server and config and config.class == "scripts/managers/mutator/mutators/mutator_stimmed_minions" then
+                    self._hcm_aggro_listeners = self._hcm_aggro_listeners or {}
+                    self._hcm_aggro_listeners[mutator] = Managers.event
+                end
             end
         end
     end
 end)
+
+-- Native StimmedMinions registers in init and unregisters only in destroy.
+-- MutatorManager.destroy only deactivates its children. Release the event
+-- owned by each instance we loaded, using its original event manager even
+-- after local authority has gone. Do not destroy other mutator resources here.
+local function release_condition_listeners(self)
+    if not self then return end
+    for mutator, events in pairs(self._hcm_aggro_listeners or {}) do
+        events:unregister(mutator, "minion_aggroed")
+    end
+    self._hcm_aggro_listeners = nil
+end
+mod:hook_safe(MutatorManager, "destroy", release_condition_listeners)
+mod.cleanup_condition_listeners = function()
+    release_condition_listeners(Managers.state and Managers.state.mutator)
+end
 
 local function add_pickups(destination, source)
     for key, value in pairs(source) do

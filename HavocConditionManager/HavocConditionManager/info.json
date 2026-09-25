@@ -1,8 +1,8 @@
 {
   "name": "Havoc Condition Manager",
-  "description": "Havoc, Auric and event conditions, compatible environments and native-capacity spawn multipliers.",
-  "version": "2.4.10",
-  "author": "GDS local project; based on Solo Play UI by deluxghost",
+  "description": "Configure SoloPlay and Realms conditions, enemy intensity and pacing. Automatically recycle eligible distant rear enemies and disengaged patrols through native systems. Optional Havoc Enemy Director provides precise template overrides.",
+  "version": "4.5.0",
+  "author": "IRONCROWY",
   "dependencies": {
     "required": [
       "SoloPlay"

@@ -5,60 +5,13 @@ if mod.hud_studio_node_form then
 	return mod.hud_studio_node_form
 end
 
-local Constants = mod:core(mod.editor_constants, "hud/editor/constants")
-local PANEL = Constants.PANEL
-
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
+local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
 local Session = mod:core(mod.hud_studio_session, "document/session")
-
-local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
-local Numeric = mod:core(mod.hud_studio_numeric_component, "hud/editor/elements/field/numeric")
-local Dropdown = mod:core(mod.hud_studio_dropdown_component, "hud/editor/elements/field/dropdown")
-local Checkbox = mod:core(mod.hud_studio_checkbox_component, "hud/editor/elements/field/checkbox")
-local Checklist = mod:core(mod.hud_studio_checklist_component, "hud/editor/elements/field/checklist")
-local ThresholdBar =
-	mod:core(mod.hud_studio_threshold_bar_component, "hud/editor/elements/threshold_designer/threshold_bar")
-local Rgba = mod:core(mod.hud_studio_rgba_component, "hud/editor/elements/field/rgba")
-
----@class FormControl : EditorDoc
----@field kind string          "text"|"numeric"|"dropdown"|"checkbox"|"rgba"|"button"|"readonly"|"note"
----@field label string|nil
----@field disabled boolean|nil  draws as normal but takes no input (mirrors a value owned elsewhere)
----@field text string|nil        button face text
----@field action string|nil      button semantic action the editor handles (e.g. "delete_node")
----@field tooltip string|nil     button: hover label, for a face too small to carry its wording
----@field trailing boolean|nil   laid on the previous control's line, pinned right at a fixed square width
----@field token string|nil      focus id for text/numeric entry (unique per node)
----@field get fun():any|nil
----@field set fun(v:any)|nil
----@field value fun():string|nil  readonly/note display text
----@field wrap boolean|nil       note: word-wrap the text to the column (help text) instead of one line
----@field options table[]|fun():table[]|nil  dropdown options, or a function returning them (cascading)
----@field step number|nil        numeric
----@field min number|nil
----@field max number|nil
----@field decimals number|nil
----@field right_column boolean|nil  plain row: laid out in the group right column (indented past the mode dropdown), so it reads as part of the group above it
----@field hidden fun():boolean|nil  layout skips the row/control while this returns true (dynamic show/hide)
----@field rebinds boolean|nil    set() changes a binding, so the host must recompile the block after
-
----@class FormGroup : EditorDoc
----@field group boolean          true (marks a group row for layout)
----@field field string
----@field label string
----@field mode FormControl    the left-column binding-mode dropdown
----@field controls FormControl[]  every possible right-column control (hidden-gated by mode)
----@field hidden fun():boolean|nil   whole-group hide (e.g. under the style-patch toggle)
-
----@class FormSection : EditorDoc
----@field key string
----@field title string
----@field flat boolean|nil       -- no collapsible header; rows sit at the panel root, always shown
----@field rows table[]           -- FormControl (plain row) or FormGroup
 
 ---@class NodeForm
 local NodeForm = {}
@@ -87,87 +40,76 @@ local function set_node_color(node, color)
 	style.color = color
 end
 
-local function style_number(node, prefix, field, label, opts)
+---@return FormHandle
+local function style_handle(node)
 	return {
-		kind = "numeric",
+		get = function()
+			return node.style
+		end,
+		ensure = function()
+			return ensure_style(node)
+		end,
+	}
+end
+
+---@return FormHandle
+local function values_handle(node)
+	return {
+		get = function()
+			return node.values
+		end,
+		ensure = function()
+			return ensure_values(node)
+		end,
+	}
+end
+
+local function style_number(node, prefix, field, label, opts)
+	return Rows.number(style_handle(node), field, {
 		label = label,
 		token = prefix .. "/style." .. field,
 		step = opts.step,
 		min = opts.min,
 		max = opts.max,
-		decimals = opts.decimals or 0,
-		get = function()
-			return (node.style and node.style[field]) or opts.default or 0
-		end,
-		set = function(v)
-			ensure_style(node)[field] = v
-		end,
-	}
+		decimals = opts.decimals,
+		default = opts.default,
+	})
 end
 
 local function value_number(node, prefix, field, label, opts)
-	return {
-		kind = "numeric",
+	return Rows.number(values_handle(node), field, {
 		label = label,
 		token = prefix .. "/value." .. field,
 		step = opts.step or 1,
 		min = opts.min,
 		max = opts.max,
-		decimals = opts.decimals or 0,
-		get = function()
-			return (node.values and node.values[field]) or opts.default or 0
-		end,
-		set = function(v)
-			ensure_values(node)[field] = v
-		end,
-	}
+		decimals = opts.decimals,
+		default = opts.default,
+	})
 end
 
 local function style_size_number(node, prefix, index, label)
-	return {
-		kind = "numeric",
+	return Rows.number(Rows.sub_handle(style_handle(node), "size", { 0, 0 }), index, {
 		label = label,
-
-		half = true,
 		token = prefix .. "/style.size." .. index,
 		step = 1,
 		min = 0,
 		max = 4000,
 		decimals = 0,
-		get = function()
-			local size = node.style and node.style.size
-			return (size and size[index]) or 0
-		end,
-		set = function(v)
-			local style = ensure_style(node)
-			style.size = style.size or { 0, 0 }
-			style.size[index] = v
-		end,
-	}
+	})
 end
 
 local POSITION_LIMIT = 10000
 
 local function offset_number(node, prefix, index, label)
-	return {
-		kind = "numeric",
+	return Rows.number(Rows.sub_handle(Rows.handle(node), "offset", { 0, 0 }), index, {
 		label = label,
-
-		half = true,
 		token = prefix .. "/offset." .. index,
 		step = 1,
 		min = -POSITION_LIMIT,
 		max = POSITION_LIMIT,
 		decimals = 0,
-		get = function()
-			local offset = node.offset
-			return (offset and offset[index]) or 0
-		end,
-		set = function(v)
-			node.offset = node.offset or { 0, 0 }
-			node.offset[index] = v
-		end,
-	}
+	})
 end
 
 local FIELD_TYPES = {
@@ -178,6 +120,8 @@ local FIELD_TYPES = {
 	size = "vector",
 
 	offset = "vector",
+
+	shift = "vector",
 	font_type = "enum",
 	font_size = "number",
 	text = "text",
@@ -196,6 +140,9 @@ local FIELD_TYPES = {
 	clip = "clip",
 	rotation = "number",
 	shadow = "bool",
+	shrink_to_fit = "bool",
+
+	full_color_range = "bool",
 }
 
 local FIELD_LABELS = {
@@ -205,6 +152,7 @@ local FIELD_LABELS = {
 	outline_color = mod:localize("field_label_outline_color"),
 	size = mod:localize("field_label_size"),
 	offset = mod:localize("field_label_offset"),
+	shift = mod:localize("field_label_offset"),
 	font_type = mod:localize("field_label_font_type"),
 	font_size = mod:localize("field_label_font_size"),
 	text = mod:localize("field_label_text"),
@@ -222,6 +170,12 @@ local FIELD_LABELS = {
 	clip = mod:localize("field_label_clip"),
 	rotation = mod:localize("field_label_rotation"),
 	shadow = mod:localize("field_label_shadow"),
+	shrink_to_fit = mod:localize("field_label_shrink_to_fit"),
+	full_color_range = mod:localize("field_label_full_color_range"),
+}
+
+local FIELD_TOOLTIPS = {
+	full_color_range = mod:localize("field_tooltip_full_color_range"),
 }
 
 local THRESHOLD_TYPES = {
@@ -247,14 +201,21 @@ local function is_curved(node)
 	return node.style ~= nil and node.style.shape == "curved"
 end
 
+local function is_progress_bar(node)
+	return node.type == "progress_bar"
+end
+
 local FIELD_VISIBLE_WHEN = {
 	uvs = has_material,
 	clip = has_material,
-	rotation = has_material,
+	rotation = function(node)
+		return has_material(node) or is_progress_bar(node)
+	end,
 
 	material_fallback = material_is_source,
 	color_fallback = material_is_source,
 	outline_color = is_curved,
+	full_color_range = is_curved,
 }
 
 local function shape_prim(shape)
@@ -273,60 +234,9 @@ local function source_field_hint(source, field_path)
 	return source.fields[field_path]
 end
 
-local function type_accepts(target_type, prim)
-	if target_type == "number" then
-		return prim == "number" or prim == "integer"
-	elseif target_type == "text" then
-		return prim == "string" or prim == "number" or prim == "integer"
-	elseif target_type == "bool" then
-
-		return prim == "boolean"
-	elseif target_type == "color" then
-
-		return prim == "rgba"
-	elseif target_type == "material" then
-
-		return prim == "material"
-	elseif target_type == "operand" then
-
-		return prim == "string" or prim == "number" or prim == "integer" or prim == "boolean"
-	end
-	return false
-end
-
-local accept_by_type = {}
-local function accept_for(target_type)
-	local accept = accept_by_type[target_type]
-	if not accept then
-		accept = function(hint)
-			return type_accepts(target_type, shape_prim(hint))
-		end
-		accept_by_type[target_type] = accept
-	end
-	return accept
-end
-
-local function source_field_options(source_id, target_type)
-	return FieldOptions.build(source_id, accept_for(target_type))
-end
-
-local function first_field_value(options)
-	for i = 1, #options do
-		if options[i].value ~= nil and not options[i].group then
-			return options[i].value
-		end
-	end
-	return nil
-end
-
-local function kept_field_value(options, current)
-	for i = 1, #options do
-		if options[i].value ~= nil and not options[i].group and options[i].value == current then
-			return current
-		end
-	end
-	return first_field_value(options)
-end
+local source_field_options = FieldOptions.fields
+local first_field_value = FieldOptions.first_value
+local kept_field_value = FieldOptions.kept_value
 
 local function uv_dropdown_options()
 	local uv_values = {
@@ -453,9 +363,17 @@ end
 
 local function align_dropdown_options()
 	return {
-		{ value = "left", text = mod:localize("align_left") },
-		{ value = "center", text = mod:localize("align_center") },
-		{ value = "right", text = mod:localize("align_right") },
+		{ value = "top_left", text = mod:localize("align_top_left") },
+		{ value = "top_center", text = mod:localize("align_top_center") },
+		{ value = "top_right", text = mod:localize("align_top_right") },
+
+		{ value = "center_left", text = mod:localize("align_center_left") },
+		{ value = "center_center", text = mod:localize("align_center_center") },
+		{ value = "center_right", text = mod:localize("align_center_right") },
+
+		{ value = "bottom_left", text = mod:localize("align_bottom_left") },
+		{ value = "bottom_center", text = mod:localize("align_bottom_center") },
+		{ value = "bottom_right", text = mod:localize("align_bottom_right") },
 	}
 end
 
@@ -498,50 +416,14 @@ local ENUM_FIELDS = {
 
 		on_set = reset_orientation_for_shape,
 	},
-	align = { options = align_dropdown_options, default = "left", store = "style" },
+
+	align = { options = align_dropdown_options, default = "top_left", store = "style" },
 
 	font_type = { options = font_dropdown_options, default = "proxima_nova_bold", store = "style" },
 }
 
-local function source_has_compatible(source, target_type)
-	return FieldOptions.any(source, accept_for(target_type))
-end
-
-local function source_options(target_type)
-	local grouped = Registry.by_category()
-	local cats = {}
-	for cat in pairs(grouped) do
-		cats[#cats + 1] = cat
-	end
-	table.sort(cats)
-
-	local out = {}
-	for c = 1, #cats do
-		local list = grouped[cats[c]]
-		table.sort(list, function(a, b)
-			return (a.label or a.id) < (b.label or b.id)
-		end)
-		for i = 1, #list do
-			if source_has_compatible(list[i], target_type) then
-				out[#out + 1] = { value = list[i].id, text = list[i].label or list[i].id }
-			end
-		end
-	end
-	return out
-end
-
-local function type_has_any_source(target_type)
-	for _, source in pairs(Registry.all()) do
-		if source_has_compatible(source, target_type) then
-			return true
-		end
-	end
-	return false
-end
-
----@class BindingCursor
----@field get fun():table|nil       the record, or nil when none has been allocated yet
----@field ensure fun():table        the record, allocating it (and its parents) on demand
+local source_options = FieldOptions.sources
+local type_has_any_source = FieldOptions.any_source
 
 ---@return BindingCursor
 local function field_cursor(node, field)
@@ -586,29 +468,66 @@ end
 
 local THRESHOLD_INPUT_DEFAULTS = { current = 0, max = 100 }
 
+local function ensure_threshold_inputs(spec)
+	spec.current = spec.current or { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS.current }
+	spec.max = spec.max or { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS.max }
+end
+
+---@param spec table
+---@param payload ThresholdPayload|nil  nil reads as "color"
 ---@return table spec
-local function ensure_threshold_spec(node, node_type, field)
-	local rec = field_cursor(node, field).ensure()
-	local spec = rec.thresholds
-	if not spec then
-		spec = { list = { { pct = 0, color = table.clone(Thresholds.DEFAULT_COLOR) } } }
-		rec.thresholds = spec
-	end
+function NodeForm.seed_threshold_spec(spec, payload)
 
 	spec.list = spec.list or {}
 
 	spec.scale = spec.scale or "percent"
 
+	spec.payload = payload or spec.payload or Thresholds.DEFAULT_PAYLOAD
+	return spec
+end
+
+---@param payload ThresholdPayload|nil
+---@return table entry
+local function first_band(payload)
+	local descriptor = Thresholds.PAYLOADS[payload or Thresholds.DEFAULT_PAYLOAD]
+	local default = descriptor.default
+	local value = (type(default) == "table") and table.clone(default) or default
+	return { pct = 0, [descriptor.key] = value }
+end
+
+---@return table spec
+local function ensure_threshold_spec(node, node_type, field)
+	local rec = field_cursor(node, field).ensure()
+	local spec = rec.thresholds
+	if not spec then
+		spec = { list = { first_band("color") } }
+		rec.thresholds = spec
+	end
+	NodeForm.seed_threshold_spec(spec, nil)
+
 	local mirror = node_type and node_type.threshold_values
-	if mirror then
+	if mirror and spec.mirror ~= false then
 		spec.mirror = { current = mirror.current, max = mirror.max }
 		spec.current, spec.max = nil, nil
-	else
+	elseif not mirror then
 		spec.mirror = nil
-		spec.current = spec.current or { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS.current }
-		spec.max = spec.max or { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS.max }
+		ensure_threshold_inputs(spec)
+	else
+
+		ensure_threshold_inputs(spec)
 	end
 	return spec
+end
+
+---@param payload ThresholdPayload|nil
+---@return table entry
+function NodeForm.first_threshold_band(payload)
+	return first_band(payload)
+end
+
+---@param spec table
+function NodeForm.ensure_threshold_inputs(spec)
+	ensure_threshold_inputs(spec)
 end
 
 ---@return table|nil spec
@@ -712,19 +631,23 @@ local function fixed_controls(node, prefix, field, is_knob)
 	elseif ftype == "vector" then
 		if field == "offset" then
 			return {
-				offset_number(node, prefix, 1, mod:localize("field_label_x")),
-				offset_number(node, prefix, 2, mod:localize("field_label_y")),
+				{ offset_number(node, prefix, 1, "X"), offset_number(node, prefix, 2, "Y") },
 			}
+		elseif field == "shift" then
+
+			return {}
 		end
 		return {
-			style_size_number(node, prefix, 1, mod:localize("field_label_width")),
-			style_size_number(node, prefix, 2, mod:localize("field_label_height")),
+			{
+				style_size_number(node, prefix, 1, mod:localize("field_label_width")),
+				style_size_number(node, prefix, 2, mod:localize("field_label_height")),
+			},
 		}
 	elseif ftype == "number" then
 		local opts = { min = 0, max = 100000, step = 1, default = (field == "max") and 100 or 0 }
 		if field == "segments" then
 
-			opts.min, opts.max, opts.default = 1, 64, 1
+			opts.min, opts.max, opts.default = 1, 200, 1
 		elseif field == "segment_gap" then
 
 			local node_type = node_type_of(node)
@@ -782,6 +705,7 @@ local function fixed_controls(node, prefix, field, is_knob)
 			{
 				kind = "checkbox",
 				label = label,
+				tooltip = FIELD_TOOLTIPS[field],
 				get = function()
 					local tbl = is_knob and node.style or node.values
 					return (tbl and tbl[field]) or false
@@ -809,7 +733,7 @@ local function fixed_controls(node, prefix, field, is_knob)
 
 			{
 				kind = "button",
-				text = mod:localize("browse_ellipsis"),
+				text = "...",
 				tooltip = mod:localize("texture_browser_open_tooltip"),
 				trailing = true,
 				action = "open_texture_browser",
@@ -835,39 +759,39 @@ local function fixed_controls(node, prefix, field, is_knob)
 
 		return {
 			{
-				kind = "dropdown",
+				{
+					kind = "dropdown",
 
-				label = mod:localize("field_label_preset"),
-				rebinds = true,
-				options = clip_dropdown_options,
+					label = mod:localize("field_label_preset"),
+					rebinds = true,
+					options = clip_dropdown_options,
 
-				half = true,
-				get = function()
-					return (node.values and node.values.clip_mode) or "clip_none"
-				end,
-				set = function(v)
-					ensure_values(node).clip_mode = (v ~= "clip_none" and v) or nil
-				end,
-			},
-			{
-				kind = "numeric",
-				label = mod:localize("field_label_amount"),
-				token = prefix .. "/value.clip_amount",
-				half = true,
-				step = 1,
-				min = 0,
-				max = 100,
-				decimals = 0,
+					get = function()
+						return (node.values and node.values.clip_mode) or "clip_none"
+					end,
+					set = function(v)
+						ensure_values(node).clip_mode = (v ~= "clip_none" and v) or nil
+					end,
+				},
+				{
+					kind = "numeric",
+					label = mod:localize("field_label_amount"),
+					token = prefix .. "/value.clip_amount",
+					step = 1,
+					min = 0,
+					max = 100,
+					decimals = 0,
 
-				hidden = function()
-					return not (node.values and node.values.clip_mode)
-				end,
-				get = function()
-					return (node.values and node.values.clip_amount) or 50
-				end,
-				set = function(v)
-					ensure_values(node).clip_amount = v
-				end,
+					hidden = function()
+						return not (node.values and node.values.clip_mode)
+					end,
+					get = function()
+						return (node.values and node.values.clip_amount) or 50
+					end,
+					set = function(v)
+						ensure_values(node).clip_amount = v
+					end,
+				},
 			},
 		}
 	end
@@ -876,87 +800,31 @@ end
 
 local NO_FIXED = { [Visibility.FIELD] = true }
 
+local NO_DATA_SOURCE = { rotation = true }
+
 local DEFAULT_MODE = { [Visibility.FIELD] = "conditions" }
 
----@param cursor BindingCursor
-local function source_controls(cursor, target_type, mode_get)
-	return {
-		{
-			kind = "dropdown",
-			label = mod:localize("field_label_source"),
-			rebinds = true,
-			options = function()
-				return source_options(target_type)
-			end,
-			hidden = function()
-				return mode_get() ~= "source"
-			end,
-			get = function()
-				local b = cursor.get()
-				return b and b.source
-			end,
-			set = function(v)
-				local b = cursor.get()
-				if not b or b.kind ~= "source" then
-					return
-				end
-				local previous_field = b.field
-				b.source = v
-
-				b.field = kept_field_value(source_field_options(v, target_type), previous_field)
-			end,
-		},
-		{
-			kind = "dropdown",
-			label = mod:localize("field_label_field"),
-			rebinds = true,
-
-			searchable = true,
-			options = function()
-				local b = cursor.get()
-				return (b and source_field_options(b.source, target_type)) or {}
-			end,
-			hidden = function()
-				return mode_get() ~= "source"
-			end,
-			get = function()
-				local b = cursor.get()
-				return b and b.field
-			end,
-			set = function(v)
-				local b = cursor.get()
-				if b and b.kind == "source" then
-					b.field = v
-				end
-			end,
-		},
-	}
-end
+local source_controls = Rows.source_controls
 
 local _form_block = nil
 
 ---@param node Node|nil     nil = the block's own visibility binding
 ---@param field string|nil  the value field name, or "style"
----@return fun(): string
-local function ide_button_text(node, field)
+---@return fun(): any
+local function binding_error(node, field)
 	return function()
 		local block = _form_block
-		local err = block and block.binding_error and block:binding_error(node, field)
-		return err and mod:localize("ide_open_with_errors") or mod:localize("ide_open")
+		return block and block.binding_error and block:binding_error(node, field)
 	end
 end
 
 local function code_control(node, field, slot, mode_get)
-	return {
-		kind = "button",
-		text = ide_button_text(node, slot and (field .. "/" .. slot) or field),
-		action = "open_ide",
+	return Rows.ide_button({
 		ide_field = field,
 		ide_threshold_slot = slot,
-		hidden = function()
-			return mode_get() ~= "code"
-		end,
-	}
+		mode_get = mode_get,
+		error = binding_error(node, slot and (field .. "/" .. slot) or field),
+	})
 end
 
 local function is_text_field(field)
@@ -1025,17 +893,18 @@ local function field_mode_spec(
 	seed_conditions,
 	default_mode
 )
-	if is_text_field(field) then
+
+	if node and is_text_field(field) then
 		return {
 			options = function()
 
-				local o = { { value = "fixed", text = mod:localize("field_mode_fixed") } }
+				local ids = { "fixed" }
 
 				if has_src then
-					o[#o + 1] = { value = "source", text = mod:localize("field_mode_data_source") }
+					ids[#ids + 1] = "source"
 				end
-				o[#o + 1] = { value = "code", text = mod:localize("field_mode_code") }
-				return o
+				ids[#ids + 1] = "code"
+				return Rows.mode_options(ids)
 			end,
 			get = function()
 				return text_mode(node, field)
@@ -1048,27 +917,27 @@ local function field_mode_spec(
 
 	return {
 		options = function()
-			local o = {}
+			local ids = {}
 			if not no_fixed then
-				o[#o + 1] = { value = "fixed", text = mod:localize("field_mode_fixed") }
+				ids[#ids + 1] = "fixed"
 			end
 			if seed_conditions and default_mode == "conditions" then
 
-				o[#o + 1] = { value = "conditions", text = mod:localize("field_mode_conditions") }
+				ids[#ids + 1] = "conditions"
 			end
 			if has_src then
-				o[#o + 1] = { value = "source", text = mod:localize("field_mode_data_source") }
+				ids[#ids + 1] = "source"
 			end
 			if has_thr then
-				o[#o + 1] = { value = "thresholds", text = mod:localize("field_mode_thresholds") }
+				ids[#ids + 1] = "thresholds"
 			end
 			if seed_conditions and default_mode ~= "conditions" then
-				o[#o + 1] = { value = "conditions", text = mod:localize("field_mode_conditions") }
+				ids[#ids + 1] = "conditions"
 			end
 			if bindable then
-				o[#o + 1] = { value = "code", text = mod:localize("field_mode_code") }
+				ids[#ids + 1] = "code"
 			end
-			return o
+			return Rows.mode_options(ids)
 		end,
 		get = function()
 			local m = binding_mode(cursor, default_mode)
@@ -1084,12 +953,16 @@ local function field_mode_spec(
 	}
 end
 
+local function mode_control(spec)
+	return { kind = "dropdown", rebinds = true, options = spec.options, get = spec.get, set = spec.set }
+end
+
 local function field_group(node, node_type, prefix, field, bindable, is_knob)
 	local target_type = FIELD_TYPES[field] or "text"
 	local label = FIELD_LABELS[field] or cap_first(field)
 	local no_fixed = NO_FIXED[field] == true
 	local default_mode = DEFAULT_MODE[field]
-	local has_src = bindable and type_has_any_source(target_type)
+	local has_src = bindable and not NO_DATA_SOURCE[field] and type_has_any_source(target_type)
 	local has_thr = bindable and THRESHOLD_TYPES[target_type] == true
 	local cursor = field_cursor(node, field)
 	local seed_thresholds = has_thr and function()
@@ -1129,9 +1002,16 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 
 	if is_text_field(field) then
 
-		controls[#controls + 1] = text_value_control(node, prefix, mod:localize("field_label_value"), "fixed", field, mode_get)
 		controls[#controls + 1] =
-			text_value_control(node, prefix, mod:localize("field_label_loc_id"), "localized", seg_loc_slot(field), mode_get)
+			text_value_control(node, prefix, mod:localize("field_label_value"), "fixed", field, mode_get)
+		controls[#controls + 1] = text_value_control(
+			node,
+			prefix,
+			mod:localize("field_label_loc_id"),
+			"localized",
+			seg_loc_slot(field),
+			mode_get
+		)
 	elseif not no_fixed then
 		local fixed = fixed_controls(node, prefix, field, is_knob)
 		for i = 1, #fixed do
@@ -1191,26 +1071,25 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 		controls[#controls + 1] = code_control(node, field, nil, mode_get)
 	end
 
-	return {
-		group = true,
-		field = field,
-		label = label,
-		mode = {
-			kind = "dropdown",
-			rebinds = true,
-			options = spec.options,
-			get = spec.get,
-			set = spec.set,
-		},
-		controls = controls,
-		hidden = group_hidden,
-	}
+	local group = Rows.group(field, label, mode_control(spec), controls)
+	group.hidden = group_hidden
+	return group
+end
+
+---@param node Node
+local function position_group(node, node_type, prefix, bindable)
+	local group = field_group(node, node_type, prefix, "shift", bindable, true)
+
+	group.label = FIELD_LABELS.offset
+
+	table.insert(group.controls, 1, { offset_number(node, prefix, 1, "X"), offset_number(node, prefix, 2, "Y") })
+	return group
 end
 
 ---@param slot "current"|"max"
 ---@return table|nil group
-function NodeForm.threshold_input_group(node, prefix, field, slot, label)
-	local spec = NodeForm.threshold_spec(node, field)
+function NodeForm.threshold_input_group(node, prefix, field, slot, label, spec)
+	spec = spec or NodeForm.threshold_spec(node, field)
 	if not spec or NodeForm.threshold_uses_mirror(spec) then
 		return nil
 	end
@@ -1224,7 +1103,12 @@ function NodeForm.threshold_input_group(node, prefix, field, slot, label)
 
 	local target_type = boolean_scale and "bool" or "number"
 	local has_src = type_has_any_source(target_type)
-	local mode_spec = field_mode_spec(node, cursor, field, target_type, true, false, has_src, false, nil)
+
+	local seed_conditions = boolean_scale and function()
+		Visibility.ensure_conditions(cursor.ensure())
+	end or nil
+	local mode_spec =
+		field_mode_spec(node, cursor, field, target_type, true, false, has_src, false, nil, seed_conditions)
 	local mode_get = mode_spec.get
 
 	local fixed_ctrl
@@ -1269,22 +1153,35 @@ function NodeForm.threshold_input_group(node, prefix, field, slot, label)
 			controls[#controls + 1] = sc[i]
 		end
 	end
-	controls[#controls + 1] = code_control(node, field, slot, mode_get)
+	if seed_conditions then
 
-	return {
-		group = true,
-		field = field,
-		slot = slot,
-		label = label,
-		mode = {
-			kind = "dropdown",
-			rebinds = true,
-			options = mode_spec.options,
-			get = mode_spec.get,
-			set = mode_spec.set,
-		},
-		controls = controls,
-	}
+		controls[#controls + 1] = {
+			kind = "conditions",
+			field = field,
+			cb_node = node,
+			cb_threshold_slot = slot,
+			cb_spec = function()
+				local rec = cursor.get()
+				return rec and rec.kind == "conditions" and rec.conditions or nil
+			end,
+			hidden = function()
+				return mode_get() ~= "conditions"
+			end,
+			get = function()
+				local rec = cursor.get()
+				return rec and rec.conditions or nil
+			end,
+		}
+	end
+	controls[#controls + 1] = code_control(node, field, slot, mode_get)
+	if not node then
+
+		controls[#controls].ide_block_opacity = true
+	end
+
+	local group = Rows.group(field, label, mode_control(mode_spec), controls)
+	group.slot = slot
+	return group
 end
 
 local SCALE_OPTIONS = {
@@ -1294,8 +1191,8 @@ local SCALE_OPTIONS = {
 }
 
 ---@return table|nil ctrl
-function NodeForm.threshold_scale_control(node, field)
-	local spec = NodeForm.threshold_spec(node, field)
+function NodeForm.threshold_scale_control(node, field, spec)
+	spec = spec or NodeForm.threshold_spec(node, field)
 	if not spec then
 		return nil
 	end
@@ -1320,6 +1217,53 @@ function NodeForm.threshold_scale_control(node, field)
 	}
 end
 
+local MIRROR_OPTIONS = {
+	{ value = "mirror", text = mod:localize("td_ratio_from_value") },
+	{ value = "custom", text = mod:localize("td_ratio_custom") },
+}
+
+---@return table binding
+local function copied_input(node, field_name, fallback)
+	local bound = node and node.callbacks and node.callbacks.value and node.callbacks.value[field_name]
+	if type(bound) == "table" and (bound.kind == "source" or bound.kind == "code") then
+		return { kind = bound.kind, source = bound.source, field = bound.field, body = bound.body, value = bound.value }
+	end
+
+	local static = node and node.values and node.values[field_name]
+	return { kind = "fixed", value = (type(static) == "number") and static or fallback }
+end
+
+---@return table|nil ctrl
+function NodeForm.threshold_ratio_control(node, node_type, spec)
+	local mirror = NodeForm.threshold_mirror(node_type)
+	if not spec or not mirror then
+		return nil
+	end
+	return {
+		kind = "checklist",
+		label = mod:localize("field_label_threshold_ratio"),
+		left_label = "",
+		items = MIRROR_OPTIONS,
+		is_on = function(value)
+			local mirroring = spec.mirror ~= false
+			return (mirroring and "mirror" or "custom") == value
+		end,
+		toggle = function(value)
+			if value == "custom" then
+				if spec.mirror ~= false then
+
+					spec.current = spec.current or copied_input(node, mirror.current, THRESHOLD_INPUT_DEFAULTS.current)
+					spec.max = spec.max or copied_input(node, mirror.max, THRESHOLD_INPUT_DEFAULTS.max)
+				end
+				spec.mirror = false
+			else
+
+				spec.mirror = { current = mirror.current, max = mirror.max }
+			end
+		end,
+	}
+end
+
 ---@return "percent"|"number"|"boolean"
 function NodeForm.threshold_scale(spec)
 	local scale = spec ~= nil and spec.scale or nil
@@ -1331,7 +1275,8 @@ end
 
 ---@return boolean
 function NodeForm.threshold_uses_mirror(spec)
-	return spec ~= nil and spec.mirror ~= nil and NodeForm.threshold_scale(spec) ~= "boolean"
+
+	return spec ~= nil and type(spec.mirror) == "table" and NodeForm.threshold_scale(spec) ~= "boolean"
 end
 
 ---@return { current: string, max: string }|nil
@@ -1382,13 +1327,16 @@ function NodeForm.condition_operand_type(binding)
 end
 
 ---@param slot "lhs"|"rhs"|"rhs2"
+---@param threshold_slot "current"|"max"|nil
 ---@return table|nil group
-function NodeForm.condition_operand_group(node, prefix, field, spec, row_index, slot)
+function NodeForm.condition_operand_group(node, prefix, field, spec, row_index, slot, threshold_slot)
 	if not spec or not spec.rows[row_index] then
 		return nil
 	end
 	local cursor = condition_operand_cursor(spec, row_index, slot)
 	local slot_key = row_index .. "." .. slot
+
+	local error_field = threshold_slot and (field .. "/" .. threshold_slot) or field
 	local target_type = "operand"
 	local has_src = type_has_any_source(target_type)
 	local mode_spec = field_mode_spec(node, cursor, field, target_type, true, false, has_src, false, nil, nil)
@@ -1419,32 +1367,19 @@ function NodeForm.condition_operand_group(node, prefix, field, spec, row_index, 
 		end
 	end
 
-	controls[#controls + 1] = {
-		kind = "button",
-		text = ide_button_text(node, node and (field .. "/" .. slot_key) or slot_key),
-		action = "open_ide",
+	controls[#controls + 1] = Rows.ide_button({
 		ide_field = field,
 		ide_condition_slot = slot_key,
-		ide_block_conditions = node == nil,
-		hidden = function()
-			return mode_get() ~= "code"
-		end,
-	}
+		ide_threshold_slot = threshold_slot,
+		ide_block_conditions = node == nil and threshold_slot == nil,
+		ide_block_opacity = node == nil and threshold_slot ~= nil,
+		mode_get = mode_get,
+		error = binding_error(node, (node or threshold_slot) and (error_field .. "/" .. slot_key) or slot_key),
+	})
 
-	return {
-		group = true,
-		field = field,
-		slot = slot_key,
-		label = cap_first(slot),
-		mode = {
-			kind = "dropdown",
-			rebinds = true,
-			options = mode_spec.options,
-			get = mode_spec.get,
-			set = mode_spec.set,
-		},
-		controls = controls,
-	}
+	local group = Rows.group(field, cap_first(slot), mode_control(mode_spec), controls)
+	group.slot = slot_key
+	return group
 end
 
 ---@param binding Binding|nil
@@ -1452,12 +1387,13 @@ end
 function NodeForm.condition_operand_summary(binding)
 	local kind = binding and binding.kind
 	if kind == "source" then
-		return tostring(binding.source or "?") .. "." .. tostring(binding.field or "?")
+		local field = binding.field and (tostring(binding.field)):match("^[^.]+%.([^.]+)")
+		return mod:localize(binding.source or "?") .. "  " .. mod:localize(field or "?")
 	elseif kind == "code" then
 		return mod:localize("field_mode_code")
 	end
 	local v = binding and binding.value
-	return (v ~= nil and tostring(v) ~= "") and tostring(v) or mod:localize("value_summary_empty")
+	return (v ~= nil and tostring(v) ~= "") and tostring(v) or "-"
 end
 
 ---@return string
@@ -1472,62 +1408,22 @@ function NodeForm.value_summary(node, field)
 		return mod:localize("field_mode_thresholds")
 	end
 	local v = node.values and node.values[field]
-	return (v ~= nil) and tostring(v) or mod:localize("value_summary_empty")
+	return (v ~= nil) and tostring(v) or "-"
 end
 
-local STYLE_MODE_OPTIONS = {
-	{ value = "fields", text = mod:localize("style_mode_fields") },
-	{ value = "patch", text = mod:localize("style_mode_patch") },
-}
+local STYLE_PATCH_W = 100
+local STYLE_PATCH_ERROR_W = 142
 
-local function style_mode(node)
-	local s = node.callbacks and node.callbacks.style
-	if s and (s.kind == "patch" or s.kind == "code") then
-		return "patch"
-	end
-	return "fields"
-end
-
-local function set_style_mode(node, v)
-	node.callbacks = node.callbacks or {}
-	if v == "patch" then
-		local s = node.callbacks.style or {}
-		if s.kind ~= "code" then
-			s.kind = "patch" 
-		end
-		s.body = s.body or ""
-		node.callbacks.style = s
-	elseif node.callbacks.style then
-		node.callbacks.style.kind = "off"
-	end
-end
-
-local function style_mode_toggle(node)
-	return {
-		kind = "dropdown",
-		label = mod:localize("field_label_style_mode"),
-		rebinds = true,
-		options = STYLE_MODE_OPTIONS,
-		get = function()
-			return style_mode(node)
-		end,
-		set = function(v)
-			set_style_mode(node, v)
-		end,
-	}
-end
-
-local function patch_button(node)
-	return {
-		kind = "button",
-		label = mod:localize("field_label_style_patch"),
-		text = ide_button_text(node, "style"),
-		action = "open_ide",
+local function style_patch_button(node)
+	local patch_error = binding_error(node, "style")
+	return Rows.ide_button({
 		ide_style = true,
-		hidden = function()
-			return style_mode(node) ~= "patch"
+		error = patch_error,
+		loc_keys = { "panel_node_edit_style_script", "panel_node_edit_style_script_error" },
+		width = function()
+			return patch_error() and STYLE_PATCH_ERROR_W or STYLE_PATCH_W
 		end,
-	}
+	})
 end
 
 local MAX_TEXT_SEGMENTS = 10
@@ -1549,10 +1445,19 @@ local VALUE_MODE_OPTIONS = {
 	{ value = "chain", text = mod:localize("value_mode_chain") },
 }
 
-local function value_mode_toggle(node)
+local VALUE_MODE_W = 104
+
+local function value_mode_action(node)
 	return {
-		kind = "dropdown",
-		label = mod:localize("field_label_value_mode"),
+		kind = "button",
+		action = "open_menu",
+		width = VALUE_MODE_W,
+		text = function()
+			return mod:localize("value_mode_action", mod:localize("value_mode_" .. value_mode(node)))
+		end,
+		button_opts = {
+			tooltip = mod:localize("value_mode_tooltip"),
+		},
 		options = VALUE_MODE_OPTIONS,
 		get = function()
 			return value_mode(node)
@@ -1591,7 +1496,13 @@ end
 
 local function decimals_control(node, prefix, i, segment_hidden)
 	local field = (i == 1) and "decimals" or ("decimals" .. i)
-	local ctrl = style_number(node, prefix, field, mod:localize("field_label_decimals"), { min = 0, max = 5, step = 1, default = 0 })
+	local ctrl = style_number(
+		node,
+		prefix,
+		field,
+		mod:localize("field_label_decimals"),
+		{ min = 0, max = 5, step = 1, default = 0 }
+	)
 
 	ctrl.right_column = true
 	ctrl.hidden = function()
@@ -1606,7 +1517,6 @@ end
 
 local function text_value_rows(node, node_type, prefix)
 	local rows = {}
-	rows[#rows + 1] = value_mode_toggle(node)
 
 	for i = 1, MAX_TEXT_SEGMENTS do
 		local field = seg_field(i)
@@ -1699,181 +1609,62 @@ function NodeForm.build(node, node_type, prefix, block)
 	local is_style_knob = {}
 
 	is_style_knob["visible"] = true
-	local visibility_rows = {
-		field_group(node, node_type, prefix, "visible", bindable["visible"] == true, true),
-	}
+	local visibility_rows = {}
+
+	local style = style_handle(node)
+	local transition_rows = Rows.transitions({ get = style.get, ensure = style.ensure, prefix = prefix })
+
+	for i = 1, #transition_rows do
+		visibility_rows[#visibility_rows + 1] = transition_rows[i]
+	end
+
+	visibility_rows[#visibility_rows + 1] =
+		field_group(node, node_type, prefix, "visible", bindable["visible"] == true, true)
 
 	local player_rows = Visibility.player_checklists(node)
+	local quick_action = Visibility.quick_conditions(node, player_rows)
 	for i = 1, #player_rows do
 		visibility_rows[#visibility_rows + 1] = player_rows[i]
 	end
+
 	sections[#sections + 1] = {
 		key = "visibility",
 		title = mod:localize("section_visibility"),
 		rows = visibility_rows,
-	}
-
-	local transition_rows = {
-		{
-			kind = "checkbox",
-			label = mod:localize("field_label_fade_in"),
-			side_label = true,
-			token = prefix .. "/transition.fade_in.enabled",
-			half = true,
-			get = function()
-				local tr = node.style and node.style.transition
-				return tr and tr.fade_in and true or false
-			end,
-			set = function(enabled)
-				local style = ensure_style(node)
-				style.transition = style.transition or {}
-				if enabled then
-					style.transition.fade_in = style.transition.fade_in or 0.2
-				else
-					style.transition.fade_in = nil
-				end
-			end,
-		},
-		{
-			kind = "numeric",
-			label = " ",
-			token = prefix .. "/transition.fade_in.duration",
-			half = true,
-			step = 0.05,
-			min = 0.05,
-			max = 2,
-			decimals = 2,
-			get = function()
-				local tr = node.style and node.style.transition
-				return (tr and tr.fade_in) or 0.2
-			end,
-			set = function(v)
-				local style = ensure_style(node)
-				style.transition = style.transition or {}
-				style.transition.fade_in = v > 0 and v or nil
-			end,
-			hidden = function()
-				local tr = node.style and node.style.transition
-				return not (tr and tr.fade_in)
-			end,
-		},
-		{
-			kind = "checkbox",
-			label = mod:localize("field_label_fade_out"),
-			side_label = true,
-			token = prefix .. "/transition.fade_out.enabled",
-			half = true,
-			get = function()
-				local tr = node.style and node.style.transition
-				return tr and tr.fade_out and true or false
-			end,
-			set = function(enabled)
-				local style = ensure_style(node)
-				style.transition = style.transition or {}
-				if enabled then
-					style.transition.fade_out = style.transition.fade_out or 0.2
-				else
-					style.transition.fade_out = nil
-				end
-			end,
-		},
-		{
-			kind = "numeric",
-			label = " ",
-			token = prefix .. "/transition.fade_out.duration",
-			half = true,
-			step = 0.05,
-			min = 0.05,
-			max = 2,
-			decimals = 2,
-			get = function()
-				local tr = node.style and node.style.transition
-				return (tr and tr.fade_out) or 0.2
-			end,
-			set = function(v)
-				local style = ensure_style(node)
-				style.transition = style.transition or {}
-				style.transition.fade_out = v > 0 and v or nil
-			end,
-			hidden = function()
-				local tr = node.style and node.style.transition
-				return not (tr and tr.fade_out)
-			end,
-		},
-		{
-			kind = "dropdown",
-			label = mod:localize("field_label_easing"),
-			side_label = true,
-			token = prefix .. "/transition.ease",
-			get = function()
-				local tr = node.style and node.style.transition
-				return (tr and tr.ease) or "linear"
-			end,
-			set = function(v)
-				local style = ensure_style(node)
-				style.transition = style.transition or {}
-				style.transition.ease = v ~= "linear" and v or nil
-			end,
-			options = {
-				{ text = mod:localize("easing_linear"), value = "linear" },
-				{ text = mod:localize("easing_in_out"), value = "in_out" },
-			},
-			hidden = function()
-				local tr = node.style and node.style.transition
-				return not (tr and (tr.fade_in or tr.fade_out))
-			end,
-		},
-	}
-	sections[#sections + 1] = {
-		key = "transitions",
-		title = mod:localize("section_transitions"),
-		rows = transition_rows,
+		action = quick_action,
 	}
 
 	if node_type and node_type.style_knobs and #node_type.style_knobs > 0 then
-		local has_patch = node_type.callbacks and node_type.callbacks.style ~= nil
 		local rows = {}
 
-		if has_patch then
-			rows[#rows + 1] = style_mode_toggle(node)
-		end
-
 		is_style_knob["offset"] = true
-		local position = field_group(node, node_type, prefix, "offset", bindable["offset"] == true, true)
-		if has_patch then
-			position.hidden = function()
-				return style_mode(node) == "patch"
-			end
-		end
-		rows[#rows + 1] = position
+		rows[#rows + 1] = position_group(node, node_type, prefix, bindable["offset"] == true)
 		for i = 1, #node_type.style_knobs do
 			local knob = node_type.style_knobs[i]
 
 			if knob ~= "visible" and knob ~= "offset" then
 				is_style_knob[knob] = true
-				local group = field_group(node, node_type, prefix, knob, bindable[knob] == true, true)
-				if has_patch then
-
-					local field_hidden = group.hidden
-					group.hidden = function()
-						return style_mode(node) == "patch" or (field_hidden ~= nil and field_hidden())
-					end
-				end
-				rows[#rows + 1] = group
+				rows[#rows + 1] = field_group(node, node_type, prefix, knob, bindable[knob] == true, true)
 			end
 		end
-		if has_patch then
-			rows[#rows + 1] = patch_button(node)
-		end
-		sections[#sections + 1] = { key = "style", title = mod:localize("section_style"), rows = rows }
+		local has_patch = node_type.callbacks and node_type.callbacks.style ~= nil
+		sections[#sections + 1] = {
+			key = "style",
+			title = mod:localize("section_style"),
+			rows = rows,
+			action = has_patch and style_patch_button(node) or nil,
+		}
 	end
 
 	local value_cb = node_type and node_type.callbacks and node_type.callbacks.value
 	if value_cb and value_cb.fields then
 		local rows
+
+		local value_action
 		if node.type == "text" then
 
 			rows = text_value_rows(node, node_type, prefix)
+			value_action = value_mode_action(node)
 		else
 			rows = {}
 			for i = 1, #value_cb.fields do
@@ -1884,7 +1675,8 @@ function NodeForm.build(node, node_type, prefix, block)
 			end
 		end
 		if #rows > 0 then
-			sections[#sections + 1] = { key = "value", title = mod:localize("section_value"), rows = rows }
+			sections[#sections + 1] =
+				{ key = "value", title = mod:localize("section_value"), rows = rows, action = value_action }
 		end
 	end
 
@@ -1893,329 +1685,6 @@ function NodeForm.build(node, node_type, prefix, block)
 	end
 
 	return sections
-end
-
-local function control_parts(kind, x, y, w, h)
-	if kind == "numeric" then
-		return Numeric.parts(x, y, w, h)
-	elseif kind == "dropdown" then
-		return Dropdown.parts(x, y, w, h)
-	elseif kind == "text" then
-		return TextInput.parts(x, y, w, h)
-	elseif kind == "checkbox" then
-		return Checkbox.parts(x, y, w, h)
-	elseif kind == "rgba" then
-		return Rgba.parts(x, y, w, h)
-	elseif kind == "button" then
-		return { box = { x = x, y = y, w = w, h = h } }
-	elseif kind == "thresholds" then
-		return ThresholdBar.parts(x, y, w, h)
-	elseif kind == "conditions" then
-
-		return { box = { x = x, y = y, w = w, h = h } }
-	end
-	return nil
-end
-
-local _layout_opts = nil
-
-local function layout_ctrl(ctrl, cx, cy, cw, label_mode)
-
-	if ctrl.kind == "checklist" then
-		local reserved_h = (label_mode ~= nil) and PANEL.FIELD_LABEL_H or 0
-
-		local list_gap = (_layout_opts ~= nil and _layout_opts.label_column) and PANEL.COL_GAP or 0
-		local parts = Checklist.parts(cx, cy + reserved_h, cw, ctrl.items, list_gap)
-		return {
-			t = "field",
-			ctrl = ctrl,
-			x = cx,
-			y = cy,
-			w = cw,
-			h = reserved_h + parts.height + PANEL.FIELD_GAP,
-			label_rect = { x = cx, y = cy, w = cw, h = 0 },
-			ctrl_rect = { x = cx, y = cy + reserved_h, w = cw, h = parts.height },
-			parts = parts,
-		}
-	end
-
-	local has_label = ctrl.label ~= nil and ctrl.label ~= "" and label_mode ~= "side"
-	local label_h = (has_label or label_mode ~= nil) and PANEL.FIELD_LABEL_H or 0
-
-	local ctrl_h
-	local note_lines
-	if ctrl.multiline then
-		local rows = 1
-		if _layout_opts and _layout_opts.text_rows then
-			rows = _layout_opts.text_rows(ctrl, cw - 8) or 1
-		end
-		if rows < 1 then
-			rows = 1
-		end
-		ctrl_h = rows * PANEL.MULTILINE_LINE_H + PANEL.MULTILINE_PAD * 2
-	elseif ctrl.kind == "note" then
-
-		if ctrl.wrap and _layout_opts and _layout_opts.note_lines then
-			note_lines = _layout_opts.note_lines(ctrl, cw)
-		end
-		ctrl_h = note_lines and #note_lines * PANEL.NOTE_LINE_H or PANEL.FIELD_LABEL_H
-	else
-		ctrl_h = PANEL.FIELD_H
-	end
-	local cry = cy + label_h
-
-	return {
-		t = "field",
-		ctrl = ctrl,
-		x = cx,
-		y = cy,
-		w = cw,
-		h = label_h + ctrl_h + PANEL.FIELD_GAP,
-		label_rect = { x = cx, y = cy, w = cw, h = label_h },
-		ctrl_rect = { x = cx, y = cry, w = cw, h = ctrl_h },
-		parts = control_parts(ctrl.kind, cx, cry, cw, ctrl_h),
-		note_lines = note_lines,
-	}
-end
-
----@return number x, number w
-local function side_label_column(items, label, inner_x, inner_w, cy)
-	items[#items + 1] = {
-		t = "grouplabel",
-		text = label,
-		x = inner_x,
-		y = cy + PANEL.FIELD_LABEL_H,
-		w = PANEL.LABEL_COL_W,
-		h = PANEL.FIELD_H,
-		center_h = PANEL.FIELD_H,
-	}
-	local offset = PANEL.LABEL_COL_W + PANEL.COL_GAP
-	return inner_x + offset, inner_w - offset
-end
-
-local function layout_field(ctrl, x, cy, w)
-	return layout_ctrl(ctrl, x + PANEL.PAD, cy, w - PANEL.PAD * 2)
-end
-
----@return table[] items, number height
-local function layout_group(group, x, cy, w)
-	local items = {}
-	local inner_x = x + PANEL.PAD
-	local inner_w = w - PANEL.PAD * 2
-	local start = cy
-
-	local labelled = (_layout_opts ~= nil and _layout_opts.label_column) or false
-
-	local label_col_w = labelled and (PANEL.LABEL_COL_W + PANEL.COL_GAP) or 0
-
-	local mode_x = inner_x + label_col_w
-	local mode_y = cy + PANEL.FIELD_LABEL_H
-
-	if labelled then
-
-		items[#items + 1] = {
-			t = "grouplabel",
-			text = group.label,
-			x = inner_x,
-			y = mode_y,
-			w = PANEL.LABEL_COL_W,
-			h = PANEL.FIELD_H,
-			center_h = PANEL.FIELD_H,
-		}
-	else
-		items[#items + 1] = {
-			t = "grouplabel",
-			text = group.label,
-			x = inner_x,
-			y = cy,
-			w = inner_w,
-			h = PANEL.FIELD_LABEL_H,
-		}
-	end
-
-	local right_x = mode_x + PANEL.MODE_COL_W + PANEL.COL_GAP
-	local right_w = inner_w - label_col_w - PANEL.MODE_COL_W - PANEL.COL_GAP
-
-	local nudge = 0
-	if not labelled then
-		for i = 1, #group.controls do
-			local c = group.controls[i]
-			if not (c.hidden and c.hidden()) then
-				if c.label ~= nil and c.label ~= "" then
-					nudge = PANEL.FIELD_LABEL_H
-				end
-				break
-			end
-		end
-	end
-
-	local right_label_mode = labelled and "reserve" or nil
-
-	local right_items = {}
-
-	local ry = mode_y - nudge - (labelled and PANEL.FIELD_LABEL_H or 0)
-	local half_w = math.floor((right_w - PANEL.COL_GAP) * 0.5)
-	local i = 1
-	while i <= #group.controls do
-		local c = group.controls[i]
-		if not (c.hidden and c.hidden()) then
-
-			local trail = group.controls[i + 1]
-			if trail and trail.trailing and not (trail.hidden and trail.hidden()) then
-				local trail_w = PANEL.FIELD_H * 2
-				local main_w = right_w - trail_w - PANEL.COL_GAP
-				local main = layout_ctrl(c, right_x, ry, main_w, right_label_mode)
-
-				local main_label_h = ((c.label ~= nil and c.label ~= "") or labelled) and PANEL.FIELD_LABEL_H
-					or 0
-				local trail_item = layout_ctrl(trail, right_x + main_w + PANEL.COL_GAP, ry + main_label_h, trail_w)
-				right_items[#right_items + 1] = main
-				right_items[#right_items + 1] = trail_item
-				ry = ry + math.max(main.h, main_label_h + trail_item.h)
-				i = i + 2
-			elseif c.half and trail and trail.half and not (trail.hidden and trail.hidden()) then
-				local pair = trail
-				local left = layout_ctrl(c, right_x, ry, half_w, right_label_mode)
-
-				local right = layout_ctrl(pair, right_x + half_w + PANEL.COL_GAP, ry, right_w - half_w - PANEL.COL_GAP, right_label_mode)
-				right_items[#right_items + 1] = left
-				right_items[#right_items + 1] = right
-				ry = ry + math.max(left.h, right.h)
-				i = i + 2
-			else
-				local it = layout_ctrl(c, right_x, ry, right_w, right_label_mode)
-				right_items[#right_items + 1] = it
-				ry = ry + it.h
-				i = i + 1
-			end
-		else
-			i = i + 1
-		end
-	end
-
-	items[#items + 1] = layout_ctrl(group.mode, mode_x, mode_y, PANEL.MODE_COL_W)
-	for i = 1, #right_items do
-		items[#items + 1] = right_items[i]
-	end
-
-	local bottom = math.max(ry, mode_y + PANEL.FIELD_H + PANEL.FIELD_GAP)
-	return items, bottom - start
-end
-
----@param sections FormSection[]
----@param open table<string, boolean>
----@param x number
----@param y number
----@param w number
----@param opts { text_rows: (fun(ctrl: table, content_w: number): integer)?, note_lines: (fun(ctrl: table, content_w: number): string[]?)?, label_column: boolean? }|nil
-
----@return { items: table[], height: number }
-function NodeForm.layout(sections, open, x, y, w, opts)
-	_layout_opts = opts
-	local items = {}
-	local cy = y
-
-	for s = 1, #sections do
-		local sec = sections[s]
-
-		local is_open = sec.flat or open[sec.key]
-		if is_open == nil then
-			is_open = true
-		end
-
-		if not sec.flat then
-			items[#items + 1] = {
-				t = "header",
-				key = sec.key,
-				title = sec.title,
-				x = x,
-				y = cy,
-				w = w,
-				h = PANEL.SECTION_H,
-				open = is_open,
-			}
-			cy = cy + PANEL.SECTION_H
-
-			if is_open then
-				cy = cy + PANEL.SECTION_HEAD_PAD
-			end
-		end
-
-		if is_open then
-			local inner_x = x + PANEL.PAD
-			local inner_w = w - PANEL.PAD * 2
-			local labelled = (_layout_opts ~= nil and _layout_opts.label_column) or false
-			local r = 1
-			while r <= #sec.rows do
-				local row = sec.rows[r]
-
-				if not (row.hidden and row.hidden()) then
-					local pair = sec.rows[r + 1]
-					if row.group then
-						local gitems, gh = layout_group(row, x, cy, w)
-						for i = 1, #gitems do
-							items[#items + 1] = gitems[i]
-						end
-						cy = cy + gh
-						r = r + 1
-					elseif row.half and pair and pair.half and not (pair.hidden and pair.hidden()) then
-
-						local pair_x, pair_w = inner_x, inner_w
-						local pair_label_mode = nil
-						if labelled then
-							pair_x, pair_w = side_label_column(items, row.label, inner_x, inner_w, cy)
-							pair_label_mode = "side"
-						end
-						local pair_half_w = math.floor((pair_w - PANEL.COL_GAP) * 0.5)
-						local left = layout_ctrl(row, pair_x, cy, pair_half_w, pair_label_mode)
-						local right = layout_ctrl(
-							pair,
-							pair_x + pair_half_w + PANEL.COL_GAP,
-							cy,
-							pair_w - pair_half_w - PANEL.COL_GAP,
-							pair_label_mode
-						)
-						items[#items + 1] = left
-						items[#items + 1] = right
-						cy = cy + math.max(left.h, right.h)
-						r = r + 2
-					elseif labelled and row.side_label and row.label and row.label ~= "" then
-
-						local row_x, row_w = side_label_column(items, row.label, inner_x, inner_w, cy)
-
-						if row.half then
-							row_w = math.floor((row_w - PANEL.COL_GAP) * 0.5)
-						end
-						local item = layout_ctrl(row, row_x, cy, row_w, "side")
-						items[#items + 1] = item
-						cy = cy + item.h
-						r = r + 1
-					else
-
-						local item
-						if row.right_column then
-							local skip = PANEL.MODE_COL_W + PANEL.COL_GAP
-							if _layout_opts ~= nil and _layout_opts.label_column then
-								skip = skip + PANEL.LABEL_COL_W + PANEL.COL_GAP
-							end
-							item = layout_ctrl(row, inner_x + skip, cy, inner_w - skip)
-						else
-							item = layout_field(row, x, cy, w)
-						end
-						items[#items + 1] = item
-						cy = cy + item.h
-						r = r + 1
-					end
-				else
-					r = r + 1
-				end
-			end
-		end
-
-		cy = cy + PANEL.SECTION_GAP
-	end
-
-	return { items = items, height = cy - y }
 end
 
 mod.hud_studio_node_form = NodeForm

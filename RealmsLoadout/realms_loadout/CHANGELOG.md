@@ -1,5 +1,41 @@
 # Changelog
 
+0.6.1 - Realms in-mission loadout policy
+
+* Replace the client-only in-mission workspace lock with Realms' shared preparation and host-authoritative loadout-change policy. Workspace entry, open views, Storage writes and BD transactions now use the same permission check, without a separate phase-name whitelist or RL setting.
+* Follow live permission changes: close the editor through its normal save lifecycle, retire unshipped transactions with their sequence barriers intact, and confirm already accepted updates without forcing a rollback. Cancelled client notifications release their workspace handoff without overwriting the current profile.
+* Add Realms policy, workspace lifecycle and host/client revocation regressions; preserve official-profile recovery, the existing network protocol and startup network-lifetime guards.
+
+0.6.0 - network transaction repair
+
+* Guard transaction peer queries and sends with the native network lifetime, fixing a startup/title-screen access violation in `Network.peer_id()`. RPC registration remains available before a session starts.
+* Retire transactions and session tokens when the network becomes inactive, including when connection fields briefly remain populated; recreate the session on re-entry. Add cold-start, shutdown and reconnect regressions.
+* Fix saved RL loadouts being rejected before submission in preparation: recognize the boolean `loadout_item_data.custom` marker as profile metadata, preserve it for workspace isolation, and retain strict equipment validation.
+* Log local submission failures only when the reason changes; normal loading/workspace waits remain debug-only. Building a valid submission again does not imply that native synchronization has committed it.
+* Add a combined regression using the actual Storage, catalog and transaction modules to generate, save, select and commit two marked loadouts without overwriting the official baseline or the saved presets.
+* Preserve official snapshot validity and generation across recovery: failed or timed-out saves/readbacks cannot certify an old profile as the latest backend data.
+* Separate RPC discovery from enabled participation with a host-bound, confirmed handshake (`loadout_transaction_v4`, protocol 3). Disabled guests are not re-enrolled by peer replay; handshake sends can retry after transient failures.
+* Capture remote native talent baselines before RL takeover, instead of trusting submitted custom profiles. Scope restoration to the current character and connection, and preserve equipped items during explicit-disable talent cleanup.
+* Keep a connected player's trusted talent baseline across protocol resets and rapid disable/re-enable cycles. Actual departure or a replacement native player still invalidates the old baseline.
+* Separate official/native loadouts, RL loadouts and workspace handoffs. Official-only players no longer wait for a nonexistent custom transaction; first-time talent-only RL use retains base equipment.
+* Make repeated identical submissions idempotent and remove countdown-triggered profile writes. Revalidate live profiles at the start barrier and reopen preparation when finalization becomes invalid.
+* Bind submissions and acknowledgements to host/client lifetimes. Workspace pause messages retire pending older submissions before official profile transitions.
+* Use Realms connection profile-update APIs, including remote snapshots used by later joiners. Confirm the client profile before publishing its accepted loadout state.
+* Normalize equipment into serialized item data and defer catalog publication until the whole transaction commits.
+* Synchronize the full 0-99 talent-point range and every host rule revision; preserve Bot updates and local talent restoration ownership.
+* Respect Realms' in-mission loadout policy instead of silently accepting requests that are never processed.
+* Add executable Lua regression tests for protocol, catalog, rules, workspace transitions and preparation barriers. These checks do not replace live multiplayer validation.
+* Replaced the independent talent-build and weapon-catalog submissions with one host-authoritative loadout transaction containing equipment, local item data, talents and Scum stimm nodes.
+* A changed BD now invalidates readiness and Realms cannot start its countdown or mission transition until the newest transaction is committed by the native profile synchronizer.
+* Empty local-item catalogs are transmitted explicitly, preventing an old forged weapon from being restored after switching back to an official item.
+* Preparation rows now represent the last committed loadout rather than a locally saved but not yet synchronized selection.
+
+0.5.5
+
+* Fixed a crash when closing the game while the Realms Loadout workspace was open with an active child page; an already destroyed child view is no longer force-closed.
+* Pressing /rl while the official inventory is open now queues the request and opens the workspace automatically after the official profile transaction finishes, instead of rejecting it with a warning.
+* Fixed the "weapon sync could not hook the official inventory view" startup warning on machines where the official inventory class loads after Realms Loadout: the inspection-preview hook is now installed through DMF's delayed require path.
+
 0.5.4
 
 * Fixed UI from other mods remaining visible when opening Realms Loadout from the operative selection screen.

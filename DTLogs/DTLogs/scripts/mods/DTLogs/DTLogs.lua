@@ -1,7 +1,7 @@
 local mod = get_mod("DTLogs")
 local DMF = get_mod("DMF")
 local CLASS = CLASS
-local MOD_VERSION = "0.13.40"
+local MOD_VERSION = "0.13.49"
 
 -- MissionTemplates is used only to identify Expedition missions. Keep the
 -- dependency optional so a future game-side path change cannot prevent DTLogs
@@ -89,6 +89,16 @@ local AUTO_UPLOAD_RETRY_DELAY_SECONDS = 30
 local AUTO_UPLOAD_QUEUE_FILE_NAME = "dtlogs_upload_queue.txt"
 local AUTO_UPLOAD_RECEIPT_FILE_NAME = "dtlogs_upload_receipts.txt"
 
+-- Build/outcome telemetry has a separate, lightweight delivery path.
+-- Keep new constants/state on the mod table to avoid LuaJIT chunk-local pressure.
+mod.BUILD_TELEMETRY_START_URL = "https://dtlogs.com/api/v1/telemetry/build-outcome/start"
+mod.BUILD_TELEMETRY_END_URL = "https://dtlogs.com/api/v1/telemetry/build-outcome/end"
+mod.BUILD_TELEMETRY_QUEUE_FILE_NAME = "dtlogs_build_telemetry_queue.txt"
+mod.BUILD_TELEMETRY_RECEIPT_FILE_NAME = "dtlogs_build_telemetry_receipts.txt"
+mod.BUILD_TELEMETRY_RETRY_DELAY_SECONDS = 30
+mod.BUILD_TELEMETRY_CONNECT_TIMEOUT_SECONDS = 10
+mod.BUILD_TELEMETRY_MAX_TIME_SECONDS = 30
+
 mod.auto_upload_jobs = {}
 mod.auto_upload_active_paths = {}
 mod.auto_upload_queue = {}
@@ -104,6 +114,22 @@ mod.auto_upload_key = nil
 mod.auto_upload_key_loaded = false
 mod.auto_upload_auth_blocked = false
 mod.auto_upload_auth_block_reason = nil
+
+mod.build_telemetry_jobs = {}
+mod.build_telemetry_active_keys = {}
+mod.build_telemetry_queue = {}
+mod.build_telemetry_queue_set = {}
+mod.build_telemetry_retry_after = {}
+mod.build_telemetry_force_anonymous = {}
+mod.build_telemetry_queue_loaded = false
+mod.build_telemetry_sequence = 0
+mod.build_telemetry_poll_accumulator = 0
+mod.build_telemetry_scheduler_accumulator = 0
+mod.build_telemetry_observation = nil
+mod.build_telemetry_player_snapshots = {}
+mod.build_telemetry_damage_by_account = {}
+mod.build_telemetry_start_queued = false
+mod.build_telemetry_end_queued = false
 
 mod.current_file = nil
 mod.current_file_path = nil
@@ -236,6 +262,8 @@ mod.gameplay_state_exit_observed = false
 mod.session_join_event_count = 0
 mod.session_leave_event_count = 0
 mod.presence_peer_identity = {}
+mod.telemetry_presence_started_by_peer = {}
+mod.telemetry_presence_accumulated_by_peer = {}
 mod.presence_initial_snapshot_written = false
 mod.presence_final_snapshot_written = false
 mod.mission_end_observed = false
@@ -593,6 +621,21 @@ local function auto_upload_enabled()
 		return mod:get("auto_upload_completed_missions")
 	end)
 	return ok and value == true
+end
+
+function mod.build_outcome_telemetry_enabled()
+	local ok, value = pcall(function()
+		return mod:get("build_outcome_telemetry_enabled")
+	end)
+	return not ok or value ~= false
+end
+
+function mod.reset_build_outcome_telemetry_observation()
+	mod.build_telemetry_observation = nil
+	mod.build_telemetry_player_snapshots = {}
+	mod.build_telemetry_damage_by_account = {}
+	mod.build_telemetry_start_queued = false
+	mod.build_telemetry_end_queued = false
 end
 
 -- Keep these helpers on the mod table instead of declaring more top-level
@@ -1253,6 +1296,168 @@ local function poll_auto_upload_jobs()
 	end
 end
 
+
+-- Dedicated build/outcome telemetry queue. Queue records use
+-- logical_key<TAB>event_type<TAB>payload_path.
+function mod.build_telemetry_queue_path()
+	return create_output_directory() .. mod.BUILD_TELEMETRY_QUEUE_FILE_NAME
+end
+
+function mod.build_telemetry_receipt_path()
+	return create_output_directory() .. mod.BUILD_TELEMETRY_RECEIPT_FILE_NAME
+end
+
+function mod.persist_build_telemetry_queue()
+	local file, open_error = _io.open(mod.build_telemetry_queue_path(), "wb")
+	if not file then return false, open_error end
+	local ok, write_error = pcall(function()
+		for _, item in ipairs(mod.build_telemetry_queue or {}) do
+			if item and item.key and item.event_type and item.payload_path then
+				file:write(tostring(item.key):gsub("[\r\n\t]", ""), "\t", tostring(item.event_type):gsub("[\r\n\t]", ""), "\t", tostring(item.payload_path):gsub("[\r\n\t]", ""), "\r\n")
+			end
+		end
+		file:flush(); file:close()
+	end)
+	if not ok then pcall(function() file:close() end); return false, write_error end
+	return true, nil
+end
+
+function mod.rebuild_build_telemetry_queue_set()
+	mod.build_telemetry_queue_set = {}
+	for _, item in ipairs(mod.build_telemetry_queue or {}) do
+		if item and item.key then mod.build_telemetry_queue_set[item.key] = true end
+	end
+end
+
+function mod.load_build_telemetry_queue()
+	if mod.build_telemetry_queue_loaded then return end
+	mod.build_telemetry_queue_loaded = true
+	mod.build_telemetry_queue = {}
+	mod.build_telemetry_queue_set = {}
+	local file = _io.open(mod.build_telemetry_queue_path(), "rb")
+	if file then
+		for line in file:lines() do
+			local clean = tostring(line or ""):gsub("\r", "")
+			local key, event_type, payload_path = clean:match("^([^\t]+)\t([^\t]+)\t(.+)$")
+			if key and event_type and payload_path and not mod.build_telemetry_queue_set[key] then
+				local probe = _io.open(payload_path, "rb")
+				if probe then probe:close(); table.insert(mod.build_telemetry_queue, {key=key,event_type=event_type,payload_path=payload_path}); mod.build_telemetry_queue_set[key]=true end
+			end
+		end
+		file:close()
+	end
+	local receipt_file = _io.open(mod.build_telemetry_receipt_path(), "rb")
+	if receipt_file then
+		local receipts = {}
+		for line in receipt_file:lines() do local key=tostring(line or ""):gsub("\r",""):gsub("\n",""); if key~="" then receipts[key]=true end end
+		receipt_file:close()
+		for index=#mod.build_telemetry_queue,1,-1 do local item=mod.build_telemetry_queue[index]; if item and receipts[item.key] then remove_file_safely(item.payload_path); table.remove(mod.build_telemetry_queue,index) end end
+		mod.rebuild_build_telemetry_queue_set(); remove_file_safely(mod.build_telemetry_receipt_path())
+	end
+	mod.persist_build_telemetry_queue()
+end
+
+function mod.remove_from_build_telemetry_queue(key, delete_payload)
+	for index=#(mod.build_telemetry_queue or {}),1,-1 do
+		local item=mod.build_telemetry_queue[index]
+		if item and item.key==key then if delete_payload then remove_file_safely(item.payload_path) end; table.remove(mod.build_telemetry_queue,index) end
+	end
+	mod.build_telemetry_queue_set[key]=nil; mod.build_telemetry_retry_after[key]=nil; mod.build_telemetry_force_anonymous[key]=nil
+	mod.persist_build_telemetry_queue()
+end
+
+function mod.queue_build_telemetry_payload(event_type, observation_id, payload_json)
+	mod.load_build_telemetry_queue()
+	if not mod.build_outcome_telemetry_enabled() then return false, "telemetry disabled" end
+	if event_type ~= "start" and event_type ~= "end" then return false, "invalid event type" end
+	if not observation_id or observation_id=="" then return false, "observation id unavailable" end
+	local key=tostring(observation_id)..":"..event_type
+	if mod.build_telemetry_queue_set[key] then return true,nil end
+	local safe_id=tostring(observation_id):gsub("[^%w%._%-]","_")
+	local payload_path=create_output_directory().."build_telemetry_"..safe_id.."_"..event_type..".json"
+	local temp_path=payload_path..".tmp"
+	local file, open_error=_io.open(temp_path,"wb"); if not file then return false,open_error end
+	local ok, write_error=pcall(function() file:write(tostring(payload_json or "{}")); file:flush(); file:close() end)
+	if not ok then pcall(function() file:close() end); remove_file_safely(temp_path); return false,write_error end
+	remove_file_safely(payload_path)
+	local renamed,rename_error=_os.rename(temp_path,payload_path); if not renamed then remove_file_safely(temp_path); return false,rename_error end
+	local item={key=key,event_type=event_type,payload_path=payload_path}; table.insert(mod.build_telemetry_queue,item); mod.build_telemetry_queue_set[key]=true
+	local persisted,persist_error=mod.persist_build_telemetry_queue(); if not persisted then table.remove(mod.build_telemetry_queue,#mod.build_telemetry_queue); mod.build_telemetry_queue_set[key]=nil; remove_file_safely(payload_path); return false,persist_error end
+	return true,nil
+end
+
+function mod.cleanup_build_telemetry_job_files(job)
+	remove_file_safely(job.status_path); remove_file_safely(job.response_path); remove_file_safely(job.error_path); remove_file_safely(job.header_path); remove_file_safely(job.worker_path)
+end
+
+function mod.start_build_telemetry_upload(item)
+	if not item or not item.key or not item.payload_path then return false,"invalid telemetry queue item" end
+	if mod.build_telemetry_active_keys[item.key] then return false,"telemetry item already active" end
+	local probe=_io.open(item.payload_path,"rb"); if not probe then return false,"telemetry payload cannot be opened" end; probe:close()
+	mod.build_telemetry_sequence=(mod.build_telemetry_sequence or 0)+1
+	local job_id=tostring(timestamp()).."_"..tostring(mod.build_telemetry_sequence)
+	local base_path=create_output_directory().."dtlogs_build_telemetry_"..job_id
+	local worker_path=base_path.."_worker.vbs"; local status_path=base_path..".status"; local response_path=base_path..".response"; local error_path=base_path..".error"; local header_path=base_path..".headers"
+	local worker_file,worker_error=_io.open(worker_path,"wb"); if not worker_file then return false,worker_error end
+	local upload_identity,upload_key=AUTO_UPLOAD_AUTH.current(); if mod.build_telemetry_force_anonymous[item.key] then upload_identity,upload_key="anonymous",nil end
+	local upload_url=item.event_type=="end" and mod.BUILD_TELEMETRY_END_URL or mod.BUILD_TELEMETRY_START_URL
+	local authorization_segment=upload_key and (' & " --header " & q & "'..vbs_escape("Authorization: Bearer "..upload_key)..'" & q') or ""
+	local worker_contents=table.concat({
+		'Option Explicit','Dim shell, fso, q, cmd, exitCode, statusFile, receiptFile','Set shell = CreateObject("WScript.Shell")','Set fso = CreateObject("Scripting.FileSystemObject")','q = Chr(34)',
+		'cmd = "curl.exe --silent --show-error --fail --connect-timeout '..tostring(mod.BUILD_TELEMETRY_CONNECT_TIMEOUT_SECONDS)..' --max-time '..tostring(mod.BUILD_TELEMETRY_MAX_TIME_SECONDS)..' --retry 2 --retry-delay 2 --header " & q & "User-Agent: '..vbs_escape("DTLogs/"..MOD_VERSION)..'" & q & " --header " & q & "Content-Type: application/json" & q'..authorization_segment..' & " --dump-header " & q & "'..vbs_escape(windows_path(header_path))..'" & q & " --output " & q & "'..vbs_escape(windows_path(response_path))..'" & q & " --stderr " & q & "'..vbs_escape(windows_path(error_path))..'" & q & " --data-binary " & q & "@'..vbs_escape(windows_path(item.payload_path))..'" & q & " " & q & "'..vbs_escape(upload_url)..'" & q',
+		'exitCode = shell.Run(cmd, 0, True)','If exitCode = 0 Then','  On Error Resume Next','  Set receiptFile = fso.OpenTextFile("'..vbs_escape(windows_path(mod.build_telemetry_receipt_path()))..'", 8, True)','  receiptFile.WriteLine "'..vbs_escape(item.key)..'"','  receiptFile.Close','  On Error GoTo 0','End If','Set statusFile = fso.CreateTextFile("'..vbs_escape(windows_path(status_path))..'", True)','statusFile.Write CStr(exitCode)','statusFile.Close','On Error Resume Next','fso.DeleteFile WScript.ScriptFullName, True'
+	},"\r\n").."\r\n"
+	local wrote,write_error=pcall(function() worker_file:write(worker_contents); worker_file:flush(); worker_file:close() end)
+	if not wrote then pcall(function() worker_file:close() end); remove_file_safely(worker_path); return false,write_error end
+	local launch_ok,launch_error=launch_wscript_hidden_native(worker_path); if not launch_ok then mod.cleanup_build_telemetry_job_files({worker_path=worker_path,status_path=status_path,response_path=response_path,error_path=error_path,header_path=header_path}); return false,launch_error end
+	mod.build_telemetry_active_keys[item.key]=true
+	table.insert(mod.build_telemetry_jobs,{key=item.key,payload_path=item.payload_path,event_type=item.event_type,worker_path=worker_path,status_path=status_path,response_path=response_path,error_path=error_path,header_path=header_path,upload_identity=upload_identity,started_at=timestamp()})
+	return true,nil
+end
+
+function mod.pump_build_telemetry_queue()
+	mod.load_build_telemetry_queue(); if not mod.build_outcome_telemetry_enabled() then return end; if #(mod.build_telemetry_jobs or {})>0 then return end
+	local now=timestamp()
+	for _,item in ipairs(mod.build_telemetry_queue or {}) do
+		if not mod.build_telemetry_active_keys[item.key] and now >= (mod.build_telemetry_retry_after[item.key] or 0) then local started=mod.start_build_telemetry_upload(item); if not started then mod.build_telemetry_retry_after[item.key]=now+mod.BUILD_TELEMETRY_RETRY_DELAY_SECONDS end; return end
+	end
+end
+
+function mod.build_telemetry_http_status_is_permanent(status)
+	return status ~= nil and status >= 400 and status < 500 and status ~= 401 and status ~= 403 and status ~= 408 and status ~= 429
+end
+
+function mod.poll_build_telemetry_jobs()
+	local jobs=mod.build_telemetry_jobs or {}
+	for index=#jobs,1,-1 do
+		local job=jobs[index]; local status_text=read_small_file(job.status_path,64)
+		if status_text then
+			local exit_code=tonumber(status_text:match("%-?%d+"))
+			if exit_code~=nil then
+				mod.build_telemetry_active_keys[job.key]=nil
+				if exit_code==0 then mod.remove_from_build_telemetry_queue(job.key,true) else
+					local http_status=AUTO_UPLOAD_AUTH.http_status(job.header_path)
+					if job.upload_identity=="linked" and (http_status==401 or http_status==403) then
+						mod.build_telemetry_force_anonymous[job.key]=true; mod.build_telemetry_retry_after[job.key]=0
+					elseif mod.build_telemetry_http_status_is_permanent(http_status) then
+						mod.remove_from_build_telemetry_queue(job.key,true)
+					else
+						mod.build_telemetry_retry_after[job.key]=timestamp()+mod.BUILD_TELEMETRY_RETRY_DELAY_SECONDS
+					end
+				end
+				mod.cleanup_build_telemetry_job_files(job); table.remove(jobs,index)
+			end
+		elseif timestamp()-(job.started_at or timestamp()) > (mod.BUILD_TELEMETRY_MAX_TIME_SECONDS+30) then mod.build_telemetry_active_keys[job.key]=nil; mod.build_telemetry_retry_after[job.key]=timestamp()+mod.BUILD_TELEMETRY_RETRY_DELAY_SECONDS; mod.cleanup_build_telemetry_job_files(job); table.remove(jobs,index) end
+	end
+end
+
+function mod.clear_build_outcome_telemetry_delivery_state(delete_payloads)
+	for _,job in ipairs(mod.build_telemetry_jobs or {}) do mod.cleanup_build_telemetry_job_files(job) end
+	if delete_payloads then for _,item in ipairs(mod.build_telemetry_queue or {}) do if item and item.payload_path then remove_file_safely(item.payload_path) end end end
+	mod.build_telemetry_jobs={}; mod.build_telemetry_active_keys={}; mod.build_telemetry_queue={}; mod.build_telemetry_queue_set={}; mod.build_telemetry_retry_after={}; mod.build_telemetry_force_anonymous={}; mod.build_telemetry_queue_loaded=true
+	remove_file_safely(mod.build_telemetry_queue_path()); remove_file_safely(mod.build_telemetry_receipt_path()); mod.reset_build_outcome_telemetry_observation()
+end
+
 local function vector_to_json(vector)
 	if not vector then
 		return "null"
@@ -1790,6 +1995,7 @@ local function read_player_resources(unit)
 	})
 
 	local toughness = safe_numeric_method(toughness_extension, {
+		"remaining_toughness",
 		"current_toughness",
 		"toughness",
 	})
@@ -3029,9 +3235,11 @@ local function close_current_file()
 	mod.session_join_event_count = 0
 	mod.session_leave_event_count = 0
 	mod.presence_peer_identity = {}
+	mod.telemetry_presence_reset()
 	mod.presence_initial_snapshot_written = false
 	mod.presence_final_snapshot_written = false
 	mod.mission_end_observed = false
+	mod.reset_build_outcome_telemetry_observation()
 	reset_performance_diagnostics()
 
 	return close_success, close_error
@@ -3042,6 +3250,53 @@ local function is_recordable_mission(mission_name)
 		and mission_name ~= "hub"
 		and mission_name ~= "hub_ship"
 		and mission_name ~= "tg_shooting_range" -- Psykanium / Meat Grinder
+end
+
+function mod.is_build_outcome_telemetry_eligible_mission(mission_name)
+	if mission_name == nil or mission_name == "hub" or mission_name == "hub_ship" or mission_name == "tg_shooting_range" then return false end
+	local template = type(MissionTemplates) == "table" and MissionTemplates[mission_name] or nil
+	if type(template) == "table" then
+		local game_mode_name = tostring(template.game_mode_name or ""):lower()
+		local mechanism_name = tostring(template.mechanism_name or ""):lower()
+		if template.is_hub == true or game_mode_name == "hub" or game_mode_name == "shooting_range" or game_mode_name == "training_grounds" or game_mode_name == "survival" or mechanism_name == "hub" then return false end
+		return true
+	end
+	local lowered = tostring(mission_name):lower()
+	if lowered:find("psykanium", 1, true) or lowered:find("training", 1, true) or lowered:find("mortis", 1, true) or lowered:find("survival", 1, true) then return false end
+	return true
+end
+
+function mod.copy_build_telemetry_array(values)
+	local out = {}
+	if type(values) ~= "table" then return out end
+	for i = 1, #values do out[i] = values[i] end
+	return out
+end
+
+function mod.begin_build_outcome_telemetry_observation(started_at)
+	mod.reset_build_outcome_telemetry_observation()
+	if not mod.build_outcome_telemetry_enabled() then return false end
+	if not mod.is_build_outcome_telemetry_eligible_mission(mod.current_mission_name) then return false end
+	if not mod.current_session_id then return false end
+	mod.build_telemetry_observation = {
+		telemetry_schema_version = 3,
+		observation_id = mod.current_session_id,
+		mission_started_at_utc = started_at,
+		mission_name = mod.current_mission_name,
+		circumstance = mod.current_circumstance,
+		difficulty_mode = mod.current_difficulty_mode,
+		havoc_rank = mod.current_havoc_rank,
+		challenge = mod.current_challenge,
+		resistance = mod.current_resistance,
+		mission_modifiers = mod.copy_build_telemetry_array(mod.current_mission_modifiers),
+		addon_version = MOD_VERSION,
+		game_version = mod.current_game_version,
+		game_version_source = mod.current_game_version_source,
+		game_build_identifier = mod.current_game_build_identifier,
+		game_build_mode = mod.current_game_build_mode,
+		game_teamcity_build_id = mod.current_game_teamcity_build_id,
+	}
+	return true
 end
 
 local function call_difficulty_manager(manager, method_name)
@@ -3588,6 +3843,7 @@ local function start_mission_file()
 	mod.session_join_event_count = 0
 	mod.session_leave_event_count = 0
 	mod.presence_peer_identity = {}
+	mod.telemetry_presence_reset()
 	mod.presence_initial_snapshot_written = false
 	mod.presence_final_snapshot_written = false
 	mod.mission_end_observed = false
@@ -3601,6 +3857,8 @@ local function start_mission_file()
 	mod.current_game_build_identifier = game_build_metadata.game_build_identifier
 	mod.current_game_build_mode = game_build_metadata.game_build_mode
 	mod.current_game_teamcity_build_id = game_build_metadata.game_teamcity_build_id
+
+	mod.begin_build_outcome_telemetry_observation(started_at)
 
 	write_event("mission_started", {
 		'"mission_name":' .. json_string(mod.current_mission_name),
@@ -3853,6 +4111,55 @@ local function resolved_players_json(raw_peer_ids)
 	return '[' .. table.concat(entries, ',') .. ']', count
 end
 
+function mod.telemetry_presence_reset()
+	mod.telemetry_presence_started_by_peer = {}
+	mod.telemetry_presence_accumulated_by_peer = {}
+end
+
+function mod.telemetry_presence_mark_joined(peer_id, gameplay_clock_ms)
+	if peer_id == nil then return end
+	local now_ms = tonumber(gameplay_clock_ms) or safe_gameplay_clock_ms()
+	if now_ms == nil then return end
+	local key = tostring(peer_id)
+	if mod.telemetry_presence_started_by_peer[key] == nil then
+		mod.telemetry_presence_started_by_peer[key] = now_ms
+	end
+end
+
+function mod.telemetry_presence_mark_left(peer_id, gameplay_clock_ms)
+	if peer_id == nil then return end
+	local now_ms = tonumber(gameplay_clock_ms) or safe_gameplay_clock_ms()
+	if now_ms == nil then return end
+	local key = tostring(peer_id)
+	local started_ms = tonumber(mod.telemetry_presence_started_by_peer[key])
+	if started_ms == nil then return end
+	local accumulated_ms = tonumber(mod.telemetry_presence_accumulated_by_peer[key]) or 0
+	mod.telemetry_presence_accumulated_by_peer[key] = accumulated_ms + math.max(0, now_ms - started_ms)
+	mod.telemetry_presence_started_by_peer[key] = nil
+end
+
+function mod.telemetry_presence_ms_for_peer(peer_id, gameplay_clock_ms)
+	if peer_id == nil then return nil end
+	local key = tostring(peer_id)
+	local accumulated_ms = tonumber(mod.telemetry_presence_accumulated_by_peer[key]) or 0
+	local started_ms = tonumber(mod.telemetry_presence_started_by_peer[key])
+	local now_ms = tonumber(gameplay_clock_ms) or safe_gameplay_clock_ms()
+	if started_ms ~= nil and now_ms ~= nil then
+		accumulated_ms = accumulated_ms + math.max(0, now_ms - started_ms)
+	end
+	return math.floor(accumulated_ms + 0.5)
+end
+
+function mod.telemetry_apply_presence_to_team(team, gameplay_clock_ms)
+	for _, snapshot in ipairs(type(team) == "table" and team or {}) do
+		local identity = type(snapshot) == "table" and snapshot.identity or nil
+		local peer_id = type(identity) == "table" and identity.peerId or nil
+		if peer_id ~= nil then
+			snapshot.presenceMs = mod.telemetry_presence_ms_for_peer(peer_id, gameplay_clock_ms)
+		end
+	end
+end
+
 local function write_presence_roster_snapshot(reason, force_flush)
 	if not mod.current_file then
 		return false
@@ -3863,6 +4170,9 @@ local function write_presence_roster_snapshot(reason, force_flush)
 	local players_json, resolved_count = resolved_players_json(raw_peer_ids)
 	local gameplay_clock_ms = safe_gameplay_clock_ms()
 	if gameplay_clock_ms ~= nil then
+		for i = 1, #raw_peer_ids do
+			mod.telemetry_presence_mark_joined(raw_peer_ids[i], gameplay_clock_ms)
+		end
 		mod.gameplay_clock_last_observed_ms = gameplay_clock_ms
 		if mod.gameplay_clock_first_observed_ms == nil then
 			mod.gameplay_clock_first_observed_ms = gameplay_clock_ms
@@ -3941,6 +4251,8 @@ local function compact_json_value(value, depth, seen, state)
 	depth = depth or 0
 	seen = seen or {}
 	state = state or {nodes = 0}
+	local max_depth = state.max_depth or SNAPSHOT_MAX_DEPTH
+	local max_nodes = state.max_nodes or SNAPSHOT_MAX_NODES
 
 	local value_type = type(value)
 	if value == nil then
@@ -3958,10 +4270,10 @@ local function compact_json_value(value, depth, seen, state)
 	if seen[value] then
 		return json_string("<cycle>")
 	end
-	if depth >= SNAPSHOT_MAX_DEPTH then
+	if depth >= max_depth then
 		return json_string("<max_depth>")
 	end
-	if state.nodes >= SNAPSHOT_MAX_NODES then
+	if state.nodes >= max_nodes then
 		return json_string("<node_budget_exhausted>")
 	end
 
@@ -4015,6 +4327,13 @@ local function compact_json_value(value, depth, seen, state)
 
 	seen[value] = nil
 	return "{" .. table.concat(result, ",") .. "}"
+end
+
+function mod.build_telemetry_json_value(value)
+	-- Telemetry wraps the same build snapshot several levels deeper than the
+	-- ordinary JSONL event. Raise only this call's depth/node budget so weapon
+	-- perks/traits and team builds are not replaced with <max_depth>.
+	return compact_json_value(value, 0, {}, {nodes = 0, max_depth = 9, max_nodes = 2400})
 end
 
 local function safe_object_method(object, method_name, ...)
@@ -4204,6 +4523,14 @@ local function item_summary(item, slot_name)
 	}
 end
 
+mod.TELEMETRY_COMBAT_LOADOUT_SLOTS = {
+	slot_primary = true,
+	slot_secondary = true,
+	slot_attachment_1 = true,
+	slot_attachment_2 = true,
+	slot_attachment_3 = true,
+}
+
 local INCLUDED_LOADOUT_SLOTS = {
 	slot_primary = true,
 	slot_secondary = true,
@@ -4237,11 +4564,101 @@ local function summarize_equipment(profile)
 	return result
 end
 
+function mod.telemetry_player_peer_id(player)
+	local direct = safe_object_method(player, "peer_id")
+	if direct ~= nil then return tostring(direct) end
+	local ok_field, field_value = pcall(function() return player._peer_id end)
+	if ok_field and field_value ~= nil then return tostring(field_value) end
+	local session_manager = Managers and Managers.state and Managers.state.game_session or nil
+	local raw_peer_ids = joined_peer_snapshot(session_manager)
+	for i = 1, #raw_peer_ids do
+		local peer_id = raw_peer_ids[i]
+		local ok_players, peer_players = pcall(function() return Managers.player:players_at_peer(peer_id) end)
+		if ok_players and type(peer_players) == "table" then
+			for _, candidate in pairs(peer_players) do
+				if candidate == player then return tostring(peer_id) end
+			end
+		end
+	end
+	return nil
+end
+
+function mod.telemetry_player_is_recorder(player, peer_id)
+	local local_player = nil
+	pcall(function() local_player = Managers.player:local_player(1) end)
+	if local_player ~= nil and local_player == player then return true end
+	local recorder_peer_id = safe_network_peer_id()
+	return recorder_peer_id ~= nil and peer_id ~= nil and tostring(recorder_peer_id) == tostring(peer_id)
+end
+
+function mod.telemetry_identity_looks_bot(account_id, character_id, player_name)
+	local character = string.lower(tostring(character_id or ""))
+	if string.find(character, "_bot_", 1, true) then return true end
+	local display_name = string.upper(tostring(player_name or ""))
+	if string.find(display_name, "[BOT]", 1, true) then return true end
+	return false
+end
+
+function mod.telemetry_player_is_bot(player, account_id, character_id, player_name)
+	local human = safe_object_method(player, "is_human_controlled")
+	if human ~= nil then return human ~= true end
+	local bot = safe_object_method(player, "is_bot")
+	if bot ~= nil then return bot == true end
+	local ok, value = pcall(function() return player.bot_player or player._bot_player end)
+	if ok and value == true then return true end
+	return mod.telemetry_identity_looks_bot(account_id, character_id, player_name)
+end
+
+function mod.telemetry_non_empty_map_or_nil(value)
+	if type(value) ~= "table" or next(value) == nil then
+		return nil
+	end
+	return value
+end
+
+function mod.telemetry_combat_equipment(equipment)
+	local result = {}
+	for _, item in ipairs(type(equipment) == "table" and equipment or {}) do
+		if type(item) == "table" and mod.TELEMETRY_COMBAT_LOADOUT_SLOTS[item.slot_name] then result[#result + 1] = item end
+	end
+	table.sort(result, function(left, right) return tostring(left.slot_name) < tostring(right.slot_name) end)
+	return result
+end
+
+function mod.capture_build_outcome_telemetry_player_snapshot(player, profile, selected_talents, equipment, snapshot_reason)
+	if not mod.build_telemetry_observation or type(profile) ~= "table" then return end
+	local player_key, account_id, character_id, player_name = profile_player_identity(player)
+	local archetype = type(profile.archetype) == "table" and profile.archetype or {}
+	local peer_id = mod.telemetry_player_peer_id(player)
+	mod.build_telemetry_player_snapshots[player_key] = {
+		identity = {
+			accountId = account_id,
+			characterId = character_id,
+			displayName = player_name,
+			peerId = peer_id,
+		},
+		archetype = archetype.archetype_name or archetype.name,
+		level = profile.current_level or profile.level,
+		talentPoints = profile.talent_points,
+		baseTalents = mod.telemetry_non_empty_map_or_nil(archetype.base_talents),
+		selectedTalents = selected_talents,
+		selectedNodes = mod.telemetry_non_empty_map_or_nil(profile.selected_nodes),
+		talentsRaw = profile.talents,
+		equipment = mod.telemetry_combat_equipment(equipment),
+		snapshotElapsedMs = mission_elapsed_ms(),
+		snapshotReason = snapshot_reason or "mission_start",
+		presenceMs = mod.telemetry_presence_ms_for_peer(peer_id),
+		isBot = mod.telemetry_player_is_bot(player, account_id, character_id, player_name),
+		isRecorder = mod.telemetry_player_is_recorder(player, peer_id),
+	}
+end
+
 local function emit_profile_snapshot(player, profile, snapshot_reason)
 	local player_key, account_id, character_id, player_name, unit = profile_player_identity(player)
 	local archetype = type(profile.archetype) == "table" and profile.archetype or {}
 	local selected_talents = summarize_selected_talents(profile)
 	local equipment = summarize_equipment(profile)
+	mod.capture_build_outcome_telemetry_player_snapshot(player, profile, selected_talents, equipment, snapshot_reason)
 
 	write_event("player_build_loadout_snapshot", {
 		'"player_identity_diagnostic_version":1',
@@ -4304,19 +4721,25 @@ local function poll_player_profiles(dt, force)
 	for _, player in pairs(players) do
 		visible_player_count = visible_player_count + 1
 		local player_key = profile_player_identity(player)
-		if not mod.profile_snapshot_players[player_key] then
+		local needs_normal_snapshot = not mod.profile_snapshot_players[player_key]
+		local needs_telemetry_refresh = force and mod.build_telemetry_observation ~= nil
+		if needs_normal_snapshot or needs_telemetry_refresh then
 			local profile = player_profile(player)
 			if type(profile) == "table" then
 				local snapshot_reason = startup_probe_finished and "mid_mission_join" or "mission_start"
-				local snapshot_ok, snapshot_error = pcall(emit_profile_snapshot, player, profile, snapshot_reason)
-				if snapshot_ok then
-					mod.profile_snapshot_players[player_key] = true
-					mod.profile_snapshot_count = mod.profile_snapshot_count + 1
-					if snapshot_reason == "mid_mission_join" then
-						mod.profile_late_join_snapshot_count = (mod.profile_late_join_snapshot_count or 0) + 1
+				if needs_normal_snapshot then
+					local snapshot_ok, snapshot_error = pcall(emit_profile_snapshot, player, profile, snapshot_reason)
+					if snapshot_ok then
+						mod.profile_snapshot_players[player_key] = true
+						mod.profile_snapshot_count = mod.profile_snapshot_count + 1
+						if snapshot_reason == "mid_mission_join" then mod.profile_late_join_snapshot_count = (mod.profile_late_join_snapshot_count or 0) + 1 end
+					else
+						mod:echo("DTLogs PROFILE_SNAPSHOT ERROR: " .. tostring(snapshot_error))
 					end
-				else
-					mod:echo("DTLogs PROFILE_SNAPSHOT ERROR: " .. tostring(snapshot_error))
+				elseif needs_telemetry_refresh then
+					local selected_talents = summarize_selected_talents(profile)
+					local equipment = summarize_equipment(profile)
+					mod.capture_build_outcome_telemetry_player_snapshot(player, profile, selected_talents, equipment, "mission_end")
 				end
 			end
 		end
@@ -4341,6 +4764,134 @@ local function poll_player_profiles(dt, force)
 			}, true)
 		end
 	end
+end
+
+-- BEGIN TELEMETRY DAMAGE COUNTER
+-- One integer per account, without creating a second per-hit event stream.
+-- Both paths use the same already-calculated Ovenproof scoreboard damage.
+function mod.record_build_telemetry_damage(attacker, target, effective_damage)
+    if not mod.build_telemetry_observation or not attacker or not attacker.is_player
+        or not target or target.is_player or not target.is_minion then return end
+    local account = attacker.account_id
+    if type(account) ~= "string" or account == "" then return end
+    local amount = tonumber(effective_damage)
+    if not amount or amount ~= amount or amount == math.huge or amount == -math.huge
+        or amount <= 0 then return end
+    -- Python's int(round()) in the Logs roll-up uses ties to even, per hit.
+    local whole = math.floor(amount)
+    local remainder = amount - whole
+    local rounded = whole + ((remainder > 0.5 or (remainder == 0.5 and whole % 2 == 1)) and 1 or 0)
+    mod.build_telemetry_damage_by_account[account] =
+        (mod.build_telemetry_damage_by_account[account] or 0) + rounded
+end
+-- END TELEMETRY DAMAGE COUNTER
+
+function mod.build_telemetry_recorder_and_team()
+	local recorder = nil
+	local team_entries = {}
+	for _, snapshot in pairs(mod.build_telemetry_player_snapshots or {}) do
+		if type(snapshot) == "table" then
+			if snapshot.isRecorder == true then recorder = snapshot end
+			team_entries[#team_entries + 1] = snapshot
+		end
+	end
+	table.sort(team_entries, function(left, right)
+		local left_identity = type(left.identity) == "table" and left.identity or {}
+		local right_identity = type(right.identity) == "table" and right.identity or {}
+		local left_key = left_identity.peerId or left_identity.characterId or left_identity.accountId or ""
+		local right_key = right_identity.peerId or right_identity.characterId or right_identity.accountId or ""
+		return tostring(left_key) < tostring(right_key)
+	end)
+	return recorder, team_entries
+end
+
+function mod.build_telemetry_common_payload(event_type)
+	local observation = mod.build_telemetry_observation
+	if not observation then return nil end
+	local recorder, team = mod.build_telemetry_recorder_and_team()
+	return {
+		telemetrySchemaVersion = observation.telemetry_schema_version,
+		eventType = event_type,
+		observationId = observation.observation_id,
+		missionStartedAtUtc = observation.mission_started_at_utc,
+		missionElapsedMs = mission_elapsed_ms(),
+		version = {
+			addonVersion = observation.addon_version,
+			gameVersion = observation.game_version,
+			gameVersionSource = observation.game_version_source,
+			gameBuildIdentifier = observation.game_build_identifier,
+			gameBuildMode = observation.game_build_mode,
+			gameTeamcityBuildId = observation.game_teamcity_build_id,
+		},
+		mission = {
+			missionName = observation.mission_name,
+			circumstance = observation.circumstance,
+			difficultyMode = observation.difficulty_mode,
+			havocRank = observation.havoc_rank,
+			challenge = observation.challenge,
+			resistance = observation.resistance,
+			modifiers = observation.mission_modifiers,
+		},
+		recorder = recorder,
+		team = team,
+	}
+end
+
+function mod.maybe_queue_build_outcome_telemetry_start(force)
+	if not mod.build_outcome_telemetry_enabled() or not mod.build_telemetry_observation then return false end
+	if mod.build_telemetry_start_queued then return true end
+	local recorder = mod.build_telemetry_recorder_and_team()
+	if not recorder then return false end
+	if not force and mod.profile_probe_finished ~= true then return false end
+	local payload = mod.build_telemetry_common_payload("start")
+	if not payload then return false end
+	local queued = mod.queue_build_telemetry_payload("start", mod.build_telemetry_observation.observation_id, mod.build_telemetry_json_value(payload))
+	if queued then mod.build_telemetry_start_queued = true end
+	return queued == true
+end
+
+function mod.normalize_build_outcome(outcome)
+	local normalized = tostring(outcome or ""):lower()
+	if normalized == "won" or normalized == "success" then return "won" end
+	if normalized == "lost" or normalized == "failure" or normalized == "failed" then return "lost" end
+	return "unknown"
+end
+
+function mod.telemetry_attach_damage_to_payload(payload)
+    -- Recorder and team normally share a table; both are updated safely.
+    local function fill(snapshot)
+        if type(snapshot) ~= "table" then return end
+        local identity = snapshot.identity
+        local account = type(identity) == "table" and identity.accountId or nil
+        if type(account) ~= "string" or account == "" or snapshot.isBot == true then return end
+        snapshot.damageDealt = mod.build_telemetry_damage_by_account[account] or 0
+        snapshot.damageSemanticsVersion = 6
+    end
+    for _, snapshot in ipairs(payload.team or {}) do fill(snapshot) end
+    fill(payload.recorder)
+end
+
+function mod.queue_build_outcome_telemetry_end(outcome)
+	if not mod.build_outcome_telemetry_enabled() or not mod.build_telemetry_observation then return false end
+	if mod.build_telemetry_end_queued then return true end
+	if not mod.build_telemetry_start_queued then return false end
+	local payload = mod.build_telemetry_common_payload("end")
+	if not payload or not payload.recorder then return false end
+	payload.missionEndedAtUtc = timestamp()
+	payload.outcome = mod.normalize_build_outcome(outcome)
+	payload.missionElapsedMs = mission_elapsed_ms()
+	local gameplay_clock_end_ms = safe_gameplay_clock_ms()
+	payload.missionGameplayDurationMs = gameplay_clock_end_ms
+	mod.telemetry_apply_presence_to_team(payload.team, gameplay_clock_end_ms)
+	mod.telemetry_attach_damage_to_payload(payload)
+	if type(payload.recorder) == "table" then
+		local identity = type(payload.recorder.identity) == "table" and payload.recorder.identity or nil
+		local recorder_peer_id = type(identity) == "table" and identity.peerId or nil
+		payload.recorder.presenceMs = mod.telemetry_presence_ms_for_peer(recorder_peer_id, gameplay_clock_end_ms)
+	end
+	local queued = mod.queue_build_telemetry_payload("end", mod.build_telemetry_observation.observation_id, mod.build_telemetry_json_value(payload))
+	if queued then mod.build_telemetry_end_queued = true end
+	return queued == true
 end
 
 -- Ability events no longer inspect the profile/loadout during combat. The
@@ -4375,6 +4926,7 @@ end
 
 function mod.on_all_mods_loaded()
 	load_auto_upload_queue()
+	mod.load_build_telemetry_queue()
 	AUTO_UPLOAD_AUTH.load()
 	if mod.sync_account_menu_status then
 		mod.sync_account_menu_status(true)
@@ -4385,6 +4937,7 @@ function mod.on_all_mods_loaded()
 		mod:echo("DTLogs: " .. tostring(#mod.auto_upload_queue) .. " queued report(s) waiting for automatic upload.")
 		pump_auto_upload_queue()
 	end
+	if mod.build_outcome_telemetry_enabled() then mod.pump_build_telemetry_queue() end
 end
 
 safe_hook("StateGameplay", "on_enter", function(func, self, parent, params, creation_context, ...)
@@ -4529,6 +5082,7 @@ safe_hook("GameSessionManager", "_member_joined", function(func, self, channel_i
 	func(self, channel_id, peer_id, ...)
 	if mod.current_file then
 		mod.session_join_event_count = (mod.session_join_event_count or 0) + 1
+		mod.telemetry_presence_mark_joined(peer_id)
 		write_session_presence_event("session_member_joined", peer_id, channel_id, nil, nil, "member_joined")
 		write_presence_roster_snapshot("session_member_joined", false)
 	end
@@ -4537,6 +5091,7 @@ end)
 safe_hook("GameSessionManager", "_member_left", function(func, self, channel_id, peer_id, game_reason, engine_reason, ...)
 	if mod.current_file then
 		mod.session_leave_event_count = (mod.session_leave_event_count or 0) + 1
+		mod.telemetry_presence_mark_left(peer_id)
 		write_session_presence_event("session_member_left", peer_id, channel_id, game_reason, engine_reason, "member_left")
 	end
 	return func(self, channel_id, peer_id, game_reason, engine_reason, ...)
@@ -4546,6 +5101,7 @@ safe_hook("GameSessionManager", "_client_joined", function(func, self, channel_i
 	func(self, channel_id, peer_id, ...)
 	if mod.current_file then
 		mod.session_join_event_count = (mod.session_join_event_count or 0) + 1
+		mod.telemetry_presence_mark_joined(peer_id)
 		write_session_presence_event("session_member_joined", peer_id, channel_id, nil, nil, "client_joined")
 		write_presence_roster_snapshot("session_client_joined", false)
 	end
@@ -4554,6 +5110,7 @@ end)
 safe_hook("GameSessionManager", "_client_left", function(func, self, channel_id, peer_id, game_reason, engine_reason, ...)
 	if mod.current_file then
 		mod.session_leave_event_count = (mod.session_leave_event_count or 0) + 1
+		mod.telemetry_presence_mark_left(peer_id)
 		write_session_presence_event("session_member_left", peer_id, channel_id, game_reason, engine_reason, "client_left")
 	end
 	return func(self, channel_id, peer_id, game_reason, engine_reason, ...)
@@ -4588,6 +5145,7 @@ safe_hook("AttackReportManager", "add_attack_result", function(
 			local effective_damage, overkill_damage, target_is_minion, damage_accounting_source,
 				target_health_before, target_health_after, health_cache_hit, damage_accounting_anomaly =
 				capture_enemy_damage_accounting(attacked_unit, target, numeric_damage, attack_result)
+			mod.record_build_telemetry_damage(attacker, target, effective_damage)
 			local common_payload = {
 				attacker = attacker,
 				target = target,
@@ -6068,6 +6626,8 @@ safe_hook("GameModeManager", "_set_end_conditions_met", function(func, self, out
 		-- Final forced roster check: if someone joined just before the mission ended,
 		-- capture their build/loadout without waiting for the 2-second monitor tick.
 		poll_player_profiles(0, true)
+		mod.maybe_queue_build_outcome_telemetry_start(true)
+		mod.queue_build_outcome_telemetry_end(outcome)
 		local gameplay_clock_end_ms = safe_gameplay_clock_ms()
 		if gameplay_clock_end_ms ~= nil then
 			mod.gameplay_clock_last_observed_ms = gameplay_clock_end_ms
@@ -6314,6 +6874,12 @@ function mod.on_setting_changed(setting_id)
 	elseif setting_id == "account_link_status" then
 		-- Status is informational. Restore the actual connection state if the user changes the dropdown.
 		mod.sync_account_menu_status(false)
+	elseif setting_id == "build_outcome_telemetry_enabled" then
+		if mod.build_outcome_telemetry_enabled() then
+			mod.pump_build_telemetry_queue()
+		else
+			mod.clear_build_outcome_telemetry_delivery_state(true)
+		end
 	elseif setting_id == "auto_upload_completed_missions" and auto_upload_enabled() then
 		pump_auto_upload_queue()
 	end
@@ -6377,6 +6943,29 @@ mod:command("dtlogs_upload_last", "Upload the last completed DTLogs mission log"
 	end
 end)
 
+mod:command("dtlogs_telemetry_eligibility", "Show build telemetry eligibility for the current mission", function()
+	local mission_name = mod.current_mission_name
+	local template = type(MissionTemplates) == "table" and MissionTemplates[mission_name] or nil
+	mod:echo("DTLogs telemetry eligibility: mission=" .. tostring(mission_name)
+		.. ", game_mode=" .. tostring(type(template) == "table" and template.game_mode_name or nil)
+		.. ", mechanism=" .. tostring(type(template) == "table" and template.mechanism_name or nil)
+		.. ", eligible=" .. tostring(mod.is_build_outcome_telemetry_eligible_mission(mission_name)))
+end)
+
+mod:command("dtlogs_telemetry_dump", "Show non-sensitive build telemetry state", function()
+	local observation = mod.build_telemetry_observation
+	local player_count = 0
+	for _ in pairs(mod.build_telemetry_player_snapshots or {}) do player_count = player_count + 1 end
+	mod:echo("DTLogs telemetry: observation=" .. tostring(observation and observation.observation_id or nil)
+		.. ", mission=" .. tostring(observation and observation.mission_name or mod.current_mission_name)
+		.. ", start_queued=" .. tostring(mod.build_telemetry_start_queued == true)
+		.. ", end_queued=" .. tostring(mod.build_telemetry_end_queued == true)
+		.. ", players=" .. tostring(player_count)
+		.. ", addon=" .. tostring(observation and observation.addon_version or MOD_VERSION)
+		.. ", game=" .. tostring(observation and observation.game_version or mod.current_game_version)
+		.. ", build=" .. tostring(observation and observation.game_build_identifier or mod.current_game_build_identifier))
+end)
+
 mod:command("dtlogs_profile_snapshot", "Capture any missing player build/loadout profiles", function()
 	if not mod.current_file then
 		mod:echo("DTLogs: this command is available only while a mission is being recorded")
@@ -6434,6 +7023,17 @@ function mod.update(dt)
 		pump_auto_upload_queue()
 	end
 
+	mod.build_telemetry_poll_accumulator = (mod.build_telemetry_poll_accumulator or 0) + frame_dt_seconds
+	if mod.build_telemetry_poll_accumulator >= 1.0 then
+		mod.build_telemetry_poll_accumulator = 0
+		mod.poll_build_telemetry_jobs()
+	end
+	mod.build_telemetry_scheduler_accumulator = (mod.build_telemetry_scheduler_accumulator or 0) + frame_dt_seconds
+	if mod.build_telemetry_scheduler_accumulator >= 5.0 then
+		mod.build_telemetry_scheduler_accumulator = 0
+		mod.pump_build_telemetry_queue()
+	end
+
 	if mod.current_file then
 		local frame_threshold = (mod.performance_threshold_seconds and mod.performance_threshold_seconds.frame) or 0.050
 		if frame_dt_seconds >= frame_threshold then
@@ -6473,6 +7073,7 @@ function mod.update(dt)
 
 	local profile_started_at = capture_clock_seconds()
 	poll_player_profiles(dt, false)
+	mod.maybe_queue_build_outcome_telemetry_start(false)
 	local profile_poll_seconds = capture_clock_seconds() - profile_started_at
 	-- Startup probing becomes a lightweight late-join roster monitor after the initial window.
 
@@ -6541,10 +7142,12 @@ end
 
 function mod.on_enabled()
 	load_auto_upload_queue()
+	mod.load_build_telemetry_queue()
 	mod:echo("DTLogs v" .. MOD_VERSION .. ": logging enabled")
 	if auto_upload_enabled() then
 		pump_auto_upload_queue()
 	end
+	if mod.build_outcome_telemetry_enabled() then mod.pump_build_telemetry_queue() end
 
 	-- If the mod is enabled during a mission, start a new log file from this moment.
 	if not mod.current_file and is_recordable_mission(mod.current_mission_name) then

@@ -57,8 +57,9 @@ local DragController = {}
 ---@field bi integer
 ---@field block Block
 ---@field node Node
+---@field store "style"|"values"  which node table holds this type's fixed rotation
 ---@field sy number       screen y at press
----@field sr number       node.values.rotation at press, degrees
+---@field sr number       node[store].rotation at press, degrees
 
 ---@class BlockScaleDrag
 ---@field kind "blockscale"
@@ -113,8 +114,8 @@ local DragController = {}
 ---@field numeric_apply fun(ctrl: table, dir: integer)
 ---@field multiline_rc_at fun(box: table, cx: number, cy: number): integer, integer
 
-local NUM_HOLD_DELAY = 0.5
-local NUM_REPEAT_INTERVAL = 0.05
+local NUM_HOLD_DELAY = 0.35
+local NUM_REPEAT_INTERVAL = 0.035
 
 local function round_offset(off)
 	if not off then
@@ -145,6 +146,59 @@ local function restore_offset(off, drag)
 		off[2] = drag.sy
 	end
 	return true
+end
+
+---@param peers table[] | nil
+---@return table[] | nil
+local function arm_peers(peers)
+	if not peers then
+		return nil
+	end
+	for i = 1, #peers do
+		local peer = peers[i]
+		peer.sx = peer.off[1] or 0
+		peer.sy = peer.off[2] or 0
+	end
+	return peers
+end
+
+local function move_peers(drag, dx, dy)
+	local peers = drag.peers
+	if not peers then
+		return
+	end
+	for i = 1, #peers do
+		local peer = peers[i]
+		peer.off[1] = peer.sx + dx
+		peer.off[2] = peer.sy + dy
+	end
+end
+
+local function release_peers(ctx, drag)
+	local peers = drag.peers
+	if not peers then
+		return
+	end
+	for i = 1, #peers do
+		local peer = peers[i]
+		round_offset(peer.off)
+		if moved_beyond_slop(peer.off, peer.sx, peer.sy) then
+			record_xy(peer.block, peer.off, peer.sx, peer.sy)
+			ctx.save(peer.bi)
+		end
+	end
+end
+
+local function restore_peers(drag)
+	local peers = drag.peers
+	if not peers then
+		return
+	end
+	for i = 1, #peers do
+		local peer = peers[i]
+		peer.off[1] = peer.sx
+		peer.off[2] = peer.sy
+	end
 end
 
 local KINDS = {}
@@ -301,8 +355,12 @@ KINDS.node = {
 		local block, node = drag.block, drag.node
 		local boff = block.offset or { 0, 0 }
 
-		node.offset[1] = (ccx - dcx - (boff[1] or 0)) / drag.bs - drag.gx
-		node.offset[2] = (ccy - dcy - (boff[2] or 0)) / drag.bs - drag.gy
+		local shift_x, shift_y = Session.shift_of(block)
+
+		local node_shift_x, node_shift_y = Session.node_shift_of(node)
+		node.offset[1] = (ccx - dcx - (boff[1] or 0) - shift_x) / drag.bs - drag.gx - node_shift_x
+		node.offset[2] = (ccy - dcy - (boff[2] or 0) - shift_y) / drag.bs - drag.gy - node_shift_y
+		move_peers(drag, node.offset[1] - drag.sx, node.offset[2] - drag.sy)
 	end,
 	release = function(ctx, drag)
 		local off = drag.node and drag.node.offset
@@ -311,8 +369,10 @@ KINDS.node = {
 			record_xy(drag.block, off, drag.sx, drag.sy)
 			ctx.save(drag.bi)
 		end
+		release_peers(ctx, drag)
 	end,
 	cancel = function(ctx, drag)
+		restore_peers(drag)
 		return restore_offset(drag.node and drag.node.offset, drag)
 	end,
 }
@@ -353,16 +413,16 @@ KINDS.rotate = {
 		else
 			deg = math.floor(deg + 0.5)
 		end
-		drag.node.values.rotation = math.max(-360, math.min(360, deg))
+		drag.node[drag.store].rotation = math.max(-360, math.min(360, deg))
 	end,
 
 	release = function(ctx, drag)
-		local values = drag.node.values
-		local deg = tonumber(values and values.rotation) or 0
+		local fixed = drag.node[drag.store]
+		local deg = tonumber(fixed and fixed.rotation) or 0
 		if deg ~= drag.sr then
 			History.record(
-				History.call("set_key", drag.block, values, "rotation", drag.sr),
-				History.call("set_key", drag.block, values, "rotation", deg)
+				History.call("set_key", drag.block, fixed, "rotation", drag.sr),
+				History.call("set_key", drag.block, fixed, "rotation", deg)
 			)
 			ctx.save(drag.bi)
 		end
@@ -407,14 +467,18 @@ KINDS.block = {
 		local block = Session.block_at(drag.index)
 		if block then
 			local off = block.offset
-			off[1] = (ccx - dcx) - drag.gx
-			off[2] = (ccy - dcy) - drag.gy
+
+			local shift_x, shift_y = Session.shift_of(block)
+			off[1] = (ccx - dcx - shift_x) - drag.gx
+			off[2] = (ccy - dcy - shift_y) - drag.gy
+			move_peers(drag, off[1] - drag.sx, off[2] - drag.sy)
 		end
 	end,
 	release = function(ctx, drag)
 		local block = Session.block_at(drag.index)
 		local off = block and block.offset
 		round_offset(off)
+		release_peers(ctx, drag)
 		if moved_beyond_slop(off, drag.sx, drag.sy) then
 			record_xy(block, off, drag.sx, drag.sy)
 			ctx.save(drag.index)
@@ -425,6 +489,7 @@ KINDS.block = {
 	end,
 	cancel = function(ctx, drag)
 		local block = Session.block_at(drag.index)
+		restore_peers(drag)
 		return restore_offset(block and block.offset, drag)
 	end,
 }
@@ -438,12 +503,16 @@ DragController.panel = function(panel, cx, cy)
 end
 
 ---@return BlockDrag
-DragController.block = function(index, off, ccx, ccy, dcx, dcy)
+DragController.block = function(index, off, ccx, ccy, dcx, dcy, peers)
+
+	local shift_x, shift_y = Session.shift_of(Session.block_at(index))
 	return {
 		kind = "block",
 		index = index,
-		gx = (ccx - dcx) - off[1],
-		gy = (ccy - dcy) - off[2],
+
+		peers = arm_peers(peers),
+		gx = (ccx - dcx - shift_x) - off[1],
+		gy = (ccy - dcy - shift_y) - off[2],
 
 		sx = off[1],
 		sy = off[2],
@@ -451,8 +520,11 @@ DragController.block = function(index, off, ccx, ccy, dcx, dcy)
 end
 
 ---@return NodeDrag
-DragController.node = function(block, node, bi, ccx, ccy, dcx, dcy)
+DragController.node = function(block, node, bi, ccx, ccy, dcx, dcy, peers)
 	local block_scale = Session.scale_of(block)
+
+	local shift_x, shift_y = Session.shift_of(block)
+	local node_shift_x, node_shift_y = Session.node_shift_of(node)
 	local boff = block.offset or { 0, 0 }
 	local noff = node.offset
 	if not noff then
@@ -462,12 +534,15 @@ DragController.node = function(block, node, bi, ccx, ccy, dcx, dcy)
 	return {
 		kind = "node",
 		bi = bi,
+
+		peers = arm_peers(peers),
 		block = block,
 		node = node,
 
 		bs = block_scale,
-		gx = (ccx - dcx - (boff[1] or 0)) / block_scale - noff[1],
-		gy = (ccy - dcy - (boff[2] or 0)) / block_scale - noff[2],
+
+		gx = (ccx - dcx - (boff[1] or 0) - shift_x) / block_scale - noff[1] - node_shift_x,
+		gy = (ccy - dcy - (boff[2] or 0) - shift_y) / block_scale - noff[2] - node_shift_y,
 		sx = noff[1],
 		sy = noff[2],
 	}
@@ -488,8 +563,12 @@ DragController.resize = function(block, node, bi, ccx, ccy, dcx, dcy)
 	end
 
 	local block_scale = Session.scale_of(block)
-	local nx = dcx + (boff[1] or 0) + (noff[1] or 0) * block_scale
-	local ny = dcy + (boff[2] or 0) + (noff[2] or 0) * block_scale
+
+	local shift_x, shift_y = Session.shift_of(block)
+
+	local node_shift_x, node_shift_y = Session.node_shift_of(node)
+	local nx = dcx + (boff[1] or 0) + shift_x + ((noff[1] or 0) + node_shift_x) * block_scale
+	local ny = dcy + (boff[2] or 0) + shift_y + ((noff[2] or 0) + node_shift_y) * block_scale
 	return {
 		kind = "resize",
 		bi = bi,
@@ -507,18 +586,21 @@ end
 
 ---@return RotateDrag
 DragController.rotate = function(block, node, bi, cy)
-	local values = node.values
-	if not values then
-		values = {}
-		node.values = values
+
+	local store = Geometry.node_field_store(node, "rotation")
+	local fixed = node[store]
+	if not fixed then
+		fixed = {}
+		node[store] = fixed
 	end
 	return {
 		kind = "rotate",
 		bi = bi,
 		block = block,
 		node = node,
+		store = store,
 		sy = cy,
-		sr = tonumber(values.rotation) or 0,
+		sr = tonumber(fixed.rotation) or 0,
 	}
 end
 

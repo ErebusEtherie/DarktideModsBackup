@@ -1,13 +1,10 @@
--- Grace. Input timing forgiveness for sprinting, sliding, dodging,
--- vaulting and melee swings, worked entirely from the game's own input reads.
-
 local mod = get_mod("Grace")
 
 local PlayerCharacterConstants = require("scripts/settings/player_character/player_character_constants")
 local LedgeVaulting = require("scripts/extension_systems/character_state_machine/character_states/utilities/ledge_vaulting")
 
 -- ───────────────────── ❀ ─────────────────────
---  Shared state
+--  Shared State
 -- ───────────────────── ❀ ─────────────────────
 
 local K = {}
@@ -64,7 +61,7 @@ local _now = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Session and player reads
+--  Session Reads
 -- ───────────────────── ❀ ─────────────────────
 
 local _in_session = function()
@@ -172,7 +169,7 @@ local _move_axis = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Per class settings
+--  Class Settings
 -- ───────────────────── ❀ ─────────────────────
 
 local _refresh_cache
@@ -206,9 +203,11 @@ local PER_CLASS_SETTINGS = {
 	"slide_once_per_sprint",
 	"slide_extra_delay",
 	"slide_chain_delay",
+	"slide_keep_sprint",
 	"dodge_keep_sprint",
 	"dodge_slide",
 	"dodge_slide_diagonal",
+	"dodge_walk_slide",
 	"dodge_easy_slide",
 	"dodge_hold",
 	"jump_block",
@@ -252,7 +251,7 @@ local _disable_key = function(class)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Reading the class
+--  Class Read
 -- ───────────────────── ❀ ─────────────────────
 
 local _current_class = function()
@@ -279,7 +278,7 @@ local _current_class = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Applying a class
+--  Class Apply
 -- ───────────────────── ❀ ─────────────────────
 
 local _apply = function(id, value)
@@ -399,7 +398,7 @@ local _reset_per_class_memory = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Class change watch
+--  Class Watch
 -- ───────────────────── ❀ ─────────────────────
 
 S.class_check_at = nil
@@ -445,7 +444,7 @@ local _record_edit = function(id)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Game settings bridge
+--  Settings Bridge
 -- ───────────────────── ❀ ─────────────────────
 
 S.vanilla_write_failed = false
@@ -517,13 +516,15 @@ local _sync_vanilla_settings = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Dodge state
+--  Dodge State
 -- ───────────────────── ❀ ─────────────────────
 
 local DODGE = {
 	keep_sprint = mod:get("dodge_keep_sprint") and true or false,
 	slide_on = mod:get("dodge_slide") and true or false,
 	slide_diagonal = mod:get("dodge_slide_diagonal") and true or false,
+	walk_slide = mod:get("dodge_walk_slide") and true or false,
+	walk_slide_pending = false,
 	easy_slide = mod:get("dodge_easy_slide") and true or false,
 	walk_last = false,
 	walk_edge_t = nil,
@@ -582,7 +583,7 @@ for i = 1, #KNOWN_CLASSES do
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Sprint while charging melee
+--  Charge Sprint
 -- ───────────────────── ❀ ─────────────────────
 
 PRESS.charge = {
@@ -613,7 +614,7 @@ PRESS.undo = {
 }
 
 -- ───────────────────── ❀ ─────────────────────
---  Sprint state
+--  Sprint State
 -- ───────────────────── ❀ ─────────────────────
 
 S.sprint_enabled = mod:get("sprint_enabled") and true or false
@@ -644,7 +645,7 @@ S.sprint_hold_mode = true
 S.sprint_hold_mode_known = false
 
 -- ───────────────────── ❀ ─────────────────────
---  Wait for reloads
+--  Reload Wait
 -- ───────────────────── ❀ ─────────────────────
 
 K.PER_ROUND_RELOAD_KIND = "reload_shotgun"
@@ -702,7 +703,7 @@ local _reload_components = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Wait for weapon specials
+--  Special Wait
 -- ───────────────────── ❀ ─────────────────────
 
 local SPECIAL = {
@@ -784,7 +785,7 @@ local _reload_waiting = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Wait for vents and channels
+--  Vent Wait
 -- ───────────────────── ❀ ─────────────────────
 
 K.CHANNEL_KINDS = {
@@ -819,7 +820,7 @@ local _channel_waiting = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Swap to melee after reloads
+--  Reload Swap
 -- ───────────────────── ❀ ─────────────────────
 
 local _wielded_slot
@@ -849,7 +850,7 @@ local _fire_waiting = function(now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Wait for an ability that must wield something
+--  Ability Wait
 -- ───────────────────── ❀ ─────────────────────
 
 K.ABILITY_INPUTS = {
@@ -898,7 +899,7 @@ local _ability_waiting = function(now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Movement state corrector
+--  State Corrector
 -- ───────────────────── ❀ ─────────────────────
 
 local JUMP = {
@@ -1026,7 +1027,7 @@ local _correct_movement_flags = function(now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The reload swap filter
+--  Swap Filter
 -- ───────────────────── ❀ ─────────────────────
 
 local SWAP = {
@@ -1085,7 +1086,7 @@ local _filter_reload_swap_input = function(action_name, val, now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Hold mode and the hub
+--  Hold Mode
 -- ───────────────────── ❀ ─────────────────────
 
 _refresh_sprint_hold_mode = function()
@@ -1154,7 +1155,7 @@ local _hub_sprinting = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Sprint press state
+--  Press State
 -- ───────────────────── ❀ ─────────────────────
 
 K.SLIDE_PRESS_CARRY = 0.3
@@ -1211,7 +1212,7 @@ local _set_sprint_enabled = function(state)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Sprint keybinds
+--  Sprint Keybinds
 -- ───────────────────── ❀ ─────────────────────
 
 mod._kb_hold_reload_swap = function(held)
@@ -1274,7 +1275,7 @@ mod._kb_hold_sprint = function(held)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Sprint read diagnostics
+--  Sprint Diagnostics
 -- ───────────────────── ❀ ─────────────────────
 
 K.DIAG_LIMIT = 3
@@ -1302,7 +1303,7 @@ local _diag_read = function(site, action_name, val)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The engine sprint cooldown
+--  Sprint Cooldown
 -- ───────────────────── ❀ ─────────────────────
 
 K.COOLDOWN_LAPSE_WINDOW = 0.25
@@ -1338,7 +1339,7 @@ local _cooldown_lapsed = function(now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The sprint input filter
+--  Sprint Filter
 -- ───────────────────── ❀ ─────────────────────
 
 local _filter_sprint_input = function(action_name, val, now)
@@ -1675,11 +1676,12 @@ end
 S.slide_first_delay = mod:get("slide_extra_delay") or 0.08
 S.slide_chain_delay = mod:get("slide_chain_delay") or 0.01
 S.slide_once = mod:get("slide_once_per_sprint") and true or false
+S.slide_keep_sprint = mod:get("slide_keep_sprint") and true or false
 
 S.slide_queued_at = nil
 
 -- ───────────────────── ❀ ─────────────────────
---  Crouch press machinery
+--  Crouch Press
 -- ───────────────────── ❀ ─────────────────────
 
 S.crouch_press_pending = false
@@ -1714,7 +1716,7 @@ local _reset_crouch_press = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The slide queue
+--  Slide Queue
 -- ───────────────────── ❀ ─────────────────────
 
 S.slide_injected = false
@@ -1722,7 +1724,7 @@ S.slide_injected = false
 S.slide_exited_at = nil
 
 local _queue_slide = function(unit)
-	if not S.class_enabled or not (_slide_active() or S.slide_once) then
+	if not S.class_enabled or not (_slide_active() or S.slide_once or DODGE.walk_slide_pending) then
 		_say(S.debug_slide, string.format("slide queue skipped: %s", S.class_enabled and "slide features off" or "class disabled"), true)
 
 		return
@@ -1750,7 +1752,7 @@ local _queue_slide = function(unit)
 
 	local chained = S.slide_exited_at ~= nil and now - S.slide_exited_at < K.CHAIN_WINDOW
 
-	if chained and not _slide_active() then
+	if chained and not _slide_active() and not DODGE.walk_slide_pending then
 		_say(S.debug_slide, "chained slide skipped, once per sprint", true)
 
 		return
@@ -1785,10 +1787,11 @@ local _clear_queued_slide = function()
 	end
 
 	S.slide_queued_at = nil
+	DODGE.walk_slide_pending = false
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The crouch input filter
+--  Crouch Filter
 -- ───────────────────── ❀ ─────────────────────
 
 K.SLIDE_SPEED_SQ = PlayerCharacterConstants.slide_move_speed_threshold_sq or 17.64
@@ -1887,7 +1890,11 @@ local _filter_crouch_input = function(action_name, val, now)
 		end
 	end
 
-	if (not _slide_active() and not S.slide_once) or not S.slide_queued_at then
+	if not S.slide_queued_at and (_slide_active() or S.slide_once) and S.is_sprinting and not S.in_slide_state and now and _slide_speed_reached() then
+		_queue_slide_if_sprinting()
+	end
+
+	if (not _slide_active() and not S.slide_once and not DODGE.walk_slide_pending) or not S.slide_queued_at then
 		return val
 	end
 
@@ -1930,7 +1937,7 @@ local _filter_crouch_input = function(action_name, val, now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Slide switches and keybinds
+--  Slide Keybinds
 -- ───────────────────── ❀ ─────────────────────
 
 local _after_slide_change = function(was_active)
@@ -2015,7 +2022,7 @@ K.DODGE_KB_ARM = 0.5
 K.DODGE_RECENT = 0.35
 
 -- ───────────────────── ❀ ─────────────────────
---  Dodge press reads
+--  Dodge Reads
 -- ───────────────────── ❀ ─────────────────────
 
 local _sideways_share = function()
@@ -2113,8 +2120,31 @@ local _dodge_direction_ok = function()
 	return false
 end
 
+local _on_walk_dodge_press = function(now)
+	if S.is_sprinting then
+		return
+	end
+
+	if _vanilla_dodge_on("vanilla_always_dodge", "always_dodge") then
+		_say(S.debug_dodge, "walk dodge press ignored, Always Dodge makes it a real dodge", true)
+
+		return
+	end
+
+	local _, forward = _move_axis()
+
+	if type(forward) ~= "number" or forward < K.SPRINT_FORWARD_MIN then
+		return
+	end
+
+	DODGE.resume_until = now + K.DODGE_RESUME_WINDOW
+	DODGE.walk_slide_pending = true
+
+	_say(S.debug_dodge, "walk dodge press, sprint armed and one slide queued", true)
+end
+
 -- ───────────────────── ❀ ─────────────────────
---  The Dodge and Slide bind
+--  Slide Bind
 -- ───────────────────── ❀ ─────────────────────
 
 mod._kb_dodge_slide = function()
@@ -2152,61 +2182,68 @@ mod._kb_dodge_slide = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The dodge input filter
+--  Dodge Filter
 -- ───────────────────── ❀ ─────────────────────
 
-DODGE.raw_held = function(service)
-	local ok_rule, rule = pcall(service.action_rule, service, K.DODGE_INPUT)
+local _bound_keys = function(service, action_name)
+	local ok, rule = pcall(service.action_rule, service, action_name)
 
-	if not ok_rule or type(rule) ~= "table" or type(rule.debug_info) ~= "table" then
-		return false
+	if not ok or type(rule) ~= "table" or type(rule.debug_info) ~= "table" then
+		return nil
 	end
 
+	return rule.debug_info
+end
+
+local _key_down = function(service, key_name)
 	local keys = service._active_keys_and_axes
+	local info = type(keys) == "table" and keys[key_name] or nil
 
-	if type(keys) ~= "table" then
+	if not info or not info.device or not info.index then
 		return false
 	end
 
-	for i = 1, #rule.debug_info do
-		local info = keys[rule.debug_info[i]]
+	local ok, held = pcall(info.device.held, info.device, info.index)
 
-		if info and info.device and info.index then
-			local ok, held = pcall(info.device.held, info.device, info.index)
+	if not ok or not held then
+		return false
+	end
 
-			if ok and held then
-				local passed = true
+	if info.enablers then
+		for e = 1, #info.enablers do
+			local enabler = info.enablers[e]
+			local ok_e, held_e = pcall(enabler.device.held, enabler.device, enabler.index)
 
-				if info.enablers then
-					for e = 1, #info.enablers do
-						local enabler = info.enablers[e]
-						local ok_e, held_e = pcall(enabler.device.held, enabler.device, enabler.index)
-
-						if not ok_e or not held_e then
-							passed = false
-
-							break
-						end
-					end
-				end
-
-				if passed and info.disablers then
-					for d = 1, #info.disablers do
-						local disabler = info.disablers[d]
-						local ok_d, held_d = pcall(disabler.device.held, disabler.device, disabler.index)
-
-						if ok_d and held_d then
-							passed = false
-
-							break
-						end
-					end
-				end
-
-				if passed then
-					return true
-				end
+			if not ok_e or not held_e then
+				return false
 			end
+		end
+	end
+
+	if info.disablers then
+		for d = 1, #info.disablers do
+			local disabler = info.disablers[d]
+			local ok_d, held_d = pcall(disabler.device.held, disabler.device, disabler.index)
+
+			if ok_d and held_d then
+				return false
+			end
+		end
+	end
+
+	return true
+end
+
+DODGE.raw_held = function(service)
+	local names = _bound_keys(service, K.DODGE_INPUT)
+
+	if not names then
+		return false
+	end
+
+	for i = 1, #names do
+		if _key_down(service, names[i]) then
+			return true
 		end
 	end
 
@@ -2264,14 +2301,18 @@ local _filter_dodge_input = function(action_name, val, now, service, original)
 		DODGE.last_val = false
 	end
 
-	if DODGE.easy_slide and S.class_enabled and not S.in_hub and not S.is_sprinting and service and original then
+	if (DODGE.easy_slide or DODGE.walk_slide) and S.class_enabled and not S.in_hub and not S.is_sprinting and service and original then
 		local ok, raw = pcall(original, service, K.DODGE_INPUT)
 		local pressed = ok and raw and raw ~= 0 or false
 
 		if pressed and not DODGE.walk_last then
 			DODGE.walk_last = true
 
-			if DODGE.walk_edge_t and now and now - DODGE.walk_edge_t <= DODGE.easy_window then
+			if DODGE.walk_slide and now then
+				_on_walk_dodge_press(now)
+			end
+
+			if DODGE.easy_slide and DODGE.walk_edge_t and now and now - DODGE.walk_edge_t <= DODGE.easy_window then
 				local move_x, move_y = _move_axis()
 				local moving = move_x and move_x ~= 0 or move_y and move_y ~= 0 or false
 				local dodged = DODGE.dodged_at and now - DODGE.dodged_at <= K.DODGE_RECENT
@@ -2289,7 +2330,7 @@ local _filter_dodge_input = function(action_name, val, now, service, original)
 					_say(S.debug_dodge, moving and "second dodge press but no dodge landed, no slide to force"
 						or "second dodge press while stationary, no slide to force", true)
 				end
-			elseif now then
+			elseif DODGE.easy_slide and now then
 				DODGE.walk_edge_t = now
 			end
 		elseif not pressed then
@@ -2402,7 +2443,7 @@ K.VAULT_GROUND_PROBE_MARGIN = 2.0
 S.vault_physics_world = nil
 
 -- ───────────────────── ❀ ─────────────────────
---  Vault probes
+--  Vault Probes
 -- ───────────────────── ❀ ─────────────────────
 
 local _vault_physics = function()
@@ -2452,7 +2493,7 @@ local _hang_probe = function(physics, point, forward, up, down)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Ledge judgement
+--  Ledge Judgement
 -- ───────────────────── ❀ ─────────────────────
 
 local _ledge_tall_enough = function(ledge, now)
@@ -2566,7 +2607,7 @@ local _vault_landing_safe = function(ledge)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The vault input filter
+--  Vault Filter
 -- ───────────────────── ❀ ─────────────────────
 
 S.in_air_state = false
@@ -2619,6 +2660,10 @@ local _filter_vault_input = function(action_name, val, now)
 	end
 
 	if not S.class_enabled or S.in_hub or VAULT.wielded_slot == K.DEVICE_SLOT or DODGE.slide_until or DODGE.drop_until then
+		return val
+	end
+
+	if S.in_slide_state or ((_slide_active() or S.slide_once) and S.slide_queued_at) then
 		return val
 	end
 
@@ -2702,23 +2747,53 @@ local _filter_vault_input = function(action_name, val, now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Jump block
+--  Jump Blocker
 -- ───────────────────── ❀ ─────────────────────
 
-local _filter_jump_block_input = function(action_name, val, now)
-	if JUMP.mode == "off" or not S.class_enabled or action_name ~= K.JUMP_INPUT then
+local _jump_from_own_key = function(service)
+	local jump_keys = service and _bound_keys(service, K.JUMP_INPUT) or nil
+	local dodge_keys = jump_keys and _bound_keys(service, K.DODGE_INPUT) or nil
+
+	if not jump_keys or not dodge_keys then
+		return false
+	end
+
+	for i = 1, #jump_keys do
+		local name = jump_keys[i]
+		local shared = false
+
+		for d = 1, #dodge_keys do
+			if dodge_keys[d] == name then
+				shared = true
+
+				break
+			end
+		end
+
+		if not shared and _key_down(service, name) then
+			return true
+		end
+	end
+
+	return false
+end
+
+local _filter_jump_block_input = function(action_name, val, now, service)
+	if JUMP.mode == "off" or not S.class_enabled or action_name ~= K.JUMP_INPUT or not val or val == 0 then
 		return val
 	end
 
-	if JUMP.mode == "always" then
-		return false
+	if JUMP.mode == "dodges" and not (JUMP.dodge_until and now and now < JUMP.dodge_until) then
+		return val
 	end
 
-	if JUMP.dodge_until and now and now < JUMP.dodge_until then
-		return false
+	if _jump_from_own_key(service) then
+		_say(S.debug_dodge, "jump press from a key of its own, let through", true)
+
+		return val
 	end
 
-	return val
+	return false
 end
 
 -- ───────────────────── ❀ ─────────────────────
@@ -2751,7 +2826,7 @@ local swing_seen_actions = {}
 S.swing_seen_reported = false
 
 -- ───────────────────── ❀ ─────────────────────
---  The swing decision
+--  Swing Decision
 -- ───────────────────── ❀ ─────────────────────
 
 local _forward_from_input = function()
@@ -2813,7 +2888,7 @@ local _should_delay_swing = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The attack filter and swing bind
+--  Attack Filter
 -- ───────────────────── ❀ ─────────────────────
 
 local _filter_attack_input = function(action_name, val, now)
@@ -2916,7 +2991,7 @@ mod._kb_hold_swing = function(held)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Modifier keybind assist
+--  Modifier Assist
 -- ───────────────────── ❀ ─────────────────────
 
 local MODIFIER_ASSIST_TARGETS = {
@@ -3010,7 +3085,7 @@ local _update_modifier_assists = function(now)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Graceful Swinging module
+--  Swinging Module
 -- ───────────────────── ❀ ─────────────────────
 
 local ATTACKS = nil
@@ -3075,7 +3150,7 @@ do
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Shared hook state
+--  Hook State
 -- ───────────────────── ❀ ─────────────────────
 
 local HOOK_STATE = rawget(_G, "__grace_hook_state")
@@ -3181,6 +3256,8 @@ HOOK_STATE.on_sprint_exit = function(unit, next_state)
 			S.crouch_release_pending = true
 			S.crouch_release_frame = nil
 		end
+	elseif S.slide_keep_sprint and S.class_enabled then
+		DODGE.slide_resume = true
 	end
 
 	_clear_queued_slide()
@@ -3218,7 +3295,7 @@ HOOK_STATE.on_wielded_slot = function(slot, unit)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Weapon action reports
+--  Action Reports
 -- ───────────────────── ❀ ─────────────────────
 
 HOOK_STATE.on_weapon_action_started = function(id, action_name, action_settings, action_params, t, used_input)
@@ -3321,7 +3398,7 @@ HOOK_STATE.on_save_queued = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Input dispatch
+--  Input Dispatch
 -- ───────────────────── ❀ ─────────────────────
 
 HOOK_STATE.filter_input = function(action_name, val, site, service, original)
@@ -3343,7 +3420,7 @@ HOOK_STATE.filter_input = function(action_name, val, site, service, original)
 	_diag_read(site or "service_sim", action_name, val)
 
 	val = _filter_dodge_input(action_name, val, now, service, original)
-	val = _filter_jump_block_input(action_name, val, now)
+	val = _filter_jump_block_input(action_name, val, now, service)
 	val = _filter_vault_input(action_name, val, now)
 	val = _filter_sprint_input(action_name, val, now)
 	val = _filter_crouch_input(action_name, val, now)
@@ -3359,7 +3436,7 @@ HOOK_STATE.filter_input = function(action_name, val, site, service, original)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Character state hooks
+--  State Hooks
 -- ───────────────────── ❀ ─────────────────────
 
 if not HOOK_STATE.sliding_state_hooked then
@@ -3476,7 +3553,7 @@ if not HOOK_STATE.jumping_state_hooked then
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Action and save hooks
+--  Action Hooks
 -- ───────────────────── ❀ ─────────────────────
 
 if not HOOK_STATE.reload_actions_hooked then
@@ -3538,7 +3615,7 @@ if not HOOK_STATE.save_queue_hooked then
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  The options menu shine
+--  Menu Shine
 -- ───────────────────── ❀ ─────────────────────
 
 local SHINE = {
@@ -3559,6 +3636,7 @@ local _install_shine_hook = function()
 		{ 255, 255, 255 },
 		{ 255, 215, 120 },
 		{ 255, 150, 50 },
+		{ 255, 215, 120 },
 	}
 
 	mod:hook_safe(CLASS.BaseView, "update", function(self)
@@ -3580,7 +3658,7 @@ local _install_shine_hook = function()
 		local painted = {}
 
 		for i = 1, length do
-			local pos = ((i / length) - (now / 6)) % 1 * #stops
+			local pos = ((i / length) * 0.45 - (now / 6)) % 1 * #stops
 			local seg = math.floor(pos)
 			local f = pos - seg
 			local a = stops[seg + 1]
@@ -3615,7 +3693,7 @@ local _install_shine_hook = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Input hooks
+--  Input Hooks
 -- ───────────────────── ❀ ─────────────────────
 
 local _install_input_hooks = function()
@@ -3651,7 +3729,7 @@ local _install_input_hooks = function()
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Framework callbacks
+--  Callbacks
 -- ───────────────────── ❀ ─────────────────────
 
 _refresh_cache = function(id)
@@ -3708,6 +3786,12 @@ _refresh_cache = function(id)
 		end
 	elseif id == "dodge_slide_diagonal" then
 		DODGE.slide_diagonal = mod:get(id) and true or false
+	elseif id == "dodge_walk_slide" then
+		DODGE.walk_slide = mod:get(id) and true or false
+
+		if not DODGE.walk_slide then
+			DODGE.walk_slide_pending = false
+		end
 	elseif id == "dodge_easy_slide" then
 		DODGE.easy_slide = mod:get(id) and true or false
 
@@ -3760,6 +3844,8 @@ _refresh_cache = function(id)
 		S.slide_first_delay = mod:get(id) or 0
 	elseif id == "slide_chain_delay" then
 		S.slide_chain_delay = mod:get(id) or 0
+	elseif id == "slide_keep_sprint" then
+		S.slide_keep_sprint = mod:get(id) and true or false
 	elseif id == "slide_once_per_sprint" then
 		S.slide_once = mod:get(id) and true or false
 
@@ -3787,7 +3873,7 @@ _refresh_cache = function(id)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Setting changes
+--  Setting Changes
 -- ───────────────────── ❀ ─────────────────────
 
 mod.on_setting_changed = function(id)
@@ -3877,7 +3963,7 @@ mod.on_setting_changed = function(id)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Game state changes
+--  Game State
 -- ───────────────────── ❀ ─────────────────────
 
 mod.on_game_state_changed = function(status, state_name)
@@ -3909,6 +3995,8 @@ mod.on_game_state_changed = function(status, state_name)
 	SPECIAL.action_name = nil
 	SPECIAL.since = nil
 	SPECIAL.was_waiting = false
+	ABILITY.wield_until = nil
+	ABILITY.was_waiting = false
 	DODGE.slide_until = nil
 	DODGE.kb_press_until = nil
 	DODGE.kb_slide_until = nil
@@ -3921,6 +4009,7 @@ mod.on_game_state_changed = function(status, state_name)
 	DODGE.last_val = false
 	DODGE.walk_last = false
 	DODGE.walk_edge_t = nil
+	DODGE.walk_slide_pending = false
 	DODGE.hold_down = false
 	DODGE.hold_since = nil
 	DODGE.hold_engaged = false
@@ -3979,7 +4068,7 @@ mod.on_game_state_changed = function(status, state_name)
 end
 
 -- ───────────────────── ❀ ─────────────────────
---  Startup and migrations
+--  Startup
 -- ───────────────────── ❀ ─────────────────────
 
 mod.on_all_mods_loaded = function()
@@ -4003,6 +4092,8 @@ mod.on_all_mods_loaded = function()
 
 		mod:notify(moved)
 		mod:echo(moved)
+	elseif mod:get("jump_block") == false then
+		mod:set("jump_block", "off")
 	end
 
 	if mod:get("reload_swap_melee") then
@@ -4053,6 +4144,8 @@ mod.on_disabled = function()
 	SPECIAL.action_name = nil
 	SPECIAL.since = nil
 	SPECIAL.was_waiting = false
+	ABILITY.wield_until = nil
+	ABILITY.was_waiting = false
 	DODGE.slide_until = nil
 	DODGE.kb_press_until = nil
 	DODGE.kb_slide_until = nil
@@ -4065,6 +4158,7 @@ mod.on_disabled = function()
 	DODGE.last_val = false
 	DODGE.walk_last = false
 	DODGE.walk_edge_t = nil
+	DODGE.walk_slide_pending = false
 	DODGE.hold_down = false
 	DODGE.hold_since = nil
 	DODGE.hold_engaged = false

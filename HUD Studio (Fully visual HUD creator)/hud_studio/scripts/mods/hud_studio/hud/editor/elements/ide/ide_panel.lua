@@ -14,27 +14,28 @@ local CodeRichText = mod:core(mod.ide_code_rich_text, "hud/editor/editors/code_e
 local WARNING_FONT = mod.dl.fonts.validated("proxima_nova_bold")
 local FLUFF_FONT_SIZE = 12
 local SIG_FONT_SIZE = 14 
-local SIG_LINE_H = 18
+local SIG_LINE_H = 18 
+local HINTS_H = 14
 
 local COLOR = {
 	FLUFF_TEXT = { 125, 255, 255, 255 }, 
 	SIG_TEXT = { 255, 130, 175, 140 }, 
 	LINE_HOVER = { 40, 130, 150, 190 }, 
 	LINE_ACTIVE = { 70, 120, 140, 180 }, 
-	ERROR_TEXT = { 255, 235, 70, 60 }, 
+	ERROR_TEXT = { 255, 235, 70, 60 },
+
+	PANEL_HEADER = { 255, 64, 69, 77 },
+	PANEL_HEADER_ACTIVE = { 255, 57, 62, 70 },
 }
 
 local IdePanel = {}
 
 function IdePanel.draw(d, panel, z, lay, dragging, ctx)
-	PanelBody.draw(d, panel, lay.frame.h, z, { color = CodeRichText.colors.IDE_BG })
-	PanelHeader.draw(d, panel, z, dragging, {
-		title = ctx.title,
-		close = { hover = ctx.close_hover },
-	})
+	PanelBody.draw(d, panel, lay.frame.h, z, { color = C.COLOR.IDE_BG })
 
 	local body_z = z + 1
-	local f = lay.frame
+
+	local f = { w = lay.content_w }
 
 	if lay.error then
 		for i = 1, #lay.error.lines do
@@ -75,14 +76,14 @@ function IdePanel.draw(d, panel, z, lay, dragging, ctx)
 
 	if ctx.ctrl then
 		TextInput.draw_multiline(d, ctx.ctrl, lay.body, ctx.focused, body_z, {
-			bg = CodeRichText.colors.IDE_BG,
+			bg = C.COLOR.IDE_BG,
 			format = CodeRichText.format_string, 
 			hover_bg = COLOR.LINE_HOVER, 
 			active_bg = COLOR.LINE_ACTIVE, 
 			hover_caret = true, 
 		})
 	else
-		d:rect(lay.body.x, lay.body.y, body_z, lay.body.w, lay.body.h, CodeRichText.colors.IDE_BG)
+		d:rect(lay.body.x, lay.body.y, body_z, lay.body.w, lay.body.h, C.COLOR.IDE_BG)
 	end
 
 	d:text_left(
@@ -95,6 +96,7 @@ function IdePanel.draw(d, panel, z, lay, dragging, ctx)
 		SIG_LINE_H,
 		COLOR.SIG_TEXT
 	)
+
 	d:text_left(
 		CodeRichText.format_string("end"),
 		SIG_FONT_SIZE,
@@ -107,15 +109,14 @@ function IdePanel.draw(d, panel, z, lay, dragging, ctx)
 	)
 
 	d:text_left(
-		mod:localize("ide_end_undo_redo_warning"),
-		FLUFF_FONT_SIZE + 2,
-		lay.end_undo_redo_warning.x,
-		lay.end_undo_redo_warning.y,
+		"[Indent: TAB]    [Un-indent: CTRL + TAB]    [Undo: CTRL + Z]    [Redo: CTRL + SHIFT + Z]    [Select All: CTRL + A]",
+		12,
+		lay.combo_hints.x,
+		lay.combo_hints.y,
 		body_z + 1,
 		f.w,
-		FLUFF_FONT_SIZE,
-		COLOR.FLUFF_TEXT,
-		WARNING_FONT
+		HINTS_H,
+		CodeRichText.colors.SYMBOL
 	)
 
 	d:text_left(
@@ -140,6 +141,13 @@ function IdePanel.draw(d, panel, z, lay, dragging, ctx)
 		COLOR.FLUFF_TEXT,
 		WARNING_FONT
 	)
+
+	PanelHeader.draw(d, panel, z, dragging, {
+		title = ctx.title,
+		close = { hover = ctx.close_hover },
+		color = COLOR.PANEL_HEADER,
+		color_active = COLOR.PANEL_HEADER_ACTIVE,
+	})
 end
 
 mod.ide_panel_component = IdePanel

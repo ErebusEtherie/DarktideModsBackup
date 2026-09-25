@@ -2,14 +2,15 @@
 --
 -- Realms' ModNetwork keeps exactly ONE callback per mod name for each peer
 -- event (Realms/core/mod_network.lua:471-487 stores callbacks[mod_name], and
--- :52-58 notifies that single entry). realms_loadout now runs two session
--- protocols - talents and equipment catalogs - and when both called
+-- :52-58 notifies that single entry). realms_loadout runs a host-rules channel
+-- beside the complete loadout transaction, and when both called
 -- network_on_peer_joined/left with the same mod object, the later registration
 -- silently replaced the earlier one. The replaced protocol then never received
 -- "peer joined", never started its handshake, and looked permanently unable to
 -- sync with the host.
 --
--- Every module must subscribe here instead of calling Realms directly.
+-- The host-rules protocol and the complete loadout transaction both subscribe
+-- here instead of replacing each other's Realms peer callbacks.
 local mod = get_mod("realms_loadout")
 if mod._realms_peer_events then return mod._realms_peer_events end
 

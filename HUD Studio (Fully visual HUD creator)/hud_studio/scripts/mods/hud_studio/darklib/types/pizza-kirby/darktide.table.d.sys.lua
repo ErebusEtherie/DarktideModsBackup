@@ -1,5 +1,7 @@
 ---@meta
 
+table = {}
+
 ---@param arg0 unknown
 ---@param arg1 unknown
 ---@return any
@@ -533,3 +535,96 @@ function table.array_contains(arg0, arg1) end
 ---@param arg1 unknown
 ---@return any
 function table.append_non_indexed(arg0, arg1) end
+
+---@param list table
+---@param sep? string
+---@param i?   integer
+---@param j?   integer
+---@return string
+---@nodiscard
+function table.concat(list, sep, i, j) end
+
+---@version >5.5
+
+---@param nseq integer
+---@param nrec? integer
+---@return table
+---@nodiscard
+function table.create(nseq, nrec) end
+
+---@overload fun(list: table, value: any)
+---@param list table
+---@param pos integer
+---@param value any
+function table.insert(list, pos, value) end
+
+---@version <5.1
+
+---@param table table
+---@return integer
+---@nodiscard
+function table.maxn(table) end
+
+---@version >5.3, JIT
+
+---@param a1  table
+---@param f   integer
+---@param e   integer
+---@param t   integer
+---@param a2? table
+---@return table a2
+function table.move(a1, f, e, t, a2) end
+
+---@version >5.2, JIT
+
+---@return table
+---@nodiscard
+function table.pack(...) end
+
+---@param list table
+---@param pos? integer
+---@return any
+function table.remove(list, pos) end
+
+---@generic T
+---@param list T[]
+---@param comp? fun(a: T, b: T):boolean
+function table.sort(list, comp) end
+
+---@version >5.2, JIT
+
+---@generic T1, T2, T3, T4, T5, T6, T7, T8, T9, T10
+---@param list {
+
+---@param i?   integer
+---@param j?   integer
+---@return T1, T2, T3, T4, T5, T6, T7, T8, T9, T10
+---@nodiscard
+function table.unpack(list, i, j) end
+
+---@version <5.1, JIT
+
+---@generic T
+---@param list any
+---@param callback fun(key: string, value: any):T|nil
+---@return T|nil
+---@deprecated
+function table.foreach(list, callback) end
+
+---@version <5.1, JIT
+
+---@generic T
+---@param list any
+---@param callback fun(key: string, value: any):T|nil
+---@return T|nil
+---@deprecated
+function table.foreachi(list, callback) end
+
+---@version <5.1, JIT
+
+---@generic T
+---@param list T[]
+---@return integer
+---@nodiscard
+---@deprecated
+function table.getn(list) end

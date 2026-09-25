@@ -7,9 +7,10 @@ end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Pocketable = mod:core(mod.hud_studio_player_pocketable_read, "sources/player/reads/pocketable_read")
+local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
 local Player = mod.dl.player
 
-local POCKETABLE_SLOT = "slot_pocketable"
+local POCKETABLE_SLOT = WieldedSlot.POCKETABLE
 
 local COLLECTIBLES = {
 	tome = {
@@ -32,33 +33,27 @@ local DEPLOYABLE_COLOR = { 255, 255, 255, 255 }
 local Field = {
 	fields = {
 		pocketables = {
-			icon = DataTypes.field("material", "[string|nil] path of material to the carried item's icon"),
-			icon_small = DataTypes.field(
-				"material",
-				"[string|nil] path of material to the carried item's icon (small)"
-			),
-			color = DataTypes.field("rgba", "[{a,r,g,b}|nil] the color tint for the carried item"),
+			icon = DataTypes.field("material", "path of material to the carried item's icon"),
+			icon_small = DataTypes.field("material", "path of material to the carried item's icon (small)"),
+			color = DataTypes.field("rgba", "the color tint for the carried item"),
 
-			held = DataTypes.field("boolean", "[true/false] whether anything is currently carried in the slot"),
-			is_equipped = DataTypes.field("boolean", "[true/false] whether the carried item is currently in hand"),
+			held = DataTypes.field("boolean", "whether anything is currently carried in the slot"),
+			is_equipped = DataTypes.field("boolean", "whether the carried item is currently in hand"),
 
 			deployable_is_held = DataTypes.field(
 				"boolean",
-				"[true/false] whether a deployable (crate / force field / mine) is currently carried"
+				"whether a deployable (ammo/health crate) is currently carried"
 			),
 			deployable_is_equipped = DataTypes.field(
-				"boolean",
-				"[true/false] whether a deployable is currently in hand"
+			"boolean",
+				"whether a deployable (ammo/health crate) is currently in hand"
 			),
 
-			tome_is_held = DataTypes.field("boolean", "[true/false] whether a Scripture (tome) is currently carried"),
-			tome_is_equipped = DataTypes.field(
-				"boolean",
-				"[true/false] whether a Scripture (tome) is currently in hand"
-			),
+			tome_is_held = DataTypes.field("boolean", "whether a Scripture is currently carried"),
+			tome_is_equipped = DataTypes.field("boolean", "whether a Scripture is currently in hand"),
 
-			grimoire_is_held = DataTypes.field("boolean", "[true/false] whether a Grimoire is currently carried"),
-			grimoire_is_equipped = DataTypes.field("boolean", "[true/false] whether a Grimoire is currently in hand"),
+			grimoire_is_held = DataTypes.field("boolean", "whether a Grimoire is currently carried"),
+			grimoire_is_equipped = DataTypes.field("boolean", "whether a Grimoire is currently in hand"),
 		},
 	},
 	sections = {
@@ -86,8 +81,7 @@ local Field = {
 		local item_name, icon, icon_small = Pocketable.read(unit, POCKETABLE_SLOT)
 
 		local unit_data = Player.extensions(unit, "unit_data_system")
-		local inventory = unit_data and unit_data:read_component("inventory")
-		local slot_is_wielded = (inventory and inventory.wielded_slot) == POCKETABLE_SLOT
+		local slot_is_wielded = WieldedSlot.read(unit_data) == POCKETABLE_SLOT
 
 		local tome = COLLECTIBLES.tome
 		local grimoire = COLLECTIBLES.grimoire

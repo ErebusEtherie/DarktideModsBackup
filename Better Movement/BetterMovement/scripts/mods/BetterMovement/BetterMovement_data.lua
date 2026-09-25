@@ -83,7 +83,7 @@ return {
                                 setting_id      = "hold_dodge_slide_duration",
                                 type            = "numeric",
                                 default_value   = 0.25,
-                                range           = { 0.1, 0.5 },
+                                range           = { 0.1, 0.6 },
                                 unit_text       = "second",
                                 decimals_number = 2,
                             },

@@ -6,6 +6,7 @@ local ViewElementMenuPanel = require("scripts/ui/view_elements/view_element_menu
 local ViewElementInputLegend = require("scripts/ui/view_elements/view_element_input_legend/view_element_input_legend")
 local MenuPanelSettings = require("scripts/ui/view_elements/view_element_menu_panel/view_element_menu_panel_settings")
 local Router = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/workspace_router")
+local Storage = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/storage")
 local Shell = class("realms_loadoutWorkspaceShell", "BaseView")
 mod._workspace_shell_class = Shell
 local function definition()
@@ -117,6 +118,15 @@ function Shell:on_enter()
   if not self:select_page(initial) then
     for _, entry in ipairs(self._entries) do if self:select_page(entry.id) then break end end
   end
+
+  local marked, mark_error = Storage.mark_realms_workspace_entered(self)
+
+  if not marked then
+    self._workspace_invalid = true
+    mod:warning("realms_loadout rejected an unowned RL workspace: %s", tostring(mark_error))
+
+    self:_request_close(true)
+  end
 end
 
 function Shell:event_workspace_nodes_updated(...)
@@ -143,15 +153,29 @@ end
 
 function Shell:_close_page()
   if not self._child then return end
-  local page, child = self._page, Managers.ui:view_instance(self._child)
-  if not self._workspace_invalid and page and page.commit then page.commit(self) end
-  if page and page.nodes_event and self._page_events[page.nodes_event] then
+  local child_name = self._child
+  local page = self._page
+  local child = Managers.ui and Managers.ui:view_instance(child_name) or nil
+  local unregister_nodes_event = page and page.nodes_event and self._page_events[page.nodes_event]
+
+  -- ui_view_handler.destroy force-closes active views in arbitrary order during
+  -- shutdown, so this shell can outlive its child. Calling close_view for a view
+  -- that was already removed makes the engine index a nil view_data. Only touch
+  -- live children; the child's own on_exit already committed its page state.
+  if child and Managers.ui:view_active(child_name) then
+    if not self._workspace_invalid and page and page.commit then page.commit(self) end
+    if unregister_nodes_event then
+      self:_unregister_event(page.nodes_event)
+      self._page_events[page.nodes_event] = nil
+    end
+    self._closing_views = child.workspace_children and child:workspace_children() or {}
+    self._closing_views[#self._closing_views + 1] = child_name
+    Managers.ui:close_view(child_name, true)
+  elseif unregister_nodes_event then
+    -- Child was destroyed first: drop the shell's subscription, never close it.
     self:_unregister_event(page.nodes_event)
     self._page_events[page.nodes_event] = nil
   end
-  self._closing_views = child and child.workspace_children and child:workspace_children() or {}
-  self._closing_views[#self._closing_views + 1] = self._child
-  Managers.ui:close_view(self._child, true)
   self._child, self._page = nil, nil
 end
 
@@ -173,6 +197,11 @@ function Shell:update(dt, t, input_service)
   end
   self:_refresh_navigation()
   local current_page = self:_page_for_tab(self._selected_page)
+  local requested_page = self:_page_for_tab(self._requested_page)
+  if (current_page and current_page.available and not current_page.available(player))
+    or (requested_page and requested_page.available and not requested_page.available(player)) then
+    self:_request_close(true); return false, true
+  end
   if self._child and self._page ~= current_page then
     local tab = self._selected_page
     self:_close_page()
@@ -183,7 +212,8 @@ function Shell:update(dt, t, input_service)
   self:_sync_navigation()
   if self._requested_page then
     local requested = self:_page_for_tab(self._requested_page)
-    if requested and self._child == requested.view_name and requested.select then
+    if requested and (not requested.available or requested.available(player))
+      and self._child == requested.view_name and requested.select then
       local current = Managers.ui:view_instance(self._child)
       if current and requested.select(current, self._requested_page) then
         self._selected_page, self._requested_page = self._requested_page, nil

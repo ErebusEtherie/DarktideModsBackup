@@ -46,8 +46,10 @@ state.local_official_profile_ref = nil
 state.network_registered = false
 state.official_bot_profiles = state.official_bot_profiles or {}
 state.official_profiles = state.official_profiles or {}
+state.official_profile_connections = state.official_profile_connections or {}
+state.official_profile_players = state.official_profile_players or {}
+state.remote_profile_takeovers = state.remote_profile_takeovers or {}
 state.official_ui_profiles = {}
-state.pending_build_submit = false
 state.remote_builds = {}
 state.rules_broadcast_pending = false
 state.session_rules = nil
@@ -138,10 +140,31 @@ local function local_scope_enabled()
 		and setting_enabled("enable_local_custom_talents")
 end
 
-local function local_official_ui_mode()
-	local mode = mod._realms_profile_mode
+local function transaction_owns_realms_profiles()
+	return mod._realms_loadout_transaction_v2 == true and (is_realms_host() or is_realms_client())
+end
 
-	return mode == "switching_to_official" or mode == "official" or mode == "closing_official"
+local function local_official_ui_mode()
+  local mode = mod._realms_profile_mode
+
+  -- The only state allowed to leave the last confirmed workspace is an
+  -- explicit RL switch. A fresh session has no owner yet and must therefore
+  -- keep the official talents until the player opens RL.
+  if mode == "switching_to_realms" then
+    return false
+  end
+  if mod._realms_active_workspace ~= "realms" then
+    return true
+  end
+
+  local transaction_active = mod._realms_official_transaction_active
+
+	if type(transaction_active) == "function" then
+		return transaction_active()
+	end
+
+	return mode == "refreshing_official" or mode == "switching_to_official" or mode == "official"
+		or mode == "committing_official"
 end
 
 local function bot_scope_enabled()
@@ -246,8 +269,8 @@ local function selection_rules()
 end
 
 local function owns_custom_editor(player)
-	return not local_official_ui_mode()
-		and is_own_player(player) and (is_realms_client() or custom_talent_ui_enabled(player))
+	-- This predicate belongs to RL's private editor, not the live profile.
+	return is_own_player(player) and (is_realms_client() or custom_talent_ui_enabled(player))
 end
 
 local host_loadout
@@ -770,22 +793,22 @@ local function save_build(profile, selected_nodes, cap, preset_key)
 	return builds[storage_key]
 end
 
-local function build_for_profile(profile, cap)
+local function build_for_profile(profile, cap, explicit_rules, captured)
 	local layout = profile_layout(profile)
 
 	if not layout then
 		return nil, "The current archetype has no talent layout"
 	end
 
-	local build = stored_build(profile)
+	local build = captured and captured.build or not captured and stored_build(profile)
 	local desired_nodes = build and build.selected_nodes or filtered_profile_nodes(profile)
 	local salt = profile.character_id or profile_archetype_name(profile)
-	local selected_nodes = project_nodes_to_cap(profile, desired_nodes, cap, salt)
+	local selected_nodes = project_nodes_to_cap(profile, desired_nodes, cap, salt, explicit_rules)
 
 	return {
 		archetype = profile_archetype_name(profile),
 		layout_version = layout.version,
-		points_spent = select(3, validate_selected_nodes(profile, selected_nodes, cap)) or 0,
+		points_spent = select(3, validate_selected_nodes(profile, selected_nodes, cap, explicit_rules)) or 0,
 		revision = build and build.revision or 0,
 		selected_nodes = selected_nodes,
 	}
@@ -796,7 +819,12 @@ local function remember_official_profile(peer_id, local_player_id, profile)
 		return
 	end
 
-	state.official_profiles[profile_key(peer_id, local_player_id)] = table.clone_instance(profile)
+	local key = profile_key(peer_id, local_player_id)
+	state.official_profiles[key] = table.clone_instance(profile)
+	state.official_profile_connections[key] = current_connection()
+	if normalize_peer_id(peer_id) ~= local_peer_id() then
+		state.official_profile_players[key] = Managers.player and Managers.player:player(peer_id, local_player_id)
+	end
 end
 
 local function latest_player_profile(player)
@@ -814,11 +842,13 @@ local function latest_player_profile(player)
 end
 
 local function official_profile(peer_id, local_player_id, current)
-	local profile = state.official_profiles[profile_key(peer_id, local_player_id)]
+	local key = profile_key(peer_id, local_player_id)
+	local profile = state.official_profiles[key]
 
-	if not profile then return nil end
+	if not profile or state.official_profile_connections[key] ~= current_connection() then return nil end
 	local manager = Managers.player
 	local player = manager and manager:player(peer_id, local_player_id)
+	if normalize_peer_id(peer_id) ~= local_peer_id() and state.official_profile_players[key] ~= player then return nil end
 	current = current or latest_player_profile(player)
 	if current then return ProfileMerge.restore_main(current, profile) end
 	return table.clone_instance(profile)
@@ -933,6 +963,28 @@ local function player_for_peer(peer_id, local_player_id)
 		or player_manager:player(normalize_peer_id(peer_id), local_player_id)
 end
 
+local function remember_remote_official_profile(peer_id, local_player_id)
+	if normalize_peer_id(peer_id) == local_peer_id() then return end
+	local player = player_for_peer(peer_id, local_player_id)
+	if not player or not player:is_human_controlled() then return end
+	local key = profile_key(peer_id, local_player_id)
+	local connection, character = current_connection(), player:character_id()
+	local takeover = state.remote_profile_takeovers[key]
+	if takeover and takeover.connection == connection and takeover.character_id == character and takeover.player == player then return end
+	-- Capture only before the first RL write, from the host's native player,
+	-- never from the submitted custom BD. Remember the boundary even when the
+	-- native baseline is unavailable: a later stripped marker is not evidence
+	-- that custom talents have become official.
+	state.remote_profile_takeovers[key] = { connection = connection, character_id = character, player = player }
+	local saved = state.official_profiles[key]
+	if saved and saved.character_id == character and state.official_profile_connections[key] == connection
+		and state.official_profile_players[key] == player then return end
+	local profile = player:profile()
+	if profile and profile.character_id == character then
+		remember_official_profile(peer_id, local_player_id, profile)
+	end
+end
+
 local function transformed_host_profile(peer_id, local_player_id, profile)
 	if not profile then
 		return profile
@@ -946,8 +998,9 @@ local function transformed_host_profile(peer_id, local_player_id, profile)
 
 	-- A Realms client has no host synchronizer of its own. These one-shot
 	-- markers tell the host to keep that peer on its official profile while the
-	-- native inventory is open, then resume the normal Realms transform when it
-	-- closes. The marker itself is never applied to the player profile.
+	-- native inventory is the active workspace. A later RL workspace profile
+	-- carries the resume marker. The marker itself is never applied to the
+	-- player profile.
 	if marker_source == "realms_loadout_official_ui" then
 		state.official_ui_profiles[key] = true
 		local restored = table.clone_instance(profile)
@@ -956,12 +1009,20 @@ local function transformed_host_profile(peer_id, local_player_id, profile)
 
 		return restored
 	elseif marker_source == "realms_loadout_resume" then
+		remember_remote_official_profile(peer_id, local_player_id)
 		state.official_ui_profiles[key] = nil
 		profile = table.clone_instance(profile)
 		profile.tamm_custom_talents = nil
 	elseif state.official_ui_profiles[key] then
 		remember_official_profile(peer_id, local_player_id, profile)
 
+		return profile
+	end
+
+	-- Player profiles are committed by one complete loadout transaction. Keep
+	-- the official-workspace markers above, but do not perform a second talent
+	-- transform after the transaction controller has built the canonical BD.
+	if transaction_owns_realms_profiles() then
 		return profile
 	end
 
@@ -1076,6 +1137,9 @@ local function override_owned_profile(synchronizer, player, local_player_id, pro
 
 	if not synchronizer or not player or player.__deleted or type(profile) ~= "table" then
 		return false, "profile update target unavailable"
+	end
+	if is_own_player(player) and local_official_ui_mode() then
+		return false, "official profile transaction owns the local player"
 	end
 
 	local peer_id = player:peer_id()
@@ -1340,10 +1404,12 @@ local function reconcile_host_profiles(force_restore)
 		return
 	end
 
+	local transaction_owned = transaction_owns_realms_profiles() and not force_restore
+
 	for _, player in pairs(players) do
 		local profile = player and player:profile()
 
-		if profile then
+		if profile and (not transaction_owned or not player:is_human_controlled()) then
 			if is_own_player(player) then
 				if (force_restore or not local_scope_enabled())
 					and profile.tamm_custom_talents
@@ -1370,8 +1436,16 @@ local function remember_local_official_profile()
 	local player_manager = Managers.player
 	local player = player_manager and player_manager:local_player_safe(1)
 	local profile = player and player:profile()
+	if transaction_owns_realms_profiles() then
+		-- A native workspace round trip can consume the custom marker without
+		-- changing the talents. Only Storage's verified official snapshot is a
+		-- safe restoration baseline while the transaction owns player profiles.
+		profile = mod._realms_official_profile_snapshot
+		if not player or not profile or profile.character_id ~= player:character_id() then return end
+	end
 
-	if profile and not profile.tamm_custom_talents and profile ~= state.local_official_profile_ref then
+	if profile and not profile.tamm_custom_talents and (profile ~= state.local_official_profile_ref
+		or state.official_profile_connections[profile_key(player:peer_id(), player:local_player_id())] ~= current_connection()) then
 		remember_official_profile(player:peer_id(), player:local_player_id(), profile)
 		state.local_official_profile_ref = profile
 	end
@@ -1411,7 +1485,7 @@ local function host_rules(peer)
 	return configured_player_rules(peer)
 end
 
-local function clear_remote_peer(peer, restore_connected)
+local function clear_remote_peer(peer, restore_connected, preserve_connection)
 	state.remote_builds[peer] = nil
 	-- Actual departure and room replacement must only discard mod state. Native
 	-- removal owns the player's pending profiles, package requests and unit.
@@ -1427,94 +1501,188 @@ local function clear_remote_peer(peer, restore_connected)
 		end
 	end
 	local prefix = peer .. "|"
-	for key in pairs(state.official_profiles) do
-		if string.sub(key, 1, #prefix) == prefix then state.official_profiles[key] = nil end
+	-- A protocol leave/new hello can queue restoration while the native player
+	-- still carries its custom tree. Keep its trusted baseline until the actual
+	-- native departure; ordinary pending profiles are never used as baselines.
+	if restore_connected ~= false then preserve_connection = current_connection() end
+	local function retained(key, connection, character, owner)
+		if not preserve_connection or connection ~= preserve_connection then return false end
+		local player = player_for_peer(peer, tonumber(string.sub(key, #prefix + 1)))
+		return owner ~= nil and player == owner and player:character_id() == character
+	end
+	for key, profile in pairs(state.official_profiles) do
+		if string.sub(key, 1, #prefix) == prefix and not retained(key,
+			state.official_profile_connections[key], profile.character_id, state.official_profile_players[key]) then
+			state.official_profiles[key] = nil
+			state.official_profile_connections[key] = nil
+			state.official_profile_players[key] = nil
+		end
+	end
+	for key, takeover in pairs(state.remote_profile_takeovers) do
+		if string.sub(key, 1, #prefix) == prefix and not retained(key, takeover.connection, takeover.character_id, takeover.player) then
+			state.remote_profile_takeovers[key] = nil
+		end
 	end
 	for key in pairs(state.official_ui_profiles) do
 		if string.sub(key, 1, #prefix) == prefix then state.official_ui_profiles[key] = nil end
 	end
 end
 
-local function apply_remote_build(peer, payload)
-	if type(payload) ~= "table" or type(payload.local_player_id) ~= "number"
-		or payload.local_player_id % 1 ~= 0 or payload.local_player_id < 1 or payload.local_player_id > 4
-		or type(payload.character_id) ~= "string" or type(payload.archetype) ~= "string"
-		or type(payload.layout_version) ~= "number" or type(payload.selected_nodes) ~= "table"
-		or type(payload.revision) ~= "number" or payload.revision % 1 ~= 0 or payload.revision < 0 then
-		return { accepted = false, reason = "malformed" }
-	end
-	local player = player_for_peer(peer, payload.local_player_id)
-	local profile = latest_player_profile(player)
-	local layout = profile and profile_layout(profile)
-	if state.suspended or not player or not profile then
-		return { accepted = false, retry = true, reason = "loading" }
-	end
-	if not player:is_human_controlled() or player:character_id() ~= payload.character_id
-		or profile_archetype_name(profile) ~= payload.archetype or not layout or layout.version ~= payload.layout_version then
-		return { accepted = false, reason = "identity" }
-	end
-	local rules = remote_selection_rules(peer)
-	local cap = rules.realms_player_points
-	local selected, validation_error, total = validate_selected_nodes(profile, payload.selected_nodes, cap, rules)
-	if not selected then return { accepted = false, reason = "invalid_build" } end
-	local synchronizer = active_profile_synchronizer_host()
-	if not synchronizer then return { accepted = false, retry = true, reason = "loading" } end
-	local specialization = payload.specialization_nodes or {}
-  if not Stimm.validate(profile, specialization, Stimm.cap(profile, rules.stimm_points)) then
-    return { accepted = false, reason = "invalid_stimm_build" }
-  end
-  local base = profile
-	local transformed = apply_nodes_to_profile(base, selected, cap, "realms", payload.revision, rules, specialization)
-	if not transformed then return { accepted = false, reason = "invalid_build" } end
-	remember_official_profile(peer, payload.local_player_id, base)
-	state.remote_builds[peer] = state.remote_builds[peer] or {}
-	state.remote_builds[peer][payload.local_player_id] = {
-		character_id = payload.character_id, archetype = payload.archetype, layout_version = payload.layout_version,
-		points_spent = total, revision = payload.revision, selected_nodes = selected, specialization_nodes = clone_map(specialization),
-	}
-
-	if not state.official_ui_profiles[profile_key(peer, payload.local_player_id)] then
-		local applied = override_owned_profile(
-			synchronizer,
-			player,
-			payload.local_player_id,
-			transformed,
-			"remote_build_accept"
-		)
-
-		if not applied then
-			return { accepted = false, retry = true, reason = "loading" }
-		end
-	end
-
-	return { accepted = true }
+-- Transaction API. Networking is intentionally kept out of this module: it
+-- only builds and validates the talent portion of one complete BD snapshot.
+mod.realms_loadout_transaction_rules_revision = function (peer)
+	return configured_player_rules(normalize_peer_id(peer)).revision
 end
 
-local function current_local_build_payload()
+mod.realms_loadout_capture_talent_intent = function (profile)
+	local build = stored_build(profile)
+	return { build = build and table.clone_instance(build) or nil }
+end
+
+mod.realms_loadout_build_talent_transaction = function (profile, captured)
 	local player = Managers.player and Managers.player:local_player_safe(1)
-	local rules = received_host_rules()
-	if state.suspended or not player or not rules or not rules.enabled then return nil end
-	local profile = player:profile()
-	if not profile or not profile.character_id or not profile_layout(profile) then return nil end
-	local saved = stored_build(profile)
-	-- Projection/validation runs only after a saved build, profile or rule change.
-	local key = table.concat({ tostring(profile), tostring(profile.character_id), tostring(saved and saved.revision or 0),
-		tostring(rules.revision), tostring(state.sync.remote_host_token) }, "|")
-	if state.payload_cache_key ~= key then
-		local build = build_for_profile(profile, rules.realms_player_points)
-		if not build then return nil end
-		state.payload_cache_key = key
-		state.payload_cache = { archetype = profile_archetype_name(profile), character_id = player:character_id(),
-			layout_version = build.layout_version, local_player_id = player:local_player_id(),
-			revision = build.revision, selected_nodes = build.selected_nodes,
-            specialization_nodes = Stimm.project(profile, saved and saved.specialization_nodes or Stimm.filter(profile), Stimm.cap(profile, rules.stimm_points)) }
-		local parts = { tostring(profile.character_id), tostring(build.layout_version), tostring(build.revision), tostring(rules.revision) }
-		local names = table.keys(build.selected_nodes)
-		table.sort(names)
-		for _, name in ipairs(names) do parts[#parts + 1] = name .. "=" .. build.selected_nodes[name] end
-		state.payload_signature = table.concat(parts, "|")
+
+	if not player or type(profile) ~= "table" or profile.character_id ~= player:character_id() then
+		return nil, nil, nil, "identity"
 	end
-	return state.payload_cache, state.payload_signature
+
+	local rules
+
+	if is_realms_client() then
+		rules = received_host_rules()
+	else
+		rules = configured_player_rules(local_peer_id())
+	end
+
+	if not rules then
+		return nil, nil, nil, "rules_loading"
+	end
+	local transaction_rules = rules.enabled and rules or {
+		enabled = false,
+		revision = rules.revision,
+		realms_player_points = MIN_TALENT_POINTS,
+		stimm_points = -1,
+		unlock_all_auras = false,
+		unlock_all_keystones = false,
+	}
+
+	local build, build_error = build_for_profile(profile, transaction_rules.realms_player_points, transaction_rules, captured)
+
+	if not build then
+		return nil, nil, rules.revision, build_error or "invalid_build"
+	end
+
+	local saved = captured and captured.build or not captured and stored_build(profile)
+	local specialization = Stimm.project(
+		profile,
+		saved and saved.specialization_nodes or Stimm.filter(profile),
+		Stimm.cap(profile, transaction_rules.stimm_points)
+	)
+	local source = is_realms_client() and "realms" or "local"
+	local transformed, transform_error = apply_nodes_to_profile(
+		profile,
+		build.selected_nodes,
+		transaction_rules.realms_player_points,
+		source,
+		build.revision,
+		transaction_rules,
+		specialization
+	)
+
+	if not transformed then
+		return nil, nil, rules.revision, transform_error or "invalid_build"
+	end
+	if not rules.enabled then
+		transformed.tamm_custom_talents = nil
+	end
+
+	return transformed, {
+		archetype = profile_archetype_name(profile),
+		character_id = player:character_id(),
+		layout_version = build.layout_version,
+		local_player_id = player:local_player_id(),
+		revision = build.revision,
+		selected_nodes = clone_map(build.selected_nodes),
+		specialization_nodes = clone_map(specialization),
+	}, rules.revision
+end
+
+mod.realms_loadout_apply_talent_transaction = function (peer, local_player_id, profile, payload, rules_revision)
+	peer = normalize_peer_id(peer)
+	local player = player_for_peer(peer, local_player_id)
+	local rules = configured_player_rules(peer)
+
+	if not player or type(profile) ~= "table" or profile.character_id ~= player:character_id() then
+		return nil, "identity"
+	end
+	if rules.revision ~= rules_revision then
+		return nil, "rules_changed", true
+	end
+	local transaction_rules = rules.enabled and rules or {
+		enabled = false,
+		revision = rules.revision,
+		realms_player_points = MIN_TALENT_POINTS,
+		stimm_points = -1,
+		unlock_all_auras = false,
+		unlock_all_keystones = false,
+	}
+	if type(payload) ~= "table"
+		or payload.local_player_id ~= local_player_id
+		or payload.character_id ~= profile.character_id
+		or type(payload.archetype) ~= "string"
+		or type(payload.layout_version) ~= "number"
+		or type(payload.revision) ~= "number"
+		or payload.revision % 1 ~= 0
+		or payload.revision < 0
+		or type(payload.selected_nodes) ~= "table"
+	then
+		return nil, "malformed"
+	end
+
+	local layout = profile_layout(profile)
+
+	if not player:is_human_controlled()
+		or profile_archetype_name(profile) ~= payload.archetype
+		or not layout
+		or layout.version ~= payload.layout_version
+	then
+		return nil, "identity"
+	end
+
+	local selected = validate_selected_nodes(
+		profile,
+		payload.selected_nodes,
+		transaction_rules.realms_player_points,
+		transaction_rules
+	)
+	local specialization = payload.specialization_nodes or {}
+
+	if not selected then
+		return nil, "invalid_build"
+	end
+	if not Stimm.validate(profile, specialization, Stimm.cap(profile, transaction_rules.stimm_points)) then
+		return nil, "invalid_stimm_build"
+	end
+
+	if peer ~= local_peer_id() then
+		remember_remote_official_profile(peer, local_player_id)
+	end
+
+	local transformed, transform_error = apply_nodes_to_profile(
+		profile,
+		selected,
+		transaction_rules.realms_player_points,
+		peer == local_peer_id() and "local" or "realms",
+		payload.revision,
+		transaction_rules,
+		specialization
+	)
+
+	if transformed and not rules.enabled then
+		transformed.tamm_custom_talents = nil
+	end
+
+	return transformed, transform_error
 end
 
 state.sync_generation = (state.sync_generation or 0) + 1
@@ -1531,22 +1699,26 @@ state.sync = TalentSync.new({
 		local profile = player and player:profile()
 		mod:notify(mod:localize("tpm_peer_warning", profile and profile.name or peer, mod:localize("tpm_deploy_" .. status)))
 	end,
-	host_rules = host_rules, local_build = current_local_build_payload, apply_build = apply_remote_build,
+	host_rules = host_rules,
 	peer_left = clear_remote_peer,
 	member_left = function(peer) state.host_player_rules[peer] = nil end,
 	reset = function(old_peers, role)
-		for peer in pairs(old_peers) do clear_remote_peer(peer, false) end
+		local preserve_connection = state.network_closed and role == "local" and current_connection() or nil
+		for peer in pairs(old_peers) do clear_remote_peer(peer, false, preserve_connection) end
 		state.remote_builds = {}
 		state.official_ui_profiles = {}
 		state.host_player_rules = {}
 		state.host_reconcile_pending = true
-		state.payload_cache_key = nil
 		state.editor_reload_pending = not (state.editor and state.editor._tamm_user_edited)
 	end,
 	rules_changed = function(rules, initial)
 		state.session_rules = rules
-		state.payload_cache_key = nil
 		state.editor_refresh_pending = true
+		if transaction_owns_realms_profiles()
+			and type(mod.realms_loadout_transaction_rules_changed) == "function"
+		then
+			mod.realms_loadout_transaction_rules_changed(local_peer_id())
+		end
 		-- A new valid snapshot may load the saved build only if there is no unsaved draft.
 		if initial and rules and not (state.editor and state.editor._tamm_user_edited) then
 			state.editor_reload_pending = true
@@ -1613,11 +1785,6 @@ local function update_realms_network(dt)
 		state.rules_broadcast_pending = false
 		state.sync:rules_updated()
 	end
-	if state.pending_build_submit then
-		state.pending_build_submit = false
-		state.payload_cache_key = nil
-		state.sync:queue_build()
-	end
 	state.sync:update(dt)
 end
 
@@ -1642,6 +1809,16 @@ end
 mod.realms_talent_deployment = function(peer)
 	if not mod.realms_talent_controls_active() then return nil end
 	peer = normalize_peer_id(peer)
+	if transaction_owns_realms_profiles() and type(mod.realms_loadout_transaction_status) == "function" then
+		local transaction_status = mod.realms_loadout_transaction_status(peer)
+		local status = transaction_status == "committed" and "accepted"
+			or transaction_status == "rejected" and "rejected"
+			or transaction_status == "unsupported" and "incompatible"
+			or transaction_status == "idle" and "connecting"
+			or "loading"
+
+		return { status = status, version = TalentSync.DEPLOYMENT_VERSION }
+	end
 	if peer == local_peer_id() then
 		return { status = local_scope_enabled() and "accepted" or "disabled", version = TalentSync.DEPLOYMENT_VERSION }
 	end
@@ -1667,6 +1844,16 @@ mod.set_realms_talent_player_rules = function(peer, values, connection)
 	state.rules_serial = math.max(state.rules_serial, state.host_rules_revision) + 1
 	state.host_player_rules[peer] = { points = values.points, auras = values.auras,
 		keystones = values.keystones, stimm_points = stimm_points, revision = state.rules_serial }
+	if transaction_owns_realms_profiles() then
+		state.editor_refresh_pending = peer == local_peer_id() or state.editor_refresh_pending
+		state.sync:rules_updated(peer ~= local_peer_id() and peer or nil)
+
+		if type(mod.realms_loadout_transaction_rules_changed) == "function" then
+			mod.realms_loadout_transaction_rules_changed(peer)
+		end
+
+		return true
+	end
 	local player = player_for_peer(peer, 1)
 	local synchronizer = active_profile_synchronizer_host()
 	if peer == local_peer_id() then
@@ -1929,6 +2116,12 @@ local function install_ui_hooks()
 				if parent then
 					parent._tamm_user_edited = true
 					mod.workspace_nodes_updated(parent, self._node_widget_tiers)
+					-- Capture application authority at the node action, not when a
+					-- tab later closes or the host changes the mission policy.
+					if validate_selected_nodes(self._preview_player:profile(), self._node_widget_tiers,
+						custom_talent_ui_cap(self._preview_player)) then
+						mod.workspace_commit(parent, { apply = true })
+					end
 				end
 			end
 			return result
@@ -1971,12 +2164,12 @@ local function install_ui_hooks()
 		return func(self, ...)
 	end)
 
-	mod:hook(InventoryBackgroundView, "_apply_current_talents_to_profile", function(func, self, ...)
+	mod:hook(InventoryBackgroundView, "_apply_current_talents_to_profile", function(func, self, context, ...)
 		if not local_official_ui_mode() and is_realms_client() and is_own_player(self._preview_player) then
 			self._tamm_custom_talent_mode = true
 		end
 		if not self._tamm_custom_talent_mode then
-			return func(self, ...)
+			return func(self, context, ...)
 		end
 		if not custom_talent_ui_enabled(self._preview_player) then
 			mod:notify(mod:localize("custom_talent_session_disabled"))
@@ -1995,19 +2188,24 @@ local function install_ui_hooks()
 		if not build then
 			mod:notify(string.format("%s: %s", mod:localize("custom_talent_build_rejected"), tostring(save_error)))
 		else
-			mod:notify(mod:localize("custom_talent_build_saved", build.points_spent, cap))
+			if not (context and context.apply) then
+				mod:notify(mod:localize("custom_talent_build_saved", build.points_spent, cap))
+			end
 			state.local_apply_signature = nil
 			self._tamm_user_edited = false
 			if state.editor then state.editor._tamm_user_edited = false end
 
-			if is_realms_client() then
-				state.pending_build_submit = true
-			else
+			if transaction_owns_realms_profiles() then
+				if context and context.apply then
+					mod.realms_loadout_submit_active({ source = "talent_edit", select_workspace = "realms" })
+				end
+			elseif not is_realms_client() then
 				apply_local_profile_if_needed()
 			end
 		end
 
-		if self._active_specialization_talent_loadout and self._current_profile_equipped_specialization_talents then
+		if not transaction_owns_realms_profiles() and self._active_specialization_talent_loadout
+			and self._current_profile_equipped_specialization_talents then
 			Managers.data_service.talents:set_talents_v2(player, nil, {
 				layout = self._active_specialization_talent_loadout,
 				node_tiers = self._current_profile_equipped_specialization_talents,
@@ -2059,7 +2257,9 @@ mod.workspace_stimm_save = function(player, nodes, preset_key)
   build.specialization_nodes = selected
   PresetStore.write(mod, data, key, record, build, preset_key)
   state.local_apply_signature = nil
-  state.pending_build_submit = true
+  if transaction_owns_realms_profiles() then
+    mod.realms_loadout_submit_active({ source = "stimm_edit", select_workspace = "realms" })
+  end
   return true
 end
 
@@ -2075,14 +2275,14 @@ mod.workspace_prepare = function(parent)
 	parent._tamm_user_edited = false
 	return InventoryBackgroundView._switch_active_view(parent, "talent_builder_view")
 end
-mod.workspace_commit = function(parent)
+mod.workspace_commit = function(parent, context)
 	if not mod:is_enabled() or not parent or parent.__deleted or not parent._tamm_user_edited then return end
 	local player = Managers.player and Managers.player:local_player_safe(1)
 	local connection = Managers.connection and (Managers.connection._connection_host or Managers.connection._connection_client)
 	if parent._workspace_invalid or not player or player.__deleted or parent._preview_player ~= player then return end
 	if parent._context and parent._context.parent and parent._context.parent._workspace_invalid then return end
 	if parent._workspace_session_owned and (connection ~= parent._connection or player:character_id() ~= parent._character) then return end
-	return InventoryBackgroundView._apply_current_talents_to_profile(parent)
+	return InventoryBackgroundView._apply_current_talents_to_profile(parent, context)
 end
 mod.talent_workspace_page = { view_name = "realms_loadout_talent_view",
 	prepare = mod.workspace_prepare, commit = mod.workspace_commit, available = owns_custom_editor }
@@ -2201,17 +2401,20 @@ mod.custom_talents_on_setting_changed = function(changed_setting)
 		state.host_rules_revision = state.rules_serial
 		state.host_reconcile_pending = true
 		state.local_apply_signature = nil
-		state.pending_build_submit = is_realms_client() and state.session_rules ~= nil
-
-		if changed_setting == "enable_custom_talent_points"
-			or changed_setting == "local_talent_points"
-			or changed_setting == "realms_talent_points"
-			or changed_setting == "enable_realms_custom_talents"
-			or changed_setting == "unlock_all_auras"
-			or changed_setting == "unlock_all_keystones"
+		if transaction_owns_realms_profiles()
+			and type(mod.realms_loadout_transaction_rules_changed) == "function"
 		then
-			state.rules_broadcast_pending = is_realms_host()
+			mod.realms_loadout_transaction_rules_changed(local_peer_id())
+			if is_realms_host() then
+				for peer in pairs(state.sync.peers) do
+					mod.realms_loadout_transaction_rules_changed(peer)
+				end
+			end
 		end
+
+		-- Every revision change must reach the clients, including Stimm and
+		-- local/Bot settings, because transaction validation uses this revision.
+		state.rules_broadcast_pending = is_realms_host()
 	end
 end
 
@@ -2224,7 +2427,11 @@ mod.update_custom_talents = function(dt)
 		if state.preset_signature ~= signature then
 			state.preset_signature = signature
 			state.local_apply_signature = nil
-			state.pending_build_submit = is_realms_client() or state.pending_build_submit
+			if transaction_owns_realms_profiles()
+				and type(mod.realms_loadout_transaction_rules_changed) == "function"
+			then
+				mod.realms_loadout_transaction_rules_changed(local_peer_id())
+			end
 		end
 	end
 	update_realms_network(dt)
@@ -2233,6 +2440,12 @@ mod.update_custom_talents = function(dt)
 	if state.editor_refresh_pending then refresh_talent_editor() end
 	if state.suspended then return end
 	remember_local_official_profile()
+	if transaction_owns_realms_profiles() then
+		-- Human profiles belong to the transaction; Bot profiles still use the
+		-- host's existing reconciliation path when their settings change.
+		reconcile_host_profiles()
+		return
+	end
 	-- Normal updates must stay idempotent. Reconciliation is gated by
 	-- host_reconcile_pending, while local application is gated by its signature.
 	reconcile_host_profiles()
@@ -2277,7 +2490,6 @@ mod.cleanup_custom_talents = function(full_exit, reason)
 	state.local_apply_synchronizer = nil
 	state.local_official_profile_ref = nil
 	state.official_ui_profiles = {}
-	state.pending_build_submit = false
 	state.rules_broadcast_pending = false
 	if state.editor and state.editor._tpm_status_widget then state.editor._tpm_status_widget.content.visible = false end
 	state.editor = nil
@@ -2313,8 +2525,6 @@ mod.resume_custom_talents = function()
 	-- Native/other equipment updates can replace a profile between states even
 	-- when the saved build revision and cap have not changed.
 	state.local_apply_signature = nil
-	state.payload_cache_key = nil
-	state.pending_build_submit = is_realms_client()
 	state.host_reconcile_pending = true
 	state.rules_broadcast_pending = true
 	update_realms_network(0)

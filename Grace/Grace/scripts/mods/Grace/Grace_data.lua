@@ -1,6 +1,3 @@
--- Grace options. The Melee Attacks and Repeat Special Attack groups appear
--- only when the optional GracefulSwinging.lua is installed beside this file.
-
 local mod = get_mod("Grace")
 
 local _attacks_present = (function()
@@ -20,10 +17,6 @@ local _attacks_present = (function()
 
 	return false
 end)()
-
--- ───────────────────── ❀ ─────────────────────
---  The options tree
--- ───────────────────── ❀ ─────────────────────
 
 local options = {
 	name = mod:localize("mod_name"),
@@ -188,6 +181,11 @@ local options = {
 						decimals_number = 2,
 					},
 					{
+						setting_id    = "slide_keep_sprint",
+						type          = "checkbox",
+						default_value = false,
+					},
+					{
 						setting_id    = "sprint_charge_slide",
 						type          = "checkbox",
 						default_value = false,
@@ -222,6 +220,11 @@ local options = {
 					},
 					{
 						setting_id    = "dodge_slide_diagonal",
+						type          = "checkbox",
+						default_value = false,
+					},
+					{
+						setting_id    = "dodge_walk_slide",
 						type          = "checkbox",
 						default_value = false,
 					},
@@ -434,7 +437,7 @@ local options = {
 						default_value = false,
 					},
 					-- ───────────────────── ❀ ─────────────────────
-					--  Repeat Special Attack
+					--  Special Repeat
 					-- ───────────────────── ❀ ─────────────────────
 					{
 						setting_id    = "debug_class",
@@ -448,7 +451,7 @@ local options = {
 }
 
 -- ───────────────────── ❀ ─────────────────────
---  The optional module groups
+--  Module Groups
 -- ───────────────────── ❀ ─────────────────────
 
 if _attacks_present then

@@ -26,21 +26,12 @@ end
 
 local mod_tooltips = setmetatable({}, { __mode = "k" })
 
-local function mod_tooltip(block, origin)
+local function mod_tooltip(block)
 	local cached = mod_tooltips[block]
 	if cached then
 		return cached
 	end
-	local info = BlockLibrary.owner_info(origin.mod)
-	local text
-	if not info.installed then
-		text = mod:localize("block_row_mod_chip_owner_missing", info.label)
-	elseif info.author and info.author ~= "" then
-		text = mod:localize("block_row_mod_chip_owner_by", info.label, info.author)
-	else
-		text = mod:localize("block_row_mod_chip_owner", info.label)
-	end
-	local tooltip = text .. " " .. mod:localize("block_row_mod_chip_tooltip")
+	local tooltip = mod:localize("block_row_mod_chip_tooltip")
 	mod_tooltips[block] = tooltip
 	return tooltip
 end
@@ -60,12 +51,13 @@ function Block.draw(
 	editing,
 	script_error,
 	hide_hidden,
+	show_raw_row_names,
 	is_hidden,
 	indent,
 	last
 )
 	Row.draw(d, x, row_y, w, z, {
-		label = Block.label(block),
+		label = Block.label(block, show_raw_row_names),
 		caret = { open = not collapsed },
 		selected = selected,
 		hovered = hovered,
@@ -104,13 +96,13 @@ function Block.chips(block, hide_hidden, is_hidden)
 		chips[#chips + 1] = {
 			id = chip_id(mod_chip_ids, block),
 			text = mod:localize("block_row_mod_chip_text"),
-			tooltip = mod_tooltip(block, origin),
+			tooltip = mod_tooltip(block),
 			show = true,
 			color = CHIP_COLORS.MOD,
 		}
 	end
 
-	if hide_hidden or origin then
+	if hide_hidden then
 		chips[#chips + 1] = {
 			id = chip_id(hidden_chip_ids, block),
 			text = mod:localize("block_row_hidden_chip_text"),
@@ -122,11 +114,11 @@ function Block.chips(block, hide_hidden, is_hidden)
 	return chips
 end
 
-function Block.label(block)
+function Block.label(block, show_raw)
 	if not block then
 		return "?"
 	end
-	if block.label and block.label ~= "" then
+	if not show_raw and block.label and block.label ~= "" then
 		return block.label
 	end
 	if block.name and block.name ~= "" then

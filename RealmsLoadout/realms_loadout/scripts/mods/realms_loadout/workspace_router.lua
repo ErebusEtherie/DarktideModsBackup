@@ -2,6 +2,7 @@ local mod = get_mod("realms_loadout")
 if mod._workspace_router then return mod._workspace_router end
 local Router = {}
 mod._workspace_router = Router
+local Storage = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/storage")
 -- Shared protocol state, not a dependency on another optional mod.
 local framework = get_mod("DMF")
 framework._inventory_extensions_v1 = framework._inventory_extensions_v1 or { owners = {} }
@@ -63,6 +64,8 @@ function Router.open(tab)
   local player = Managers.player and Managers.player:local_player_safe(1)
   local profile = player and not player.__deleted and player:profile()
   if not profile or not profile.archetype then return false end
+  local page = Router.page(tab, player)
+  if not page or (page.available and not page.available(player)) then return false end
   for _, item in ipairs(participants()) do
     local owner = item.owner
     local view = Managers.ui:view_instance(owner.window)
@@ -72,16 +75,28 @@ function Router.open(tab)
   if Managers.ui:view_active("inventory_background_view") then
     mod:notify(mod:localize("workspace_close_native")); return false
   end
-  if not Router.page(tab, player) then return false end
   local realms = get_mod("Realms")
   local preparation = realms and realms._preparation
   if preparation and preparation.is_finalizing and preparation.is_finalizing() then return false end
   if preparation and preparation.is_waiting and preparation.is_waiting()
     and preparation.local_ready and preparation.local_ready() then preparation.perform_action() end
+
+  local request = { player = player, tab = tab }
+  local handled, accepted, request_error = Storage.request_realms_workspace_open(request)
+
+  if handled then
+    if not accepted then
+      mod:warning("realms_loadout could not open the RL workspace: %s", tostring(request_error))
+    end
+
+    return accepted
+  end
+
   Managers.ui:open_view(mod._workspace_window_name, nil, nil, nil, nil,
     { player = player, initial_page = tab, is_readonly = false })
   return true
 end
+
 
 function Router.enable()
   registry.owners["realms_loadout"] = {

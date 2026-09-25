@@ -9,7 +9,7 @@ mod.BL = mod.BL or {}
 -- ---------------------------------------------------------------------------
 -- Version / misc
 -- ---------------------------------------------------------------------------
-mod.BL.VERSION = "1.7.0"
+mod.BL.VERSION = "1.8.0"
 
 -- Trait/blessing master-item fields to check (in order) when resolving icons.
 mod.BL.ICON_FIELDS = {
@@ -80,6 +80,47 @@ mod.BL.TEXT_PRESET_ICONS = {
     { key = "text:VIII", text = "VIII" },
     { key = "text:IX",   text = "IX" },
     { key = "text:X",    text = "X" },
+}
+
+mod.BL.PRESET_CLIPBOARD_CATEGORIES = {
+    { key = "wargear",   localization_key = "loc_input_legend_inventory" },
+    { key = "cosmetics", localization_key = "loc_inventory_weapon_button_cosmetics" },
+    { key = "talents",   localization_key = "loc_talent_view_display_name" },
+}
+
+mod.BL.PRESET_CLIPBOARD_COPY_GLYPH = "" -- U+E070
+mod.BL.PRESET_CLIPBOARD_APPLY_GLYPH = "" -- U+E001
+
+mod.BL.WARGEAR_SLOT_IDS = {
+    "slot_primary",
+    "slot_secondary",
+    "slot_pocketable",
+    "slot_pocketable_small",
+    "slot_device",
+    "slot_combat_ability",
+    "slot_grenade_ability",
+    "slot_attachment_1",
+    "slot_attachment_2",
+    "slot_attachment_3",
+}
+
+mod.BL.COSMETIC_SLOT_IDS = {
+    "slot_gear_head",
+    "slot_gear_upperbody",
+    "slot_gear_lowerbody",
+    "slot_gear_extra_cosmetic",
+    "slot_companion_gear_full",
+    "slot_weapon_skin",
+    "slot_insignia",
+    "slot_portrait_frame",
+    "slot_character_title",
+    "slot_trinket_1",
+    "slot_animation_emote_1",
+    "slot_animation_emote_2",
+    "slot_animation_emote_3",
+    "slot_animation_emote_4",
+    "slot_animation_emote_5",
+    "slot_animation_end_of_round",
 }
 
 -- ---------------------------------------------------------------------------
@@ -156,7 +197,8 @@ function mod.BL.layout_for_limit(limit)
     }
 end
 
--- Convenience getter using the currently cached mod.preset_limit.
 function mod.BL.layout()
     return mod.BL.layout_for_limit(mod.preset_limit or 28)
 end
+
+

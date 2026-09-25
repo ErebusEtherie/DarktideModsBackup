@@ -12,10 +12,10 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Field = {
 	fields = {
 		status = {
-			corruption = DataTypes.field("number", "[0..n] actual amount of current corruption damage"),
+			corruption = DataTypes.field("number", "actual amount of current corruption damage"),
 			corruption_percent = DataTypes.field(
-				"number",
-				"[0..100] % amount of current corruption damage relative to max health"
+				"%",
+				"% amount of current corruption damage relative to max health"
 			),
 		},
 

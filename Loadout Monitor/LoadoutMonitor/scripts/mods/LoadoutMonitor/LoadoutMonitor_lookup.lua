@@ -1,11 +1,21 @@
 local mod = get_mod("LoadoutMonitor")
 
-local feats_symbol = {
-	Ability = mod:localize("player_Feats_symbol_Ability"),
-	Blitz = mod:localize("player_Feats_symbol_Blitz"),
-	Aura = mod:localize("player_Feats_symbol_Aura"),
-	Keystone = mod:localize("player_Feats_symbol_Keystone"),
+local plugins = {
+	scoreboard = "LoadoutMonitor_scoreboard",
+	lobby = "LoadoutMonitor_lobby",
+	groupfinder = "LoadoutMonitor_groupfinder",
+	team_talent = "LoadoutMonitor_team_talent",
+	hub = "LoadoutMonitor_hub",
 }
+
+local feats_symbol = {
+	Ability = "player_Feats_symbol_Ability",
+	Blitz = "player_Feats_symbol_Blitz",
+	Aura = "player_Feats_symbol_Aura",
+	Keystone = "player_Feats_symbol_Keystone",
+}
+local class_index = {"veteran","zealot","psyker","ogryn","adamant","broker","cryptic"}
+local feats_index = {"Ability","Blitz","Aura","Keystone"}
 local talents = {
 	veteran = {
 		Ability = {"veteran_combat_ability_elite_and_special_outlines","veteran_combat_ability_stagger_nearby_enemies","veteran_invisibility_on_combat_ability"},
@@ -54,16 +64,16 @@ local talents = {
 local noteworthy_talents = {
 	veteran = {
 		{
-			"veteran_better_deployables",{255,0,206,209}
+			"veteran_better_deployables",{200,0,206,209}
 		},
 		{
-			"veteran_combat_ability_revive_nearby_allies",{255,255,215,0}
+			"veteran_combat_ability_revive_nearby_allies",{200,255,215,0}
 		},
 		
 	},
 	cryptic = {
 		{
-			"cryptic_servo_skull_inject_ally",{255,77,255,46},
+			"cryptic_servo_skull_inject_ally",{200,77,255,46},
 		},	
 	},
 }
@@ -73,6 +83,8 @@ local trait_offsets = {
 	perk = {370,},
 }
 return {
+	class_index = class_index,
+	feats_index = feats_index,
 	talents_index = talents,
 	feats_symbol = feats_symbol,
 	noteworthy_talents = noteworthy_talents,
@@ -80,4 +92,5 @@ return {
 	default_feats_order = {"Ability","Blitz","Aura","Keystone"},
 	mod_text_color = {255,239,238,238},
 	weapon_slot ={Melee = "slot_primary", Range = "slot_secondary"},
+	plugins = plugins,
 }

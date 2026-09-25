@@ -1,12 +1,13 @@
--- Transport-independent session protocol. The adapter is the only Realms boundary.
--- No engine network calls, timers or player objects are created here.
+-- Transport-independent host-rules protocol. Complete player builds are owned
+-- by loadout_transaction_v2; this channel only negotiates talent limits and
+-- retains rejection behavior for pre-v2 clients.
 local Sync = {}
 Sync.__index = Sync
 -- v9 supports the full 103-point native Stimm Lab recipe.
 -- Older editors/hosts enforce a narrower policy and must not acknowledge it.
 Sync.RPC = "loadout_rules_v1"
 Sync.VERSION = 9
-Sync.DEPLOYMENT_VERSION = "0.5.4"
+Sync.DEPLOYMENT_VERSION = "0.6.1"
 local RETRY = 1
 local REFRESH = 5
 local LEASE = 15
@@ -121,12 +122,6 @@ function Sync:rules_updated(target)
 	end
 end
 
-function Sync:queue_build()
-	self.last_signature = nil
-	self.pending = nil
-	self.next_build = self.now
-end
-
 function Sync:valid_host_message(peer, message)
 	return self.role == "client" and self.host_present and peer == self.host and message.client_session == self.client_token
 		and token(message.host_session)
@@ -173,10 +168,7 @@ function Sync:receive(peer, message)
 				self:send(peer, member.last_result)
 				return
 			end
-			local result
-			if not current.enabled then result = { accepted = false, reason = "disabled" }
-			else result = self.a.apply_build(peer, message.build) end
-			result = result or { accepted = false, retry = true, reason = "loading" }
+			local result = { accepted = false, reason = "transaction_required" }
 			local response = { type = "build_result", host_session = self.host_token,
 				client_session = member.client_token, request_id = message.request_id, revision = current.revision,
 				accepted = result.accepted == true, retry = result.retry == true, reason = result.reason }
@@ -195,7 +187,7 @@ function Sync:receive(peer, message)
 		if not self:valid_host_message(peer, message) then return end
 		if kind == "rules" then
 			if not integer(message.stimm_points, -1) or message.stimm_points > 103
-                or not integer(message.revision, 1) or not integer(message.points, 30) or message.points > 99
+				or not integer(message.revision, 1) or not integer(message.points, 0) or message.points > 99
 				or type(message.enabled) ~= "boolean" or type(message.auras) ~= "boolean"
 				or type(message.keystones) ~= "boolean" or self.retired_hosts[message.host_session] then return end
 			local previous = self.rules
@@ -259,22 +251,6 @@ function Sync:update(dt)
 			self:send(self.host, self:hello_message())
 			self.next_hello = self.now + ((self.rules or self.status == "incompatible") and REFRESH or RETRY)
 		end
-		if self.rules and self.rules.enabled and self.now >= self.next_build then
-			local build, signature = self.a.local_build()
-			if build and signature then
-				if (not self.pending or self.pending.signature ~= signature) and signature ~= self.last_signature then
-					self.build_sequence = self.build_sequence + 1
-					self.pending = { request_id = self.build_sequence, signature = signature,
-						wire = { type = "build", host_session = self.remote_host_token, client_session = self.client_token,
-							request_id = self.build_sequence, revision = self.rules.revision, build = build } }
-				end
-				if self.pending then
-					self:send(self.host, self.pending.wire)
-					self.status = self.status == "loading" and "loading" or "submitting"
-				end
-			end
-			self.next_build = self.now + RETRY
-		end
 	end
 end
 
@@ -296,7 +272,7 @@ function Sync:deployment(peer)
 		if member.last_seen and self.now - member.last_seen > LEASE then status = "disconnected"
 		elseif not member.last_seen and self.now - (member.joined_at or self.now) > 8 then status = "unavailable"
 		elseif member.client_ready == false then status = "loading"
-		elseif status == "synced" then status = member.build_status or "synced" end
+		end
 	end
 	return { status = status, version = member.version }
 end

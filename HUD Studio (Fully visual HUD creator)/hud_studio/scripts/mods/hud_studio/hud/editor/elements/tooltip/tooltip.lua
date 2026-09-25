@@ -11,18 +11,15 @@ local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local TOOLTIP_Z = 800
 
 local COLOR = {
-	FILL = { 235, 20, 20, 20 },
-	BORDER = { 255, 0, 0, 0 },
+	FILL = { 255, 34, 34, 34 },
+	BORDER = { 255, 15, 15, 15 },
 	TEXT = { 255, 232, 232, 232 },
 }
 
 local TEXT_SIZE = 14
-local PADDING_X = 8
-local PADDING_Y = 5
+local PADDING_X = 6
 local CURSOR_OFFSET_X = 14 
 local CURSOR_OFFSET_Y = 18
-
-local GLYPH_WIDTH = TEXT_SIZE * 0.43
 
 local Tooltip = {}
 
@@ -31,25 +28,28 @@ function Tooltip.draw(d, label)
 		return
 	end
 
-	local w = TextMetrics.measure(d.ui_renderer, label)
+	local w, h = TextMetrics.measure(d.ui_renderer, label, label:find("\n", 1, true) ~= nil)
 
-	local boxWidth = w + (PADDING_X * 2)
-	local boxHeight = 22
-	local boxX = d.cx + CURSOR_OFFSET_X
-	local boxY = d.cy + CURSOR_OFFSET_Y
+	local box_w = w + (PADDING_X * 2)
+	local box_h = (h and h + 6) or 26
+	local box_x = d.cx + CURSOR_OFFSET_X
+	local box_y = d.cy + CURSOR_OFFSET_Y
 
-	local x_max = (RESOLUTION_LOOKUP.width * HudScale.pct()) - CURSOR_OFFSET_X - boxWidth
-	if boxX >= x_max then
-		boxX = d.cx - boxWidth - CURSOR_OFFSET_X
-	end
-	local y_max = (RESOLUTION_LOOKUP.height * HudScale.pct()) - CURSOR_OFFSET_Y - boxHeight
-	if boxY >= y_max then
-		boxY = d.cy - boxHeight - CURSOR_OFFSET_Y
+	local screen_w, screen_h = HudScale.screen()
+
+	local x_max = screen_w - CURSOR_OFFSET_X - box_w
+	if box_x >= x_max then
+		box_x = d.cx - box_w - CURSOR_OFFSET_X
 	end
 
-	d:rect(boxX - 1, boxY - 1, TOOLTIP_Z, boxWidth + 2, boxHeight + 2, COLOR.BORDER)
-	d:rect(boxX, boxY, TOOLTIP_Z + 1, boxWidth, boxHeight, COLOR.FILL)
-	d:text_left(label, TEXT_SIZE, boxX + PADDING_X, boxY, TOOLTIP_Z + 2, boxWidth, boxHeight, COLOR.TEXT)
+	local y_max = screen_h - CURSOR_OFFSET_Y - box_h
+	if box_y >= y_max then
+		box_y = d.cy - box_h - CURSOR_OFFSET_Y
+	end
+
+	d:rect(box_x, box_y, TOOLTIP_Z + 1, box_w, box_h, COLOR.FILL)
+	d:field_outline(box_x, box_y, box_x + box_w, box_y + box_h, TOOLTIP_Z)
+	d:text_left(label, TEXT_SIZE, box_x + PADDING_X, box_y, TOOLTIP_Z + 2, box_w, box_h, COLOR.TEXT)
 end
 
 mod.tooltip_component = Tooltip

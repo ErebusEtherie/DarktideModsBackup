@@ -6,6 +6,7 @@ if mod.hud_studio_progression_cache then
 end
 
 local FAILED_FETCH_RETRY_SECONDS = 3
+local RECORD_REFRESH_SECONDS = 30
 
 local Cache = {}
 
@@ -128,17 +129,27 @@ local function presence_entry(account_id)
 end
 
 ---@param account_id string | nil
----@return table | nil
-local function presence_record(account_id)
+---@return string | nil blob_value, table | nil presence_entry
+local function presence_blob(account_id)
 	local entry = presence_entry(account_id)
 	if not entry then
-		return nil
+		return nil, nil
 	end
 
 	local immaterium = entry._immaterium_entry
 	local key_values = type(immaterium) == "table" and immaterium.key_values or nil
 	local blob = type(key_values) == "table" and key_values.character_profile or nil
 	if type(blob) ~= "table" or blob.value == nil or blob.value == "" then
+		return nil, entry
+	end
+	return blob.value, entry
+end
+
+---@param account_id string | nil
+---@return table | nil
+local function presence_record(account_id)
+	local blob_value, entry = presence_blob(account_id)
+	if not blob_value then
 		return nil
 	end
 
@@ -154,7 +165,7 @@ local function presence_record(account_id)
 	if not json then
 		return nil
 	end
-	local ok_json, decoded = pcall(json.decode, blob.value)
+	local ok_json, decoded = pcall(json.decode, blob_value)
 	if not ok_json then
 		return nil
 	end
@@ -165,6 +176,8 @@ local function presence_record(account_id)
 	end
 
 	local record = build_record(progression)
+
+	record.profile_blob = blob_value
 
 	local ok_havoc, havoc_rank = pcall(entry.havoc_rank_cadence_high, entry)
 	record.havoc_rank = ok_havoc and havoc_rank or nil
@@ -193,7 +206,10 @@ local function fetch_character(character_id, account_id)
 				fetch_failed(character_id)
 				return
 			end
-			state.records[character_id] = build_record(character_progression)
+			local record = build_record(character_progression)
+
+			record.refresh_after = os.clock() + RECORD_REFRESH_SECONDS
+			state.records[character_id] = record
 			fetch_havoc_rank(character_id, account_id)
 		end)
 		:catch(function()
@@ -219,6 +235,19 @@ function Cache.record(character_id, account_id, live_level)
 	if record and live_level and live_level > record.level then
 		record = nil
 		state.records[character_id] = nil
+	end
+
+	if record and record.profile_blob then
+		local blob_value = presence_blob(account_id)
+		if blob_value and blob_value ~= record.profile_blob then
+			record = nil
+			state.records[character_id] = nil
+		end
+	end
+
+	if record and record.refresh_after and os.clock() >= record.refresh_after then
+		record.refresh_after = os.clock() + RECORD_REFRESH_SECONDS
+		fetch_character(character_id, account_id)
 	end
 
 	if not record then

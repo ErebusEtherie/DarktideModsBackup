@@ -1,25 +1,25 @@
 ---@meta
 
----@class Unit
+---@class Unit 
 Unit = {
 
-    _name = "Unit",
+	_name = "Unit",
 
-    POSITION_CONSTRAINT = "0",
+	POSITION_CONSTRAINT = "0",
 
-    AIM_CONSTRAINT = "1",
+	AIM_CONSTRAINT = "1",
 
-    PENDULUM_CONSTRAINT = "2",
+	PENDULUM_CONSTRAINT = "2",
 
-    CHAIN_CONSTRAINT = "3",
+	CHAIN_CONSTRAINT = "3",
 
-    SPRING_CONSTRAINT = "4",
+	SPRING_CONSTRAINT = "4",
 
-    ROTATION_CONSTRAINT = "5",
+	ROTATION_CONSTRAINT = "5",
 
-    IK_CONSTRAINT = "6",
+	IK_CONSTRAINT = "6",
 
-    TWOBONEIK_CONSTRAINT = "7",
+	TWOBONEIK_CONSTRAINT = "7",
 }
 
 ---@param ... unknown

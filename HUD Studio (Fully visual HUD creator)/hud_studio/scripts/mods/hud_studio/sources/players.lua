@@ -172,7 +172,7 @@ for i = 1, #providers do
 	end
 end
 
-for slot = 1, PLAYER_COUNT do
+local function register_player_source(id, label, resolve_player)
 
 	local store = {}
 
@@ -206,18 +206,18 @@ for slot = 1, PLAYER_COUNT do
 	})
 
 	Registry.register({
-		id = "player_" .. slot,
+		id = id,
 		kind = "pull",
 		category = "player",
-		label = mod:localize("data_source_player_" .. slot),
+		label = label,
 		fields = FIELDS,
 		sections = SECTIONS,
 		field_meta = FIELD_META,
-		example = "return player_" .. slot .. ".status.health",
+		example = "return " .. id .. ".status.health",
 		---@param ctx Context
 		resolve = function(ctx)
 
-			current_player = player_in_slot(slot, ctx and ctx.frame_id)
+			current_player = resolve_player(ctx and ctx.frame_id)
 			current_unit = current_player and Player.unit(current_player) or nil
 
 			if ctx and ctx.frame_id then
@@ -229,3 +229,11 @@ for slot = 1, PLAYER_COUNT do
 		end,
 	})
 end
+
+for slot = 1, PLAYER_COUNT do
+	register_player_source("player_" .. slot, mod:localize("data_source_player_" .. slot), function(frame_id)
+		return player_in_slot(slot, frame_id)
+	end)
+end
+
+register_player_source("player_spectated", mod:localize("data_source_player_spectated"), Player.spectated_player)

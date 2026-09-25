@@ -8,6 +8,8 @@ local UIManager = require("scripts/managers/ui/ui_manager")
 local TalentsService = require("scripts/managers/data_service/services/talents_service")
 
 local Storage = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/storage")
+local OfficialEditor = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/official_editor")
+OfficialEditor.install(mod)
 local WeaponCatalog = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
 local AttachmentCatalog = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/attachment_catalog")
 
@@ -43,9 +45,9 @@ mod:hook(ProfileUtils, "backend_profile_data_to_profile", function (func, backen
   local override = override_request and (override_request.profile or override_request)
   local official_profile = func(backend_profile_data)
 
-  -- Realms fetches this backend profile before every local profile update. It
-  -- is the authoritative official snapshot even when the live player profile
-  -- is currently the isolated Realms version.
+  -- Realms fetches this backend profile before every local profile update.
+  -- Storage accepts it until a generation-bound transaction exists; after
+  -- that, an unbound late response may only invalidate the cache.
   Storage.remember_official_profile(official_profile)
 
   local connection = Managers.connection and Managers.connection._connection_client
@@ -87,6 +89,8 @@ mod:hook(ProfileUtils, "backend_profile_data_to_profile", function (func, backen
 
           return official_profile
         end
+
+        Storage.remember_official_profile(official_profile, generation)
 
         local refreshed = table.clone_instance(official_profile)
 
@@ -316,28 +320,12 @@ mod:register_view(view_data(
 
 local VIEW_NAME = "realms_inventory_background_view"
 
-local function realms_client_mission_in_progress()
-  local realms_mod = get_mod("Realms")
-  local session = realms_mod and realms_mod._session
-  local preparation = realms_mod and realms_mod._preparation
-
-  if not session or type(session.is_active_client) ~= "function" or not session:is_active_client() then
-    return false
-  end
-
-  if preparation and type(preparation.is_started) == "function" and preparation:is_started() then
-    return true
-  end
-
-  return Managers.state and Managers.state.game_session ~= nil or false
-end
-
 mod.workspace_page = { view_name = VIEW_NAME,
   -- Optional equipment-preset protocol. Providers retain ownership of their
   -- own data and selection UI; extensions only attach data to a stable slot.
   presets = { namespace = "local_equipment", list = Storage.get_profile_presets,
     active = Storage.get_active_profile_preset_id },
-  available = function() return not realms_client_mission_in_progress() end,
+  available = Storage.realms_workspace_available,
   prepare = function() Storage.refresh_loadouts_cache() end,
   can_select = function(view, tab) return view:can_select_workspace_page(tab) end,
   select = function(view, tab) return view:select_workspace_page(tab) end }
@@ -353,23 +341,24 @@ mod:command("realms_loadout", mod:localize("command_open_view"), mod.open_view)
 -- (open_view_bind) or the explicit chat commands below. It no longer replaces
 -- Realms' inventory button or input legend, and it does not touch other keys.
 
--- The saved loadout is the source of truth for Realms preparation. Whenever
--- the local player enters the preparation page, validate and re-apply the
--- active local loadout: on a Realms host this overrides the host synchronizer;
--- on a Realms client it sends the saved profile through Realms' client update
--- channel. Talent and Stimm limits are outside this equipment-only pipeline.
+-- The last successfully opened root workspace owns the live profile. Validate
+-- the saved local loadout during preparation only while the RL workspace owns
+-- it; a successfully opened native inventory keeps the official profile.
 mod:hook("RealmsPreparationView", "on_enter", function (func, self, ...)
-  Storage.remember_official_profile()
+  if Storage.realms_workspace_selected() then
+    Storage.remember_official_profile()
+  end
   func(self, ...)
 
-  Storage.apply_active_on_host({ source = "preparation_enter" })
+  if Storage.realms_workspace_selected() then
+    Storage.apply_active_on_host({ source = "preparation_enter" })
+  end
 end)
 
 local OFFICIAL_INVENTORY_VIEW_NAME = "inventory_background_view"
 
--- The native inventory reads its player profile during init/on_enter, before a
--- queued ProfileSynchronizerHost update becomes visible. Hold the open request
--- until Storage confirms that the exact official profile is the live profile.
+-- Allowed live handoffs wait for their native confirmation. When Realms forbids
+-- them, Storage instead supplies a private official editor without a handoff.
 mod:hook(UIManager, "open_view", function (func, self, view_name, transition_time, close_previous,
     close_all, close_transition_time, context, settings_override)
   if view_name ~= OFFICIAL_INVENTORY_VIEW_NAME or mod._realms_official_open_bypass then
@@ -411,50 +400,77 @@ end)
 
 mod:hook("InventoryBackgroundView", "on_enter", function (func, self, ...)
   local player = Managers.player and Managers.player:local_player_safe(1)
+  local result = func(self, ...)
 
-  if player and self._preview_player == player then
-    Storage.mark_official_ui_entered()
+  if self.view_name == OFFICIAL_INVENTORY_VIEW_NAME and player
+    and OfficialEditor.real_player(self._preview_player) == player then
+    Storage.mark_official_ui_entered(self)
   end
 
-  return func(self, ...)
+  return result
 end)
 
 mod:hook("InventoryBackgroundView", "on_exit", function (func, self, ...)
+  local player = Managers.player and Managers.player:local_player_safe(1)
+  local tracks_official_profile = self.view_name == OFFICIAL_INVENTORY_VIEW_NAME
+    and player and OfficialEditor.real_player(self._preview_player) == player
+  local exit_token = tracks_official_profile and Storage.begin_official_ui_exit(self, player) or nil
+
   func(self, ...)
 
-  local player = Managers.player and Managers.player:local_player_safe(1)
-
-  if player and self._preview_player == player then
-    Storage.end_official_ui()
+  if exit_token then
+    Storage.end_official_ui(exit_token)
   end
 end)
 
--- Native talent saving does not participate in UIManager's loadout-waiting
--- counter. Track its backend promise separately, then wait for the subsequent
--- synchronized profile event before preserving the edited official snapshot.
-mod:hook(TalentsService, "set_talents_v2", function (func, self, player, ...)
-  local promise = func(self, player, ...)
-  local generation = Storage.official_profile_write_started(player)
+local function track_official_profile_write(player, source, promise)
+  if not promise or type(promise.next) ~= "function" then
+    return promise
+  end
 
-  if generation and promise and type(promise.next) == "function" then
+  local generation = Storage.official_profile_write_started(OfficialEditor.real_player(player), source)
+
+  if generation then
     promise:next(function (value)
-      Storage.official_profile_write_finished(generation, true)
+      local succeeded = value ~= false
+      if source == "equipment" and type(value) == "table" then
+        for _, result in pairs(value) do
+          if result == false then succeeded = false break end
+        end
+      end
+      Storage.official_profile_write_finished(generation, succeeded, succeeded and nil or "backend save returned false")
 
       return value
     end, function (reason)
-      Storage.official_profile_write_finished(generation, false)
+      Storage.official_profile_write_finished(generation, false, reason)
 
       return reason
     end)
-  elseif generation then
-    Storage.official_profile_write_finished(generation, false)
   end
 
   return promise
+end
+
+OfficialEditor.set_write_tracker(track_official_profile_write)
+
+-- Equipment and talents are separate backend writes. Track both promises and
+-- refresh the official profile explicitly after every write has settled.
+mod:hook("InventoryBackgroundView", "_equip_local_changes", function (func, self, ...)
+  local editor = OfficialEditor.editor_for(self)
+  local promise
+  if editor then
+    promise = OfficialEditor.call_equipment_save(editor, func, self, ...)
+  else
+    promise = func(self, ...)
+  end
+
+  return track_official_profile_write(self._preview_player, "equipment", promise)
 end)
 
-mod:hook_safe(UIManager, "event_player_profile_updated", function (self, peer_id, local_player_id)
-  Storage.note_profile_updated(peer_id, local_player_id)
+mod:hook(TalentsService, "set_talents_v2", function (func, self, player, ...)
+  local promise = OfficialEditor.save_talents(func, self, player, ...)
+
+  return track_official_profile_write(player, "talents", promise)
 end)
 
 -- Official weapon appearance view hook: for local Realm weapons the official
@@ -621,6 +637,9 @@ local function apply_local_weapon_cosmetics(view)
 end
 
 mod:hook("InventoryWeaponCosmeticsView", "_equip_items_on_server", function (func, self)
+  if OfficialEditor.editor_for(self) then
+    return OfficialEditor.save_cosmetics(func, self)
+  end
   if WeaponCatalog.is_local_weapon(self._selected_item) then
     apply_local_weapon_cosmetics(self)
 
@@ -665,13 +684,14 @@ local function update_realms_countdown_validation()
       return
     end
 
-    -- Retry until the saved Realms profile is accepted. A profile switch in
-    -- progress must never be treated as successful countdown validation.
-    if not mod._realms_pre_start_validation_sent then
-      local applied = Storage.apply_active_on_host({ source = "preparation_countdown" })
-
-      mod._realms_pre_start_validation_sent = applied == true
+    if not Storage.realms_workspace_selected() then
+      return
     end
+
+    -- The transaction start guard verifies the current committed profile.
+    -- A countdown is a read barrier, never a request to apply the same BD again.
+    mod._realms_pre_start_validation_sent = mod.realms_loadout_transaction_status
+      and mod.realms_loadout_transaction_status() == "committed" or false
   else
     mod._realms_countdown_active = false
   end
@@ -679,6 +699,14 @@ end
 
 local function open_confirmed_official_view(request)
   if not request or not Managers.ui then
+    return
+  end
+
+  local generation, prepare_error = Storage.prepare_official_ui_open(request)
+
+  if not generation then
+    mod:warning("realms_loadout discarded a stale official inventory open: %s", tostring(prepare_error))
+
     return
   end
 
@@ -696,33 +724,24 @@ local function open_confirmed_official_view(request)
   end)
   mod._realms_official_open_bypass = nil
 
-  if not ok or not opened then
-    mod:warning("realms_loadout could not open the isolated official inventory: %s", tostring(opened))
-    Storage.end_official_ui()
-  end
-end
+  local view = ok and opened and Managers.ui:view_instance(request.view_name) or nil
+  local bound, bind_error = Storage.bind_official_ui_view(generation, view)
 
-local function close_official_ui_if_profile_changes_disallowed()
-  if not Storage.official_ui_blocks_realms_apply() then
-    return
-  end
+  if not ok or not opened or not bound then
+    mod:warning(
+      "realms_loadout could not open the isolated official inventory: %s",
+      tostring(not ok and opened or bind_error or opened)
+    )
 
-  local mechanism = Managers.mechanism
-
-  if not mechanism or type(mechanism.profile_changes_are_allowed) ~= "function"
-    or mechanism:profile_changes_are_allowed()
-  then
-    return
-  end
-
-  local ui_manager = Managers.ui
-
-  if ui_manager and ui_manager:view_active(OFFICIAL_INVENTORY_VIEW_NAME) then
-    if not ui_manager:is_view_closing(OFFICIAL_INVENTORY_VIEW_NAME) then
-      ui_manager:close_view(OFFICIAL_INVENTORY_VIEW_NAME, true)
+    if view and Managers.ui:view_active(request.view_name) then
+      Managers.ui:close_view(request.view_name, true)
     end
-  else
-    Storage.cancel_official_ui_open()
+
+    local aborted, abort_error = Storage.abort_official_ui_open(generation)
+
+    if not aborted then
+      mod:warning("realms_loadout could not abort the failed official inventory open: %s", tostring(abort_error))
+    end
   end
 end
 
@@ -745,15 +764,17 @@ function mod.update(dt)
     Storage.remember_official_profile()
   end
 
-  close_official_ui_if_profile_changes_disallowed()
-
-  local official_request, transition_error = Storage.update_profile_transition(dt)
+  local profile_request, transition_error = Storage.update_profile_transition(dt)
 
   if transition_error then
     mod:warning("realms_loadout profile isolation failed: %s", tostring(transition_error))
   end
-  if official_request then
-    open_confirmed_official_view(official_request)
+  if profile_request then
+    if profile_request._realms_workspace_direct then
+      Workspace.open(profile_request.tab)
+    else
+      open_confirmed_official_view(profile_request)
+    end
   end
 
   if is_realms_preparation_waiting() then

@@ -501,7 +501,12 @@ function BlocksTree:update_block_reorder(ctx, drag, cy)
 			else
 				drag.block.trashed_from = nil
 			end
+
+			local was_trashed = Session.is_trashed(drag.block)
 			drag.block.folder = new_folder
+			if Session.is_trash_folder(new_folder) ~= was_trashed then
+				drag.block:recompile()
+			end
 			drag.refiled = drag.refiled or {}
 			drag.refiled[drag.block] = true
 		end

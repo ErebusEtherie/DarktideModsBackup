@@ -1,4 +1,7 @@
 local mod = get_mod("HavocConditionManager")
+local language = mod:localize("ui_034")
+local cached_view = mod._condition_view_cache
+if cached_view and cached_view.language == language then return cached_view.class end
 local base_mod = get_mod("SoloPlay")
 local Promise = require("scripts/foundation/utilities/promise")
 local Havoc = require("scripts/utilities/havoc")
@@ -11,8 +14,10 @@ local ViewElementGrid = require("scripts/ui/view_elements/view_element_grid/view
 local DropdownPassTemplates = require("scripts/ui/pass_templates/dropdown_pass_templates")
 local SoloPlaySettings = base_mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/SoloPlaySettings")
 mod.extend_condition_settings(SoloPlaySettings)
+-- The options module uses this same prepared UI catalog instead of loading
+-- and extending SoloPlay's complete settings a second time on first opening.
+mod._condition_ui_settings = SoloPlaySettings
 local HavocConditions = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/havoc_conditions")
-local SpawnMultipliers = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/spawn_scaling")
 local make_options = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/condition_manager_view/make_options")
 local Paging = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/condition_manager_view/paging")
 local definitions = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/condition_manager_view/condition_manager_view_definitions")
@@ -20,15 +25,9 @@ local blueprints = mod:io_dofile("HavocConditionManager/scripts/mods/HavocCondit
 local view_settings = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/condition_manager_view/condition_manager_view_settings")
 
 local addon_setting_keys = {
-	[HavocConditions.storage_key] = true,
-	spawn_generation_mode = true,
 	havoc_add_circumstance = true,
 	havoc_remove_circumstance = true,
 }
-
-for _, setting_id in ipairs(SpawnMultipliers.ordered_setting_ids) do
-	addon_setting_keys[setting_id] = true
-end
 
 local function get_setting(key)
 	local owner = addon_setting_keys[key] and mod or base_mod
@@ -52,8 +51,6 @@ HavocConditionManagerView.init = function (self, settings)
 	self._dropdown_widgets = {}
 	self._havoc_difficulty_slider_widget = nil
 	self._havoc_difficulty_badge_widget = nil
-	self._spawn_multiplier_widgets = {}
-	self._spawn_multiplier_values = {}
 
 	self._modifier_customizable = false
 	self._current = {}
@@ -141,7 +138,8 @@ HavocConditionManagerView._persist_havoc_circumstances = function (self)
 	)
 
 	self._current.havoc_circumstances = selected
-	set_setting(HavocConditions.storage_key, HavocConditions.encode(selected))
+	local encoded = HavocConditions.encode(selected)
+	if get_setting(HavocConditions.storage_key) ~= encoded then set_setting(HavocConditions.storage_key, encoded) end
 	mod.refresh_condition_generators()
 	self._hcm_refresh = true
 end
@@ -355,55 +353,6 @@ HavocConditionManagerView._setup_havoc_badge = function (self, rank)
 	self._havoc_difficulty_badge_widget = widget
 end
 
-HavocConditionManagerView._setup_spawn_multipliers = function (self)
-	for _, setting_id in ipairs(view_settings.spawn_multiplier_ids) do
-		local current_setting_id = setting_id
-		local value = SpawnMultipliers.normalize(get_setting(setting_id))
-		local widget_definition = UIWidget.create_definition(
-			blueprints.spawn_multiplier_slider.pass_template,
-			setting_id,
-			nil,
-			view_settings.spawn_multiplier_size
-		)
-		local widget = self:_create_widget(setting_id, widget_definition)
-		local entry = {
-			widget_type = "value_slider",
-			display_name = mod:localize(view_settings.spawn_multiplier_label_loc_keys[setting_id]),
-			step_size_value = 1,
-			min_value = view_settings.spawn_multiplier_minimum,
-			max_value = view_settings.spawn_multiplier_maximum,
-			default_value = view_settings.spawn_multiplier_default,
-			slider_size = view_settings.spawn_multiplier_size,
-			slider_setting_width = view_settings.spawn_multiplier_setting_width,
-			align_slider_to_setting = true,
-			explode_function = function (normalized_value)
-				local minimum = view_settings.spawn_multiplier_minimum
-				local maximum = view_settings.spawn_multiplier_maximum
-				local value_range = maximum - minimum
-				local exploded_value = minimum + normalized_value * value_range
-
-				return SpawnMultipliers.normalize(exploded_value)
-			end,
-			format_value_function = function (current_value)
-				return string.format("%d×", SpawnMultipliers.normalize(current_value))
-			end,
-			on_activated = function (new_value)
-				new_value = SpawnMultipliers.normalize(new_value)
-				self._spawn_multiplier_values[current_setting_id] = new_value
-				set_setting(current_setting_id, new_value)
-			end,
-			get_function = function ()
-				return self._spawn_multiplier_values[current_setting_id]
-			end,
-		}
-
-		self._spawn_multiplier_values[setting_id] = value
-		set_setting(setting_id, value)
-		blueprints.spawn_multiplier_slider.init(self, widget, entry, "cb_on_slider_pressed")
-		self._spawn_multiplier_widgets[setting_id] = widget
-	end
-end
-
 HavocConditionManagerView._setup_dropdown = function (self, entry)
 	local size = view_settings.dropdown_size
 	local options = entry.options or entry.options_function and entry.options_function()
@@ -517,9 +466,6 @@ HavocConditionManagerView._set_exclusive_focus_on_setting = function (self, widg
 	for name in pairs(self._dropdown_widgets) do
 		widgets[#widgets+1] = self._dropdown_widgets[name]
 	end
-	for _, widget in pairs(self._spawn_multiplier_widgets) do
-		widgets[#widgets+1] = widget
-	end
 
 	local selected_widget = nil
 	for _, widget in ipairs(widgets) do
@@ -557,9 +503,6 @@ HavocConditionManagerView._set_exclusive_focus_on_setting = function (self, widg
 	if selected_widget then
 		self._modifier_grid:disable_input(true)
 
-		for _, widget in pairs(self._spawn_multiplier_widgets) do
-			widget.content.entry.disabled = widget ~= selected_widget
-		end
 
 		for _, name in ipairs(normal_difficulty_hotspot_names) do
 			normal_difficulty.content[name].disabled = true
@@ -578,9 +521,6 @@ HavocConditionManagerView._set_exclusive_focus_on_setting = function (self, widg
 	else
 		self._modifier_grid:disable_input(false)
 
-		for _, widget in pairs(self._spawn_multiplier_widgets) do
-			widget.content.entry.disabled = false
-		end
 
 		for _, name in ipairs(normal_difficulty_hotspot_names) do
 			normal_difficulty.content[name].disabled = false
@@ -702,6 +642,7 @@ HavocConditionManagerView.cb_on_havoc_start = function (self, widget, entry)
 end
 
 HavocConditionManagerView._on_back_pressed = function (self)
+    if Paging.slider.cancel(self) then self._hcm_refresh=true; return end
 	if Paging.numeric.cancel(self) then return end
 	if Paging.close_choice(self) then return end
 	Managers.ui:close_view(self.view_name)
@@ -752,11 +693,6 @@ HavocConditionManagerView.update = function (self, dt, t, input_service)
 			blueprints.settings_dropdown.update(self, widget, input_service, dt, t)
 		end
 	end
-	for _, widget in pairs(self._spawn_multiplier_widgets) do
-		if widget and widget.visible ~= false then
-			blueprints.spawn_multiplier_slider.update(self, widget, input_service, dt, t)
-		end
-	end
 	if self._havoc_difficulty_slider_widget and self._havoc_difficulty_slider_widget.visible ~= false then
 		blueprints.havoc_difficulty_slider.update(self, self._havoc_difficulty_slider_widget, input_service, dt, t)
 	end
@@ -804,18 +740,14 @@ HavocConditionManagerView._draw_widgets = function (self, dt, t, input_service, 
 	if self._havoc_difficulty_badge_widget and self._havoc_difficulty_badge_widget.visible ~= false then
 		UIWidget.draw(self._havoc_difficulty_badge_widget, ui_renderer)
 	end
-	for _, widget in pairs(self._spawn_multiplier_widgets) do
-		if widget and widget.visible ~= false then
-			UIWidget.draw(widget, ui_renderer)
-		end
-	end
 	HavocConditionManagerView.super._draw_widgets(self, dt, t, input_service, ui_renderer, render_settings)
 end
 
 HavocConditionManagerView.on_exit = function (self)
-	Paging.numeric.cancel(self)
+	Paging.numeric.cancel(self); Paging.slider.cancel(self); Paging.help.hide(self)
 	HavocConditionManagerView.super.on_exit(self)
 	self:_destroy_renderer()
 end
 
+mod._condition_view_cache = { language = language, class = HavocConditionManagerView }
 return HavocConditionManagerView

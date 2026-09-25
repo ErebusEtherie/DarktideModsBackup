@@ -21,6 +21,9 @@ local FRAME_TEXTURE_SLOT = "portrait_frame_texture"
 
 local STATE_SETTLE_SECONDS = 3
 
+local SHADOW_DESATURATION = 1
+local SHADOW_INTENSITY = 0.25
+
 local DEMAND_TIMEOUT = 5
 
 local function now()
@@ -191,11 +194,20 @@ local function rebuild_descriptor(state)
 	for slot, value in pairs(state.render) do
 		values[slot] = value
 	end
+
+	if state.shadowed then
+		values.desaturation = SHADOW_DESATURATION
+		values.intensity = SHADOW_INTENSITY
+	end
 	state.descriptor = { material = base, values = values }
 
 	local unframed_values = {}
 	for slot, value in pairs(state.render) do
 		unframed_values[slot] = value
+	end
+	if state.shadowed then
+		unframed_values.desaturation = SHADOW_DESATURATION
+		unframed_values.intensity = SHADOW_INTENSITY
 	end
 	state.descriptor_unframed = { material = PORTRAIT_BASE_MATERIAL, values = unframed_values }
 end
@@ -324,6 +336,12 @@ function Field.write(values, player, unit)
 		return
 	end
 
+	local shadowed = player ~= nil and (unit == nil or not Unit.alive(unit) or Player.is_disabled(unit)) or false
+	if state.shadowed ~= shadowed then
+		state.shadowed = shadowed
+		rebuild_descriptor(state)
+	end
+
 	local frame_item = loadout_item(player, "slot_portrait_frame")
 
 	local insignia = item_material(loadout_item(player, "slot_insignia"), INSIGNIA_BASE_MATERIAL, INSIGNIA_TEXTURE_SLOT)
@@ -364,7 +382,7 @@ function Field.release_all()
 	for values, state in pairs(portrait_state) do
 		release_portrait(state)
 		state.frame_material, state.frame_values = nil, nil
-		state.profile, state.demanded_at = nil, nil
+		state.profile, state.demanded_at, state.shadowed = nil, nil, nil
 		local profile = values.profile
 		if type(profile) == "table" then
 			CompositeMaterial.release(profile.insignia)

@@ -47,7 +47,8 @@ function Node.draw(
 	editing,
 	script_error,
 	indent,
-	trunks
+	trunks,
+	show_raw
 )
 	local values = node.values or {}
 	local style = node.style or {}
@@ -57,7 +58,7 @@ function Node.draw(
 	local ev_style = (ev and ev.style) or EMPTY
 
 	Row.draw(d, x, row_y, w, z, {
-		label = Node.label(node),
+		label = Node.label(node, show_raw),
 		swatch = {
 			type = node.type,
 
@@ -83,9 +84,12 @@ function Node.draw(
 	})
 end
 
-function Node.label(node)
+function Node.label(node, show_raw)
 	if not node then
 		return "?"
+	end
+	if show_raw then
+		return node.id or node.type or "?"
 	end
 	if node.label and node.label ~= "" then
 		return node.label

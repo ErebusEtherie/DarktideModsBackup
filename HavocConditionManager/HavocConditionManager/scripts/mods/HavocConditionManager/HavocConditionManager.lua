@@ -6,14 +6,12 @@ if not base_mod then
 
 	return
 end
-
 local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 local WwiseGameSyncSettings = require("scripts/settings/wwise_game_sync/wwise_game_sync_settings")
 mod.has_local_gameplay_authority = function ()
     return base_mod.has_local_gameplay_authority and base_mod.has_local_gameplay_authority() or false
 end
-mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/reference_conditions")
-local Catalog = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/condition_catalog")
+local Catalog = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/native_condition_catalog")
 if type(Catalog)~="table" then return end
 local Toggle=mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/runtime_toggle")
 local function authority()
@@ -22,7 +20,6 @@ end
 local toggle=Toggle(mod,authority)
 mod.is_gameplay_enabled=toggle.active
 mod.has_local_gameplay_authority=function() return toggle.active() and authority() end
-mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/buff_capacity")
 mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/presence_compat")
 local SoloPlaySettings = base_mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/SoloPlaySettings")
 local HavocConditions = mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/havoc_conditions")
@@ -57,11 +54,7 @@ local function set_catalog_enabled(enabled)
     end
 end
 set_catalog_enabled(true)
-do
-    local events=0
-    for _,id in ipairs(SoloPlaySettings.order.havoc_circumstances) do if Catalog.category(id)=="event" then events=events+1 end end
-    mod:info("Loaded %d conditions, including %d event conditions",#SoloPlaySettings.order.havoc_circumstances,events)
-end
+mod.studio_condition_available=function(id) return extended_lookup[id]~=nil and extended_lookup[id]~=false end
 local VIEW_NAME = "havoc_condition_manager_view"
 mod.validate_environment_selection = function()
     local mission=base_mod:get("havoc_mission")
@@ -85,18 +78,22 @@ local function default_primary_conditions()
 end
 
 mod.get_primary_havoc_conditions = function ()
-	Catalog.migrate_difficulty(HavocConditions.decode(mod:get(HavocConditions.storage_key)), base_mod)
+	local serialized = base_mod:get(HavocConditions.storage_key)
+	if serialized==nil then serialized=mod:get("havoc_circumstances_serialized") end
+	local decoded = HavocConditions.decode(serialized)
+	Catalog.migrate_difficulty(decoded, base_mod)
 	local selected = HavocConditions.sanitize(
-		HavocConditions.decode(mod:get(HavocConditions.storage_key)),
+		decoded,
 		extended_lookup,
 		HavocConditions.max_primary
 	)
 
-	if mod:get(HavocConditions.storage_key) == nil then
+	if serialized == nil then
 		selected = default_primary_conditions()
 	end
 
-	mod:set(HavocConditions.storage_key, HavocConditions.encode(selected))
+	local encoded = HavocConditions.encode(selected)
+	if base_mod:get(HavocConditions.storage_key) ~= encoded then base_mod:set(HavocConditions.storage_key, encoded) end
 
 	return selected
 end
@@ -117,8 +114,17 @@ mod.apply_havoc_conditions = function (mission_context)
 		mod:warning("SoloPlay returned malformed Havoc mission data; keeping its original condition list")
 	end
 
-	return mod.prepare_reference_conditions(mission_context)
+	return mission_context
 end
+
+mod.template_schema=mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/template_schema")
+local Profile=mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/intensity_profile")
+local migrated=Profile.migrate(mod:get("native_configuration_v3"))
+if migrated then mod:set("native_configuration_v3",migrated) end
+mod.template_conditions=mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/template_conditions")
+mod.template_registry=mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/template_registry")
+mod.template_runtime=mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/template_runtime")
+mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/diy_conditions")
 
 mod:add_require_path("HavocConditionManager/scripts/mods/HavocConditionManager/condition_manager_view/condition_manager_view")
 mod:register_view({
@@ -184,7 +190,7 @@ if not base_mod._havoc_condition_manager_view_wrapper then
 end
 
 mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/workarounds/havoc_condition_ui")
-mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/native_spawn")
+mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/native_runtime_hooks")
 mod:io_dofile("HavocConditionManager/scripts/mods/HavocConditionManager/condition_compatibility")
 
 mod.get_selected_conditions = function()
@@ -196,13 +202,11 @@ mod.refresh_condition_generators = function()
     local director=get_mod("HavocEnemyDirector")
     if director and director.synchronize_conditions then director.synchronize_conditions() end
 end
-mod.on_setting_changed = function(key)
-    local category=type(key)=="string" and key:match("^spawn_multiplier_(%w+)$")
-    local director=category and get_mod("HavocEnemyDirector")
-    if director and director.apply_capacity_presets then director.apply_capacity_presets(category) end
-end
 mod.close_condition_manager_view=function()
-    if Managers.ui and Managers.ui:view_instance(VIEW_NAME) then Managers.ui:close_view(VIEW_NAME) end
+    local ui=Managers.ui
+    if ui and ui:view_instance(VIEW_NAME) and not (ui.is_view_closing and ui:is_view_closing(VIEW_NAME)) then
+        ui:close_view(VIEW_NAME)
+    end
 end
 local function state_changed(initial_call)
     toggle.changed(initial_call)
@@ -210,10 +214,23 @@ local function state_changed(initial_call)
     if not initial_call then mod.close_condition_manager_view() end
     local director=get_mod("HavocEnemyDirector")
     if director and director.on_base_state_changed then director.on_base_state_changed(initial_call) end
+    if not mod.is_gameplay_enabled() and mod.finish_diy_conditions then mod.finish_diy_conditions() end
+end
+mod.update=function(dt)
+    if mod.update_diy_conditions and (mod:is_enabled() or mod.is_gameplay_enabled()) then mod.update_diy_conditions(dt) end
 end
 mod.on_enabled=state_changed
 mod.on_disabled=state_changed
+mod.on_all_mods_loaded=function()
+    if mod.diy_library and mod.diy_library.resolve_startup_dependencies then mod.diy_library.resolve_startup_dependencies() end
+end
 mod.on_game_state_changed=function(status,state)
     if state~="GameplayStateRun" then return end
-    if status=="exit" then toggle.finish() elseif status=="enter" then toggle.start() end
+    if status=="exit" then
+		mod.reset_native_spawn_scaling()
+		if mod.finish_diy_conditions then mod.finish_diy_conditions() end
+        -- End mission-owned listeners before a pending DMF disable removes hooks.
+        mod.cleanup_condition_listeners()
+        toggle.finish()
+    elseif status=="enter" then toggle.start() end
 end

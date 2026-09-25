@@ -7,6 +7,9 @@ end
 
 local Session = mod:core(mod.hud_studio_session, "document/session")
 
+---@class VanillaHud
+local VanillaHud = {}
+
 ---@param id string
 ---@return boolean
 local function is_hidden(id)
@@ -17,29 +20,57 @@ local function is_hidden(id)
 	return vanilla and vanilla[id] == false or false
 end
 
+---@param id string
+---@return boolean
+local function off(id)
+	local vanilla = Session.canvas().vanilla
+	return vanilla ~= nil and vanilla[id] == false
+end
+
+---@type { wanted: fun(): boolean, install: fun() }[]
+local pending = {}
+
+---@param wanted fun(): boolean  armed when this first returns true
+---@param install fun()          installs the real hook; called at most once
+local function defer(wanted, install)
+	pending[#pending + 1] = { wanted = wanted, install = install }
+end
+
+function VanillaHud.sync()
+	for i = #pending, 1, -1 do
+		if pending[i].wanted() then
+			pending[i].install()
+			table.remove(pending, i)
+		end
+	end
+end
+
 ---@type table<table, boolean>
 local retained_cleared = setmetatable({}, { __mode = "k" })
 
 ---@param class_name string
 ---@param hidden_for fun(self: table): boolean
-local function wrap_draw(class_name, hidden_for)
-	mod.dl.game_hooks.hook(class_name, "draw", function(next, self, dt, t, ui_renderer, render_settings, input_service)
-		if hidden_for(self) then
-			if not retained_cleared[self] and self.set_visible then
-				self:set_visible(false, ui_renderer, render_settings and render_settings.force_retained_mode)
-				retained_cleared[self] = true
+---@param wanted fun(): boolean  armed only once this is true (see the deferred-install note)
+local function wrap_draw(class_name, hidden_for, wanted)
+	defer(wanted, function()
+		mod:hook(class_name, "draw", function(next, self, dt, t, ui_renderer, render_settings, input_service)
+			if hidden_for(self) then
+				if not retained_cleared[self] and self.set_visible then
+					self:set_visible(false, ui_renderer, render_settings and render_settings.force_retained_mode)
+					retained_cleared[self] = true
+				end
+				return
 			end
-			return
-		end
 
-		if retained_cleared[self] then
-			if self.set_visible then
-				self:set_visible(true, ui_renderer, render_settings and render_settings.force_retained_mode)
+			if retained_cleared[self] then
+				if self.set_visible then
+					self:set_visible(true, ui_renderer, render_settings and render_settings.force_retained_mode)
+				end
+				retained_cleared[self] = nil
 			end
-			retained_cleared[self] = nil
-		end
 
-		return next(self, dt, t, ui_renderer, render_settings, input_service)
+			return next(self, dt, t, ui_renderer, render_settings, input_service)
+		end)
 	end)
 end
 
@@ -55,6 +86,8 @@ for id, class_names in pairs(ELEMENT_CLASSES) do
 		local toggle_id = id
 		wrap_draw(class_names[i], function()
 			return is_hidden(toggle_id)
+		end, function()
+			return off(toggle_id)
 		end)
 	end
 end
@@ -82,8 +115,17 @@ local function panel_hidden(panel)
 	return id ~= nil and is_hidden(id)
 end
 
+local function any_panel_off()
+	for _, id in pairs(PANEL_SLOT_ID) do
+		if off(id) then
+			return true
+		end
+	end
+	return false
+end
+
 for i = 1, #PANEL_CLASSES do
-	wrap_draw(PANEL_CLASSES[i], panel_hidden)
+	wrap_draw(PANEL_CLASSES[i], panel_hidden, any_panel_off)
 end
 
 local function _hide_weapon_counter_widget(slot_widgets, slot_name)
@@ -93,36 +135,44 @@ local function _hide_weapon_counter_widget(slot_widgets, slot_name)
 	end
 end
 
-mod.dl.game_hooks.hook("HudElementWeaponCounter", "_draw_widgets", function(next, self, ...)
-	if is_hidden("weapon_heat") or is_hidden("force_greatsword_charge") or is_hidden("weapon_special_charges") then
-		local counter_types = self._slot_weapon_counter_type
-		local slot_widgets = self._slot_widgets
-		if counter_types and slot_widgets then
-			for slot_name, counter_type in pairs(counter_types) do
-				if is_hidden("force_greatsword_charge") and counter_type == "kill_charges" then
-					_hide_weapon_counter_widget(slot_widgets, slot_name)
-				end
-				if is_hidden("weapon_heat") and counter_type == "overheat_lockout" then
-					_hide_weapon_counter_widget(slot_widgets, slot_name)
-				end
-				if is_hidden("weapon_special_charges") and counter_type == "cooldown_charges" then
-					_hide_weapon_counter_widget(slot_widgets, slot_name)
+defer(function()
+	return off("weapon_heat") or off("force_greatsword_charge") or off("weapon_special_charges")
+end, function()
+	mod:hook("HudElementWeaponCounter", "_draw_widgets", function(next, self, ...)
+		if is_hidden("weapon_heat") or is_hidden("force_greatsword_charge") or is_hidden("weapon_special_charges") then
+			local counter_types = self._slot_weapon_counter_type
+			local slot_widgets = self._slot_widgets
+			if counter_types and slot_widgets then
+				for slot_name, counter_type in pairs(counter_types) do
+					if counter_type == "kill_charges" and is_hidden("force_greatsword_charge") then
+						_hide_weapon_counter_widget(slot_widgets, slot_name)
+					end
+					if counter_type == "overheat_lockout" and is_hidden("weapon_heat") then
+						_hide_weapon_counter_widget(slot_widgets, slot_name)
+					end
+					if counter_type == "cooldown_charges" and is_hidden("weapon_special_charges") then
+						_hide_weapon_counter_widget(slot_widgets, slot_name)
+					end
 				end
 			end
 		end
-	end
 
-	return next(self, ...)
+		return next(self, ...)
+	end)
 end)
 
-mod.dl.game_hooks.hook("HudElementCrosshair", "_get_current_crosshair_type", function(next, self, ...)
-	local crosshair_type = next(self, ...)
+defer(function()
+	return off("weapon_charge_up")
+end, function()
+	mod:hook("HudElementCrosshair", "_get_current_crosshair_type", function(next, self, ...)
+		local crosshair_type = next(self, ...)
 
-	if (crosshair_type == "charge_up" or crosshair_type == "charge_up_ads") and is_hidden("weapon_charge_up") then
-		return "none"
-	end
+		if (crosshair_type == "charge_up" or crosshair_type == "charge_up_ads") and is_hidden("weapon_charge_up") then
+			return "none"
+		end
 
-	return crosshair_type
+		return crosshair_type
+	end)
 end)
 
 local BUFFS_CLASS = "HudElementPlayerBuffs"
@@ -163,24 +213,27 @@ end
 ---@type table<table, number[]>
 local buffs_applied_offset = setmetatable({}, { __mode = "k" })
 
-mod.dl.game_hooks.hook(BUFFS_CLASS, "update", function(next, self, ...)
-	local base = base_position()
-	if not base then
+defer(function()
+	return Session.canvas().buffs_offset ~= nil
+end, function()
+	mod:hook(BUFFS_CLASS, "update", function(next, self, ...)
+		local base = base_position()
+		if not base then
+			return next(self, ...)
+		end
+
+		local offset_x, offset_y = buffs_offset()
+		local applied = buffs_applied_offset[self]
+		if not applied or applied[1] ~= offset_x or applied[2] ~= offset_y then
+			self:set_scenegraph_position(BUFFS_SCENEGRAPH_ID, base[1] + offset_x, base[2] + offset_y)
+			buffs_applied_offset[self] = { offset_x, offset_y }
+		end
+
 		return next(self, ...)
-	end
-
-	local offset_x, offset_y = buffs_offset()
-	local applied = buffs_applied_offset[self]
-	if not applied or applied[1] ~= offset_x or applied[2] ~= offset_y then
-		self:set_scenegraph_position(BUFFS_SCENEGRAPH_ID, base[1] + offset_x, base[2] + offset_y)
-		buffs_applied_offset[self] = { offset_x, offset_y }
-	end
-
-	return next(self, ...)
+	end)
 end)
 
----@class VanillaHud
-local VanillaHud = {}
+VanillaHud.sync()
 
 mod.hud_studio_vanilla_hud = VanillaHud
 

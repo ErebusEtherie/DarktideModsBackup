@@ -1,5 +1,5 @@
 local HavocConditions = {
-	storage_key = "havoc_circumstances_serialized",
+	storage_key = "hcm_condition_selection_v3",
 	max_primary = math.huge,
 	max_total = math.huge,
 }

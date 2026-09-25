@@ -12,11 +12,10 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Field = {
 	fields = {
 		status = {
-			peril_percent = DataTypes.field("number", "[0..100] % of current peril amount"),
+			peril_percent = DataTypes.field("%", "% of current peril amount"),
 			peril_quell_lockout = DataTypes.field(
 				"boolean",
-				"[true/false] whether peril is locked out from being quelled -- perils of the warp is "
-					.. "going off and venting is refused. Local player (slot 1) only; always false for teammates"
+				"(local player only) whether peril is locked out from being quelled"
 			),
 		},
 	},

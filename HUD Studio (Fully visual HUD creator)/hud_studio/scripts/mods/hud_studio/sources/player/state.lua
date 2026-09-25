@@ -7,9 +7,13 @@ end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local WeaponTemplates = mod:original_require("scripts/settings/equipment/weapon_templates/weapon_templates")
+local UIHudSettings = mod:original_require("scripts/settings/ui/ui_hud_settings")
+local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
 local Party = mod:core(mod.hud_studio_player_party, "sources/player/party")
 local Movement = mod.dl.movement
+local gameplay_now = mod.dl.time.gameplay
 local Player = mod.dl.player
+local Gameplay = mod.dl.gameplay
 
 local ATTACK_ACTION_KINDS = {
 	sweep = true,
@@ -57,6 +61,62 @@ local function read_combat(unit)
 	local aiming = alternate_fire ~= nil and alternate_fire.is_active == true
 
 	return attacking, blocking, aiming
+end
+
+local ASSIST_INTERACTIONS = {
+	revive = true, 
+	rescue = true, 
+	pull_up = true, 
+	remove_net = true, 
+}
+
+---@param unit Unit
+---@return boolean reviving, boolean being_revived
+local function read_assist(unit)
+	local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
+	if not unit_data then
+		return false, false
+	end
+
+	local assisted_state = unit_data:read_component("assisted_state_input")
+	local being_revived = assisted_state ~= nil and assisted_state.in_progress == true
+
+	local interaction = unit_data:read_component("interaction")
+	local reviving = interaction ~= nil
+		and interaction.state == "is_interacting"
+		and ASSIST_INTERACTIONS[interaction.type] == true
+
+	return reviving, being_revived
+end
+
+---@param state table  the leaves already written this frame
+---@return string|nil status_icon, table|nil status_color
+local function read_status(state)
+	local status = (state.dead and "dead")
+		or (state.hogtied and "hogtied")
+		or (state.pounced and "pounced")
+		or (state.netted and "netted")
+		or (state.warp_grabbed and "warp_grabbed")
+		or (state.vortex_grabbed and "vortex_grabbed")
+		or (state.mutant_charged and "mutant_charged")
+		or (state.consumed and "consumed")
+		or (state.grabbed and "grabbed")
+		or (state.downed and "knocked_down")
+		or (state.ledge_hanging and "ledge_hanging")
+		or (state.carrying_luggable and "luggable")
+
+	if not status then
+		return nil, nil
+	end
+
+	return UIHudSettings.player_status_icons[status], UIHudSettings.player_status_colors[status]
+end
+
+---@param unit Unit
+---@return boolean
+local function read_carrying_luggable(unit)
+	local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
+	return unit_data ~= nil and WieldedSlot.read(unit_data) == WieldedSlot.LUGGABLE
 end
 
 ---@param player DL_PlayerObject
@@ -111,10 +171,11 @@ local function read_seconds_until_rescuable(player, hogtied)
 	end
 
 	local Managers = _G.Managers
-	local time_manager = Managers and Managers.time or nil
 	local game_mode = Managers and Managers.state and Managers.state.game_mode or nil
 
-	if not time_manager or not game_mode or not time_manager:has_timer("gameplay") then
+	local gameplay_time = gameplay_now()
+
+	if not gameplay_time or not game_mode then
 		return 0
 	end
 
@@ -123,7 +184,7 @@ local function read_seconds_until_rescuable(player, hogtied)
 		return 0
 	end
 
-	return math.max(0, ready_time - time_manager:time("gameplay"))
+	return math.max(0, ready_time - gameplay_time)
 end
 
 ---@param unit Unit | nil
@@ -147,55 +208,78 @@ end
 local Field = {
 	fields = {
 		state = {
-			exists = DataTypes.field("boolean", "[true/false] whether the party slot is occupied"),
-			dead = DataTypes.field("boolean", "[true/false] whether an occupant is dead"),
-			alive = DataTypes.field("boolean", "[true/false] whether an occupant is alive"),
-			seconds_until_rescuable = DataTypes.field(
-				"number",
-				"[0..n] [seconds] until player is rescuable; 0 = rescuable now"
-			),
+			exists = DataTypes.field("boolean", "whether the party slot is occupied"),
+			dead = DataTypes.field("boolean", "whether an occupant is dead"),
+			alive = DataTypes.field("boolean", "whether an occupant is alive"),
+			seconds_until_rescuable = DataTypes.field("number", "seconds until player is rescuable; 0 = rescuable now"),
 
-			disabled = DataTypes.field("boolean", "[true/false] whether player is in any disabled state"),
-			requires_help = DataTypes.field("boolean", "[true/false] whether an ally has to intervene"),
-			downed = DataTypes.field("boolean", "[true/false] whether player is knocked down, awaiting a revive"),
-			hogtied = DataTypes.field("boolean", "[true/false] whether player is captured, awaiting a rescue"),
-			ledge_hanging = DataTypes.field("boolean", "[true/false] whether player is hanging from a ledge"),
-			pounced = DataTypes.field("boolean", "[true/false] whether a hound is pinning the player"),
-			netted = DataTypes.field("boolean", "[true/false] whether a trapper net is holding the player"),
-			grabbed = DataTypes.field("boolean", "[true/false] whether player is grabbed by a Mutant charge"),
-
-			sprinting = DataTypes.field("boolean", "[true/false] whether player is sprinting"),
-			sliding = DataTypes.field("boolean", "[true/false] whether player is sliding"),
-			crouching = DataTypes.field("boolean", "[true/false] whether player is crouching (local player only)"),
-			dodging = DataTypes.field("boolean", "[true/false] whether player is mid-dodge"),
-			airborne = DataTypes.field("boolean", "[true/false] whether player is off the ground, jumping or falling"),
-			vaulting = DataTypes.field("boolean", "[true/false] whether player is vaulting over an obstacle"),
-
-			attacking = DataTypes.field("boolean", "[true/false] whether player is mid-attack, melee or ranged"),
-			blocking = DataTypes.field("boolean", "[true/false] whether player is blocking"),
-			aiming = DataTypes.field("boolean", "[true/false] whether player is aiming"),
-
-			in_coherency = DataTypes.field(
+			being_revived = DataTypes.field("boolean", "whether an ally is currently reviving/rescuing this player"),
+			reviving = DataTypes.field(
 				"boolean",
-				"[true/false] whether this player is in coherency of at least 1 other player"
+				"(local player only) whether this player is currently reviving/rescuing an ally "
 			),
+
+			disabled = DataTypes.field(
+				"boolean",
+				"whether player is in any disabled state (catch-all for multiple states)"
+			),
+			requires_help = DataTypes.field(
+				"boolean",
+				"whether an ally has to intervene (catch-all for multiple states)"
+			),
+			downed = DataTypes.field("boolean", "whether player is knocked down, awaiting a revive"),
+			hogtied = DataTypes.field("boolean", "whether player is captured, awaiting a rescue"),
+			ledge_hanging = DataTypes.field("boolean", "whether player is hanging from a ledge"),
+			pounced = DataTypes.field("boolean", "whether a hound is pinning the player"),
+			netted = DataTypes.field("boolean", "whether a trapper net is holding the player"),
+			grabbed = DataTypes.field("boolean", "whether a Chaos Spawn is holding/eating this player"),
+			warp_grabbed = DataTypes.field("boolean", "whether player is grabbed by a Daemonhost"),
+			mutant_charged = DataTypes.field("boolean", "whether a mutant is carrying the player"),
+			consumed = DataTypes.field("boolean", "whether a Beast of Nurgle has swallowed the player"),
+			vortex_grabbed = DataTypes.field("boolean", "whether a warp vortex has the player"),
+			carrying_luggable = DataTypes.field(
+				"boolean",
+				"whether player is carrying a luggable objective item (battery, canister)"
+			),
+
+			status_icon = DataTypes.field(
+				"material",
+				"the vanilla status icon (on portraits), matching this player's status"
+			),
+			status_color = DataTypes.field(
+				"rgba",
+				"the vanilla status icon (on portraits) color, matching this player's status"
+			),
+
+			sprinting = DataTypes.field("boolean", "whether player is sprinting"),
+			sliding = DataTypes.field("boolean", "whether player is sliding"),
+			crouching = DataTypes.field("boolean", "whether player is crouching (local player only)"),
+			dodging = DataTypes.field("boolean", "whether player is mid-dodge"),
+			airborne = DataTypes.field("boolean", "whether player is off the ground, jumping or falling"),
+			vaulting = DataTypes.field("boolean", "whether player is vaulting over an obstacle"),
+
+			attacking = DataTypes.field("boolean", "whether player is mid-attack, melee or ranged"),
+			blocking = DataTypes.field("boolean", "whether player is blocking"),
+			aiming = DataTypes.field("boolean", "whether player is aiming"),
+
+			in_coherency = DataTypes.field("boolean", "whether this player is in coherency of at least 1 other player"),
 			coherency_count = DataTypes.field(
 				"number",
-				"[0..n] the game's own coherency count. NOTE: the player counts themselves, so being alone reads 1"
+				"the game's own coherency count. NOTE: the player counts themselves, so being alone reads 1"
 			),
-			coherency_others = DataTypes.field(
-				"number",
-				"[0..n] how many OTHER players are in coherency with this one"
-			),
-			in_party = DataTypes.field(
+			coherency_others = DataTypes.field("number", "how many OTHER players are in coherency with this one"),
+			in_party = DataTypes.field("boolean", "whether this player slot is occupied and in your party"),
+
+			bot = DataTypes.field("boolean", "whether this player slot is occupied by a bot"),
+			local_player = DataTypes.field("boolean", "whether this player slot is occupied by a human"),
+
+			talking = DataTypes.field("boolean", "whether this player is speaking on voice chat"),
+
+			spectating = DataTypes.field("boolean", "(local player only) whether you are spectating"),
+			spectated = DataTypes.field(
 				"boolean",
-				"[true/false] whether the occupant is on your team, rather than a stranger sharing the hub"
+				"(local player only) whether this player is the one you are currently watching"
 			),
-
-			bot = DataTypes.field("boolean", "[true/false] whether the slot occupant is a bot rather than a human"),
-			local_player = DataTypes.field("boolean", "[true/false] whether the slot occupant is you"),
-
-			talking = DataTypes.field("boolean", "[true/false] whether the occupant is speaking on voice chat"),
 		},
 	},
 	sections = {
@@ -214,6 +298,8 @@ local Field = {
 		["state.alive"] = { section = "vitals" },
 		["state.downed"] = { section = "vitals" },
 		["state.seconds_until_rescuable"] = { section = "vitals" },
+		["state.being_revived"] = { section = "vitals" },
+		["state.reviving"] = { section = "vitals" },
 		["state.sprinting"] = { section = "movement" },
 		["state.sliding"] = { section = "movement" },
 		["state.crouching"] = { section = "movement" },
@@ -222,6 +308,7 @@ local Field = {
 		["state.vaulting"] = { section = "movement" },
 		["state.attacking"] = { section = "combat" },
 		["state.blocking"] = { section = "combat" },
+		["state.warp_grabbed"] = { section = "danger" },
 		["state.disabled"] = { section = "danger" },
 		["state.requires_help"] = { section = "danger" },
 		["state.hogtied"] = { section = "danger" },
@@ -229,12 +316,20 @@ local Field = {
 		["state.pounced"] = { section = "danger" },
 		["state.netted"] = { section = "danger" },
 		["state.grabbed"] = { section = "danger" },
+		["state.mutant_charged"] = { section = "danger" },
+		["state.consumed"] = { section = "danger" },
+		["state.vortex_grabbed"] = { section = "danger" },
+		["state.carrying_luggable"] = { section = "danger" },
+		["state.status_icon"] = { section = "danger" },
+		["state.status_color"] = { section = "danger" },
 		["state.aiming"] = { section = "combat" },
 		["state.in_party"] = { section = "team" },
 		["state.in_coherency"] = { section = "team" },
 		["state.coherency_count"] = { section = "team" },
 		["state.coherency_others"] = { section = "team" },
 		["state.talking"] = { section = "team" },
+		["state.spectating"] = { section = "team" },
+		["state.spectated"] = { section = "team" },
 	},
 	write = function(values, player, unit, time_now)
 		local state = values.state or {}
@@ -244,14 +339,19 @@ local Field = {
 		state.exists = exists
 
 		if not exists then
-			state.disabled, state.requires_help = false, false
+			state.warp_grabbed, state.disabled, state.requires_help = false, false, false
 			state.dead, state.alive = false, false
 			state.downed, state.hogtied, state.ledge_hanging = false, false, false
 			state.pounced, state.netted, state.grabbed = false, false, false
+			state.mutant_charged, state.consumed, state.vortex_grabbed = false, false, false
+			state.carrying_luggable = false
+			state.being_revived, state.reviving = false, false
+			state.status_icon, state.status_color = nil, nil
 			state.sprinting, state.sliding, state.crouching = false, false, false
 			state.dodging, state.airborne, state.vaulting = false, false, false
 			state.attacking, state.blocking = false, false
 			state.bot, state.local_player, state.talking = false, false, false
+			state.spectating, state.spectated = false, false
 			state.in_party = false
 			state.in_coherency = false
 			state.coherency_count, state.coherency_others = 0, 0
@@ -260,7 +360,8 @@ local Field = {
 		end
 
 		state.disabled, state.requires_help = Player.is_disabled(unit)
-		local dead = not Unit.alive(unit)
+
+		local dead = not Unit.alive(unit) and not Gameplay.is_in_hub()
 		state.dead = dead
 		state.alive = not dead
 		state.downed = not dead and Player.is_knocked_down(unit) or false
@@ -270,6 +371,22 @@ local Field = {
 		state.pounced = not dead and Player.is_pounced(unit) or false
 		state.netted = not dead and Player.is_netted(unit) or false
 		state.grabbed = not dead and Player.is_grabbed(unit) or false
+		state.warp_grabbed = not dead and Player.is_warp_grabbed(unit) or false
+		state.mutant_charged = not dead and Player.is_mutant_charged(unit) or false
+		state.consumed = not dead and Player.is_consumed(unit) or false
+		state.vortex_grabbed = not dead and Player.is_vortex_grabbed(unit) or false
+
+		state.carrying_luggable = not dead and not state.disabled and read_carrying_luggable(unit) or false
+
+		if dead then
+			state.reviving, state.being_revived = false, false
+		else
+			local assist_ok, reviving, being_revived = pcall(read_assist, unit)
+			state.reviving = assist_ok and reviving or false
+			state.being_revived = assist_ok and being_revived or false
+		end
+
+		state.status_icon, state.status_color = read_status(state)
 
 		state.sprinting = not dead and Movement.is_sprinting(unit) or false
 		state.sliding = not dead and Movement.is_sliding(unit) or false
@@ -297,6 +414,11 @@ local Field = {
 		state.local_player = player == Player.local_player()
 		state.in_party = Party.is_in_party(player)
 		state.talking = is_speaking(player)
+
+		local spectated_player = Player.spectated_player()
+		local is_spectating = spectated_player ~= nil and spectated_player ~= Player.local_player()
+		state.spectated = is_spectating and spectated_player == player
+		state.spectating = is_spectating and state.local_player
 
 		state.seconds_until_rescuable = dead and read_seconds_until_rescuable(player, state.hogtied) or 0
 	end,

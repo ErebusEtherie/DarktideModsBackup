@@ -23,7 +23,7 @@ end
 
 function Deleted.draw_header(d, count, x, row_y, w, z, hovered, collapsed, indent, trunks)
 	Row.draw(d, x, row_y, w, z, {
-		label = "Deleted Nodes (" .. tostring(count) .. ")",
+		label = mod:localize("deleted_row_label", count),
 		caret = { open = not collapsed },
 		hovered = hovered,
 		indent = indent,
@@ -41,8 +41,8 @@ function Deleted.draw_node(d, node, x, row_y, w, z, hovered, last, indent, trunk
 		tree = { last = last, trunks = trunks },
 		chip = {
 			id = chip_id(node),
-			text = "[DELETED]",
-			tooltip = "Deleted. Right-click to restore it, or to delete it for good.",
+			text = mod:localize("chip_deleted"),
+			tooltip = mod:localize("chip_deleted_tooltip"),
 			show = true,
 		},
 	})

@@ -7,16 +7,25 @@ end
 
 local CursorState = {}
 
-function CursorState.test(d, id, x, y, w, h)
-	local inside = d:in_rect(x, y, w, h)
-
-	if inside then
-		d.hot_id = id
+function CursorState.claim(d, id, inside, z)
+	if not inside then
+		return
 	end
+	z = z or 0
+	if d.hot_id == nil or z >= (d.hot_z or 0) then
+		d.hot_id = id
+		d.hot_z = z
+	end
+end
+
+function CursorState.test(d, id, x, y, w, h, z)
+	local inside = d:in_rect(x, y, w, h)
+	CursorState.claim(d, id, inside, z)
 
 	local hovered = inside and d.hot_id_prev == id
 
-	if hovered and d.pressed then
+	local pressed = hovered and d.pressed or false
+	if pressed then
 		d.active_id = id
 	end
 
@@ -30,7 +39,7 @@ function CursorState.test(d, id, x, y, w, h)
 		d.active_id = nil
 	end
 
-	return hovered, clicked, held
+	return hovered, clicked, held, pressed
 end
 
 mod.cursor_state = CursorState

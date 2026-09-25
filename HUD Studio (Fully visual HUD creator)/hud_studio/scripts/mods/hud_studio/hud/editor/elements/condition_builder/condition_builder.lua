@@ -31,6 +31,8 @@ local FOOTER_NUM_W = 56
 local FOOTER_GAP = 14
 local BUTTON_H = 22
 
+local CLIP_W = 58
+
 ConditionBuilder.TITLE_H = TITLE_H
 ConditionBuilder.PAD = PAD
 ConditionBuilder.ROW_H = ROW_H
@@ -64,8 +66,8 @@ function ConditionBuilder.row_cells(x, y, w, arity, first)
 	local right_edge = x + w
 	local remove = { x = right_edge - DEL_W, y = y, w = DEL_W, h = ROW_H }
 	local free = right_edge - DEL_W - CELL_GAP - cx - (NOT_W + CELL_GAP) - (OP_W + CELL_GAP)
-	local operand_count = 1 + arity
-	local operand_w = math.floor((free - CELL_GAP * (operand_count - 1)) / operand_count)
+
+	local operand_w = math.floor((free - CELL_GAP) / 2)
 
 	local lhs = take(operand_w)
 	local negate = take(NOT_W)
@@ -73,7 +75,9 @@ function ConditionBuilder.row_cells(x, y, w, arity, first)
 	local rhs, rhs2 = nil, nil
 	if arity >= 1 then
 
-		rhs = arity == 1 and { x = cx, y = y, w = right_edge - DEL_W - CELL_GAP - cx, h = ROW_H } or take(operand_w)
+		local rhs_end = right_edge - DEL_W - CELL_GAP
+		rhs = arity == 1 and { x = cx, y = y, w = rhs_end - cx, h = ROW_H }
+			or take(math.floor((rhs_end - cx - CELL_GAP) / 2))
 	end
 	if arity >= 2 then
 		rhs2 = { x = cx, y = y, w = right_edge - DEL_W - CELL_GAP - cx, h = ROW_H }
@@ -110,6 +114,7 @@ function ConditionBuilder.layout(x, y, w, rows)
 		local expanded = nil
 		local expanded_h = spec.expanded_h or 0
 		if expanded_h > 0 then
+			cy = cy + 2
 
 			local function column(cell)
 				return cell and { x = cell.x, y = cy, w = cell.w, h = expanded_h } or nil
@@ -122,7 +127,10 @@ function ConditionBuilder.layout(x, y, w, rows)
 	end
 	cy = cy - ROW_GAP + PAD
 
-	local add = { x = content_x, y = cy, w = content_w, h = BUTTON_H }
+	local clip_span = (CLIP_W + CELL_GAP) * 2
+	local add = { x = content_x, y = cy, w = content_w - clip_span, h = BUTTON_H }
+	local copy = { x = add.x + add.w + CELL_GAP, y = cy, w = CLIP_W, h = BUTTON_H }
+	local paste = { x = copy.x + CLIP_W + CELL_GAP, y = cy, w = CLIP_W, h = BUTTON_H }
 	cy = cy + BUTTON_H + PAD
 
 	local footer_y = cy
@@ -142,8 +150,21 @@ function ConditionBuilder.layout(x, y, w, rows)
 		title = { x = x, y = y, w = w, h = TITLE_H },
 		rows = out_rows,
 		add = add,
+		copy = copy,
+		paste = paste,
 		linger = linger,
 		delay = delay,
+	}
+end
+
+---@return table parts { box, copy, paste }
+function ConditionBuilder.field_parts(x, y, w, h)
+	local clip_w = math.min(CLIP_W, math.floor((w - CELL_GAP * 2) / 3))
+	local box_w = w - (clip_w + CELL_GAP) * 2
+	return {
+		box = { x = x, y = y, w = box_w, h = h },
+		copy = { x = x + box_w + CELL_GAP, y = y, w = clip_w, h = h },
+		paste = { x = x + box_w + CELL_GAP * 2 + clip_w, y = y, w = clip_w, h = h },
 	}
 end
 

@@ -41,6 +41,9 @@ triggers.reset = function (first_mission)
 		legendary_granted = 0,
 		legendary_index = 0,
 		prev_terror_events = 0,
+		terror_event_names = {},
+		event_groups_attempted = {},
+		event_repeat_blocked = 0,
 		family_requested = false,
 		repump_accum = 0,
 		starting_legendary_given = 0,
@@ -164,10 +167,13 @@ end
 -- does not roll. It does save to persistent data like a real grant, so the buff
 -- carries into the next mission of a run and stops being offered again.
 --
--- Returns ok, reason -- the caller reports, this stays quiet.
-triggers.grant_named = function (buff_name)
+-- Returns ok, reason. Successful grants are also recorded in the console log.
+triggers.grant_named = function (buff_name, source)
 	if not buff_name or buff_name == "" then
 		return false, "no buff name given"
+	end
+	if mod.user_buffs and not mod.user_buffs.can_grant(buff_name) then
+		return false, "player-created buffs require a singleplay CWaH run (disable Realms hosting)"
 	end
 
 	local manager = mod.manager
@@ -204,7 +210,7 @@ triggers.grant_named = function (buff_name)
 		return false, tostring(err)
 	end
 
-	mod:debug_log("granted '%s' by name", buff_name)
+	mod:info("reward granted: source=%s kind=named buff=%s", source or "named_api", buff_name)
 
 	return true
 end
@@ -216,14 +222,20 @@ end
 -- of what the player received and /cw_status reports it. The budget is measured
 -- against that total minus the ones that came free, so the run's own triggers
 -- still get their full allowance afterwards.
-triggers.grant_family = function (off_budget)
+local function _log_reward(source, kind, off_budget, detail)
+	mod:info("reward requested: source=%s kind=%s off_budget=%s family_total=%d legendary_total=%d detail=%s",
+		source or (off_budget and "starting_hand" or "direct_api"), kind,
+		tostring(not not off_budget), state.family_granted, state.legendary_granted, detail or "none")
+end
+
+triggers.grant_family = function (off_budget, source, detail)
 	if not mod.has_authority() then
 		return false
 	end
 
 	local budget = mod:get("max_family_buffs") or 0
 
-	if not off_budget and budget > 0
+	if not off_budget
 		and state.family_granted - state.starting_family_given >= budget then
 		return false
 	end
@@ -250,20 +262,20 @@ triggers.grant_family = function (off_budget)
 		state.starting_family_given = state.starting_family_given + 1
 	end
 
-	mod:debug_log("granted family buff (%d)", state.family_granted)
+	_log_reward(source, "family", off_budget, detail)
 
 	return true
 end
 
 -- off_budget as above: a starting pick, extra rather than an advance.
-triggers.grant_legendary = function (off_budget)
+triggers.grant_legendary = function (off_budget, source, detail)
 	if not mod.has_authority() then
 		return false
 	end
 
 	local budget = mod:get("max_legendary_choices") or 0
 
-	if not off_budget and budget > 0
+	if not off_budget
 		and state.legendary_granted - state.starting_legendary_given >= budget then
 		return false
 	end
@@ -289,7 +301,7 @@ triggers.grant_legendary = function (off_budget)
 		state.starting_legendary_given = state.starting_legendary_given + 1
 	end
 
-	mod:debug_log("granted legendary choice (%d) using wave weighting %d", state.legendary_granted, wave_num)
+	_log_reward(source, "legendary_choice", off_budget, detail)
 
 	return true
 end
@@ -303,29 +315,47 @@ end
 -- Runs a source's roll and hands out whatever it is configured for. If that
 -- kind is already exhausted for the mission we fall back to the other one, so
 -- a trigger never silently does nothing while budget remains.
-triggers.fire = function (source)
+triggers.fire = function (source, detail, settings)
 	if not mod.has_authority() then
 		return false
 	end
 
-	if not _roll(mod:get(source .. "_chance")) then
+	-- TEST7 extraction guard: spend the encounter's attempt before chance or
+	-- budget checks, so repeat waves and changed settings cannot farm rewards.
+	local group = source == "events" and state.event_reward_group
+	if group then
+		detail = group .. ":" .. (detail or "unnamed")
+		if state.event_groups_attempted[group] then
+			state.event_repeat_blocked = state.event_repeat_blocked + 1
+			mod:info("reward blocked: source=events reason=repeat_encounter group=%s", group)
+			return false
+		end
+		state.event_groups_attempted[group] = true
+	end
+
+	local chance = settings and settings.chance or mod:get(source .. "_chance")
+	local configured = settings and settings.grant or mod:get(source .. "_grant")
+	if not _roll(chance) then
 		mod:debug_log("%s trigger rolled a miss", source)
 
 		return false
 	end
 
-	local kind = mod:get(source .. "_grant")
+	local kind = configured
 
 	if kind == "random" then
 		kind = math.random(1, 2) == 1 and "family" or "legendary"
 	end
 
 	local granted
+	local context = string.format("configured=%s selected=%s chance=%s %s",
+		tostring(configured), tostring(kind),
+		tostring(chance or 100), detail or "")
 
 	if kind == "legendary" then
-		granted = triggers.grant_legendary() or triggers.grant_family()
+		granted = triggers.grant_legendary(false, source, context) or triggers.grant_family(false, source, context)
 	else
-		granted = triggers.grant_family() or triggers.grant_legendary()
+		granted = triggers.grant_family(false, source, context) or triggers.grant_legendary(false, source, context)
 	end
 
 	if not granted then
@@ -363,7 +393,7 @@ mod:hook(MissionObjectiveSystem, "end_mission_objective", function (func, self, 
 
 	if should_fire then
 		mod:debug_log("objective completed: %s", tostring(objective_name))
-		triggers.fire("objective")
+		triggers.fire("objective", string.format("objective=%s group=%s", tostring(objective_name), tostring(group_id)))
 	end
 end)
 
@@ -398,6 +428,9 @@ local function _kill_counts(unit)
 end
 
 mod:hook_safe(MinionDeathManager, "set_dead", function (self, unit)
+	-- One DMF hook owns death dispatch. Shrine rewards also work when the
+	-- independent kill-counter source is disabled.
+	if mod.shrines then mod.shrines.boss_died(unit) end
 	if not mod.has_authority() or not mod:get("kills_enabled") then
 		return
 	end
@@ -415,7 +448,7 @@ mod:hook_safe(MinionDeathManager, "set_dead", function (self, unit)
 	if threshold > 0 and state.kills >= threshold then
 		state.kills = 0
 
-		triggers.fire("kills")
+		triggers.fire("kills", string.format("mode=%s threshold=%s", tostring(mod:get("kills_mode")), tostring(threshold)))
 	end
 end)
 
@@ -428,6 +461,54 @@ end)
 -- watching the active count drop to zero is the only signal that catches a
 -- naturally finished event.
 -- ---------------------------------------------------------------------------
+
+local EXTRACTION_EVENT_GROUPS = {
+	event_habs_escape = "cm_habs_extraction",
+	event_habs_escape_stoppers = "cm_habs_extraction",
+	event_habs_escape_guard = "cm_habs_extraction",
+}
+
+local function _observe_terror_event(event_name)
+	if type(event_name) ~= "string" then return end
+	state.terror_event_names[event_name] = true
+	local group = EXTRACTION_EVENT_GROUPS[event_name]
+	if group and not state.event_reward_group then
+		state.event_reward_group = group
+		mod:info("encounter reward guard armed: group=%s event=%s", group, event_name)
+	end
+end
+
+-- Hook the class table shared by the engine, avoiding a second delayed hook
+-- namespace. Capture identity only; spawning, enemy AI and level flow remain
+-- entirely native. The extraction lock lives until triggers.reset next map.
+mod:hook_safe("TerrorEventManager", "_start_event", function (self, event_name)
+	if mod.manager and mod.has_authority() then _observe_terror_event(event_name) end
+end)
+
+triggers.poll_terror_events = function ()
+	local manager = Managers.state and Managers.state.terror_event
+	if manager ~= state.terror_manager then
+		state.terror_manager = manager
+		state.prev_terror_events = 0
+	end
+	if not manager then return end
+	local ok, active = pcall(manager.num_active_events, manager)
+	-- Missing managers and read errors are NOT completed encounters. Preserve
+	-- the previous valid sample so a transient failure cannot manufacture zero.
+	if not ok or type(active) ~= "number" or active < 0 or active ~= active then return end
+	for _, event in ipairs(manager._active_events or {}) do
+		_observe_terror_event(event.name)
+	end
+	if state.prev_terror_events > 0 and active == 0 then
+		local names = {}
+		for name in pairs(state.terror_event_names) do names[#names + 1] = name end
+		table.sort(names)
+		local context = #names > 0 and table.concat(names, ",") or "unnamed_or_trickle"
+		state.terror_event_names = {}
+		if mod:get("events_enabled") then triggers.fire("events", context) end
+	end
+	state.prev_terror_events = active
+end
 
 -- Opens the mission's family choice. Mortis does this from GameModeSurvival
 -- during wave-0 setup; a coop mission has no equivalent moment, so we do it
@@ -455,6 +536,7 @@ local function _request_family_choice()
 	Managers.event:trigger("mission_buffs_event_request_family_buff_choice", 3)
 
 	state.family_requested = true
+	mod:info("reward requested: source=mission_start kind=family_choice")
 
 	mod:debug_log("requested opening buff family choice")
 end
@@ -564,29 +646,12 @@ triggers.update = function (dt)
 		if interval > 0 and state.time_accum >= interval then
 			state.time_accum = 0
 
-			triggers.fire("time")
+			triggers.fire("time", string.format("interval_seconds=%s", tostring(interval)))
 		end
 	end
 
-	if mod:get("events_enabled") then
-		local terror_manager = Managers.state and Managers.state.terror_event
-		local active = 0
+	triggers.poll_terror_events()
 
-		if terror_manager then
-			local ok, num = pcall(terror_manager.num_active_events, terror_manager)
-
-			if ok and num then
-				active = num
-			end
-		end
-
-		if state.prev_terror_events > 0 and active == 0 then
-			mod:debug_log("terror event cleared")
-			triggers.fire("events")
-		end
-
-		state.prev_terror_events = active
-	end
 end
 
 return triggers

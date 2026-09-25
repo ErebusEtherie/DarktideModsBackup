@@ -18,10 +18,12 @@ local Constants = {
 		CANVAS = 400,
 		PANEL_BLOCKS = 450,
 		PANEL_PROPERTIES = 500,
+
+		PANEL_LIBSAVE = 540,
 		PANEL_THRESHOLD = 550,
 
 		PANEL_CONDITION = 600,
-		PANEL_IDE = 700,
+		PANEL_IDE = 800,
 		PANEL_BROWSER = 650,
 
 		PANEL_LIBRARY = 660,
@@ -30,7 +32,6 @@ local Constants = {
 	},
 
 	PANEL = {
-		RULE_W = 1,
 
 		TITLE_H = 26, 
 		PAD = 8, 
@@ -38,10 +39,10 @@ local Constants = {
 		DESIGNER_WIDTH = 450,
 
 		DESIGNER_WIDTH_LABELLED = 542,
-		DESIGNER_MIN_H = 150,
+		MIN_H = 70,
 
 		SECTION_H = 24, 
-		SECTION_HEAD_PAD = 8, 
+		SECTION_ACTION_INSET = 3, 
 		FIELD_LABEL_H = 15, 
 		FIELD_H = 20, 
 		FIELD_GAP = 8, 
@@ -49,23 +50,15 @@ local Constants = {
 		SECTION_GAP = 3, 
 		STEP_W = 22,
 
-		MODE_COL_W = 120, 
+		MODE_COL_W = 112, 
 		COL_GAP = 6,
 
 		LABEL_COL_W = 86,
-		DROPDOWN_OPTION_H = 22, 
-		DROPDOWN_MAX_VISIBLE = 12, 
-		CARET_W = 1,
 
 		MULTILINE_LINE_H = 18, 
 		MULTILINE_PAD = 4,
 
-		IDE_WIDTH = 1000, 
-		IDE_FLUFF_H = 12,
-		IDE_SIG_H = 18, 
-		IDE_MIN_ROWS = 4, 
-		IDE_BODY_INDENT = 20, 
-		IDE_CLOSE_W = 20,
+		IDE_WIDTH = 1240,
 
 		BROWSER_WIDTH = 700,
 
@@ -108,6 +101,7 @@ local Constants = {
 		ROW_TEXT = { 255, 210, 210, 220 },
 		ROW_NODE_TEXT = { 255, 240, 240, 240 }, 
 		ROW_SELECTED = { 255, 107, 107, 107 },
+		IDE_BG = { 255, 40, 44, 52 },
 
 		CTRL_BG = { 255, 69, 69, 69 }, 
 		CTRL_BG_HOVER = { 235, 48, 48, 48 },
@@ -122,6 +116,7 @@ local Constants = {
 		SCROLL_THUMB = { 255, 40, 40, 40 },
 		STEP_BG_HOVER = { 245, 62, 64, 86 },
 		STEP_TEXT = { 255, 230, 230, 242 },
+		DROPDOWN_CARET = { 190, 230, 230, 242 },
 		FOCUS_BORDER = { 255, 120, 180, 255 },
 
 		NOTE_TEXT = { 255, 140, 145, 160 }, 

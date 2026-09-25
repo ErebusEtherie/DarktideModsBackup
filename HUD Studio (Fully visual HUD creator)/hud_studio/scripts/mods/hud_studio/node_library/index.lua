@@ -28,8 +28,6 @@ return {
 			summary = lines(
 				important("Move the buffs row in Blocks Panel > Darktide Canvas"),
 				"",
-				important("Intended to be placed in the bottom center of the screen"),
-				"",
 				"An extensively styled player panel with dynamic colors and pocketable icons.",
 				"",
 				"A good example of what you can do by stacking materials and applying conditional colors."
@@ -79,6 +77,9 @@ return {
 			tags = { t.personal, t.team, t.sample },
 		},
 		{
+			file = BLOCKS .. "Status_Indicator",
+		},
+		{
 			file = BLOCKS .. "Ability_Container",
 			label = "Ability Container",
 			summary = lines(
@@ -98,8 +99,6 @@ return {
 			file = BLOCKS .. "True_Level_Name",
 			label = "True Level Name",
 			summary = lines(
-				important("Requires True Level mod!"),
-				"",
 				"The display name of a player, as is configured in your True Level settings."
 			),
 

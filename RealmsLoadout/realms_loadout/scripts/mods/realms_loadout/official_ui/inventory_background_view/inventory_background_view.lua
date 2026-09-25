@@ -111,7 +111,6 @@ function RealmsInventoryBackgroundView:init(settings, context)
 
 	local profile = self._preview_player and self._preview_player:profile()
 
-	self._original_profile_snapshot = profile and table.clone_instance(profile) or nil
 	self._player_level = profile.current_level
 	self._inventory_items = {}
 	self._new_items_gear_ids = {}

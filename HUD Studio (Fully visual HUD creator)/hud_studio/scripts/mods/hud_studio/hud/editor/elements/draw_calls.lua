@@ -9,6 +9,7 @@ local UIRenderer = require("scripts/managers/ui/ui_renderer")
 local C = mod:core(mod.editor_constants, "hud/editor/constants")
 local Pixel = mod:core(mod.hud_studio_pixel, "blocks/pixel")
 local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 
 local FONT = mod.dl.fonts.validated("arial")
 local Gui = rawget(_G, "Gui")
@@ -50,6 +51,7 @@ local Draw = {
 	hold = false,
 	active_id = nil,
 	hot_id = nil,
+	hot_z = 0,
 	hot_id_prev = nil,
 }
 
@@ -65,6 +67,7 @@ function Draw:set_pointer(input_service)
 
 	self.hot_id_prev = self.hot_id
 	self.hot_id = nil
+	self.hot_z = 0
 end
 
 function Draw:in_rect(x, y, w, h)
@@ -80,26 +83,23 @@ function Draw:ui_scale()
 end
 
 function Draw:hud_scale()
-	local save_data = Managers.save:account_data()
-	local interface_settings = save_data.interface_settings
-	local hud_scale = interface_settings.hud_scale or 100
-
-	_hud_scale = _ui_scale * (hud_scale / 100)
+	_hud_scale = _ui_scale * HudScale.pct()
 
 	return _hud_scale
 end
 
 function Draw:rect(x, y, z, w, h, color, rotation)
 	x, y, w, h = Pixel.rect(x, y, w, h)
-	if not rotation then
+	rotation = tonumber(rotation) or 0
+	if rotation == 0 then
 		UIRenderer.draw_rect(self.ui_renderer, Vector3(x, y, z), Vector2(w, h), color)
 	else
 		UIRenderer.draw_rect_rotated(
 			self.ui_renderer,
 			Vector2(w, h),
 			Vector3(x, y, z),
-			rotation,
-			{ w / 2, h / 2 },
+			math.rad(rotation),
+			{ w * 0.5, h * 0.5 },
 			color
 		)
 	end
@@ -126,6 +126,51 @@ function Draw:texture(material, x, y, z, w, h, color, uv, rotation)
 		UIRenderer.draw_texture_uv(self.ui_renderer, material, Vector3(x, y, z), Vector2(w, h), uv, color)
 	else
 		UIRenderer.draw_texture(self.ui_renderer, material, Vector3(x, y, z), Vector2(w, h), color)
+	end
+end
+
+local shadow_material, shadow_size_addition = "content/ui/materials/frames/dropshadow_heavy", 7
+
+function Draw:drop_shadow(x, y, z, w, h, alpha)
+	if MaterialDeps.ready_to_draw(shadow_material) then
+		self:texture(
+			shadow_material,
+			x - shadow_size_addition,
+			y - shadow_size_addition,
+			z,
+			w + (shadow_size_addition * 2),
+			h + (shadow_size_addition * 2),
+			Color.black(alpha or 80, true)
+		)
+	end
+end
+
+local _gradient_material_v, _gradient_material_h =
+	"content/ui/materials/gradients/gradient_vertical", "content/ui/materials/gradients/gradient_horizontal"
+
+local _gradient_map = {
+	["up"] = {
+		material = _gradient_material_v,
+		uv = nil,
+	},
+	["down"] = {
+		material = _gradient_material_v,
+		uv = mod.dl.uv.flip_y(),
+	},
+	["left"] = {
+		material = _gradient_material_h,
+		uv = nil,
+	},
+	["right"] = {
+		material = _gradient_material_h,
+		uv = nil,
+	},
+}
+
+function Draw:gradient(x, y, z, w, h, direction, color)
+	local grad = _gradient_map[direction or "down"] or _gradient_map["down"]
+	if MaterialDeps.ready_to_draw(grad.material) then
+		self:texture(grad.material, x, y, z, w, h, color or Color.black(150, true), grad.uv)
 	end
 end
 
@@ -276,7 +321,7 @@ function Draw:outline_dashed(x0, y0, x1, y1, z, color)
 end
 
 function Draw:field_outline(x0, y0, x1, y1, z)
-	self:outline(x0, y0, x1, y1, z + 5, { 255, 100, 100, 100 })
+	self:outline(x0, y0, x1, y1, (z or 0) + 5, { 190, 100, 100, 100 })
 end
 
 local DrawCalls = {}

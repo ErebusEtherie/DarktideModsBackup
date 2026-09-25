@@ -1,6 +1,5 @@
 ---@meta
 
----@class ScriptUnit
 ScriptUnit = {}
 
 ---@param arg0 unknown

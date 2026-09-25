@@ -37,20 +37,20 @@ end
 local Field = {
 	fields = {
 		identity = {
-			id = DataTypes.field("string", "veteran/zealot/psyker/ogryn"),
-			archetype = DataTypes.field("string", "[string|nil] localized character class name"),
-			text_icon = DataTypes.field("string", "[string|nil] the unicode glyph that represents this player's class"),
+			id = DataTypes.field("string", "raw class name e.g. veteran/zealot/psyker/ogryn"),
+			archetype = DataTypes.field("string", "localized character class name"),
+			text_icon = DataTypes.field("string", "the unicode glyph that represents this player's class"),
 			slot = DataTypes.field(
 				"integer",
-				"[integer|nil] the player's game party slot 1-4, which is NOT this source's slot number (player_1 is always you)"
+				"the player's game party slot 1-4, which is NOT this source's slot number (player_1 is always you)"
 			),
 			slot_color = DataTypes.field(
 				"rgba",
-				"[{a,r,g,b}|nil] the game's colour for this player's party slot -- what the killfeed tints their name"
+				"the game's colour for this player's party slot -- what the killfeed tints their name"
 			),
 			slot_color_bright = DataTypes.field(
 				"rgba",
-				"[{a,r,g,b}|nil] the brighter variant of slot_color, as vanilla uses for emphasis"
+				"the brighter variant of slot_color, as vanilla uses for emphasis"
 			),
 		},
 	},

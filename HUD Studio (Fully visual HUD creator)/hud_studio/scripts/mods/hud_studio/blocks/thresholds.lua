@@ -9,6 +9,22 @@ local Thresholds = {}
 
 Thresholds.DEFAULT_COLOR = { 255, 120, 220, 255 }
 
+Thresholds.DEFAULT_NUMBER = 1
+
+Thresholds.PAYLOADS = {
+	color = { key = "color", default = Thresholds.DEFAULT_COLOR, bar = true },
+	number = { key = "number", default = Thresholds.DEFAULT_NUMBER, bar = false },
+}
+
+Thresholds.DEFAULT_PAYLOAD = "color"
+
+---@param spec table|nil
+---@return table descriptor { key, default, bar }
+function Thresholds.payload(spec)
+	local id = spec ~= nil and spec.payload or nil
+	return Thresholds.PAYLOADS[id] or Thresholds.PAYLOADS[Thresholds.DEFAULT_PAYLOAD]
+end
+
 Thresholds.BOOL_ROWS = {
 	{ text = "True" },
 	{ text = "False" },
@@ -50,11 +66,24 @@ end
 
 ---@param list table[]|nil
 ---@param v any
+---@param key string      the payload's entry key (see Thresholds.payload)
+---@param default any
+---@return any
+function Thresholds.bool_value_at(list, v, key, default)
+	local entry = Thresholds.bool_at(list, v)
+	local held = entry and entry[key]
+	if held == nil then
+		return default
+	end
+	return held
+end
+
+---@param list table[]|nil
+---@param v any
 ---@param default table?
 ---@return table color { a, r, g, b }
 function Thresholds.bool_color_at(list, v, default)
-	local entry = Thresholds.bool_at(list, v)
-	return (entry and entry.color) or default or Thresholds.DEFAULT_COLOR
+	return Thresholds.bool_value_at(list, v, "color", default or Thresholds.DEFAULT_COLOR)
 end
 
 function Thresholds.at(list, pct)
@@ -76,9 +105,17 @@ function Thresholds.at(list, pct)
 	return best or lowest
 end
 
-function Thresholds.color_at(list, pct, default)
+function Thresholds.value_at(list, pct, key, default)
 	local entry = Thresholds.at(list, pct)
-	return (entry and entry.color) or default or Thresholds.DEFAULT_COLOR
+	local held = entry and entry[key]
+	if held == nil then
+		return default
+	end
+	return held
+end
+
+function Thresholds.color_at(list, pct, default)
+	return Thresholds.value_at(list, pct, "color", default or Thresholds.DEFAULT_COLOR)
 end
 
 function Thresholds.bands(list, default, scale)

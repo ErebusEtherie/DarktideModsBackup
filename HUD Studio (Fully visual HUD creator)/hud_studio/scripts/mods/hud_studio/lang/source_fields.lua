@@ -78,9 +78,6 @@ return {
 		en = "Icon",
 	},
 
-	icon_gray_til_charge = {
-		en = "Icon (Gray until charge)",
-	},
 	keybind = {
 		en = "Keybind",
 	},
@@ -121,11 +118,26 @@ return {
 	text_icon = {
 		en = "Class Icon (Text)",
 	},
+	icon_gray_til_charge = {
+		en = "Ability Icon (Gray til Charge)",
+	},
+	icon_hexagon_gray_til_charge = {
+		en = "Ability Icon (Gray til Charge) - Hexagon",
+	},
 	icon_frame = {
 		en = "Ability Icon Frame",
 	},
 	icon_frame_glow = {
 		en = "Ability Icon Shine",
+	},
+	icon_frame_hexagon = {
+		en = "Ability Icon Frame - Hexagon",
+	},
+	icon_frame_glow_hexagon = {
+		en = "Ability Icon Shine - Hexagon",
+	},
+	icon_hexagon = {
+		en = "Ability Icon - Hexagon",
 	},
 
 	health = {
@@ -204,7 +216,7 @@ return {
 		en = "Peril [%%]",
 	},
 	peril_quell_lockout = {
-		en = "Peril Quell Locked Out?",
+		en = "Peril Lockout? (Local Player Only)",
 	},
 
 	progress_percent_to_max_charges = {
@@ -278,6 +290,12 @@ return {
 	in_party = {
 		en = "In Party?",
 	},
+	spectating = {
+		en = "Is Spectating? (Local Player Only)",
+	},
+	spectated = {
+		en = "Is Spectated? (Local Player Only)",
+	},
 	disabled = {
 		en = "Disabled?",
 	},
@@ -286,6 +304,12 @@ return {
 	},
 	downed = {
 		en = "Downed?",
+	},
+	being_revived = {
+		en = "Being Revived?",
+	},
+	reviving = {
+		en = "Is Reviving? (Local Player Only)",
 	},
 	hogtied = {
 		en = "Hogtied?",
@@ -300,7 +324,28 @@ return {
 		en = "Netted?",
 	},
 	grabbed = {
-		en = "Grabbed?",
+		en = "[Chaos Spawn] Grabbed?",
+	},
+	warp_grabbed = {
+		en = "[Daemonhost] Grabbed?",
+	},
+	mutant_charged = {
+		en = "Mutant Charged?",
+	},
+	consumed = {
+		en = "[Beast of Nurgle] Consumed?",
+	},
+	vortex_grabbed = {
+		en = "[Vortex] Grabbed?",
+	},
+	carrying_luggable = {
+		en = "Carrying Luggable?",
+	},
+	status_icon = {
+		en = "Status Icon",
+	},
+	status_color = {
+		en = "Status Colour",
 	},
 	sprinting = {
 		en = "Sprinting?",
@@ -380,35 +425,43 @@ return {
 		en = "Melee Icon Texture",
 	},
 	melee_special_active = {
-		en = "Melee Special Active?",
+		en = "Melee Special/Alt Mode Active?",
 	},
+
 	melee_overheat_lockout = {
-		en = "Melee Overheat Lockout?",
+		en = "Melee In Overheat Lockout?",
 	},
 	melee_overheat_percent = {
 		en = "Melee Overheat [%%]",
 	},
 	melee_special_charges = {
-		en = "Melee Special Charges",
+		en = "Melee Special → Charges",
 	},
 	melee_special_charges_max = {
-		en = "Melee Special Charges Max",
+		en = "Melee Special → Charges Max",
 	},
 	melee_uses_special_charges = {
-		en = "Melee Uses Special Charges?",
+		en = "Melee Special → Uses Charges?",
+	},
+	melee_has_alternate_or_special_mode = {
+		en = "Melee Has Special/Alt Mode?",
 	},
 	melee_special_charge_time_remaining_seconds = {
-		en = "Melee Special Charge Seconds Remaining",
+		en = "Melee Special → Seconds til Charge",
 	},
 	progress_percent_to_melee_special_charge = {
-		en = "Melee Special Charge Progress [%%]",
+		en = "Melee Special → Next Charge Progress [%%]",
 	},
 	progress_percent_to_melee_special_charges = {
-		en = "Melee Special Max Charges Progress [%%]",
+		en = "Melee Special → Full Recharge Progress [%%]",
 	},
 	progress_percent_to_ranged_special_charges = {
-		en = "Ranged Special Max Charges Progress [%%]",
+		en = "Ranged Special → Full Recharge Progress [%%]",
 	},
+	progress_percent_to_ranged_special_charge = {
+		en = "Ranged Special → Next Charge Progress [%%]",
+	},
+
 	ranged_name = {
 		en = "Ranged Weapon Name",
 	},
@@ -419,29 +472,54 @@ return {
 		en = "Ranged Icon Texture",
 	},
 	ranged_special_active = {
-		en = "Ranged Special Active?",
+		en = "Ranged Special/Alt Mode Active?",
+	},
+	ranged_overheats = {
+		en = "Ranged Overheat?",
+	},
+	melee_overheats = {
+		en = "Melee Overheats?",
 	},
 	ranged_overheat_lockout = {
-		en = "Ranged Overheat Lockout?",
+		en = "Ranged In Overheat Lockout?",
 	},
 	ranged_overheat_percent = {
 		en = "Ranged Overheat [%%]",
 	},
+	ranged_special_thresholds_max = {
+		en = "Ranged Special → Thresholds Max",
+	},
+	ranged_special_thresholds_current = {
+		en = "Ranged Special → Thresholds Current",
+	},
+	ranged_special_has_thresholds = {
+		en = "Ranged Special → Has Thresholds?",
+	},
 	ranged_special_charges = {
-		en = "Ranged Special Charges",
+		en = "Ranged Special → Charges",
 	},
 	ranged_special_charges_max = {
-		en = "Ranged Special Charges Max",
+		en = "Ranged Special → Charges Max",
 	},
 	ranged_uses_special_charges = {
-		en = "Ranged Uses Special Charges?",
+		en = "Ranged Special → Uses Charges?",
+	},
+	ranged_has_alternate_or_special_mode = {
+		en = "Ranged Has Special/Alt Mode?",
 	},
 	ranged_special_charge_time_remaining_seconds = {
-		en = "Ranged Special Charge Seconds Remaining",
+		en = "Ranged Special → Seconds til Charge",
 	},
-	progress_percent_to_ranged_special_charge = {
-		en = "Ranged Special Charge Progress [%%]",
+	melee_special_thresholds_max = {
+		en = "Melee Special → Thresholds Max",
 	},
+	melee_special_thresholds_current = {
+		en = "Melee Special → Thresholds Current",
+	},
+	melee_special_has_thresholds = {
+		en = "Melee Special → Has Thresholds?",
+	},
+
 	ammo_mag_max = {
 		en = "Magazine Max",
 	},
@@ -459,6 +537,18 @@ return {
 	},
 	ammo_reserve_mags = {
 		en = "Reserve Magazines",
+	},
+	ammo_reserve_mag_remaining = {
+		en = "Partial + Reserve Magazines",
+	},
+	ammo_reserve_mag_remaining_percent = {
+		en = "Partial + Reserve Magazines [%%]",
+	},
+	ammo_mags_remaining = {
+		en = "Magazines Remaining",
+	},
+	ammo_mags_remaining_percent = {
+		en = "Magazines Remaining [%%]",
 	},
 	ammo_mag_remaining_percent = {
 		en = "Magazine Remaining [%%]",
@@ -507,6 +597,9 @@ return {
 	},
 	progress_percent_to_reload_animation_finish = {
 		en = "Reload Progress [%%] (Animation)",
+	},
+	equipped_slot = {
+		en = "Equipped Slot [ID]",
 	},
 
 	device = {

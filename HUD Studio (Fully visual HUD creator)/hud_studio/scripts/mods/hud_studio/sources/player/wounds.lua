@@ -12,8 +12,8 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Field = {
 	fields = {
 		status = {
-			wounds = DataTypes.field("integer", "[0..n] current health segments"),
-			wounds_max = DataTypes.field("integer", "[0..n] maximum health segments"),
+			wounds = DataTypes.field("integer", "current health segments"),
+			wounds_max = DataTypes.field("integer", "maximum health segments"),
 		},
 	},
 }

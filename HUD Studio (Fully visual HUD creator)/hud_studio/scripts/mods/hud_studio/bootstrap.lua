@@ -17,8 +17,9 @@ function Bootstrap.script_phase()
 
 	load("engine/compiler")
 	load("engine/registry")
-	load("engine/sandbox")
 	load("engine/context")
+	load("blocks/anim")
+	load("engine/sandbox")
 
 	load("blocks/registry")
 	load("blocks/block")

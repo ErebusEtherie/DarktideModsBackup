@@ -126,35 +126,39 @@ local name_by_loc_id = {}
 local Field = {
 	fields = {
 		ability = {
-			id = DataTypes.field("string", "[string|nil] raw ability key, e.g. veteran_combat_ability_stealth"),
-			group = DataTypes.field(
-				"string",
-				"[string|nil] raw ability group key -- same for a talent's base and improved variants"
-			),
-			icon = DataTypes.field("material", "[string|nil] composite material for ability icon"),
+			id = DataTypes.field("string", "raw ability key, e.g. veteran_combat_ability_stealth"),
+			group = DataTypes.field("string", "raw ability group key; same for a talent's base and improved variants"),
+			icon = DataTypes.field("material", "composite material for ability icon"),
+			icon_hexagon = DataTypes.field("material", "composite material for ability icon (with a consistent shape)"),
 			icon_gray_til_charge = DataTypes.field(
 				"material",
-				"[string|nil] composite material for ability icon, remaining gray until a charge is ready"
+				"composite material for ability icon, remaining gray until a charge is ready"
 			),
-			icon_frame = DataTypes.field("material", "[material] the hexagon frame drawn around the ability icon"),
-			icon_frame_glow = DataTypes.field("material", "[material] the glow drawn over the ability frame"),
-			is_ready = DataTypes.field("boolean", "[true/false] ability is ready?"),
-			name = DataTypes.field("string", "[string|nil] localized name of ability, e.g. Shroudfield"),
-			name_simple = DataTypes.field("string", "[string|nil] short label for the ability, e.g. Stealth"),
-			progress_percent_to_next_charge = DataTypes.field(
-				"number",
-				"[0..100] % progress to next ability charge being ready, "
+			icon_hexagon_gray_til_charge = DataTypes.field(
+				"material",
+				"composite material for ability icon (with a consistent shape), remaining gray until a charge is ready"
 			),
-			progress_percent_to_max_charges = DataTypes.field(
-				"number",
-				"[0..100] % progress to all ability charges being ready, "
+			icon_frame = DataTypes.field(
+				"material",
+				"the ability frame drawn around the ability icon (adapts to skitarii)"
 			),
-			cooldown_seconds_to_next_charge = DataTypes.field(
-				"number",
-				"[0..n] [seconds] seconds left until next ability charge is ready"
+			icon_frame_hexagon = DataTypes.field(
+				"material",
+				"the ability frame drawn around the ability icon (hexagon only)"
 			),
-			charges = DataTypes.field("integer", "[0..n] number of currently ready ability charges"),
-			max_charges = DataTypes.field("integer", "[0..n] number of maximum ability charges"),
+			icon_frame_glow = DataTypes.field("material", "the glow drawn over the ability frame (adapts to skitarii)"),
+			icon_frame_glow_hexagon = DataTypes.field(
+				"material",
+				"the glow drawn over the ability frame (hexagon only)"
+			),
+			is_ready = DataTypes.field("boolean", "ability is ready?"),
+			name = DataTypes.field("string", "localized name of ability, e.g. Shroudfield"),
+			name_simple = DataTypes.field("string", "short label for the ability, e.g. Stealth"),
+			progress_percent_to_next_charge = DataTypes.field("%", "% progress to next ability charge being ready"),
+			progress_percent_to_max_charges = DataTypes.field("%", "% progress to all ability charges being ready"),
+			cooldown_seconds_to_next_charge = DataTypes.field("number", "seconds until next ability charge"),
+			charges = DataTypes.field("integer", "number of currently ready ability charges"),
+			max_charges = DataTypes.field("integer", "number of maximum ability charges"),
 		},
 	},
 	sections = {
@@ -167,10 +171,14 @@ local Field = {
 	field_meta = {
 		["ability.name"] = { section = "name" },
 		["ability.name_simple"] = { section = "name" },
-		["ability.icon"] = { section = "icon" },
+		["ability.icon"] = { section = "icon", label = mod:localize("ability_icon") },
+		["ability.icon_hexagon"] = { section = "icon" },
 		["ability.icon_gray_til_charge"] = { section = "icon" },
+		["ability.icon_hexagon_gray_til_charge"] = { section = "icon" },
 		["ability.icon_frame"] = { section = "icon" },
 		["ability.icon_frame_glow"] = { section = "icon" },
+		["ability.icon_frame_glow_hexagon"] = { section = "icon" },
+		["ability.icon_frame_hexagon"] = { section = "icon" },
 		["ability.charges"] = { section = "charges" },
 		["ability.max_charges"] = { section = "charges" },
 		["ability.is_ready"] = { section = "status" },
@@ -187,6 +195,15 @@ local Field = {
 
 		local template_icon = ability.icon
 
+		ability.icon_hexagon = icon_to_descriptor(
+			template_icon,
+			nil,
+			ability.icon_ramp,
+			values,
+			"icon_hexagon_descriptor",
+			ability.progress_percent_to_next_charge and ability.progress_percent_to_next_charge / 100
+		)
+
 		ability.icon = icon_to_descriptor(
 			template_icon,
 			ability.icon_mask,
@@ -195,6 +212,7 @@ local Field = {
 			"icon_descriptor",
 			ability.progress_percent_to_next_charge and ability.progress_percent_to_next_charge / 100
 		)
+
 		ability.icon_gray_til_charge = icon_to_descriptor(
 			template_icon,
 			ability.icon_mask,
@@ -204,11 +222,22 @@ local Field = {
 			ability.progress_percent_to_next_charge >= 100 and 1 or 0
 		)
 
+		ability.icon_hexagon_gray_til_charge = icon_to_descriptor(
+			template_icon,
+			nil,
+			ability.icon_ramp,
+			values,
+			"icon_hexagon_gray_til_charge_descriptor",
+			ability.progress_percent_to_next_charge >= 100 and 1 or 0
+		)
+
 		if ability.id then
 			ability.icon_frame = frame_descriptor(values, ability.icon_frame)
+			ability.icon_frame_hexagon = frame_descriptor(values, nil)
 			ability.icon_frame_glow = glow_descriptor(values, ability.icon_frame_glow, ability.icon_frame_glow_spin)
+			ability.icon_frame_glow_hexagon = glow_descriptor(values, nil, nil)
 		else
-			ability.icon_frame, ability.icon_frame_glow = nil, nil
+			ability.icon_frame, ability.icon_frame_glow, ability.icon_frame_hexagon = nil, nil, nil
 		end
 
 		local name_loc = ability.name_loc

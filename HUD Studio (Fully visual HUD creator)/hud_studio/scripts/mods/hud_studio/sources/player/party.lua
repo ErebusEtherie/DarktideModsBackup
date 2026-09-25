@@ -230,9 +230,14 @@ mod:command("hud_studio_party", "hud_studio: dump the party/slot resolution", fu
 	build()
 
 	local log = mod.dl.log
-	log.echo("[party] composition=%s filtered=%s members=%d matched=%d excludes_strangers=%s",
-		tostring(composition_name), tostring(party_filtered), member_count, matched_count,
-		tostring(Party.excludes_strangers()))
+	log.echo(
+		"[party] composition=%s filtered=%s members=%d matched=%d excludes_strangers=%s",
+		tostring(composition_name),
+		tostring(party_filtered),
+		member_count,
+		matched_count,
+		tostring(Party.excludes_strangers())
+	)
 
 	local Managers = _G.Managers
 	local party_manager = Managers and Managers.party_immaterium or nil
@@ -240,10 +245,12 @@ mod:command("hud_studio_party", "hud_studio: dump the party/slot resolution", fu
 		local ok, members = pcall(party_manager.other_members, party_manager)
 		if ok and type(members) == "table" then
 			for _, member in pairs(members) do
-				log.echo("[party] member peer=%s account=%s name=%s",
+				log.echo(
+					"[party] member peer=%s account=%s name=%s",
 					tostring(member_key(member, member.peer_id)),
 					tostring(member_key(member, member.account_id)),
-					tostring(member_key(member, member.name)))
+					tostring(member_key(member, member.name))
+				)
 
 				local profile = Player.profile(member)
 				local function count_keys(t)
@@ -256,12 +263,14 @@ mod:command("hud_studio_party", "hud_studio: dump the party/slot resolution", fu
 					end
 					return n
 				end
-				log.echo("[party]   profile=%s archetype=%s level=%s talents=%d loadout=%d",
+				log.echo(
+					"[party]   profile=%s archetype=%s level=%s talents=%d loadout=%d",
 					tostring(profile ~= nil),
 					tostring(profile and profile.archetype and profile.archetype.name),
 					tostring(profile and profile.current_level),
 					count_keys(profile and profile.talents),
-					count_keys(profile and profile.loadout))
+					count_keys(profile and profile.loadout)
+				)
 			end
 		else
 			log.echo("[party] other_members() failed or returned no table")
@@ -273,24 +282,28 @@ mod:command("hud_studio_party", "hud_studio: dump the party/slot resolution", fu
 	for i = 1, #occupants do
 		local entry = occupants[i]
 		local occupant = entry.occupant
-		log.echo("[party] slot %d id=%s occupant=%s unit=%s",
+		log.echo(
+			"[party] slot %d id=%s occupant=%s unit=%s",
 			i + 1,
 			entry.id,
 			tostring(occupant.player_unit ~= nil and "player" or "member"),
-			tostring(Player.unit(occupant) ~= nil))
+			tostring(Player.unit(occupant) ~= nil)
+		)
 	end
 
 	local local_player = Player.local_player()
 	for _, player in pairs(Player.players()) do
 		local account_ok, account_id = pcall(Player.account_id, player)
 		local name_ok, player_name = pcall(Player.name, player)
-		log.echo("[party] player name=%s peer=%s account=%s local=%s matched=%s in_party=%s",
+		log.echo(
+			"[party] player name=%s peer=%s account=%s local=%s matched=%s in_party=%s",
 			tostring(name_ok and player_name or "<error>"),
 			tostring(peer_id_of(player)),
 			tostring(account_ok and account_id or "<error>"),
 			tostring(player == local_player),
 			tostring(Party.matches_member(player)),
-			tostring(Party.is_in_party(player)))
+			tostring(Party.is_in_party(player))
+		)
 	end
 end)
 

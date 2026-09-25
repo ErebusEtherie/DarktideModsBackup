@@ -1,4 +1,4 @@
-
+---@class mod : DL_Mod
 local mod = get_mod("hud_studio")
 
 if mod.hud_studio_material_browser then
@@ -10,6 +10,11 @@ end
 ---@field y number
 ---@field w number
 ---@field h number
+
+---@class SizeRect
+---@field w number
+---@field h number
+---@field p number -- pitch
 
 ---@class BrowserGrid
 ---@field slots Rect[]             one per visible cell, `cols * visible_rows` of them

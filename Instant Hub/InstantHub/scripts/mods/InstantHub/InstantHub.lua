@@ -1,3 +1,20 @@
+---@class InstantHubMod: DMFMod
+---@field event_state_title_reset fun()
+---@field event_loading_finished fun()
+---@field event_player_set_profile fun(self: InstantHubMod, player: Player, profile: table?)
+---@class InstantHubSelectionBarrier
+---@field promise Promise<unknown>
+---@field character_id string
+---@class InstantHubPersistentState
+---@field selection_barrier InstantHubSelectionBarrier?
+---@class InstantHubPackageHandoffRecord
+---@field id number
+---@field loaded boolean
+---@field package_manager table
+---@class InstantHubPackageHandoff
+---@field scopes table<string, table<string, InstantHubPackageHandoffRecord>>
+---@field hub_theme_tag string?
+---@type InstantHubMod
 local mod = get_mod("InstantHub")
 local MultiplayerSession = require("scripts/managers/multiplayer/multiplayer_session")
 local Application = rawget(_G, "Application")
@@ -7,6 +24,12 @@ local IS_PLAYSTATION = rawget(_G, "IS_PLAYSTATION")
 local IS_XBS = rawget(_G, "IS_XBS")
 local Xbox = rawget(_G, "Xbox")
 local persistent_state = mod:persistent_table("runtime_state")
+---@cast persistent_state InstantHubPersistentState
+local package_handoff = mod:persistent_table("package_handoff")
+---@cast package_handoff InstantHubPackageHandoff
+
+package_handoff.scopes = package_handoff.scopes or {}
+local reload_hub_theme_tag = package_handoff.hub_theme_tag
 
 local settings = {}
 local setting_keys = { "hub_caching", "show_notifications", "preload_hub", "reserve_hub_server", "preconnect_hub_server", "mourningstar_region", "preload_psychanium" }
@@ -77,6 +100,42 @@ local psychanium_preload = new_preload("InstantHub:Psychanium", "InstantHub: Psy
 local local_profile_preload = new_preload("InstantHub:LocalProfile", "InstantHub: Local profile resources preloaded")
 local preloads = { local_profile_preload, hub_theme_preload, hub_preload, psychanium_preload }
 
+local function handoff_records(preload, create)
+    local records = package_handoff.scopes[preload.reference_name]
+
+    if not records and create then
+        records = {}
+        package_handoff.scopes[preload.reference_name] = records
+    end
+
+    return records
+end
+
+local function remember_package(preload, entry, package_manager)
+    local records = handoff_records(preload, true)
+
+    records[entry.name] = {
+        id = entry.id,
+        loaded = entry.loaded,
+        package_manager = package_manager,
+    }
+end
+
+local function forget_package(preload, name, id)
+    local records = handoff_records(preload)
+    local record = records and records[name]
+
+    if not record or id and record.id ~= id then
+        return
+    end
+
+    records[name] = nil
+
+    if not next(records) then
+        package_handoff.scopes[preload.reference_name] = nil
+    end
+end
+
 local preload_triggered_once = false
 local hub_ready = false
 local hub_setup_pending = false
@@ -126,6 +185,7 @@ local mission_end_preconnection = {
     party_id = nil,
     mission_session = nil,
     event_object = nil,
+    ---@type PartyImmateriumHubSessionBoot?
     session_boot = nil,
     speculative = false,
     mission_exit_loading = false,
@@ -228,13 +288,17 @@ local function release_preload_package(preload, name)
     dequeue_package(preload, entry)
 
     if entry.id then
+        local id = entry.id
+
         if preload.pending_ids[entry.id] then
             preload.pending_ids[entry.id] = nil
             preload.pending_count = preload.pending_count - 1
         end
 
-        if Managers.package then
-            Managers.package:release(entry.id)
+        forget_package(preload, name, id)
+
+        if entry.package_manager and entry.package_manager == Managers.package then
+            entry.package_manager:release(id)
         end
     end
 end
@@ -274,9 +338,15 @@ local function release_preload(preload)
     if package_manager then
         for _, entry in pairs(packages) do
             if entry.id then
-                package_manager:release(entry.id)
+                forget_package(preload, entry.name, entry.id)
+
+                if entry.package_manager == package_manager then
+                    package_manager:release(entry.id)
+                end
             end
         end
+    else
+        package_handoff.scopes[preload.reference_name] = nil
     end
 end
 
@@ -433,6 +503,13 @@ local function submit_package(preload, entry, prioritize)
         preload.pending_ids[id] = nil
         preload.pending_count = preload.pending_count - 1
 
+        local records = handoff_records(preload)
+        local record = records and records[name]
+
+        if record and record.id == id then
+            record.loaded = true
+        end
+
         local callbacks = entry.callbacks
 
         entry.callbacks = {}
@@ -452,11 +529,74 @@ local function submit_package(preload, entry, prioritize)
     local id = package_manager:load(name, preload.reference_name, package_loaded, entry.prioritize)
 
     entry.id = id
+    entry.package_manager = package_manager
     preload.pending_ids[id] = true
     preload.pending_count = preload.pending_count + 1
+    remember_package(preload, entry, package_manager)
 
     return true
 end
+
+local function adopt_handoff_packages()
+    local package_manager = Managers.package
+
+    if not package_manager then
+        return
+    end
+
+    for _, preload in ipairs(preloads) do
+        local records = handoff_records(preload)
+
+        if records then
+            local names = {}
+
+            for name in pairs(records) do
+                names[#names + 1] = name
+            end
+
+            for _, name in ipairs(names) do
+                local record = records[name]
+
+                if record.package_manager ~= package_manager then
+                    records[name] = nil
+                else
+                    local entry = {
+                        name = name,
+                        loaded = package_manager:has_loaded_id(record.id),
+                        queued = false,
+                        prioritize = false,
+                        warn_unavailable = false,
+                        callbacks = {},
+                        id = record.id,
+                        package_manager = package_manager,
+                    }
+
+                    preload.packages[name] = entry
+
+                    if entry.loaded then
+                        record.loaded = true
+                    else
+                        local old_id = record.id
+
+                        entry.id = nil
+                        entry.queued = true
+                        preload.queue_first = entry
+                        preload.queue_last = entry
+                        preload.queued_count = 1
+                        submit_package(preload, entry, false)
+                        package_manager:release(old_id)
+                    end
+                end
+            end
+
+            if not next(records) then
+                package_handoff.scopes[preload.reference_name] = nil
+            end
+        end
+    end
+end
+
+adopt_handoff_packages()
 
 local function preload_priority(preload)
     if preload_destination and preload_destination ~= hub_mission_name and preload_destination ~= psychanium_mission_name then
@@ -1434,6 +1574,7 @@ start_selected_character_commit = function(character_id)
 
     local generation = hub_preconnection.generation
     local barrier = persistent_state.selection_barrier
+    ---@type Promise<unknown>
     local promise
     local committed_character_id
 
@@ -1609,6 +1750,14 @@ local function rollback_mission_end_preconnection()
     clear_mission_end_preconnection_ownership()
 end
 
+local function solo_hub_after_mission_enabled()
+    local solo_mourningstar = get_mod("SoloMourningstar")
+
+    return solo_mourningstar and solo_mourningstar:is_enabled()
+        and solo_mourningstar:get("solo_hub_on_enter")
+        and solo_mourningstar:get("solo_hub_after_mission")
+end
+
 local function begin_mission_end_preconnection(score)
     rollback_mission_end_preconnection()
 
@@ -1626,17 +1775,31 @@ local function begin_mission_end_preconnection(score)
         return
     end
 
+    mission_end_preload_active = true
+    start_hub_preload(true)
+
+    if solo_hub_after_mission_enabled() then
+        return
+    end
+
     mission_end_preconnection.score = score
     mission_end_preconnection.party_id = party_manager:party_id()
     mission_end_preconnection.mission_session = multiplayer_session_manager._session
-    mission_end_preload_active = true
-
-    start_hub_preload(true)
 end
 
 
 local function try_start_mission_end_preconnection(score)
-    if mission_end_preconnection.score ~= score or mission_end_preconnection.speculative then
+    if mission_end_preconnection.score ~= score then
+        return
+    end
+
+    if solo_hub_after_mission_enabled() then
+        rollback_mission_end_preconnection()
+
+        return
+    end
+
+    if mission_end_preconnection.speculative then
         return
     end
 
@@ -1662,13 +1825,14 @@ local function try_start_mission_end_preconnection(score)
 
     local event_object = multiplayer_session_manager:party_immaterium_hot_join_hub_server()
     local session_boot = multiplayer_session_manager._session_boot
-    local valid_boot = session_boot
+    local reserved_boot = session_boot
         and session_boot:event_object() == event_object
         and session_boot._matched_hub_session_id == matched_session_id
-        and multiplayer_session_manager._session == mission_session
+    local valid_boot = reserved_boot and multiplayer_session_manager._session == mission_session
 
     if not valid_boot then
-        if session_boot and session_boot:event_object() == event_object then
+        -- A different mod may have replaced the requested hub boot with its own session.
+        if reserved_boot then
             multiplayer_session_manager:clear_session_boot()
         end
 
@@ -1814,6 +1978,8 @@ end
 
 mod.event_state_title_reset = function()
     set_preload_destination(nil)
+    reload_hub_theme_tag = nil
+    package_handoff.hub_theme_tag = nil
 
     for _, preload in ipairs(preloads) do
         release_preload(preload)
@@ -2366,6 +2532,17 @@ mod.on_enabled = function()
         reset_preload(local_profile_preload)
     end
 
+    if reload_hub_theme_tag then
+        if setting("preload_hub") or setting("hub_caching") then
+            start_hub_theme_preload(reload_hub_theme_tag)
+        else
+            release_preload(hub_theme_preload)
+        end
+
+        reload_hub_theme_tag = nil
+        package_handoff.hub_theme_tag = nil
+    end
+
     local state_name = Managers.presence and Managers.presence._current_game_state_name
 
     if state_name == "StateGameplay" then
@@ -2389,6 +2566,8 @@ end
 
 mod.on_disabled = function()
     set_preload_destination(nil)
+    reload_hub_theme_tag = nil
+    package_handoff.hub_theme_tag = nil
     unregister_events()
     mission_end_preload_active = false
     rollback_mission_end_preconnection()
@@ -2483,7 +2662,7 @@ mod.on_game_state_changed = function(status, state_name)
     end
 end
 
-mod.on_unload = function()
+mod.on_unload = function(exit_game)
     set_preload_destination(nil)
     unregister_events()
     mission_end_preload_active = false
@@ -2491,8 +2670,19 @@ mod.on_unload = function()
     rollback_hub_preconnection("instant_hub_unloaded")
     clear_character_selection_tracking(true)
     reset_title_acceleration(true, true)
-    release_preload(hub_preload)
-    release_preload(hub_theme_preload)
-    release_preload(psychanium_preload)
-    release_preload(local_profile_preload)
+
+    if exit_game then
+        reload_hub_theme_tag = nil
+        package_handoff.hub_theme_tag = nil
+        release_preload(hub_preload)
+        release_preload(hub_theme_preload)
+        release_preload(psychanium_preload)
+        release_preload(local_profile_preload)
+    else
+        package_handoff.hub_theme_tag = hub_theme_preload.active_theme_tag or reload_hub_theme_tag
+
+        for _, preload in ipairs(preloads) do
+            preload.generation = preload.generation + 1
+        end
+    end
 end

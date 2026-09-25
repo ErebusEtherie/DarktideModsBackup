@@ -1,8 +1,41 @@
 return {
 
-	editor_group = {
+	settings_group_library = {
+		en = "Library",
+	},
+	show_hud_studio_library = {
+		en = "Show HUD Studio Library",
+	},
+	show_hud_studio_library_description = {
+		en = "ON: Show HUD Studio blocks in library\nOFF: Hide HUD Studio blocks",
+	},
+
+	settings_group_editor = {
 		en = "Editor",
 	},
+	settings_group_news = {
+		en = "Mod News",
+	},
+	settings_group_debug = {
+		en = "Debug",
+	},
+
+	news_section_features = {
+		en = "Features",
+	},
+	news_section_breaking_changes = {
+		en = "Breaking Changes",
+	},
+	news_section_bug_fixes = {
+		en = "Bug Fixes",
+	},
+	news_section_hotfixes = {
+		en = "Hotfixes",
+	},
+	news_close_hint = {
+		en = "Click anywhere to close",
+	},
+
 	editor_toggle = {
 		en = "Toggle Editor",
 	},

@@ -4,13 +4,13 @@ if not mod then
     return
 end
 
--- These are used by the blueprint we inject/tweak
 local ProfileUtils = require("scripts/utilities/profile_utils")
 local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 local ButtonPassTemplates = require("scripts/ui/pass_templates/button_pass_templates")
 
 local s_lower = string.lower
 local SELECTED_HIGHLIGHT_COLOR = Color.terminal_corner_selected(255, true)
+local CLIPBOARD_ROW_HIGHLIGHT_COLOR = Color.terminal_corner_selected(45, true)
 
 local function _write_color(target, source)
     if not target then
@@ -44,7 +44,6 @@ mod:hook_require(
 
         local sg = defs and defs.scenegraph_definition
         if sg then
-            -- Loadout bar node (runtime size is updated later)
             if sg.profile_preset_button_panel then
                 sg.profile_preset_button_panel.horizontal_alignment = _bar_alignment()
                 sg.profile_preset_button_panel.vertical_alignment = "top"
@@ -157,7 +156,7 @@ mod:hook_require(
 
         _vp_silence_highlight(blueprints and blueprints.icon)
 
-        -- BetterLoadouts color picker: compact inline paint swatches rather than tabs.
+        -- BetterLoadouts color picker
         if blueprints and not blueprints.betterloadouts_color_swatch then
             blueprints.betterloadouts_color_swatch = {
                 size = { 36, 36 },
@@ -248,6 +247,188 @@ mod:hook_require(
                     elseif type(on_left_click) == "string" then
                         hotspot.pressed_callback = callback(parent, on_left_click, widget, element)
                     end
+                end,
+            }
+        end
+
+        -- BetterLoadouts preset copy/apply row
+        if blueprints and not blueprints.betterloadouts_copy_paste_row then
+            blueprints.betterloadouts_copy_paste_row = {
+                size = { 225, 34 },
+                size_function = function(parent, element)
+                    local size = element.size
+
+                    return size and { size[1], size[2] } or { 225, 34 }
+                end,
+                pass_template = {
+                    {
+                        pass_type = "rect",
+                        style_id = "clipboard_highlight",
+                        style = {
+                            color = CLIPBOARD_ROW_HIGHLIGHT_COLOR,
+                            offset = { 0, 0, 0 },
+                        },
+                        visibility_function = function(content)
+                            local hotspot = content.copy_hotspot
+
+                            return hotspot and hotspot.is_selected
+                        end,
+                    },
+                    {
+                        pass_type = "text",
+                        style_id = "text",
+                        value = "",
+                        value_id = "text",
+                        style = {
+                            font_size = 18,
+                            font_type = "proxima_nova_bold",
+                            text_horizontal_alignment = "left",
+                            text_vertical_alignment = "center",
+                            text_color = Color.terminal_text_body(255, true),
+                            offset = { 6, 0, 1 },
+                            size_addition = { -88, 0 },
+                        },
+                    },
+                    {
+                        content_id = "copy_hotspot",
+                        pass_type = "hotspot",
+                        style_id = "copy_hotspot",
+                        content = {
+                            on_hover_sound = UISoundEvents.default_mouse_hover,
+                            on_pressed_sound = UISoundEvents.default_click,
+                        },
+                        style = {
+                            horizontal_alignment = "right",
+                            vertical_alignment = "center",
+                            size = { 34, 30 },
+                            offset = { -42, 0, 4 },
+                        },
+                    },
+                    {
+                        pass_type = "texture",
+                        style_id = "copy_frame",
+                        value = "content/ui/materials/frames/frame_tile_2px",
+                        style = {
+                            horizontal_alignment = "right",
+                            vertical_alignment = "center",
+                            size = { 34, 30 },
+                            offset = { -42, 0, 2 },
+                            color = Color.terminal_frame_hover(255, true),
+                        },
+                        visibility_function = function(content)
+                            local hotspot = content.copy_hotspot
+
+                            return hotspot and (hotspot.is_hover or hotspot.is_selected)
+                        end,
+                    },
+                    {
+                        pass_type = "text",
+                        style_id = "copy_glyph",
+                        value = mod.BL.PRESET_CLIPBOARD_COPY_GLYPH,
+                        value_id = "copy_glyph",
+                        style = {
+                            font_size = 24,
+                            font_type = "proxima_nova_bold",
+                            text_horizontal_alignment = "center",
+                            text_vertical_alignment = "center",
+                            text_color = { 255, 255, 255, 255 },
+                            horizontal_alignment = "right",
+                            vertical_alignment = "center",
+                            size = { 34, 30 },
+                            offset = { -42, 0, 3 },
+                        },
+                        change_function = function(content, style)
+                            local hotspot = content.copy_hotspot
+                            local color = style.text_color
+
+                            if hotspot and hotspot.is_selected then
+                                color[1] = 255
+                                color[2] = SELECTED_HIGHLIGHT_COLOR[2]
+                                color[3] = SELECTED_HIGHLIGHT_COLOR[3]
+                                color[4] = SELECTED_HIGHLIGHT_COLOR[4]
+                            else
+                                color[1] = 255
+                                color[2] = 255
+                                color[3] = 255
+                                color[4] = 255
+                            end
+                        end,
+                    },
+                    {
+                        content_id = "apply_hotspot",
+                        pass_type = "hotspot",
+                        style_id = "apply_hotspot",
+                        content = {
+                            on_hover_sound = UISoundEvents.default_mouse_hover,
+                            on_pressed_sound = UISoundEvents.default_click,
+                        },
+                        style = {
+                            horizontal_alignment = "right",
+                            vertical_alignment = "center",
+                            size = { 34, 30 },
+                            offset = { -4, 0, 4 },
+                        },
+                    },
+                    {
+                        pass_type = "texture",
+                        style_id = "apply_frame",
+                        value = "content/ui/materials/frames/frame_tile_2px",
+                        style = {
+                            horizontal_alignment = "right",
+                            vertical_alignment = "center",
+                            size = { 34, 30 },
+                            offset = { -4, 0, 2 },
+                            color = Color.terminal_frame_hover(255, true),
+                        },
+                        visibility_function = function(content)
+                            local hotspot = content.apply_hotspot
+
+                            return hotspot and not hotspot.disabled and hotspot.is_hover
+                        end,
+                    },
+                    {
+                        pass_type = "text",
+                        style_id = "apply_glyph",
+                        value = mod.BL.PRESET_CLIPBOARD_APPLY_GLYPH,
+                        value_id = "apply_glyph",
+                        style = {
+                            font_size = 22,
+                            font_type = "proxima_nova_bold",
+                            text_horizontal_alignment = "center",
+                            text_vertical_alignment = "center",
+                            text_color = { 90, 255, 255, 255 },
+                            horizontal_alignment = "right",
+                            vertical_alignment = "center",
+                            size = { 34, 30 },
+                            offset = { -4, 0, 3 },
+                        },
+                        change_function = function(content, style)
+                            local hotspot = content.apply_hotspot
+
+                            style.text_color[1] = hotspot and hotspot.disabled and 90 or 255
+                        end,
+                    },
+                },
+                init = function(parent, widget, element)
+                    local content = widget.content
+                    local copy_hotspot = content.copy_hotspot
+                    local apply_hotspot = content.apply_hotspot
+                    local preset_element = parent and parent._parent
+
+                    content.element = element
+                    content.text = element.text
+                    content.copy_glyph = mod.BL.PRESET_CLIPBOARD_COPY_GLYPH
+                    content.apply_glyph = mod.BL.PRESET_CLIPBOARD_APPLY_GLYPH
+
+                    copy_hotspot.is_selected = element.copy_selected == true
+                    copy_hotspot.pressed_callback = preset_element and function()
+                        mod.preset_clipboard_action(preset_element, element.category, "copy")
+                    end or nil
+
+                    apply_hotspot.disabled = element.apply_enabled ~= true
+                    apply_hotspot.pressed_callback = preset_element and function()
+                        mod.preset_clipboard_action(preset_element, element.category, "apply")
+                    end or nil
                 end,
             }
         end
