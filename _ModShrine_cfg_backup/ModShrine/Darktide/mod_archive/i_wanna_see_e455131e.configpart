@@ -1,0 +1,13 @@
+{
+		B = 4
+		G = 0
+		R = 0
+		display_shield_health = false
+		display_shield_radius = true
+		remove_electro_effect = false
+		remove_flamer_effect = false
+		remove_purgatus_effect = true
+		remove_shield_effect = true
+		remove_shield_sound = false
+		remove_smite_effect = false
+	}

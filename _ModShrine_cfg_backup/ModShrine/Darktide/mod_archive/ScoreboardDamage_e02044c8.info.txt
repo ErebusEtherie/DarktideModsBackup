@@ -1,0 +1,5 @@
+Mod: ScoreboardDamage
+LastSeen: 20260824_120913
+Hash: c80a4e54
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScoreboardDamage_e02044c8.configpart

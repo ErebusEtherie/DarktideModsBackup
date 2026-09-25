@@ -1,0 +1,20 @@
+{
+		debug_mode = false
+		disable_darkness = true
+		disable_fog = true
+		enable_light_control = true
+		enable_stutter = false
+		environment_control_mode = "all"
+		flicker_cooldown = 3
+		flicker_default = "off"
+		flicker_duration = 0.5
+		flicker_interval = 5
+		flicker_percentage = 10
+		light_control_mode = "all"
+		light_percentage = 80
+		light_selection = "spread"
+		light_state = "static"
+		opt_in_special_missions = true
+		special_missions_only = false
+		stutter_count = 3
+	}

@@ -1,0 +1,18 @@
+{
+		_smog_clean_shutdown = false
+		_smog_last_heap_percent = 0
+		_smog_last_pressure = "NORMAL"
+		auto_clean_every_ten_minutes = true
+		auto_clean_on_start = true
+		cleaning_permitted = true
+		hud_format = "analogue"
+		hud_x_axis = 5
+		hud_y_axis = 65
+		manual_clear_key = [
+		]
+		notification_y_axis = 85
+		notifications = true
+		show_hud_key = [
+		]
+		silent_running = true
+	}

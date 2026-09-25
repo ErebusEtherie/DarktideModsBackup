@@ -1,0 +1,5 @@
+Mod: MemLeakFix
+LastSeen: 20260824_120913
+Hash: 7b0f67ed
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MemLeakFix_e79041c8.configpart

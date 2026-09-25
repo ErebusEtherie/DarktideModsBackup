@@ -1,0 +1,26 @@
+{
+		hidden_0 = "None"
+		hidden_1 = "None"
+		hidden_2 = "None"
+		hidden_3 = "None"
+		hidden_4 = "None"
+		hidden_5 = "None"
+		hidden_6 = "None"
+		hidden_7 = "None"
+		hidden_8 = "None"
+		hidden_9 = "None"
+		modname_cleaned = false
+		pin_0 = "Skitarius"
+		pin_1 = "Spidey Sense"
+		pin_2 = "Warp God"
+		pin_3 = "Machine God's Beacon"
+		pin_4 = "{#color(200,140,20)} {#color(255,0,0)}E{#color(248,0,14)}n{#color(240,0,29)}e{#color(233,0,43)}m{#color(225,0,57)}i{#color(218,0,71)}e{#color(210,0,86)}s {#color(203,0,100)}I{#color(195,0,114)}m{#color(188,0,129)}p{#color(180,0,143)}r{#color(173,0,157)}o{#color(165,0,171)}v{#color(158,0,186)}e{#color(150,0,200)}d{#reset()}"
+		pin_5 = "None"
+		pin_6 = "None"
+		pin_7 = "None"
+		pin_8 = "None"
+		pin_9 = "None"
+		pinned_icon = ""
+		searchbox_enabled = true
+		sort_order = "Ascending"
+	}

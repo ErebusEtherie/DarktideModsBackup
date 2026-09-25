@@ -1,0 +1,6 @@
+{
+		enable_debug_mode = false
+		loc_command_output_visualize = true
+		toggle_debug_mode = [
+		]
+	}

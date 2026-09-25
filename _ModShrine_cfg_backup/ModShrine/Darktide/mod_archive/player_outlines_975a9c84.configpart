@@ -1,0 +1,8 @@
+{
+		assist_marker_max_distance = 200
+		mission_nameplates_max_distance = 500
+		show_hologram = true
+		show_in_hub = false
+		show_mesh = true
+		show_outline = true
+	}

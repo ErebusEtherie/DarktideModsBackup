@@ -1,0 +1,20 @@
+{
+		hub_caching = false
+		icon_caching = true
+		mourningstar_region = "auto"
+		preconnect_hub_server = true
+		prefetch_contracts = true
+		prefetch_expedition = true
+		prefetch_havoc = true
+		prefetch_masteries = true
+		prefetch_mission_board = true
+		prefetch_penances = true
+		prefetch_stores = false
+		prefetch_wallets = true
+		preload_hub = true
+		preload_psychanium = false
+		psykanium_caching = false
+		refresh_seconds = 30
+		reserve_hub_server = true
+		show_notifications = false
+	}

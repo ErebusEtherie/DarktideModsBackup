@@ -1,0 +1,5 @@
+Mod: Inventory2D
+LastSeen: 20260824_120913
+Hash: 73830f76
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Inventory2D_6c853f89.configpart

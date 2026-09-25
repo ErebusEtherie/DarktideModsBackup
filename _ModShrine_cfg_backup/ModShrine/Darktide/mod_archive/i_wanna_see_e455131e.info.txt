@@ -1,0 +1,5 @@
+Mod: i_wanna_see
+LastSeen: 20260824_120913
+Hash: a6c49230
+Settings: 11
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\i_wanna_see_e455131e.configpart

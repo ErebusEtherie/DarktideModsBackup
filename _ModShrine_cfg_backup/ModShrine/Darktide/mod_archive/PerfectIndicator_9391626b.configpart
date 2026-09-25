@@ -1,0 +1,10 @@
+{
+		AUDIO = "wwise/events/player/play_device_auspex_bio_minigame_progress"
+		ENABLED = true
+		HITMARKER = true
+		MELEE = true
+		PARTICLE = false
+		PERSISTENT_STAMINA = false
+		RANGED = false
+		STAMINA = true
+	}

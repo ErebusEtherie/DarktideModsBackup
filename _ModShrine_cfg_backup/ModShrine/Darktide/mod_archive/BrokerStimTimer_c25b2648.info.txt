@@ -1,0 +1,5 @@
+Mod: BrokerStimTimer
+LastSeen: 20260824_120913
+Hash: b580c8a4
+Settings: 35
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BrokerStimTimer_c25b2648.configpart

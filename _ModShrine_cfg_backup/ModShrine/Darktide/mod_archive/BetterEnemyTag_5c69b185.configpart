@@ -1,0 +1,22 @@
+{
+		companion_tag_color_blue = 96
+		companion_tag_color_green = 20
+		companion_tag_color_red = 184
+		disable_aim_scale_up = true
+		enhanced_distance_scale = true
+		fade_when_aim = true
+		hide_distance_text = false
+		hide_off_screen_icon = false
+		normal_tag_color_blue = 69
+		normal_tag_color_green = 69
+		normal_tag_color_red = 246
+		opacity_aim = 0.5
+		opacity_normal = 1
+		override_companion_tag_color = true
+		override_normal_tag_color = true
+		override_veteran_tag_color = true
+		reduce_screen_margin = true
+		veteran_tag_color_blue = 100
+		veteran_tag_color_green = 204
+		veteran_tag_color_red = 255
+	}

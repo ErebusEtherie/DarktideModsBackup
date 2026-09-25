@@ -1,0 +1,5 @@
+Mod: modular_menu_buttons
+LastSeen: 20260824_120913
+Hash: 80bb2a39
+Settings: 63
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\modular_menu_buttons_e6f8a6bb.configpart

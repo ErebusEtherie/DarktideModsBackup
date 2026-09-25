@@ -1,0 +1,11 @@
+{
+		anim_color = "citadel_fulgrim_pink"
+		anim_container_x_offset = 0
+		anim_container_y_offset = -220
+		anim_transparency = 255
+		cringe_factor = 50
+		label_size = "label_size_default"
+		min_kill_combo = 5
+		show_cringe = true
+		show_kill_combos = true
+	}

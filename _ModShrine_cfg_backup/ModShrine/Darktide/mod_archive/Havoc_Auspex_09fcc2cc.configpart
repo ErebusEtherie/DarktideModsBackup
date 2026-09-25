@@ -1,0 +1,6 @@
+{
+		debug_mode = false
+		hide_fading_light = true
+		simulate_replies = false
+		window_seconds = 4
+	}

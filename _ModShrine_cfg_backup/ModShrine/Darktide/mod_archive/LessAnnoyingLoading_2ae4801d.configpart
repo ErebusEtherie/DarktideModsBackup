@@ -1,0 +1,11 @@
+{
+		setting_text_align = 0
+		setting_text_enable = true
+		setting_text_font_size = 24
+		setting_text_font_type = "machine_medium"
+		setting_text_offset_x = 0
+		setting_text_offset_y = 0
+		setting_text_opacity = 255
+		setting_text_two_lines = true
+		setting_time_enable = true
+	}

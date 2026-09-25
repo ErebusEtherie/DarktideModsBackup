@@ -1,0 +1,5 @@
+Mod: true_level
+LastSeen: 20260824_120913
+Hash: 3a65349e
+Settings: 123
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\true_level_2828077c.configpart

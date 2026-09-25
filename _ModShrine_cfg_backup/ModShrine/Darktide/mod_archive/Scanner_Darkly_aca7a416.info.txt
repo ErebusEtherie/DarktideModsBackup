@@ -1,0 +1,5 @@
+Mod: Scanner Darkly
+LastSeen: 20260824_120913
+Hash: 198557e2
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Scanner_Darkly_aca7a416.configpart

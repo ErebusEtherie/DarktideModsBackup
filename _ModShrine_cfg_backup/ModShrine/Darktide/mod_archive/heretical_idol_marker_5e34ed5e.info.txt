@@ -1,0 +1,5 @@
+Mod: heretical_idol_marker
+LastSeen: 20260824_120913
+Hash: 0aef19e9
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\heretical_idol_marker_5e34ed5e.configpart

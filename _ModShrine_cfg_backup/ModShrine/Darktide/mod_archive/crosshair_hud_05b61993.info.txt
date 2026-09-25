@@ -1,0 +1,5 @@
+Mod: crosshair_hud
+LastSeen: 20260824_120913
+Hash: 1334ff73
+Settings: 160
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crosshair_hud_05b61993.configpart

@@ -1,0 +1,5 @@
+Mod: PerfectIndicator
+LastSeen: 20260824_120913
+Hash: 44fa5dd4
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PerfectIndicator_9391626b.configpart

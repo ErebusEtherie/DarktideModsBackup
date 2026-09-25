@@ -1,0 +1,270 @@
+{
+		boss_enable0primary = true
+		boss_enable0secondary = true
+		boss_group_toggle = false
+		chaos_armored_hound = true
+		chaos_armored_infected = false
+		chaos_beast_of_nurgle = true
+		chaos_daemonhost = false
+		chaos_hound = true
+		chaos_hound_mutator = true
+		chaos_lesser_mutated_poxwalker = false
+		chaos_mutated_poxwalker = false
+		chaos_mutator_daemonhost = true
+		chaos_mutator_ritualist = true
+		chaos_newly_infected = false
+		chaos_ogryn_bulwark = true
+		chaos_ogryn_executor = true
+		chaos_ogryn_gunner = true
+		chaos_ogryn_houndmaster = true
+		chaos_plague_ogryn = true
+		chaos_poxwalker = false
+		chaos_poxwalker_bomber = true
+		chaos_spawn = true
+		copy_primary_to_secondary = true
+		cultist_assault = false
+		cultist_berzerker = true
+		cultist_captain = true
+		cultist_flamer = true
+		cultist_grenadier = true
+		cultist_gunner = true
+		cultist_melee = false
+		cultist_mutant = true
+		cultist_mutant_mutator = true
+		cultist_ritualist = true
+		cultist_shocktrooper = true
+		elite_enable0primary = true
+		elite_enable0secondary = true
+		elite_group_toggle = false
+		filter_primary = true
+		filter_secondary = true
+		filter_select = "primary"
+		fodder_enable0primary = false
+		fodder_enable0secondary = false
+		fodder_group_toggle = false
+		global_group_toggle = false
+		mod_enable = [
+		]
+		mod_enable_toggle = [
+		]
+		mod_enable_verbose = false
+		mod_enabled = true
+		mod_version = 127
+		renegade_assault = false
+		renegade_berzerker = true
+		renegade_captain = true
+		renegade_executor = true
+		renegade_flamer = true
+		renegade_flamer_mutator = true
+		renegade_grenadier = true
+		renegade_gunner = true
+		renegade_melee = false
+		renegade_netgunner = true
+		renegade_plasma_gunner = true
+		renegade_radio_operator = true
+		renegade_rifleman = false
+		renegade_shocktrooper = true
+		renegade_sniper = true
+		renegade_twin_captain = true
+		renegade_twin_captain_two = true
+		special_enable0primary = true
+		special_enable0secondary = true
+		special_group_toggle = false
+		targets = {
+			attack_valkyrie = [
+			]
+			chaos_armored_hound = [
+				true
+			]
+			chaos_armored_infected = [
+				false
+				false
+			]
+			chaos_beast_of_nurgle = [
+				true
+				true
+			]
+			chaos_daemonhost = [
+				false
+				true
+			]
+			chaos_hound = [
+				true
+				true
+			]
+			chaos_hound_mutator = [
+				true
+				true
+			]
+			chaos_lesser_mutated_poxwalker = [
+				false
+				false
+			]
+			chaos_mutated_poxwalker = [
+				false
+				false
+			]
+			chaos_mutator_daemonhost = [
+				true
+				true
+			]
+			chaos_mutator_ritualist = [
+				true
+				true
+			]
+			chaos_newly_infected = [
+				false
+				false
+			]
+			chaos_ogryn_bulwark = [
+				true
+				true
+			]
+			chaos_ogryn_executor = [
+				true
+				true
+			]
+			chaos_ogryn_gunner = [
+				true
+				true
+			]
+			chaos_ogryn_houndmaster = [
+				true
+			]
+			chaos_plague_ogryn = [
+				true
+				true
+			]
+			chaos_poxwalker = [
+				false
+				false
+			]
+			chaos_poxwalker_bomber = [
+				true
+				true
+			]
+			chaos_spawn = [
+				true
+				true
+			]
+			cultist_assault = [
+				false
+				false
+			]
+			cultist_berzerker = [
+				true
+				true
+			]
+			cultist_captain = [
+				true
+				true
+			]
+			cultist_flamer = [
+				true
+				true
+			]
+			cultist_grenadier = [
+				true
+				true
+			]
+			cultist_gunner = [
+				true
+				true
+			]
+			cultist_melee = [
+				false
+				false
+			]
+			cultist_mutant = [
+				true
+				true
+			]
+			cultist_mutant_mutator = [
+				true
+				true
+			]
+			cultist_ritualist = [
+				true
+				true
+			]
+			cultist_shocktrooper = [
+				true
+				true
+			]
+			cultist_vanguard = [
+			]
+			nurgle_flies = [
+			]
+			renegade_assault = [
+				false
+				false
+			]
+			renegade_berzerker = [
+				true
+				true
+			]
+			renegade_captain = [
+				true
+				true
+			]
+			renegade_executor = [
+				true
+				true
+			]
+			renegade_flamer = [
+				true
+				true
+			]
+			renegade_flamer_mutator = [
+				true
+				false
+			]
+			renegade_grenadier = [
+				true
+				true
+			]
+			renegade_gunner = [
+				true
+				true
+			]
+			renegade_melee = [
+				false
+				false
+			]
+			renegade_netgunner = [
+				true
+				true
+			]
+			renegade_plasma_gunner = [
+				true
+			]
+			renegade_radio_operator = [
+				true
+				true
+			]
+			renegade_rifleman = [
+				false
+				false
+			]
+			renegade_shocktrooper = [
+				true
+				true
+			]
+			renegade_sniper = [
+				true
+				true
+			]
+			renegade_twin_captain = [
+				true
+				true
+			]
+			renegade_twin_captain_two = [
+				true
+				true
+			]
+			renegade_vanguard = [
+			]
+			sand_vortex = [
+			]
+		}
+	}

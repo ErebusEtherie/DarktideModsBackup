@@ -1,0 +1,5 @@
+Mod: HealthScaling
+LastSeen: 20260824_120913
+Hash: f92726b6
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HealthScaling_7dc2f03c.configpart

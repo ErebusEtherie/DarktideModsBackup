@@ -1,0 +1,5 @@
+Mod: Skitarius
+LastSeen: 20260828_220117
+Hash: 592747fc
+Settings: 57
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Skitarius_addc3684.configpart

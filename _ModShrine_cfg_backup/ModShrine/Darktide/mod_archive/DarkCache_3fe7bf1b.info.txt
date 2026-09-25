@@ -1,0 +1,5 @@
+Mod: DarkCache
+LastSeen: 20260921_104440
+Hash: 53baba85
+Settings: 37
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DarkCache_3fe7bf1b.configpart

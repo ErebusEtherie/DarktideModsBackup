@@ -1,0 +1,5 @@
+Mod: Enhanced_descriptions
+LastSeen: 20260920_183853
+Hash: f23ca3de
+Settings: 70
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Enhanced_descriptions_676af391.configpart

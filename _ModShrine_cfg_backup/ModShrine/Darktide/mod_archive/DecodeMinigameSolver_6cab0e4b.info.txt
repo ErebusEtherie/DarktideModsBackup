@@ -1,0 +1,5 @@
+Mod: DecodeMinigameSolver
+LastSeen: 20260824_120913
+Hash: 9b47b5bb
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DecodeMinigameSolver_6cab0e4b.configpart

@@ -1,0 +1,5 @@
+Mod: DisableScreenEffects
+LastSeen: 20260920_191842
+Hash: a33b57d8
+Settings: 91
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DisableScreenEffects_d4bc7459.configpart

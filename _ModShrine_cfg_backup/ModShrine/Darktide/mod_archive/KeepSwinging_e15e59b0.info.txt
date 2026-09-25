@@ -1,0 +1,5 @@
+Mod: KeepSwinging
+LastSeen: 20260824_120913
+Hash: 191f3ce7
+Settings: 15
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\KeepSwinging_e15e59b0.configpart

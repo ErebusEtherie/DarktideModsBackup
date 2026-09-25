@@ -1,0 +1,5 @@
+Mod: ScannerSuccessSound
+LastSeen: 20260824_120913
+Hash: cbc3cb42
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScannerSuccessSound_e8e70d51.configpart

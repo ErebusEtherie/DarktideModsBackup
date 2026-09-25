@@ -1,0 +1,5 @@
+Mod: ManyMoreTry
+LastSeen: 20260914_194934
+Hash: 34645e59
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ManyMoreTry_c63ae32c.configpart

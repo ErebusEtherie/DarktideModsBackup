@@ -1,0 +1,7 @@
+{
+		handle_rejoin_popup = "none"
+		retry_keybind = [
+			"f1"
+		]
+		show_system_menu_button = false
+	}

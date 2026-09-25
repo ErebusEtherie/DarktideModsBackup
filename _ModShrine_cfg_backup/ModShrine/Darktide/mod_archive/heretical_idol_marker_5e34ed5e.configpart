@@ -1,0 +1,11 @@
+{
+		alpha = 1
+		icon_colour_B = 0
+		icon_colour_G = 255
+		icon_colour_R = 255
+		keep_on_screen = true
+		max_distance = 30
+		max_size = 1
+		min_size = 0.4
+		require_line_of_sight = false
+	}

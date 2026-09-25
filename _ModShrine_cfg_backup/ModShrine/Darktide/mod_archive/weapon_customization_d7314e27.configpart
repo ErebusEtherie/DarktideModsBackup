@@ -1,0 +1,65 @@
+{
+		clear_chat = [
+		]
+		load_mission = [
+		]
+		mod_option_battery_show = false
+		mod_option_battery_show_threshold = 1
+		mod_option_camera_zoom = false
+		mod_option_carousel = false
+		mod_option_crouch_animation = false
+		mod_option_deactivate_crosshair_aiming = true
+		mod_option_deactivate_crosshair_laser = true
+		mod_option_deactivate_laser_aiming = true
+		mod_option_debug = false
+		mod_option_flashlight = false
+		mod_option_flashlight_flicker = false
+		mod_option_flashlight_flicker_start = false
+		mod_option_flashlight_shadows = false
+		mod_option_keep_packages = "hub"
+		mod_option_laser_pointer = false
+		mod_option_laser_pointer_count = 30
+		mod_option_laser_pointer_count_others = 1
+		mod_option_laser_pointer_dot_size = 1
+		mod_option_laser_pointer_weapon_dot = false
+		mod_option_misc_attachment_names = false
+		mod_option_misc_sway = true
+		mod_option_misc_sway_aim = false
+		mod_option_misc_weapon_dof = false
+		mod_option_misc_weapon_dof_no_aim = true
+		mod_option_misc_weapon_dof_scope = true
+		mod_option_misc_weapon_dof_sight = true
+		mod_option_misc_weapon_dof_strength_no_aim = 0.6
+		mod_option_misc_weapon_dof_strength_scope = 0.7
+		mod_option_misc_weapon_dof_strength_sight = 0.4
+		mod_option_randomization_bayonet = 25
+		mod_option_randomization_flashlight = 25
+		mod_option_randomization_laser_pointer = false
+		mod_option_randomization_only_base_mod = false
+		mod_option_randomization_players = false
+		mod_option_randomization_reward = false
+		mod_option_randomization_stock = 25
+		mod_option_randomization_store = false
+		mod_option_scopes = true
+		mod_option_scopes_lens_transparency = 1
+		mod_option_scopes_particle = true
+		mod_option_scopes_reticle_size = 0.25
+		mod_option_scopes_sound = true
+		mod_option_sway = false
+		mod_option_visible_equipment = false
+		mod_option_visible_equipment_disable_in_hub = false
+		mod_option_visible_equipment_own_sounds_fp = false
+		mod_option_visible_equipment_sounds = "off"
+		mod_option_weapon_build_animation = false
+		mod_option_weapon_build_animation_speed = 2.5
+		mod_option_weapon_build_animation_wobble = false
+		test_index = [
+		]
+		test_index_2 = [
+		]
+		weapon_customization_entries = [
+			"6374f327-1c41-4804-929d-9981b9c3d873.lua"
+			"22e45426-562e-400a-ace0-ace7ad558db6.lua"
+			"b4e8032b-5d41-4abe-b9a0-d528c59deff4.lua"
+		]
+	}

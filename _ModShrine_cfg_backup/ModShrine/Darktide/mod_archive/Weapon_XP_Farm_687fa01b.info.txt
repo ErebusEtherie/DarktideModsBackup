@@ -1,0 +1,5 @@
+Mod: Weapon_XP_Farm
+LastSeen: 20260824_120913
+Hash: 9450907a
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Weapon_XP_Farm_687fa01b.configpart

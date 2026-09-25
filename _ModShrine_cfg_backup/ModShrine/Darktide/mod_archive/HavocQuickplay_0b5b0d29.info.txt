@@ -1,0 +1,5 @@
+Mod: HavocQuickplay
+LastSeen: 20260824_120913
+Hash: f601e699
+Settings: 13
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HavocQuickplay_0b5b0d29.configpart

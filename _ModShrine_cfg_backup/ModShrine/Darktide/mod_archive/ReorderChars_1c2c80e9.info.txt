@@ -1,0 +1,5 @@
+Mod: ReorderChars
+LastSeen: 20260824_120913
+Hash: 76ce84d3
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ReorderChars_1c2c80e9.configpart

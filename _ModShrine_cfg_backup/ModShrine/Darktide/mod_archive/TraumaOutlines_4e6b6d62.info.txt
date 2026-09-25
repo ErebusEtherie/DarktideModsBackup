@@ -1,0 +1,5 @@
+Mod: TraumaOutlines
+LastSeen: 20260824_120913
+Hash: ed892a68
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TraumaOutlines_4e6b6d62.configpart

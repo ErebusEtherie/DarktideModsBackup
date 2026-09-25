@@ -1,0 +1,5 @@
+Mod: ServoSkullTransparency
+LastSeen: 20260824_120913
+Hash: 02705120
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoSkullTransparency_83dc10b9.configpart

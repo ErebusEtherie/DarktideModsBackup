@@ -1,0 +1,6 @@
+{
+		keybind_inspect_reward = "accept_invite_notification"
+		keybind_sort_mode = "hotkey_toggle_item_tooltip"
+		mod_name_pizazz_toggle = true
+		placeholder = true
+	}

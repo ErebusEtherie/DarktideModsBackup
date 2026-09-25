@@ -1,0 +1,5 @@
+Mod: LessAnnoyingLoading
+LastSeen: 20260824_120913
+Hash: 3ab1454e
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingLoading_2ae4801d.configpart

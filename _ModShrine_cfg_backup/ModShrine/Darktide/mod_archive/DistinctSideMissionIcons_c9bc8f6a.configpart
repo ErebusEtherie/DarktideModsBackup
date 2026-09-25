@@ -1,0 +1,8 @@
+{
+		color_side_mission_grimoire = "light_green"
+		color_side_mission_hack_communications = "light_salmon"
+		color_side_mission_tome = "light_yellow"
+		icon_side_mission_grimoire = "content/ui/materials/icons/pocketables/hud/grimoire"
+		icon_side_mission_hack_communications = "content/ui/materials/icons/pocketables/hud/corrupted_auspex_scanner"
+		icon_side_mission_tome = "content/ui/materials/icons/pocketables/hud/scripture"
+	}

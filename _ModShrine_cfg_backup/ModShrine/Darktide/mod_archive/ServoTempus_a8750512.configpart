@@ -1,0 +1,9 @@
+{
+		icon_color = "red"
+		icon_offset_x = 0
+		icon_offset_y = 0
+		log_personal_best = true
+		show_5min_icon = false
+		show_greeting = false
+		silence_chat = false
+	}

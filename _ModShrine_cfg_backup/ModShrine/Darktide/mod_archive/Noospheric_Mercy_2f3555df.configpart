@@ -1,0 +1,9 @@
+{
+		broadcast_enabled = true
+		broadcast_only_when_multiple = true
+		hack_marker_enabled = true
+		outline_priority = 5
+		rescue_marker_enabled = true
+		show_others = true
+		verbose_logging = false
+	}

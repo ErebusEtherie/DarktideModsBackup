@@ -1,0 +1,5 @@
+Mod: PsykaniumDefaultDifficulty
+LastSeen: 20260824_120913
+Hash: 682c58de
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PsykaniumDefaultDifficulty_1f95117e.configpart

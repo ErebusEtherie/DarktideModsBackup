@@ -1,0 +1,5 @@
+Mod: Decode_Helper
+LastSeen: 20260824_120913
+Hash: 2e539720
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Decode_Helper_52f8e428.configpart

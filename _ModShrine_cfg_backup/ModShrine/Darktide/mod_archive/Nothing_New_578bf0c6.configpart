@@ -1,0 +1,5 @@
+{
+		hide_mastery_notification = true
+		ignore_claim = true
+		turn_on_cleaner = false
+	}

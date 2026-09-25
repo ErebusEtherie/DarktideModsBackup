@@ -1,0 +1,6 @@
+{
+		toggle_divider = true
+		toggle_hint = true
+		toggle_prompt = true
+		toggle_skull = false
+	}

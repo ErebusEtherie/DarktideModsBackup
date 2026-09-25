@@ -1,0 +1,5 @@
+Mod: BetterFireGrenade
+LastSeen: 20260824_120913
+Hash: 874c6e76
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterFireGrenade_5c9740c7.configpart

@@ -1,0 +1,5 @@
+Mod: BuffStackHUD
+LastSeen: 20260830_210142
+Hash: 4d742f02
+Settings: 323
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BuffStackHUD_fb6cb1bf.configpart

@@ -1,0 +1,5 @@
+Mod: AutoMark
+LastSeen: 20260921_134803
+Hash: 291ebf75
+Settings: 128
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoMark_45af3169.configpart

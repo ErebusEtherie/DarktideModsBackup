@@ -1,0 +1,12 @@
+{
+		custom_background_alpha = 255
+		custom_background_blue = 128
+		custom_background_green = 128
+		custom_background_red = 128
+		play_sounds = false
+		scale = 60
+		show_background = false
+		show_icons = false
+		show_text = false
+		use_custom_background_colour = false
+	}

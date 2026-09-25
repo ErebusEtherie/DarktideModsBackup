@@ -1,0 +1,5 @@
+Mod: PlayerDeathfeed
+LastSeen: 20260824_120913
+Hash: 08f36211
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PlayerDeathfeed_9f5f942c.configpart

@@ -1,0 +1,5 @@
+Mod: aggro_indicator
+LastSeen: 20260824_120913
+Hash: c292c4bd
+Settings: 33
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\aggro_indicator_b5ffb131.configpart

@@ -1,0 +1,1194 @@
+{
+		auspex_animated_sweep = true
+		auspex_background_color = [
+			255
+			0
+			255
+			0
+		]
+		auspex_frame_color = [
+			210
+			0
+			255
+			0
+		]
+		auspex_frame_dotted_color = [
+			190
+			0
+			255
+			0
+		]
+		auspex_inner_glow_color = [
+			80
+			0
+			255
+			0
+		]
+		auspex_noise_color = [
+			255
+			0
+			255
+			0
+		]
+		auspex_scan_noise_color = [
+			90
+			0
+			255
+			0
+		]
+		auspex_sweep_color = [
+			128
+			0
+			255
+			0
+		]
+		boss_display_style = "marked_icon"
+		boss_marker_range_mode = "normal"
+		common_pickups_icon_scale = 100
+		crate_unknown_highlight_color = [
+			255
+			225
+			200
+			136
+		]
+		crate_unknown_icon_marker_color = [
+			255
+			225
+			200
+			136
+		]
+		dark_rites_servo_skull_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		dark_rites_servo_skull_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		dark_rites_totem_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		dark_rites_totem_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		debug_icon_scale = 100
+		debug_mode = false
+		deployables_icon_scale = 100
+		enable_in_expeditions = true
+		enable_in_havoc = false
+		enable_in_mortis_trials = true
+		enable_in_regular_missions = false
+		enable_radar = true
+		enemies_icon_scale = 100
+		enemy_armored_hound_marker_color = [
+			255
+			150
+			150
+			150
+		]
+		enemy_background_marker_color = [
+			220
+			255
+			0
+			0
+		]
+		enemy_boss_background_color = [
+			220
+			255
+			0
+			0
+		]
+		enemy_boss_icon_scale = 100
+		enemy_boss_marker_color = [
+			255
+			255
+			64
+			64
+		]
+		enemy_bracket_color_migrated = true
+		enemy_bracket_marker_color = [
+			180
+			255
+			0
+			0
+		]
+		enemy_common_icon_scale = 100
+		enemy_display_style = "marked_icon"
+		enemy_dreg_marker_color = [
+			255
+			255
+			255
+			0
+		]
+		enemy_elite_icon_scale = 100
+		enemy_horde_icon_scale = 100
+		enemy_horde_marker_color = [
+			220
+			255
+			0
+			0
+		]
+		enemy_misc_icon_scale = 100
+		enemy_mutator_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		enemy_renegade_flamer_marker_color = [
+			255
+			255
+			102
+			0
+		]
+		enemy_scab_marker_color = [
+			255
+			255
+			255
+			255
+		]
+		enemy_shooter_icon_scale = 100
+		enemy_special_icon_scale = 100
+		enemy_tox_marker_color = [
+			255
+			0
+			255
+			0
+		]
+		environment_icon_scale = 100
+		event_icon_scale = 100
+		expedition_loot_cluster_horizontal_radius = 5
+		expedition_loot_cluster_vertical_radius = 3
+		expedition_loot_converter_marker_color = [
+			255
+			192
+			160
+			0
+		]
+		expedition_loot_marker_mode = "default"
+		expedition_objective_arrival_marker_color = [
+			255
+			54
+			198
+			49
+		]
+		expedition_objective_extraction_marker_color = [
+			255
+			54
+			198
+			49
+		]
+		expedition_objective_main_objective_marker_color = [
+			255
+			54
+			198
+			49
+		]
+		expedition_objective_opportunity_marker_color = [
+			255
+			54
+			198
+			49
+		]
+		expedition_objective_transition_marker_color = [
+			255
+			54
+			198
+			49
+		]
+		expeditions_location_icon_scale = 100
+		expeditions_specific_icon_scale = 110
+		hazard_explosive_barrel_highlight_color = [
+			255
+			205
+			156
+			77
+		]
+		hazard_explosive_barrel_marker_color = [
+			255
+			205
+			156
+			77
+		]
+		hazard_fire_barrel_highlight_color = [
+			255
+			255
+			110
+			0
+		]
+		hazard_fire_barrel_marker_color = [
+			255
+			255
+			110
+			0
+		]
+		highlight_distance = 15
+		ignore_radar_range_for_expedition_markers = true
+		item_vertical_arrow_threshold = 25
+		item_vertical_hide_threshold = 12
+		luggable_cryonic_rod_highlight_color = [
+			255
+			180
+			220
+			255
+		]
+		luggable_cryonic_rod_marker_color = [
+			255
+			180
+			220
+			255
+		]
+		luggable_data_reliquary_highlight_color = [
+			255
+			192
+			160
+			0
+		]
+		luggable_data_reliquary_marker_color = [
+			255
+			192
+			160
+			0
+		]
+		luggable_moebian_pox_zetaphyte_13_sample_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		luggable_moebian_pox_zetaphyte_13_sample_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		luggable_power_cell_orange_highlight_color = [
+			255
+			255
+			140
+			0
+		]
+		luggable_power_cell_orange_marker_color = [
+			255
+			255
+			140
+			0
+		]
+		luggable_power_cell_teal_highlight_color = [
+			255
+			0
+			200
+			200
+		]
+		luggable_power_cell_teal_marker_color = [
+			255
+			0
+			200
+			200
+		]
+		luggable_prismata_crystal_repository_highlight_color = [
+			255
+			255
+			70
+			90
+		]
+		luggable_prismata_crystal_repository_marker_color = [
+			255
+			255
+			70
+			90
+		]
+		luggable_promethium_barrel_highlight_color = [
+			255
+			255
+			110
+			0
+		]
+		luggable_promethium_barrel_marker_color = [
+			255
+			255
+			110
+			0
+		]
+		luggable_socket_highlight_color = [
+			255
+			255
+			245
+			80
+		]
+		luggable_socket_marker_color = [
+			255
+			255
+			245
+			80
+		]
+		luggable_special_issue_ammo_highlight_color = [
+			255
+			95
+			125
+			70
+		]
+		luggable_special_issue_ammo_marker_color = [
+			255
+			95
+			125
+			70
+		]
+		luggable_vacuum_capsule_highlight_color = [
+			255
+			80
+			85
+			90
+		]
+		luggable_vacuum_capsule_marker_color = [
+			255
+			80
+			85
+			90
+		]
+		map_geometry_source = "off"
+		marker_distance_text_color = [
+			255
+			255
+			225
+			0
+		]
+		marker_value_text_color = [
+			255
+			255
+			225
+			0
+		]
+		martyr_s_skull_icon_scale = 100
+		material_diamantine_highlight_color = [
+			255
+			70
+			130
+			220
+		]
+		material_diamantine_icon_marker_color = [
+			255
+			70
+			130
+			220
+		]
+		material_expeditions_currency_highlight_color = [
+			255
+			120
+			160
+			140
+		]
+		material_expeditions_currency_icon_marker_color = [
+			255
+			120
+			160
+			140
+		]
+		material_expeditions_loot_highlight_color = [
+			255
+			192
+			160
+			0
+		]
+		material_expeditions_loot_icon_marker_color = [
+			255
+			192
+			160
+			0
+		]
+		material_expeditions_loot_player_drop_highlight_color = [
+			255
+			255
+			0
+			0
+		]
+		material_expeditions_loot_player_drop_icon_marker_color = [
+			220
+			255
+			0
+			0
+		]
+		material_plasteel_highlight_color = [
+			255
+			130
+			135
+			140
+		]
+		material_plasteel_icon_marker_color = [
+			255
+			130
+			135
+			140
+		]
+		materials_icon_scale = 100
+		max_radar_markers = 64
+		medicae_station_highlight_color = [
+			255
+			38
+			205
+			26
+		]
+		medicae_station_marker_color = [
+			255
+			38
+			205
+			26
+		]
+		medical_crate_deployable_marker_color = [
+			255
+			38
+			205
+			26
+		]
+		mission_objective_background_marker_color = [
+			235
+			16
+			18
+			20
+		]
+		mission_objective_destroy_highlight_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_destroy_marker_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_frame_marker_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_growth_highlight_color = [
+			255
+			186
+			124
+			0
+		]
+		mission_objective_growth_marker_color = [
+			255
+			186
+			124
+			0
+		]
+		mission_objective_hacking_highlight_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_hacking_marker_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_icon_scale = 100
+		mission_objective_minigame_active_marker_color = [
+			255
+			255
+			205
+			60
+		]
+		mission_objective_minigame_waiting_marker_color = [
+			255
+			235
+			70
+			70
+		]
+		mission_objective_other_highlight_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_other_marker_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_scanner_highlight_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_scanner_marker_color = [
+			255
+			216
+			229
+			207
+		]
+		mission_objective_servo_skull_marker_color = [
+			255
+			216
+			229
+			207
+		]
+		move_radar_down_key = [
+		]
+		move_radar_left_key = [
+		]
+		move_radar_right_key = [
+		]
+		move_radar_up_key = [
+		]
+		navmesh_range_above = 7
+		navmesh_range_below = 7
+		nearby_highlight_color_blue = 255
+		nearby_highlight_color_green = 255
+		nearby_highlight_color_red = 255
+		nearby_highlight_common_pickups = false
+		nearby_highlight_distance_text = false
+		nearby_highlight_distance_text_common_pickups = false
+		nearby_highlight_distance_text_deployables = false
+		nearby_highlight_distance_text_environment = false
+		nearby_highlight_distance_text_event = false
+		nearby_highlight_distance_text_expeditions_specific = false
+		nearby_highlight_distance_text_martyr_s_skull = false
+		nearby_highlight_distance_text_materials = false
+		nearby_highlight_distance_text_mission_objective = false
+		nearby_highlight_distance_text_primary_objective = false
+		nearby_highlight_distance_text_secondary_objective = false
+		nearby_highlight_environment = false
+		nearby_highlight_event = false
+		nearby_highlight_expeditions_specific = false
+		nearby_highlight_martyr_s_skull = false
+		nearby_highlight_materials = false
+		nearby_highlight_mission_objective = false
+		nearby_highlight_primary_objective = false
+		nearby_highlight_secondary_objective = false
+		nearby_highlight_thickness = 0
+		overview_max_radar_markers = 300
+		overview_zoom_in_key = [
+			"wheel_down"
+		]
+		overview_zoom_out_key = [
+			"wheel_up"
+		]
+		pickup_ammo_big_highlight_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_ammo_big_marker_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_ammo_cache_deployable_marker_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_ammo_small_highlight_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_ammo_small_marker_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_coordinates_paper_highlight_color = [
+			255
+			255
+			255
+			255
+		]
+		pickup_coordinates_paper_marker_color = [
+			255
+			255
+			255
+			255
+		]
+		pickup_grenade_highlight_color = [
+			255
+			205
+			156
+			77
+		]
+		pickup_grenade_marker_color = [
+			255
+			205
+			156
+			77
+		]
+		pickup_heretic_idol_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_heretic_idol_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_large_ammunition_crate_highlight_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_large_ammunition_crate_marker_color = [
+			255
+			240
+			210
+			80
+		]
+		pickup_leftover_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_leftover_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_martyr_skull_highlight_color = [
+			255
+			255
+			215
+			0
+		]
+		pickup_martyr_skull_marker_color = [
+			255
+			255
+			215
+			0
+		]
+		pickup_medkit_highlight_opacity = 255
+		pickup_mortis_relic_highlight_color = [
+			255
+			110
+			95
+			125
+		]
+		pickup_mortis_relic_marker_color = [
+			255
+			110
+			95
+			125
+		]
+		pickup_saints_highlight_color = [
+			255
+			192
+			160
+			0
+		]
+		pickup_saints_marker_color = [
+			255
+			192
+			160
+			0
+		]
+		pickup_stimm_highlight_opacity = 255
+		pickup_stolen_rations_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_stolen_rations_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_tainted_skull_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		pickup_tainted_skull_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		player_companions_icon_scale = 100
+		player_display_style = "marked_dot"
+		player_marker_range_mode = "normal"
+		player_tag_display_style = "marked_icon"
+		players_icon_scale = 100
+		pocketable_airstrike_highlight_color = [
+			255
+			95
+			125
+			70
+		]
+		pocketable_airstrike_icon_marker_color = [
+			255
+			95
+			125
+			70
+		]
+		pocketable_ammo_crate_highlight_color = [
+			255
+			240
+			210
+			80
+		]
+		pocketable_ammo_crate_marker_color = [
+			255
+			240
+			210
+			80
+		]
+		pocketable_anti_rad_stimm_highlight_color = [
+			255
+			255
+			255
+			255
+		]
+		pocketable_anti_rad_stimm_marker_color = [
+			255
+			255
+			255
+			255
+		]
+		pocketable_artillery_strike_highlight_color = [
+			255
+			95
+			125
+			70
+		]
+		pocketable_artillery_strike_icon_marker_color = [
+			255
+			95
+			125
+			70
+		]
+		pocketable_big_grenade_highlight_color = [
+			255
+			205
+			156
+			77
+		]
+		pocketable_big_grenade_icon_marker_color = [
+			255
+			205
+			156
+			77
+		]
+		pocketable_corrupted_auspex_scanner_highlight_color = [
+			255
+			255
+			120
+			0
+		]
+		pocketable_corrupted_auspex_scanner_marker_color = [
+			255
+			255
+			120
+			0
+		]
+		pocketable_grimoire_highlight_color = [
+			255
+			150
+			190
+			60
+		]
+		pocketable_grimoire_marker_color = [
+			255
+			150
+			190
+			60
+		]
+		pocketable_landmine_explosive_highlight_color = [
+			255
+			205
+			156
+			77
+		]
+		pocketable_landmine_explosive_icon_marker_color = [
+			255
+			205
+			156
+			77
+		]
+		pocketable_landmine_fire_highlight_color = [
+			255
+			255
+			110
+			0
+		]
+		pocketable_landmine_fire_icon_marker_color = [
+			255
+			255
+			110
+			0
+		]
+		pocketable_landmine_shock_highlight_color = [
+			255
+			80
+			160
+			255
+		]
+		pocketable_landmine_shock_icon_marker_color = [
+			255
+			80
+			160
+			255
+		]
+		pocketable_medical_crate_highlight_color = [
+			255
+			38
+			205
+			26
+		]
+		pocketable_medical_crate_marker_color = [
+			255
+			38
+			205
+			26
+		]
+		pocketable_scripture_highlight_color = [
+			255
+			192
+			160
+			0
+		]
+		pocketable_scripture_marker_color = [
+			255
+			192
+			160
+			0
+		]
+		pocketable_syringe_ability_highlight_color = [
+			255
+			230
+			192
+			13
+		]
+		pocketable_syringe_ability_marker_color = [
+			255
+			230
+			192
+			13
+		]
+		pocketable_syringe_corruption_highlight_color = [
+			255
+			38
+			205
+			26
+		]
+		pocketable_syringe_corruption_marker_color = [
+			255
+			38
+			205
+			26
+		]
+		pocketable_syringe_power_highlight_color = [
+			255
+			205
+			51
+			26
+		]
+		pocketable_syringe_power_marker_color = [
+			255
+			205
+			51
+			26
+		]
+		pocketable_syringe_speed_highlight_color = [
+			255
+			0
+			127
+			218
+		]
+		pocketable_syringe_speed_marker_color = [
+			255
+			0
+			127
+			218
+		]
+		pocketable_valkyrie_hover_highlight_color = [
+			255
+			95
+			125
+			70
+		]
+		pocketable_valkyrie_hover_icon_marker_color = [
+			255
+			95
+			125
+			70
+		]
+		pocketable_void_shield_highlight_color = [
+			255
+			181
+			166
+			66
+		]
+		pocketable_void_shield_icon_marker_color = [
+			255
+			181
+			166
+			66
+		]
+		primary_objective_icon_scale = 110
+		radar_anchor = "top_left"
+		radar_background_color = [
+			90
+			0
+			0
+			0
+		]
+		radar_guides = "crosshair"
+		radar_guides_color = [
+			90
+			255
+			255
+			255
+		]
+		radar_legend_indicator_color = [
+			255
+			213
+			226
+			206
+		]
+		radar_move_step = 10
+		radar_navmesh_above_color = [
+			32
+			120
+			150
+			185
+		]
+		radar_navmesh_below_color = [
+			55
+			120
+			98
+			76
+		]
+		radar_navmesh_color = [
+			80
+			101
+			133
+			96
+		]
+		radar_outline = "solid"
+		radar_outline_color = [
+			255
+			213
+			226
+			206
+		]
+		radar_pos_x = 150
+		radar_pos_y = 220
+		radar_range = 60
+		radar_scan_rate = "low"
+		radar_size = 220
+		radar_style = "circle"
+		radar_zoom_indicator_color = [
+			210
+			0
+			255
+			0
+		]
+		radar_zoom_modifier_key = [
+		]
+		radar_zoom_reset_key = [
+		]
+		respawn_active_marker_color = [
+			255
+			120
+			200
+			255
+		]
+		respawn_icon_scale = 100
+		respawn_practice_beacon_marker_color = [
+			255
+			130
+			170
+			200
+		]
+		respawn_practice_line_marker_color = [
+			255
+			175
+			175
+			175
+		]
+		respawn_practice_overview_only = true
+		respawn_runback_marker_color = [
+			255
+			120
+			220
+			120
+		]
+		scale_icons_with_radar_size = true
+		secondary_objective_icon_scale = 100
+		show_ability_marked_enemies = false
+		show_ammo_big = "off"
+		show_ammo_crate_deployable = "off"
+		show_ammo_crate_deployable_charges = true
+		show_ammo_small = "off"
+		show_anti_rad_stimm = "icon"
+		show_boss_distance_text = true
+		show_captains = "icon"
+		show_coordinates_paper = "icon"
+		show_crates = "off"
+		show_cryonic_rod = "icon"
+		show_cyber_mastiff = true
+		show_dark_rites_servo_skull = "icon"
+		show_dark_rites_totem = "icon"
+		show_data_reliquaries = "icon"
+		show_diamantine = "off"
+		show_enemy_boss_vertical_arrows = false
+		show_enemy_chaos_armored_hound = "icon_only"
+		show_enemy_chaos_hound = "icon_only"
+		show_enemy_chaos_ogryn_bulwark = "icon_only"
+		show_enemy_chaos_ogryn_executor = "icon_only"
+		show_enemy_chaos_ogryn_gunner = "icon_only"
+		show_enemy_chaos_poxwalker_bomber = "marked_icon"
+		show_enemy_common = "icon_only"
+		show_enemy_common_vertical_arrows = false
+		show_enemy_cultist_assault = "icon_only"
+		show_enemy_cultist_berzerker = "icon_only"
+		show_enemy_cultist_flamer = "icon_only"
+		show_enemy_cultist_grenadier = "icon_only"
+		show_enemy_cultist_gunner = "icon_only"
+		show_enemy_cultist_melee = "icon_only"
+		show_enemy_cultist_mutant = "icon_only"
+		show_enemy_cultist_ritualist = "icon_only"
+		show_enemy_cultist_shocktrooper = "icon_only"
+		show_enemy_cultist_vanguard = "icon_only"
+		show_enemy_elite_vertical_arrows = false
+		show_enemy_horde = "off"
+		show_enemy_horde_vertical_arrows = false
+		show_enemy_misc_vertical_arrows = false
+		show_enemy_renegade_assault = "icon_only"
+		show_enemy_renegade_berzerker = "icon_only"
+		show_enemy_renegade_executor = "icon_only"
+		show_enemy_renegade_flamer = "icon_only"
+		show_enemy_renegade_grenadier = "icon_only"
+		show_enemy_renegade_gunner = "icon_only"
+		show_enemy_renegade_melee = "icon_only"
+		show_enemy_renegade_netgunner = "marked_icon"
+		show_enemy_renegade_plasma_gunner = "icon_only"
+		show_enemy_renegade_rifleman = "icon_only"
+		show_enemy_renegade_shocktrooper = "icon_only"
+		show_enemy_renegade_sniper = "icon_only"
+		show_enemy_renegade_vanguard = "icon_only"
+		show_enemy_shooter = "icon_only"
+		show_enemy_shooter_vertical_arrows = false
+		show_enemy_special_vertical_arrows = false
+		show_expedition_loot_cluster_value = false
+		show_expedition_loot_converter = "icon_only"
+		show_expedition_objective_arrival = "icon_only"
+		show_expedition_objective_extraction = "icon_only"
+		show_expedition_objective_main_objective = "icon_only"
+		show_expedition_objective_opportunity = "icon_only"
+		show_expedition_objective_transition = "icon_only"
+		show_expeditions_currency = "icon"
+		show_expeditions_dropped_loot = "icon"
+		show_expeditions_loot = "icon"
+		show_explosive_barrels = "icon_only"
+		show_fire_barrels = "icon_only"
+		show_grenades = "icon"
+		show_heretic_idol = "off"
+		show_karnak_twins = "icon"
+		show_large_ammunition_crate = "off"
+		show_leftover = "artwork"
+		show_luggable_socket = "off"
+		show_martyr_skull = "off"
+		show_martyr_skull_riddle_interactables = true
+		show_medicae_station = "icon"
+		show_medicae_station_charges = true
+		show_medical_crate_deployable = "off"
+		show_mission_objective_destroy = "icon_only"
+		show_mission_objective_growth = "icon_only"
+		show_mission_objective_hacking = "icon_only"
+		show_mission_objective_other = "icon_only"
+		show_mission_objective_scanner = "icon_only"
+		show_mission_objective_servo_skull = "icon_only"
+		show_moebian_pox_zetaphyte_13_sample = "icon"
+		show_monstrosities = "icon"
+		show_mortis_relic = "icon"
+		show_only_tagged_enemies = false
+		show_only_tagged_items = false
+		show_plasteel = "off"
+		show_player_center_dot = "icon"
+		show_player_state_icons = true
+		show_player_tag_distance_text = true
+		show_player_tags = true
+		show_players = "marked_dot"
+		show_pocketable_airstrike = "off"
+		show_pocketable_ammo_crate = "off"
+		show_pocketable_artillery_strike = "off"
+		show_pocketable_big_grenade = "off"
+		show_pocketable_corrupted_auspex_scanner = "off"
+		show_pocketable_grimoire = "off"
+		show_pocketable_landmine_explosive = "off"
+		show_pocketable_landmine_fire = "off"
+		show_pocketable_landmine_shock = "off"
+		show_pocketable_medical_crate = "off"
+		show_pocketable_scripture = "off"
+		show_pocketable_syringe_ability = "off"
+		show_pocketable_syringe_corruption = "icon"
+		show_pocketable_syringe_power = "off"
+		show_pocketable_syringe_speed = "off"
+		show_pocketable_valkyrie_hover = "off"
+		show_pocketable_void_shield = "off"
+		show_power_cell_orange = "off"
+		show_power_cell_teal = "icon"
+		show_prismata_crystal_repository = "icon"
+		show_promethium_barrel = "off"
+		show_respawn_active = "icon_distance"
+		show_respawn_practice_beacon = "off"
+		show_respawn_practice_line = "off"
+		show_respawn_runback = "icon_distance"
+		show_respawn_runback_offset = true
+		show_saints = "off"
+		show_scale_legends = true
+		show_servo_skulls = true
+		show_special_issue_ammo = "icon"
+		show_stolen_rations = "off"
+		show_tainted_skull = "off"
+		show_teammates = true
+		show_unknown_pickups = "off"
+		show_vacuum_capsule = "icon"
+		strikemap_geometry_in_overview = true
+		strikemap_hatch_above = false
+		strikemap_vector_details = true
+		toggle_overview_key = [
+		]
+		toggle_radar_key = [
+			"numpad ."
+		]
+		unrestricted_radar_position = false
+		vertical_arrow_color = [
+			255
+			255
+			255
+			255
+		]
+	}

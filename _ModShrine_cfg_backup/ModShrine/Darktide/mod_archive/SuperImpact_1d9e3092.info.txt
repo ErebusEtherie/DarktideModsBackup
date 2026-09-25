@@ -1,0 +1,5 @@
+Mod: SuperImpact
+LastSeen: 20260824_120913
+Hash: f0bb2f79
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SuperImpact_1d9e3092.configpart

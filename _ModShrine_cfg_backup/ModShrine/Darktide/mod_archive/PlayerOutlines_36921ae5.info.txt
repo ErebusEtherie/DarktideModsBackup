@@ -1,0 +1,5 @@
+Mod: PlayerOutlines
+LastSeen: 20260824_120913
+Hash: 47e94e70
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PlayerOutlines_36921ae5.configpart

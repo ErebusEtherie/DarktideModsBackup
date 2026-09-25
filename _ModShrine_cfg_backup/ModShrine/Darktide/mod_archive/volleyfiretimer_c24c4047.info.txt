@@ -1,0 +1,5 @@
+Mod: volleyfiretimer
+LastSeen: 20260824_120913
+Hash: 4979c70f
+Settings: 27
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\volleyfiretimer_c24c4047.configpart

@@ -1,0 +1,5 @@
+Mod: Killfeed Details
+LastSeen: 20260824_120913
+Hash: e4b6de83
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Killfeed_Details_10ce3f8b.configpart

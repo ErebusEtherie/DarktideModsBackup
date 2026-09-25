@@ -1,0 +1,5 @@
+Mod: afk
+LastSeen: 20260824_120913
+Hash: 44abf4e6
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\afk_0b885d17.configpart

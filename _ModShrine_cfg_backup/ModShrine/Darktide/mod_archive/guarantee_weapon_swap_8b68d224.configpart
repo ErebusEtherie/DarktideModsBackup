@@ -1,0 +1,6 @@
+{
+		enable_debug_modding_tools = false
+		enable_quick_grenades = true
+		enable_zealot_throwing_knives = true
+		queue_limit = 1
+	}

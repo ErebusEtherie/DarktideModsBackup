@@ -1,0 +1,5 @@
+Mod: BackstabColor
+LastSeen: 20260824_120913
+Hash: c2cd8e03
+Settings: 32
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BackstabColor_173c197f.configpart

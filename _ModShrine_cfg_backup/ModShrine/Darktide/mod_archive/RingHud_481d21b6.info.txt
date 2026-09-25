@@ -1,0 +1,5 @@
+Mod: RingHud
+LastSeen: 20260824_120913
+Hash: dd946b43
+Settings: 38
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RingHud_481d21b6.configpart

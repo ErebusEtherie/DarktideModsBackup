@@ -1,0 +1,9 @@
+{
+		arc_show_delay = 0.1
+		arc_start_offset_x = 0.15
+		arc_start_offset_y = 1.5
+		arc_start_offset_z = -0.2
+		hide_crosshair_during_ads = true
+		stop_on_impact = true
+		use_sway_and_recoil = true
+	}

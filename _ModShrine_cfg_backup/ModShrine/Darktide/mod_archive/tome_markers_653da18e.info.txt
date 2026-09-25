@@ -1,0 +1,5 @@
+Mod: tome_markers
+LastSeen: 20260824_120913
+Hash: 85692b62
+Settings: 12
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\tome_markers_653da18e.configpart

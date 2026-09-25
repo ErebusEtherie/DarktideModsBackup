@@ -1,0 +1,5 @@
+Mod: crosshairs_fix
+LastSeen: 20260824_120913
+Hash: bab31963
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crosshairs_fix_bdde07ec.configpart

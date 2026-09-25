@@ -1,0 +1,5 @@
+Mod: Lantern of the Omnissiah
+LastSeen: 20260824_120913
+Hash: 8389162e
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Lantern_of_the_Omnissiah_5ca5daba.configpart

@@ -1,0 +1,5 @@
+Mod: Targeter
+LastSeen: 20260824_120913
+Hash: 3abb4539
+Settings: 13
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Targeter_c5c615e3.configpart

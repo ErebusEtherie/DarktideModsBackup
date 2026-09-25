@@ -1,0 +1,5 @@
+Mod: FullAuto
+LastSeen: 20260824_120913
+Hash: 7e90b42d
+Settings: 45
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FullAuto_d0128c11.configpart

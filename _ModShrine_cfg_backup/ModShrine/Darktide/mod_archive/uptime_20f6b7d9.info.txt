@@ -1,0 +1,5 @@
+Mod: uptime
+LastSeen: 20260921_103009
+Hash: 6f82c796
+Settings: 19
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\uptime_20f6b7d9.configpart

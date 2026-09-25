@@ -1,0 +1,5 @@
+Mod: scores
+LastSeen: 20260824_121613
+Hash: 75bb8b96
+Settings: 40
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\scores_1b5e8f74.configpart

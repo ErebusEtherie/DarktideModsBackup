@@ -1,0 +1,16 @@
+{
+		Debug = false
+		damage_window = 4
+		dead_color = "item_rarity_dark_6"
+		detailed_notification = true
+		echo_feed = false
+		knock_color = "item_rarity_dark_5"
+		note_time = 8
+		show_damage_feed = false
+		show_damage_note = false
+		show_disabled_note = true
+		show_killfeed = true
+		show_notification = true
+		show_type_feed = false
+		show_type_note = true
+	}

@@ -1,0 +1,5 @@
+Mod: DumpStatFinder
+LastSeen: 20260824_120913
+Hash: bca2e365
+Settings: 149
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DumpStatFinder_9d29bfef.configpart

@@ -1,0 +1,5 @@
+{
+		auto_discard_mission_rewards = "enabled_muted"
+		keep_gadget_rewards_with_high_value_stat = true
+		keep_weapon_rewards_with_max_stat_60 = true
+	}

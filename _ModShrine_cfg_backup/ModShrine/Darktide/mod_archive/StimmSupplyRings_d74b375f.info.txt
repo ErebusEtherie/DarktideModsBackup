@@ -1,0 +1,5 @@
+Mod: StimmSupplyRings
+LastSeen: 20260824_120913
+Hash: 2c37e5fb
+Settings: 13
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\StimmSupplyRings_d74b375f.configpart

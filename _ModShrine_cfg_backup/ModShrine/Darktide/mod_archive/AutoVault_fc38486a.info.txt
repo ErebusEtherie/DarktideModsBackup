@@ -1,0 +1,5 @@
+Mod: AutoVault
+LastSeen: 20260824_120913
+Hash: fa4fa075
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoVault_fc38486a.configpart

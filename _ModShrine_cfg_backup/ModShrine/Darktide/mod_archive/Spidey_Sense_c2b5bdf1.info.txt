@@ -1,0 +1,5 @@
+Mod: Spidey Sense
+LastSeen: 20260824_120913
+Hash: 6ad0fb28
+Settings: 287
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Spidey_Sense_c2b5bdf1.configpart

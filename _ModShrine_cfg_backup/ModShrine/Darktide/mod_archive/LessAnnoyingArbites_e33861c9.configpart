@@ -1,0 +1,29 @@
+{
+		setting_adamant_mark_outline_color = "deep_pink"
+		setting_dog_other_outline_color = "dark_blue"
+		setting_dog_outline_color = "dodger_blue"
+		setting_dog_target_outline_color = "crimson"
+		setting_enable_attack = true
+		setting_enable_debug_mode = false
+		setting_enable_dog_others_outline = true
+		setting_enable_dog_outline = true
+		setting_enable_impact_vfx = true
+		setting_enable_mine_vfx = false
+		setting_enable_outline_colors = true
+		setting_enable_screenspace_vfx = true
+		setting_enable_tag_double_tap = true
+		setting_func_attack = [
+		]
+		setting_func_attack_single_press = [
+		]
+		setting_horde_remaining_outline_color = "dark_salmon"
+		setting_impact_maul_special = "content/fx/particles/impacts/enemies/renegade_captain/renegade_captain_shield_impact"
+		setting_impact_shield_special = "content/fx/particles/impacts/enemies/renegade_captain/renegade_captain_shield_impact"
+		setting_impact_shock = "content/fx/particles/weapons/shock_maul/shock_stuck"
+		setting_nuncio_enable_scan_vfx = true
+		setting_nuncio_offset = 2.1
+		setting_nuncio_override = true
+		setting_nuncio_visible = true
+		setting_replace_mine_vfx = true
+		setting_tag_double_tap_delay = 0.3
+	}

@@ -1,0 +1,50 @@
+{
+		autogun_p1_m1 = true
+		autogun_p1_m2 = true
+		autogun_p2_m1 = true
+		autogun_p2_m3 = true
+		autogun_p3_m2 = true
+		autogun_p3_m3 = true
+		autopistol_p1_m1 = true
+		bolter_p1_m1 = true
+		boltpistol_p1_m1 = true
+		chargeup_autofire = true
+		chargeup_autofire_amt = 51
+		default_autofire = false
+		flamer_p1_m1 = true
+		forcestaff_p1_m1 = true
+		forcestaff_p2_m1 = true
+		forcestaff_p3_m1 = true
+		forcestaff_p4_m1 = true
+		held_autoshoot = [
+		]
+		hud_element = true
+		hud_element_size = 56
+		include_psyker_bees = false
+		lasgun_p1_m3 = true
+		lasgun_p2_m2 = true
+		lasgun_p2_m3 = true
+		lasgun_p3_m2 = true
+		lasgun_p3_m3 = true
+		laspistol_p1_m1 = true
+		laspistol_p1_m3 = true
+		ogryn_gauntlet_p1_m1 = true
+		ogryn_heavystubber_p1_m2 = true
+		ogryn_heavystubber_p1_m3 = true
+		ogryn_heavystubber_p2_m1 = true
+		ogryn_heavystubber_p2_m3 = true
+		ogryn_rippergun_p1_m1 = true
+		ogryn_thumper_p1_m1 = true
+		ogryn_thumper_p1_m2 = true
+		plasmagun_p1_m1 = true
+		pressed_autoshoot = [
+			"numpad *"
+		]
+		psyker_throwing_knives = true
+		remember_per_wep = true
+		shoot_for_me = false
+		shotgun_p1_m3 = true
+		shotgun_p2_m1 = true
+		stubrevolver_p1_m1 = true
+		stubrevolver_p1_m2 = true
+	}

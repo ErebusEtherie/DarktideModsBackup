@@ -1,0 +1,5 @@
+Mod: tweax
+LastSeen: 20260824_120913
+Hash: b174498b
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\tweax_1075164e.configpart

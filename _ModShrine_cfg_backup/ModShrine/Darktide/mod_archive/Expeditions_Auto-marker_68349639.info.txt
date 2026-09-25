@@ -1,0 +1,5 @@
+Mod: Expeditions Auto-marker
+LastSeen: 20260824_120913
+Hash: a1380055
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Expeditions_Auto-marker_68349639.configpart

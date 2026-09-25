@@ -1,0 +1,5 @@
+Mod: DynamicCrosshair
+LastSeen: 20260824_120913
+Hash: 98e595bd
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DynamicCrosshair_09358d78.configpart

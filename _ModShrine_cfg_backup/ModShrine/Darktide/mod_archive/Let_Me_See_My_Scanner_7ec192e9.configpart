@@ -1,0 +1,16 @@
+{
+		caption_opacity = 0
+		fade_duration = 0.3
+		hide_ability_icons = true
+		hide_ability_timer = true
+		hide_buff_bars = true
+		hide_flux = true
+		hide_hudelementcrosshair = true
+		hide_hudelementcrosshairhud = true
+		hide_hudelementdodgecount = true
+		hide_hudelementdodgecounter = true
+		hide_hudelementstamina = true
+		hide_ringhud = true
+		smooth_fade = true
+		transparency_amount = 0
+	}

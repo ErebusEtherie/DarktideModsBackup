@@ -1,0 +1,5 @@
+Mod: LoadoutNames
+LastSeen: 20260920_202318
+Hash: ba00a7ac
+Settings: 66
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LoadoutNames_909af291.configpart

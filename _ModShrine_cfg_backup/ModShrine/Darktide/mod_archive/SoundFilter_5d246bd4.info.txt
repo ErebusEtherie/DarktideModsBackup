@@ -1,0 +1,5 @@
+Mod: SoundFilter
+LastSeen: 20260914_204613
+Hash: 426987a4
+Settings: 79
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SoundFilter_5d246bd4.configpart

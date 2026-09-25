@@ -1,0 +1,5 @@
+Mod: Nothing New
+LastSeen: 20260824_120913
+Hash: 1e77f6fd
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Nothing_New_578bf0c6.configpart

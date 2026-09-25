@@ -1,0 +1,5 @@
+{
+		option_explosive_ignited = false
+		option_message_explosive_detonated = false
+		option_message_explosive_ignited = false
+	}

@@ -1,0 +1,5 @@
+Mod: SteadyHands
+LastSeen: 20260824_120913
+Hash: 6a1febab
+Settings: 12
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SteadyHands_56742b9d.configpart

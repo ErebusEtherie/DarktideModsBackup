@@ -1,0 +1,5 @@
+Mod: improve-yourself
+LastSeen: 20260824_120913
+Hash: 75d70d43
+Settings: 102
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\improve-yourself_72929a2d.configpart

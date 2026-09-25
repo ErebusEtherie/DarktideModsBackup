@@ -1,0 +1,18 @@
+{
+		hq_auto_accept = true
+		hq_auto_accept_mission = true
+		hq_auto_decline = true
+		hq_auto_start = false
+		hq_blacklist_minutes = 5
+		hq_cancel_keybind = [
+		]
+		hq_countdown = 5
+		hq_debug = false
+		hq_disable_bl_button = false
+		hq_join_keybind = [
+			"k"
+		]
+		hq_max_rank = 25
+		hq_min_rank = 1
+		hq_refresh_interval = 30
+	}

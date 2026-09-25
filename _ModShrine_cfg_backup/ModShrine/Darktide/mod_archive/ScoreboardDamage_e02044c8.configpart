@@ -1,0 +1,7 @@
+{
+		plugin_enemy_data = 2
+		plugin_melee_data = true
+		plugin_melee_data_special = true
+		plugin_ranged_data = true
+		plugin_ranged_data_special = true
+	}

@@ -1,0 +1,5 @@
+Mod: MuteImpacts
+LastSeen: 20260919_215334
+Hash: cf7165bb
+Settings: 80
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MuteImpacts_241a4f51.configpart

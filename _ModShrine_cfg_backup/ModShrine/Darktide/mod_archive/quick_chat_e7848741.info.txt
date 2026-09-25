@@ -1,0 +1,5 @@
+Mod: quick_chat
+LastSeen: 20260824_120913
+Hash: 820fb854
+Settings: 30
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\quick_chat_e7848741.configpart

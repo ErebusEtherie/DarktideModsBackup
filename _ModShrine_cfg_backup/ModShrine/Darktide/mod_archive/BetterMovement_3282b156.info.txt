@@ -1,0 +1,5 @@
+Mod: BetterMovement
+LastSeen: 20260914_194934
+Hash: d8789afd
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterMovement_3282b156.configpart

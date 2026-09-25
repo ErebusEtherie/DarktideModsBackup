@@ -1,0 +1,5 @@
+Mod: contextual_audio_settings
+LastSeen: 20260824_120913
+Hash: ec6aee9c
+Settings: 23
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\contextual_audio_settings_261b288d.configpart

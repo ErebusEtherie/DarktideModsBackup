@@ -1,0 +1,13 @@
+{
+		"21530cfe-b0d6-4722-bd01-afc398cc4492" = 1
+		"5e43b0bd-595c-4310-965c-76a56e082165" = 2
+		"9b6deeee-989c-427a-ac32-3f8e7a6d7cd5" = 4
+		"d5c4c5af-57b7-4c0a-b943-18a84602c331" = 3
+		"fb35863b-310f-45d4-b0d2-4ef5a7a13199" = 1
+		move_down = [
+			"page down"
+		]
+		move_up = [
+			"page up"
+		]
+	}

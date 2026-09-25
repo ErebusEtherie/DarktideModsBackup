@@ -1,0 +1,5 @@
+Mod: Exceeds Payload
+LastSeen: 20260824_120913
+Hash: 63bb6f3c
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Exceeds_Payload_729246b0.configpart

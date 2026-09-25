@@ -1,0 +1,5 @@
+Mod: crusher_attack_indicator
+LastSeen: 20260824_120913
+Hash: eb3db877
+Settings: 11
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crusher_attack_indicator_a16ea774.configpart

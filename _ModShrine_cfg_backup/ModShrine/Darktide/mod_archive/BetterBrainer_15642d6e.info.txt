@@ -1,0 +1,5 @@
+Mod: BetterBrainer
+LastSeen: 20260920_193134
+Hash: 3cb909d5
+Settings: 15
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterBrainer_15642d6e.configpart

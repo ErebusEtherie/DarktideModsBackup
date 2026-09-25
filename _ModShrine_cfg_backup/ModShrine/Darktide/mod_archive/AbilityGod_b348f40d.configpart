@@ -1,0 +1,27 @@
+{
+		arbiter_charge = 1
+		arbiter_drone = 1
+		arbiter_stance = 1
+		broker_focus = 1
+		broker_punk = 1
+		broker_stimm = 1
+		cryptic_chordclaw = 1
+		cryptic_discharge = 2
+		cryptic_stance = 1
+		health_thresh = 50
+		master_enable = true
+		ogryn_ammo = 1
+		ogryn_rush = 1
+		ogryn_taunt = 1
+		peril_thresh = 90
+		psyker_over = 1
+		psyker_shield = 1
+		psyker_shout = 1
+		toughness_thresh = 20
+		veteran_exec = 1
+		veteran_infil = 1
+		veteran_voice = 1
+		zealot_dash = 1
+		zealot_prayer = 1
+		zealot_stealth = 1
+	}

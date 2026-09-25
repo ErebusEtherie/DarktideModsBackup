@@ -1,0 +1,5 @@
+Mod: Bubblelicious
+LastSeen: 20260824_120913
+Hash: 7ffb1863
+Settings: 20
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Bubblelicious_98528169.configpart

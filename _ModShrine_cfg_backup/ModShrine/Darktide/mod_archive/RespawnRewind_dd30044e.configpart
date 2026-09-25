@@ -1,0 +1,13 @@
+{
+		enabled = true
+		marker_icon = "skull"
+		marker_size = 64
+		practice_beacons = true
+		practice_enabled = false
+		practice_lines = true
+		practice_numbers = true
+		runback_margin = 0
+		show_distance = true
+		show_runback = true
+		through_walls = true
+	}

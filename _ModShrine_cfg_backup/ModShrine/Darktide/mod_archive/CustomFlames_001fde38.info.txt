@@ -1,0 +1,5 @@
+Mod: CustomFlames
+LastSeen: 20260824_120913
+Hash: 5fce8f76
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CustomFlames_001fde38.configpart

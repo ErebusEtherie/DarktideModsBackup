@@ -1,0 +1,5 @@
+Mod: FPS_FIX
+LastSeen: 20260920_191842
+Hash: 0bc37fd2
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FPS_FIX_bd0c7294.configpart

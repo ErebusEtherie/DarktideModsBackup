@@ -1,0 +1,15 @@
+{
+		remaining_dodges_show_negative_dodges = true
+		remaining_dodges_widget_bar_B = 80
+		remaining_dodges_widget_bar_G = 230
+		remaining_dodges_widget_bar_R = 240
+		remaining_dodges_widget_bar_negative_dodges_B = 80
+		remaining_dodges_widget_bar_negative_dodges_G = 80
+		remaining_dodges_widget_bar_negative_dodges_R = 255
+		remaining_dodges_widget_fade_inout_speed = 3
+		remaining_dodges_widget_horizontal_offset = 0
+		remaining_dodges_widget_text_B = 153
+		remaining_dodges_widget_text_G = 191
+		remaining_dodges_widget_text_R = 169
+		remaining_dodges_widget_vertical_offset = 0
+	}

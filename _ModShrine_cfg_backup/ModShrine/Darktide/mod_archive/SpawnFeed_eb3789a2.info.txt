@@ -1,0 +1,5 @@
+Mod: SpawnFeed
+LastSeen: 20260824_120913
+Hash: 7485c2e7
+Settings: 68
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SpawnFeed_eb3789a2.configpart

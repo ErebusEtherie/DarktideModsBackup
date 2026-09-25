@@ -1,0 +1,35 @@
+{
+		_speed_schema_v2 = true
+		balance_solve_speed = 3
+		balance_strength = 0.75
+		drill_solve_speed = 2
+		drill_step_delay = 150
+		enable_auto_scan = true
+		enable_balance = true
+		enable_debug_messages = false
+		enable_decode_auto = true
+		enable_decode_highlight = true
+		enable_decode_smart_reroll = false
+		enable_drill = true
+		enable_drill_auto = true
+		enable_expedition_auto_solve = true
+		enable_expedition_automark = true
+		enable_expedition_automark_extraction = true
+		enable_expedition_automark_vault = true
+		enable_frequency_auto = true
+		enable_frequency_highlight = true
+		enable_matching = true
+		enable_practice = false
+		enable_scan = true
+		enable_servo_skull_auto_hack = false
+		expedition_automark_silent = true
+		expedition_solve_speed = 2
+		frequency_solve_speed = 2
+		language = "auto"
+		practice_toggle_key = [
+			"f10"
+		]
+		practice_type = "decode_symbols"
+		servo_skull_command_range = 25
+		servo_skull_require_line_of_sight = true
+	}

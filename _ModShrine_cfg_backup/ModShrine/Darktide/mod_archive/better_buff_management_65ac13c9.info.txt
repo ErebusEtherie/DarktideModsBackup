@@ -1,0 +1,5 @@
+Mod: better_buff_management
+LastSeen: 20260921_104440
+Hash: 5338c9e1
+Settings: 15
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\better_buff_management_65ac13c9.configpart

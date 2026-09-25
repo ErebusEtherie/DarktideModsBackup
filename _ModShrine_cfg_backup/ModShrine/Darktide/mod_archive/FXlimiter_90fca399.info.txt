@@ -1,0 +1,5 @@
+Mod: FXlimiter
+LastSeen: 20260824_120913
+Hash: a50ea421
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FXlimiter_90fca399.configpart

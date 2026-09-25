@@ -1,0 +1,11 @@
+{
+		base_color = "green"
+		color_1 = "green"
+		color_2 = "yellow"
+		color_3 = "orange"
+		color_4 = "red"
+		threshold_1 = 100
+		threshold_2 = 75
+		threshold_3 = 50
+		threshold_4 = 25
+	}

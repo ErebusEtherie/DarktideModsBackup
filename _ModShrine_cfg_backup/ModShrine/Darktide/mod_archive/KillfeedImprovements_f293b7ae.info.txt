@@ -1,0 +1,5 @@
+Mod: KillfeedImprovements
+LastSeen: 20260920_191842
+Hash: f7a83ae8
+Settings: 35
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\KillfeedImprovements_f293b7ae.configpart

@@ -1,0 +1,5 @@
+Mod: MoreGraphicsOptions
+LastSeen: 20260920_191842
+Hash: 67a52ee8
+Settings: 20
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MoreGraphicsOptions_f5db4055.configpart

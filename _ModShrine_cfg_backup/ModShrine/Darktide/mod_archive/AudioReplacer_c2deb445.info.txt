@@ -1,0 +1,5 @@
+Mod: AudioReplacer
+LastSeen: 20260824_120913
+Hash: 9219ac24
+Settings: 100
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AudioReplacer_c2deb445.configpart

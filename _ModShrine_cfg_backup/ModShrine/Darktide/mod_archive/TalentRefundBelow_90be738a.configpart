@@ -1,0 +1,8 @@
+{
+		double_click_window = 0.5
+		mode_exclusive_swap = 2
+		mode_remove_below = 1
+		remove_dependents = 2
+		swap_exclusives = 2
+		swap_siblings = true
+	}

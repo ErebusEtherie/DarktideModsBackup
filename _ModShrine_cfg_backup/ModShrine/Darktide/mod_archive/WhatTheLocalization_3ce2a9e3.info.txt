@@ -1,0 +1,5 @@
+Mod: WhatTheLocalization
+LastSeen: 20260824_120913
+Hash: 036cf7b5
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WhatTheLocalization_3ce2a9e3.configpart

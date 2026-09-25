@@ -1,0 +1,5 @@
+Mod: machine_gods_beacon
+LastSeen: 20260824_120913
+Hash: 087fb06d
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\machine_gods_beacon_e76095cd.configpart

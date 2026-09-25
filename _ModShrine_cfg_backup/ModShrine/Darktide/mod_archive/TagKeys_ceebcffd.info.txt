@@ -1,0 +1,5 @@
+Mod: TagKeys
+LastSeen: 20260824_120913
+Hash: 17c33fa4
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TagKeys_ceebcffd.configpart

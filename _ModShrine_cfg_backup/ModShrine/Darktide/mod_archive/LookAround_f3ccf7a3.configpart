@@ -1,0 +1,13 @@
+{
+		auto_on_spectate = false
+		clamp_pitch = true
+		clamp_yaw_normal = 0
+		clamp_yaw_spectate = 0
+		freelook = [
+		]
+		freelook_held = [
+		]
+		lerp_duration = 0.18
+		sensitivity_controller = 1
+		sensitivity_mouse = 1
+	}

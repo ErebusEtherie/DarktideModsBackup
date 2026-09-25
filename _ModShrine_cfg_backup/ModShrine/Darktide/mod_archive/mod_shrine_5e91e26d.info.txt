@@ -1,0 +1,5 @@
+Mod: mod_shrine
+LastSeen: 20260921_104440
+Hash: 6d8e420d
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\mod_shrine_5e91e26d.configpart

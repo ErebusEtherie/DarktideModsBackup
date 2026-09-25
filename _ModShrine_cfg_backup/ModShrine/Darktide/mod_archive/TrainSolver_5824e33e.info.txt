@@ -1,0 +1,5 @@
+Mod: TrainSolver
+LastSeen: 20260824_120913
+Hash: 278d7944
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TrainSolver_5824e33e.configpart

@@ -1,0 +1,44 @@
+{
+		alert_daemonhost = [
+		]
+		alert_need_help = [
+		]
+		alert_stay_together = [
+		]
+		auto_deployed_ammo_cache_deployable_others = "deploy_ammo_others"
+		auto_deployed_ammo_cache_deployable_self = "deploy_ammo_self"
+		auto_deployed_medical_crate_deployable_others = "deploy_med_others"
+		auto_deployed_medical_crate_deployable_self = "deploy_med_self"
+		auto_late_joined = "none"
+		auto_mission_completed = "greeting_good_game"
+		auto_mission_failed = "none"
+		auto_mission_started = "none"
+		auto_player_joined = "none"
+		auto_tagged_ammo_cache_deployable = "none"
+		auto_tagged_ammo_cache_pocketable = "none"
+		auto_tagged_grimoire = "none"
+		auto_tagged_medical_crate_pocketable = "none"
+		auto_tagged_tome = "none"
+		deploy_ammo_others = [
+		]
+		deploy_ammo_self = [
+		]
+		deploy_med_others = [
+		]
+		deploy_med_self = [
+		]
+		enable_check_mode = false
+		enable_debug_mode = false
+		enable_in_hub = true
+		enable_slot_color = false
+		greeting_good_game = [
+		]
+		greeting_player_joined = [
+		]
+		response_no = [
+		]
+		response_sorry = [
+		]
+		response_yes = [
+		]
+	}

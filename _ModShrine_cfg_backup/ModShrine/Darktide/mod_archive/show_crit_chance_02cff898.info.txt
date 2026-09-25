@@ -1,0 +1,5 @@
+Mod: show_crit_chance
+LastSeen: 20260824_120913
+Hash: 06e596b1
+Settings: 11
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\show_crit_chance_02cff898.configpart

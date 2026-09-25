@@ -1,0 +1,5 @@
+Mod: Better Dog Targets
+LastSeen: 20260824_120913
+Hash: 6b9ae126
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Better_Dog_Targets_d9a6f4ff.configpart

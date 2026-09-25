@@ -1,0 +1,5 @@
+Mod: menu_hotkeys
+LastSeen: 20260824_120913
+Hash: 9f23b780
+Settings: 19
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\menu_hotkeys_c4b1db80.configpart

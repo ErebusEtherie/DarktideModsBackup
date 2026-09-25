@@ -1,0 +1,36 @@
+{
+		disable_dibs = true
+		ignore_help = false
+		keybind_ammo = [
+		]
+		keybind_attention = [
+		]
+		keybind_emperor = [
+		]
+		keybind_enemy = [
+		]
+		keybind_health = [
+		]
+		keybind_help = [
+		]
+		keybind_location = [
+		]
+		keybind_no = [
+		]
+		keybind_thanks = [
+		]
+		keybind_yes = [
+		]
+		wheel_config = [
+			"thanks"
+			"health"
+			"emperor"
+			"yes"
+			"location"
+			"attention"
+			"enemy"
+			"no"
+			"help"
+			"ammo"
+		]
+	}

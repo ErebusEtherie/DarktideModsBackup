@@ -1,0 +1,13 @@
+{
+		attack_color_alpha = 80
+		attack_color_blue = 0
+		attack_color_green = 0
+		attack_color_red = 100
+		enabled = true
+		persistent_yellow = false
+		ring_radius = 2
+		warning_color_alpha = 80
+		warning_color_blue = 0
+		warning_color_green = 100
+		warning_color_red = 100
+	}

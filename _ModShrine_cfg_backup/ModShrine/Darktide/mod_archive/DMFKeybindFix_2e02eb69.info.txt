@@ -1,0 +1,5 @@
+Mod: DMFKeybindFix
+LastSeen: 20260824_120913
+Hash: 0254b63f
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DMFKeybindFix_2e02eb69.configpart

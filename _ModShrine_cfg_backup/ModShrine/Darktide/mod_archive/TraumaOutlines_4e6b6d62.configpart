@@ -1,0 +1,7 @@
+{
+		center_color = "smart_tagged_enemy_passive"
+		center_only = false
+		outline_color = "smart_tagged_enemy"
+		player_only = true
+		show_center = true
+	}

@@ -1,0 +1,5 @@
+Mod: WarpUnboundTimer
+LastSeen: 20260824_120913
+Hash: 3e988607
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpUnboundTimer_1f1d703b.configpart

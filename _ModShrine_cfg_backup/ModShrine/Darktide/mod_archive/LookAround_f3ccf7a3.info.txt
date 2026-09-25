@@ -1,0 +1,5 @@
+Mod: LookAround
+LastSeen: 20260824_120913
+Hash: 9065f3c3
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LookAround_f3ccf7a3.configpart

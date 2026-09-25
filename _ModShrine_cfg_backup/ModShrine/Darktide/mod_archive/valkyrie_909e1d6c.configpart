@@ -1,0 +1,12 @@
+{
+		business_cards = false
+		business_cards_include_me = true
+		experimental = "none"
+		hide_mission_screen = true
+		mute_lobby_mission = true
+		report_on_skip = false
+		report_timing = "valkyrie_start"
+		show_who = "default"
+		silence_expeditions = true
+		steady_camera = false
+	}

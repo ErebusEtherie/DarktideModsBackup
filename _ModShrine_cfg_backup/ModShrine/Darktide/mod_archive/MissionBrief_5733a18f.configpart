@@ -1,0 +1,7 @@
+{
+		panel_alpha = 255
+		panel_width = 500
+		show_fluff = true
+		show_mission = true
+		ui_scale = 1
+	}

@@ -1,0 +1,5 @@
+Mod: GlobalStat
+LastSeen: 20260824_120913
+Hash: 05a378f4
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GlobalStat_ccec44d2.configpart

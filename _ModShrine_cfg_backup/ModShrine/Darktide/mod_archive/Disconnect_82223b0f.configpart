@@ -1,0 +1,6 @@
+{
+		disconnect_description = [
+		]
+		mod_disconnect = "exit_to_main_menu"
+		mod_disconnect_party = false
+	}

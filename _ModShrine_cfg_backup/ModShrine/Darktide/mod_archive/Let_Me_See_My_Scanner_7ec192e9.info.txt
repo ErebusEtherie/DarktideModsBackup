@@ -1,0 +1,5 @@
+Mod: Let Me See My Scanner
+LastSeen: 20260824_120913
+Hash: f71b086d
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Let_Me_See_My_Scanner_7ec192e9.configpart

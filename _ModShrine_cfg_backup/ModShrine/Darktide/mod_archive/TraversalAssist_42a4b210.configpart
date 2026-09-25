@@ -1,0 +1,6 @@
+{
+		onlyForward = true
+		toggle_traversal_assist_hotkey = [
+			"numpad ."
+		]
+	}

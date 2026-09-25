@@ -1,0 +1,5 @@
+Mod: SMOG
+LastSeen: 20260830_213411
+Hash: 85474590
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SMOG_7c9dfd7b.configpart

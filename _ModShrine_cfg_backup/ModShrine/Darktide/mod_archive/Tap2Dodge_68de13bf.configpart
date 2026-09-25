@@ -1,0 +1,4 @@
+{
+		action_threshold = 0.7
+		max_delay = 0.3
+	}

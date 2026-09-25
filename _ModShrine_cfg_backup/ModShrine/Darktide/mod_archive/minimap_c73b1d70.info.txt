@@ -1,0 +1,5 @@
+Mod: minimap
+LastSeen: 20260824_120913
+Hash: 706a370e
+Settings: 169
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\minimap_c73b1d70.configpart

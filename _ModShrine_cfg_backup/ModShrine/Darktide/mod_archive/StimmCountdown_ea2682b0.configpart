@@ -1,0 +1,27 @@
+{
+		active_countdown_color = "ui_terminal_highlight"
+		active_icon_color = "ui_terminal_highlight"
+		cooldown_countdown_color = "ui_interaction_critical"
+		cooldown_icon_color = "ui_interaction_critical"
+		enable_active_color_override = false
+		enable_cooldown_color_override = false
+		enable_notification_color_override = false
+		enable_ready_color_override = false
+		enable_ready_sound = false
+		font_size = 30
+		font_type = "machine_medium"
+		notification_background_color = "terminal_grid_background"
+		notification_icon_color = "terminal_text_body"
+		notification_line_color = "terminal_corner_selected"
+		notification_text_color = "terminal_text_body"
+		ready_countdown_color = "ui_hud_green_light"
+		ready_icon_color = "ui_hud_green_light"
+		ready_sound_event = "wwise/events/ui/play_hud_heal_2d"
+		reset_color_settings = 0
+		reset_font_settings = 0
+		reset_sound_settings = 0
+		show_active = false
+		show_cooldown = true
+		show_decimals = false
+		show_ready_notification = true
+	}

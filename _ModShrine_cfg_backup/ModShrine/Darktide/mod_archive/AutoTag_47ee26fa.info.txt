@@ -1,0 +1,5 @@
+Mod: AutoTag
+LastSeen: 20260824_120913
+Hash: 68a6ba10
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoTag_47ee26fa.configpart

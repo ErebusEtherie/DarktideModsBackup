@@ -1,0 +1,5 @@
+Mod: ModificationIconColor
+LastSeen: 20260824_120913
+Hash: 71b03d4e
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ModificationIconColor_676a7763.configpart

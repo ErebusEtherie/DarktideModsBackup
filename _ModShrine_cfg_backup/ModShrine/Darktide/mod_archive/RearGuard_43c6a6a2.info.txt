@@ -1,0 +1,5 @@
+Mod: RearGuard
+LastSeen: 20260830_210142
+Hash: 1eb0895e
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RearGuard_43c6a6a2.configpart

@@ -1,0 +1,20 @@
+{
+		as_modifier = false
+		default_mode = false
+		disable_action_one_hold = true
+		disable_action_two_hold = true
+		disable_weapon_extra_hold = true
+		disable_weapon_reload_hold = true
+		held_keybind = [
+		]
+		hud_element = true
+		hud_element_size = 30
+		include_gauntlets = false
+		include_melee_primary = true
+		include_melee_specials = false
+		include_ranged_specials = false
+		persist_after_disable = true
+		pressed_keybind = [
+			"numpad /"
+		]
+	}

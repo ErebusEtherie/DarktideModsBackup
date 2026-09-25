@@ -1,0 +1,5 @@
+Mod: DTLogs
+LastSeen: 20260825_222404
+Hash: 4ad279f5
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DTLogs_f9931cf2.configpart

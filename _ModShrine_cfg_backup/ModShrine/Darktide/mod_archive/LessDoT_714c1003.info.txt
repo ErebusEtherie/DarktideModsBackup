@@ -1,0 +1,5 @@
+Mod: LessDoT
+LastSeen: 20260824_120913
+Hash: 538a6486
+Settings: 12
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessDoT_714c1003.configpart

@@ -1,0 +1,5 @@
+Mod: dopamine
+LastSeen: 20260824_120913
+Hash: 68dc9709
+Settings: 26
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\dopamine_32456b72.configpart

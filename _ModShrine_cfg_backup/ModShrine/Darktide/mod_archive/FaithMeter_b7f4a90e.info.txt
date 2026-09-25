@@ -1,0 +1,5 @@
+Mod: FaithMeter
+LastSeen: 20260824_120913
+Hash: 3d2d8c45
+Settings: 59
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FaithMeter_b7f4a90e.configpart

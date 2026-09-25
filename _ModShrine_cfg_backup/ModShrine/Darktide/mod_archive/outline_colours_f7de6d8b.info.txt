@@ -1,0 +1,5 @@
+Mod: outline_colours
+LastSeen: 20260824_120913
+Hash: 51d4e6b9
+Settings: 28
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\outline_colours_f7de6d8b.configpart

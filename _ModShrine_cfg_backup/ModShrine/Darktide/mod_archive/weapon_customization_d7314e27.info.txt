@@ -1,0 +1,5 @@
+Mod: weapon_customization
+LastSeen: 20260824_120913
+Hash: 3d02e877
+Settings: 55
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\weapon_customization_d7314e27.configpart

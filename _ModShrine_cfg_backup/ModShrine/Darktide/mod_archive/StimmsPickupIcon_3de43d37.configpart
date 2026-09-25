@@ -1,0 +1,6 @@
+{
+		show_pickup_color = true
+		show_self_weapon_color = true
+		show_team_panel_color = true
+		use_recolor_stimms_mod = false
+	}

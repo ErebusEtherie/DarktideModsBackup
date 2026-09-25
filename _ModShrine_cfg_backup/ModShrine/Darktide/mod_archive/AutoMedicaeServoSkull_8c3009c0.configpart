@@ -1,0 +1,29 @@
+{
+		auto_inject = true
+		auto_inject_hogtied = true
+		auto_inject_hogtied_threshold = 1
+		auto_inject_ignore_ability_action = false
+		auto_inject_ignore_bot = false
+		auto_inject_ignore_weapon_action = false
+		auto_inject_knocked_down = true
+		auto_inject_knocked_down_threshold = 1
+		auto_inject_netted = true
+		auto_inject_netted_threshold = 1
+		auto_release = false
+		auto_release_hogtied = false
+		auto_release_hogtied_threshold = 1
+		auto_release_ignore_bot = false
+		auto_release_knocked_down = false
+		auto_release_knocked_down_threshold = 1
+		auto_release_netted = false
+		auto_release_netted_threshold = 1
+		debug_mode = false
+		manual_inject_keybind = [
+		]
+		manual_inject_press_keybind = [
+		]
+		toggle_mod = true
+		toggle_mod_keybind = [
+		]
+		toggle_mod_notify = false
+	}

@@ -1,0 +1,5 @@
+Mod: ReviveSuccessSound
+LastSeen: 20260824_120913
+Hash: 50285af9
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ReviveSuccessSound_f9487fd8.configpart

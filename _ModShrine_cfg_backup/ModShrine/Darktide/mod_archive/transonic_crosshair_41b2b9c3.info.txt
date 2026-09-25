@@ -1,0 +1,5 @@
+Mod: transonic_crosshair
+LastSeen: 20260824_120913
+Hash: c008a791
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\transonic_crosshair_41b2b9c3.configpart

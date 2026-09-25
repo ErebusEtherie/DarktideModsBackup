@@ -1,0 +1,5 @@
+Mod: HeatPercentage
+LastSeen: 20260824_120913
+Hash: c8f5b641
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HeatPercentage_10a3da25.configpart

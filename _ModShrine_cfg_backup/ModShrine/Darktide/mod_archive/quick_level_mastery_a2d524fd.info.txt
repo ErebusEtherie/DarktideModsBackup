@@ -1,0 +1,5 @@
+Mod: quick_level_mastery
+LastSeen: 20260824_120913
+Hash: fbb45b36
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\quick_level_mastery_a2d524fd.configpart

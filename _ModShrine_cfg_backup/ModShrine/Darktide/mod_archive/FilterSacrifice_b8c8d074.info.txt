@@ -1,0 +1,5 @@
+Mod: FilterSacrifice
+LastSeen: 20260824_120913
+Hash: 5416dbd1
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FilterSacrifice_b8c8d074.configpart

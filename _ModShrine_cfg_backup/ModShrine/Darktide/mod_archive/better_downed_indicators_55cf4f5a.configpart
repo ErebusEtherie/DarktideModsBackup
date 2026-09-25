@@ -1,0 +1,261 @@
+{
+		aggro_captain_b = 0
+		aggro_captain_color = [
+			255
+			255
+			96
+			0
+		]
+		aggro_captain_enabled = true
+		aggro_captain_g = 96
+		aggro_captain_r = 193
+		aggro_crusher_b = 255
+		aggro_crusher_color = [
+			255
+			0
+			0
+			255
+		]
+		aggro_crusher_enabled = false
+		aggro_crusher_g = 0
+		aggro_crusher_r = 0
+		aggro_daemonhost_b = 0
+		aggro_daemonhost_color = [
+			255
+			0
+			255
+			0
+		]
+		aggro_daemonhost_enabled = true
+		aggro_daemonhost_g = 255
+		aggro_daemonhost_r = 0
+		aggro_disabler_b = 255
+		aggro_disabler_color = [
+			255
+			77
+			0
+			255
+		]
+		aggro_disabler_enabled = false
+		aggro_disabler_g = 0
+		aggro_disabler_r = 77
+		aggro_enable_on_self = true
+		aggro_enable_on_teammates = true
+		aggro_flamer_b = 40
+		aggro_flamer_color = [
+			255
+			86
+			10
+			40
+		]
+		aggro_flamer_enabled = false
+		aggro_flamer_g = 10
+		aggro_flamer_r = 86
+		aggro_grenadier_b = 34
+		aggro_grenadier_color = [
+			255
+			34
+			100
+			34
+		]
+		aggro_grenadier_enabled = false
+		aggro_grenadier_g = 100
+		aggro_grenadier_r = 34
+		aggro_monstrosity_b = 0
+		aggro_monstrosity_color = [
+			255
+			255
+			0
+			0
+		]
+		aggro_monstrosity_enabled = true
+		aggro_monstrosity_g = 0
+		aggro_monstrosity_r = 255
+		aggro_pox_burster_b = 0
+		aggro_pox_burster_color = [
+			255
+			255
+			255
+			0
+		]
+		aggro_pox_burster_enabled = false
+		aggro_pox_burster_g = 255
+		aggro_pox_burster_r = 255
+		aggro_rager_b = 96
+		aggro_rager_color = [
+			255
+			255
+			43
+			96
+		]
+		aggro_rager_enabled = false
+		aggro_rager_g = 43
+		aggro_rager_r = 255
+		aggro_sniper_b = 255
+		aggro_sniper_color = [
+			255
+			0
+			255
+			255
+		]
+		aggro_sniper_enabled = false
+		aggro_sniper_g = 255
+		aggro_sniper_r = 0
+		auspex_b = 190
+		auspex_color = [
+			255
+			216
+			237
+			190
+		]
+		auspex_g = 237
+		auspex_r = 216
+		consumed_b = 44
+		consumed_color = [
+			255
+			255
+			183
+			44
+		]
+		consumed_g = 183
+		consumed_r = 255
+		dead_b = 190
+		dead_color = [
+			255
+			216
+			237
+			190
+		]
+		dead_g = 237
+		dead_r = 216
+		enable_background_tint = true
+		enable_floating_markers = true
+		enable_personal_panel_indicators = true
+		enable_team_panel_indicators = true
+		floating_icon_size = 65
+		floating_icon_style = "glowing"
+		grabbed_b = 44
+		grabbed_color = [
+			255
+			255
+			183
+			44
+		]
+		grabbed_g = 183
+		grabbed_r = 255
+		healing_b = 190
+		healing_color = [
+			255
+			216
+			237
+			190
+		]
+		healing_g = 237
+		healing_r = 216
+		helping_b = 190
+		helping_color = [
+			255
+			216
+			237
+			190
+		]
+		helping_g = 237
+		helping_r = 216
+		hogtied_b = 190
+		hogtied_color = [
+			255
+			216
+			237
+			190
+		]
+		hogtied_g = 237
+		hogtied_r = 216
+		icon_style = "glowing"
+		interacting_b = 190
+		interacting_color = [
+			255
+			216
+			237
+			190
+		]
+		interacting_g = 237
+		interacting_r = 216
+		knocked_down_b = 69
+		knocked_down_color = [
+			255
+			246
+			69
+			69
+		]
+		knocked_down_g = 69
+		knocked_down_r = 246
+		ledge_hanging_b = 69
+		ledge_hanging_color = [
+			255
+			246
+			69
+			69
+		]
+		ledge_hanging_g = 69
+		ledge_hanging_r = 246
+		luggable_b = 190
+		luggable_color = [
+			255
+			216
+			237
+			190
+		]
+		luggable_g = 237
+		luggable_r = 216
+		mutant_charged_b = 44
+		mutant_charged_color = [
+			255
+			255
+			183
+			44
+		]
+		mutant_charged_g = 183
+		mutant_charged_r = 255
+		netted_b = 69
+		netted_color = [
+			255
+			246
+			69
+			69
+		]
+		netted_g = 69
+		netted_r = 246
+		personal_panel_offset_x = 0
+		personal_panel_offset_y = 0
+		plain_icon_customization_mode = "off"
+		pounced_b = 69
+		pounced_color = [
+			255
+			246
+			69
+			69
+		]
+		pounced_g = 69
+		pounced_r = 246
+		respawning_b = 190
+		respawning_color = [
+			255
+			216
+			237
+			190
+		]
+		respawning_g = 237
+		respawning_r = 216
+		team_panel_offset_x = 0
+		team_panel_offset_y = 0
+		use_custom_colors_for_down_icons = false
+		warp_grabbed_b = 69
+		warp_grabbed_color = [
+			255
+			246
+			69
+			69
+		]
+		warp_grabbed_g = 69
+		warp_grabbed_r = 246
+	}

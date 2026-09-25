@@ -1,0 +1,38 @@
+{
+		aim_mode = 0
+		allow_switching = true
+		autoswitch_act2_primary = 0
+		autoswitch_act2_secondary = 0
+		autoswitch_lunge_human = 0
+		autoswitch_lunge_ogryn = 0
+		autoswitch_slot_device = 1
+		autoswitch_slot_grenade_ability = 0
+		autoswitch_slot_luggable = 0
+		autoswitch_slot_pocketable = 0
+		autoswitch_slot_pocketable_small = 0
+		autoswitch_slot_primary = 0
+		autoswitch_slot_secondary = 0
+		autoswitch_slot_unarmed = 0
+		autoswitch_spectate = 2
+		autoswitch_sprint = 0
+		center_to_1p_human = false
+		center_to_1p_ogryn = true
+		custom_distance = 0
+		custom_distance_ogryn = 0
+		custom_distance_zoom = 0
+		custom_offset = 0
+		custom_offset_ogryn = 0
+		custom_offset_zoom = 0
+		cycle_includes_center = false
+		cycle_shoulder = [
+		]
+		default_perspective_mode = 0
+		nonaim_mode = 0
+		perspective_transition_time = 0.1
+		third_person_held = [
+		]
+		third_person_toggle = [
+		]
+		use_lookaround_node = true
+		xhair_fallback = "assault"
+	}

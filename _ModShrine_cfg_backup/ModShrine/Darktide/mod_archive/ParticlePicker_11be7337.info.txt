@@ -1,0 +1,5 @@
+Mod: ParticlePicker
+LastSeen: 20260925_090059
+Hash: 88f4a17a
+Settings: 138
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ParticlePicker_11be7337.configpart

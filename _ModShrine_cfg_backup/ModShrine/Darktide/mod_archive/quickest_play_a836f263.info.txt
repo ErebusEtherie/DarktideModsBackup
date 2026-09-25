@@ -1,0 +1,5 @@
+Mod: quickest_play
+LastSeen: 20260824_120913
+Hash: f747734a
+Settings: 11
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\quickest_play_a836f263.configpart

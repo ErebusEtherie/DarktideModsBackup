@@ -1,0 +1,7 @@
+{
+		enable_debug_modding_tools = false
+		enable_prevent_ability_aiming = false
+		enable_prevent_double_dashing = true
+		enable_prevent_relic_cancel = true
+		enable_prevent_relic_sprint = true
+	}

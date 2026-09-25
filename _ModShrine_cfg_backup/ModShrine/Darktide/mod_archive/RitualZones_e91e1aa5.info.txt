@@ -1,0 +1,5 @@
+Mod: RitualZones
+LastSeen: 20260824_120913
+Hash: e1a83a68
+Settings: 46
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RitualZones_e91e1aa5.configpart

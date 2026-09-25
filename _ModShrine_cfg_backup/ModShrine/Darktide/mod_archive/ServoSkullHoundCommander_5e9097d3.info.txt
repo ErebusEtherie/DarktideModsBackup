@@ -1,0 +1,5 @@
+Mod: ServoSkullHoundCommander
+LastSeen: 20260824_120913
+Hash: 7dfd82db
+Settings: 139
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoSkullHoundCommander_5e9097d3.configpart

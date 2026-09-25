@@ -1,0 +1,5 @@
+Mod: scoreboard-ii
+LastSeen: 20260824_120913
+Hash: 608af5ca
+Settings: 40
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\scoreboard-ii_54084b68.configpart

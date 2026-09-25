@@ -1,0 +1,56 @@
+{
+		active_profile = 1
+		always_with_chemical_dependency = true
+		animation_cancel_stim = true
+		attack_cooldown = 0.5
+		block_nearby_burster = true
+		block_nearby_crusher = true
+		block_nearby_dog = false
+		block_nearby_rager = true
+		block_nearby_trapper = false
+		burster_detection_range = 10
+		cancel_during_ability = false
+		cancel_on_attack = false
+		cancel_on_auspex = false
+		cancel_on_block = false
+		cancel_on_carrying = true
+		cancel_on_interaction = true
+		cancel_on_push = false
+		cancel_on_push_block = true
+		cancel_on_reload = true
+		combat_duration = 5
+		crusher_detection_range = 5
+		cycle_profile_hotkey = [
+		]
+		dog_detection_range = 15
+		enable_debug = false
+		hud_icon_size = 25
+		not_with_stimm_supply = false
+		number_of_profiles_to_cycle = 5
+		only_with_chemical_dependency = true
+		out_of_combat_timeout = 5
+		profiles = [
+			{
+				combat_duration = 5
+				only_with_chemical_dependency = true
+				out_of_combat_timeout = 5
+				stim_trigger_mode = "always_stim"
+			}
+			[
+			]
+			[
+			]
+			[
+			]
+			[
+			]
+		]
+		rager_detection_range = 5
+		show_hud_icon = true
+		show_settings_on_switch = false
+		stim_trigger_mode = "always_stim"
+		toggle_hotkey = [
+			"numpad /"
+		]
+		trapper_detection_range = 15
+	}

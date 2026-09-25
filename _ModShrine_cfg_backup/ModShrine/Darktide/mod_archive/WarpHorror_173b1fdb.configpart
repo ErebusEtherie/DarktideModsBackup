@@ -1,0 +1,17 @@
+{
+		auto_gaze_enable = false
+		auto_quell_duration = 0.5
+		auto_quell_enable = true
+		auto_quell_threshold = 0.96
+		auto_vent_enable = true
+		debounce_enter_percentage = 0.96
+		debounce_exit_time = 0.5
+		peril_threshold = 0.99
+		prevent_psyker_explosion_enable = true
+		venting_shriek_explosion_threshold = 0.98
+		warp_siphon_auto_quell_fallback = true
+		warp_siphon_integration_enable = true
+		warp_siphon_min_souls = 5
+		warp_siphon_peril_threshold = 0.95
+		warp_unbound_bug_fix_enable = false
+	}

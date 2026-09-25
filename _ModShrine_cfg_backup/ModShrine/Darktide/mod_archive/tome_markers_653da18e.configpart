@@ -1,0 +1,14 @@
+{
+		alpha = 1
+		grim_colour_B = 0
+		grim_colour_G = 252
+		grim_colour_R = 150
+		keep_on_screen = true
+		max_distance = 30
+		max_size = 1
+		min_size = 0.4
+		require_line_of_sight = false
+		script_colour_B = 0
+		script_colour_G = 255
+		script_colour_R = 255
+	}

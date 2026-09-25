@@ -1,0 +1,5 @@
+Mod: TraversalAssist
+LastSeen: 20260824_120913
+Hash: 896840f5
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TraversalAssist_42a4b210.configpart

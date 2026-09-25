@@ -1,0 +1,14 @@
+{
+		conditional_colors = false
+		show_others = true
+		show_self = false
+		tls_end_view = true
+		tls_group_finder = true
+		tls_inspect_player = true
+		tls_inventory = true
+		tls_lobby = true
+		tls_nameplate = true
+		tls_social_menu = true
+		tls_team_panel = true
+		win_bars = false
+	}

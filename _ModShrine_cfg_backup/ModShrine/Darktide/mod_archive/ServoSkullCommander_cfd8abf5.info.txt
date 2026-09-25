@@ -1,0 +1,5 @@
+Mod: ServoSkullCommander
+LastSeen: 20260824_120913
+Hash: b88669b1
+Settings: 60
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoSkullCommander_cfd8abf5.configpart

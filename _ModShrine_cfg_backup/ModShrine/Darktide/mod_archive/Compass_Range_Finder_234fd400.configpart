@@ -1,0 +1,7 @@
+{
+		distance_angle_window_degrees = 20
+		distance_font_size = 22
+		distance_horizontal_position = 0.5
+		distance_vertical_position = 0.12
+		show_closest_unmarked_opportunity = true
+	}

@@ -1,0 +1,5 @@
+Mod: who_are_you
+LastSeen: 20260824_120913
+Hash: 34fa494a
+Settings: 58
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\who_are_you_f846eea6.configpart

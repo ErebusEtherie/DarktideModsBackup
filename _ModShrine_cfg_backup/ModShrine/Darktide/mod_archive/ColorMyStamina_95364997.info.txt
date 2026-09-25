@@ -1,0 +1,5 @@
+Mod: ColorMyStamina
+LastSeen: 20260824_120913
+Hash: 7270cf1f
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ColorMyStamina_95364997.configpart

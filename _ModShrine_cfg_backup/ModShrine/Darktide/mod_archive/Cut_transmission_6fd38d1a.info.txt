@@ -1,0 +1,5 @@
+Mod: Cut_transmission
+LastSeen: 20260824_120913
+Hash: 2730c44f
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Cut_transmission_6fd38d1a.configpart

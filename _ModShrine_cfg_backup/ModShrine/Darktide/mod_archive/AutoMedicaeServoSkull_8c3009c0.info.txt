@@ -1,0 +1,5 @@
+Mod: AutoMedicaeServoSkull
+LastSeen: 20260824_120913
+Hash: fda5ef0e
+Settings: 24
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoMedicaeServoSkull_8c3009c0.configpart

@@ -1,0 +1,5 @@
+Mod: status_colours
+LastSeen: 20260824_120913
+Hash: e5a70109
+Settings: 33
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\status_colours_4445178f.configpart

@@ -1,0 +1,5 @@
+Mod: ItemSorting
+LastSeen: 20260824_120913
+Hash: c693cc17
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ItemSorting_a00056da.configpart

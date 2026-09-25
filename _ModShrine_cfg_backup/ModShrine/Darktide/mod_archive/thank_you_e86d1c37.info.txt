@@ -1,0 +1,5 @@
+Mod: thank_you
+LastSeen: 20260824_120913
+Hash: 0585b60f
+Settings: 28
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\thank_you_e86d1c37.configpart

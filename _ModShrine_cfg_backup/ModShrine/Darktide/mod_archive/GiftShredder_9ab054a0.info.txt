@@ -1,0 +1,5 @@
+Mod: GiftShredder
+LastSeen: 20260824_120913
+Hash: 9bdf0d43
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GiftShredder_9ab054a0.configpart

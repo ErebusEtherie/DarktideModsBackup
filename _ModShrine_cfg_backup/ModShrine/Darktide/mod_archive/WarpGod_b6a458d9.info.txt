@@ -1,0 +1,5 @@
+Mod: WarpGod
+LastSeen: 20260830_000901
+Hash: 856cbadb
+Settings: 10
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpGod_b6a458d9.configpart

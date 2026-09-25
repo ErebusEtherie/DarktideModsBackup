@@ -1,0 +1,5 @@
+Mod: KeepYourHead
+LastSeen: 20260829_000354
+Hash: dd54e962
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\KeepYourHead_1f5e342b.configpart

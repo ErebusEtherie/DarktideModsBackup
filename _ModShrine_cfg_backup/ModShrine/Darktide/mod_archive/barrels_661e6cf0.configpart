@@ -1,0 +1,5 @@
+{
+		report_mode = "chat"
+		show_damage = true
+		show_skulls = true
+	}

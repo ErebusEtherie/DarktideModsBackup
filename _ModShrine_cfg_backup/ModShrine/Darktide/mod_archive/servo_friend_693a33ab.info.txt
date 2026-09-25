@@ -1,0 +1,5 @@
+Mod: servo_friend
+LastSeen: 20260824_120913
+Hash: 2f8a8d33
+Settings: 36
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\servo_friend_693a33ab.configpart

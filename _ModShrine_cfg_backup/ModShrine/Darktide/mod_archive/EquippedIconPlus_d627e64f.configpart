@@ -1,0 +1,8 @@
+{
+		opt_active_b = 50
+		opt_active_g = 245
+		opt_active_r = 50
+		opt_inactive_b = 20
+		opt_inactive_g = 180
+		opt_inactive_r = 230
+	}

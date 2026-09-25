@@ -1,0 +1,5 @@
+Mod: GauntletTrajectory
+LastSeen: 20260824_120913
+Hash: defd440b
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GauntletTrajectory_a9ee2e10.configpart

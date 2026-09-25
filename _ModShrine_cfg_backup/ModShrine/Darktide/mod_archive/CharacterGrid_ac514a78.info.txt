@@ -1,0 +1,5 @@
+Mod: CharacterGrid
+LastSeen: 20260824_120913
+Hash: b3fcff32
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CharacterGrid_ac514a78.configpart

@@ -1,0 +1,4 @@
+{
+		enable_ration_mod = false
+		ration_action = "pickup"
+	}

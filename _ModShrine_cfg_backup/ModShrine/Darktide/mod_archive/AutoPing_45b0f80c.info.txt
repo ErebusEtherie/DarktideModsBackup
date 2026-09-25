@@ -1,0 +1,5 @@
+Mod: AutoPing
+LastSeen: 20260824_120913
+Hash: c90ae294
+Settings: 103
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoPing_45b0f80c.configpart

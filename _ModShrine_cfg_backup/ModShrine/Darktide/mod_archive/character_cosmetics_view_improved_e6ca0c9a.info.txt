@@ -1,0 +1,5 @@
+Mod: character_cosmetics_view_improved
+LastSeen: 20260824_120913
+Hash: 188a402c
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\character_cosmetics_view_improved_e6ca0c9a.configpart

@@ -1,0 +1,5 @@
+Mod: GoToMastery
+LastSeen: 20260920_191842
+Hash: 990a6a73
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GoToMastery_3e6cc243.configpart

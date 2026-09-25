@@ -1,0 +1,16 @@
+{
+		ads_sway_scale = 75
+		apply_preset_hotkey = [
+		]
+		camera_recoil_scale = 65
+		debug_mode = false
+		dump_debug_hotkey = [
+		]
+		echo_runtime_values = false
+		hipfire_sway_scale = 85
+		preset_mode = "balanced"
+		recoil_blend_speed = 70
+		reduce_camera_shake = true
+		reduce_screen_bob = true
+		weapon_recoil_scale = 70
+	}

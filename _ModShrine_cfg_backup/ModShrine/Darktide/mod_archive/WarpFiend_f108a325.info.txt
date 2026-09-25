@@ -1,0 +1,5 @@
+Mod: WarpFiend
+LastSeen: 20260828_185911
+Hash: 85721dac
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpFiend_f108a325.configpart

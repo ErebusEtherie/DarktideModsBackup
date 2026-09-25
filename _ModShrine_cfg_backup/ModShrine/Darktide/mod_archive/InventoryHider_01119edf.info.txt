@@ -1,0 +1,5 @@
+Mod: InventoryHider
+LastSeen: 20260824_120913
+Hash: 0138247d
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InventoryHider_01119edf.configpart

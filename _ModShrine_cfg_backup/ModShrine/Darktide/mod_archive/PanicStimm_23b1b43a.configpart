@@ -1,0 +1,7 @@
+{
+		after_inject = "PREVIOUS"
+		autostimm_held_delay = 0.3
+		autostimm_hold_behavior = -1
+		key_autostimm = [
+		]
+	}

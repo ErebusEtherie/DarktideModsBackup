@@ -1,0 +1,5 @@
+Mod: NumericUI
+LastSeen: 20260824_120913
+Hash: 39842d6b
+Settings: 45
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NumericUI_b41a7b76.configpart

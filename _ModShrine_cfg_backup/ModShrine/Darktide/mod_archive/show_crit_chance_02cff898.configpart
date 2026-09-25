@@ -1,0 +1,13 @@
+{
+		crit_chance_indicator_B = 70
+		crit_chance_indicator_G = 100
+		crit_chance_indicator_R = 255
+		crit_chance_indicator_horizontal_offset = 0
+		crit_chance_indicator_icon = 4
+		crit_chance_indicator_opacity = 140
+		crit_chance_indicator_vertical_offset = 20
+		font_size = 15
+		font_type = "proxima_nova_bold"
+		only_in_training_grounds = false
+		show_floating_point = true
+	}

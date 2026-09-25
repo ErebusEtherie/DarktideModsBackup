@@ -1,0 +1,5 @@
+Mod: ovenproof_scoreboard_plugin
+LastSeen: 20260824_120913
+Hash: 29f7c867
+Settings: 31
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ovenproof_scoreboard_plugin_8470ce74.configpart

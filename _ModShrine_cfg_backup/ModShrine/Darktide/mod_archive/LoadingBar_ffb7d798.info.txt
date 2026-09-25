@@ -1,0 +1,5 @@
+Mod: LoadingBar
+LastSeen: 20260921_104440
+Hash: e33390ae
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LoadingBar_ffb7d798.configpart

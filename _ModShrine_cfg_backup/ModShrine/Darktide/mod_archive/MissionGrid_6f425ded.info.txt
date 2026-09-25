@@ -1,0 +1,5 @@
+Mod: MissionGrid
+LastSeen: 20260824_120913
+Hash: 6e28a784
+Settings: 12
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MissionGrid_6f425ded.configpart

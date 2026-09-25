@@ -1,0 +1,5 @@
+Mod: A la Mode
+LastSeen: 20260824_120913
+Hash: 3d287022
+Settings: 77
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\A_la_Mode_fbd4b978.configpart

@@ -1,0 +1,11 @@
+{
+		disable_for_range = false
+		disable_for_staff = false
+		disable_when_charge = false
+		hold_to_walk = [
+		]
+		toggle_sprint = [
+			"left shift"
+		]
+		walk_speed = 0.5
+	}

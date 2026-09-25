@@ -1,0 +1,5 @@
+Mod: ScoreboardTagCounter
+LastSeen: 20260824_120913
+Hash: 93ccefaa
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScoreboardTagCounter_31e110c5.configpart

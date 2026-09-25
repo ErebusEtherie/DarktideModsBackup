@@ -1,0 +1,19 @@
+{
+		reset = ""
+		syringe_ability_boost_pocketable_blue = 12
+		syringe_ability_boost_pocketable_decal = 4
+		syringe_ability_boost_pocketable_green = 127
+		syringe_ability_boost_pocketable_red = 229
+		syringe_corruption_pocketable_blue = 25
+		syringe_corruption_pocketable_decal = 1
+		syringe_corruption_pocketable_green = 204
+		syringe_corruption_pocketable_red = 38
+		syringe_power_boost_pocketable_blue = 25
+		syringe_power_boost_pocketable_decal = 3
+		syringe_power_boost_pocketable_green = 51
+		syringe_power_boost_pocketable_red = 229
+		syringe_speed_boost_pocketable_blue = 191
+		syringe_speed_boost_pocketable_decal = 2
+		syringe_speed_boost_pocketable_green = 63
+		syringe_speed_boost_pocketable_red = 0
+	}

@@ -1,0 +1,5 @@
+Mod: ExpeditionsMissionGrid
+LastSeen: 20260824_120913
+Hash: 40acac2a
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ExpeditionsMissionGrid_abae3f19.configpart

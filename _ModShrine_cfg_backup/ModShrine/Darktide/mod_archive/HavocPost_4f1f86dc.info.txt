@@ -1,0 +1,5 @@
+Mod: HavocPost
+LastSeen: 20260824_120913
+Hash: d9c930d2
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HavocPost_4f1f86dc.configpart

@@ -1,0 +1,5 @@
+Mod: FilterTrash
+LastSeen: 20260824_120913
+Hash: 035ac02b
+Settings: 84
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FilterTrash_5a1d020d.configpart

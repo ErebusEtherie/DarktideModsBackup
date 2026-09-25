@@ -1,0 +1,5 @@
+Mod: valkyrie_dog
+LastSeen: 20260824_120913
+Hash: 7c019376
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\valkyrie_dog_c43cc385.configpart

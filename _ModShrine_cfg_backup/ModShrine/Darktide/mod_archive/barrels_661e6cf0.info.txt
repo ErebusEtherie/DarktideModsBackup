@@ -1,0 +1,5 @@
+Mod: barrels
+LastSeen: 20260824_120913
+Hash: 2a8da404
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\barrels_661e6cf0.configpart

@@ -1,0 +1,5 @@
+Mod: WarpHorror
+LastSeen: 20260828_125304
+Hash: d0b6d58f
+Settings: 15
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpHorror_173b1fdb.configpart

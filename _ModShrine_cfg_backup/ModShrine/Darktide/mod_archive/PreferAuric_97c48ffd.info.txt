@@ -1,0 +1,5 @@
+Mod: PreferAuric
+LastSeen: 20260824_120913
+Hash: 9c09020f
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PreferAuric_97c48ffd.configpart

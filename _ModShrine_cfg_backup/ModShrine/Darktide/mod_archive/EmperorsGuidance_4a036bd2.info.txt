@@ -1,0 +1,5 @@
+Mod: EmperorsGuidance
+LastSeen: 20260824_120913
+Hash: 86e65e60
+Settings: 70
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\EmperorsGuidance_4a036bd2.configpart

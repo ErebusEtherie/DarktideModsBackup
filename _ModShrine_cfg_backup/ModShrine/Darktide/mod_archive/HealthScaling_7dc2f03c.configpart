@@ -1,0 +1,10 @@
+{
+		animationSpeed = 2.5
+		healthScale = 1
+		logScale = 5
+		logScaling = false
+		moveBuffs = true
+		moveCoherency = true
+		toughnessAnimation = false
+		toughnessScale = 1
+	}

@@ -1,0 +1,5 @@
+Mod: clear_smoke
+LastSeen: 20260824_120913
+Hash: 96916ca2
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\clear_smoke_da2b27ea.configpart

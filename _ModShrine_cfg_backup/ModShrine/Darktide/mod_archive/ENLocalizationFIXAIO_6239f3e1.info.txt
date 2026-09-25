@@ -1,0 +1,5 @@
+Mod: ENLocalizationFIXAIO
+LastSeen: 20260824_120913
+Hash: 7ea5f823
+Settings: 44
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ENLocalizationFIXAIO_6239f3e1.configpart

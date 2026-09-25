@@ -1,0 +1,5 @@
+Mod: Alfs_DMF_Extensions
+LastSeen: 20260903_213148
+Hash: a2060365
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Alfs_DMF_Extensions_d4c96d70.configpart

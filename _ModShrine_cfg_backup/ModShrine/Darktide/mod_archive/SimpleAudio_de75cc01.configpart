@@ -1,0 +1,8 @@
+{
+		log_silenced = false
+		log_to_chat = false
+		log_wwise = false
+		log_wwise_common = false
+		log_wwise_ui = false
+		log_wwise_verbose = false
+	}

@@ -1,0 +1,5 @@
+Mod: TrueSoloQoL
+LastSeen: 20260824_120913
+Hash: e26eda82
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TrueSoloQoL_383038ae.configpart

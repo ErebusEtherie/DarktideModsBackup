@@ -1,0 +1,5 @@
+Mod: better_hud_info_view
+LastSeen: 20260824_120913
+Hash: ba1afc60
+Settings: 24
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\better_hud_info_view_ba3c1610.configpart

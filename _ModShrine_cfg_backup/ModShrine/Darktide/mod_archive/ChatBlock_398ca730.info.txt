@@ -1,0 +1,5 @@
+Mod: ChatBlock
+LastSeen: 20260920_193134
+Hash: fa9ff3fd
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ChatBlock_398ca730.configpart

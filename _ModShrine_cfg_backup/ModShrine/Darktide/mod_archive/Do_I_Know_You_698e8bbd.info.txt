@@ -1,0 +1,5 @@
+Mod: Do I Know You
+LastSeen: 20260824_120913
+Hash: dd1378a7
+Settings: 12
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Do_I_Know_You_698e8bbd.configpart

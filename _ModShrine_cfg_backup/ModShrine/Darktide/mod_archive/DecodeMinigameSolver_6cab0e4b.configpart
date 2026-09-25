@@ -1,0 +1,5 @@
+{
+		enable_mod = true
+		interact_cooldown = 80
+		target_precision = 4
+	}

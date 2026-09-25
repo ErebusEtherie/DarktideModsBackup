@@ -1,0 +1,5 @@
+Mod: BackstabHitboxDisplay
+LastSeen: 20260824_120913
+Hash: 88638451
+Settings: 27
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BackstabHitboxDisplay_51f893c4.configpart

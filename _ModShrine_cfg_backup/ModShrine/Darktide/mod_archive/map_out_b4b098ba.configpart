@@ -1,0 +1,9 @@
+{
+		hold_mode_keys = [
+		]
+		stow_map_key = [
+		]
+		stow_map_key_alt = [
+		]
+		wheel_input = false
+	}

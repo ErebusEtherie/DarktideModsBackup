@@ -1,0 +1,8 @@
+{
+		enable_mod = true
+		highlight_next_salvage = true
+		last_sanctuary_warning = true
+		show_counter = true
+		show_distance_to_next_salvage = true
+		show_total_as_well = false
+	}

@@ -1,0 +1,5 @@
+Mod: Havoc Auspex
+LastSeen: 20260824_120913
+Hash: 4f7c03e7
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Havoc_Auspex_09fcc2cc.configpart

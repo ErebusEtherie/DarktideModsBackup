@@ -1,0 +1,5 @@
+{
+		cheaper_fire = true
+		max_impact_fx_per_frame = 5
+		simpler_blood_decals = true
+	}

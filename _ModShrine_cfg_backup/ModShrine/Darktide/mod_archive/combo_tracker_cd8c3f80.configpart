@@ -1,0 +1,23 @@
+{
+		combo_tracker_widget_active_B = 83
+		combo_tracker_widget_active_G = 165
+		combo_tracker_widget_active_R = 90
+		combo_tracker_widget_active_opacity = 200
+		combo_tracker_widget_default_B = 64
+		combo_tracker_widget_default_G = 64
+		combo_tracker_widget_default_R = 64
+		combo_tracker_widget_default_opacity = 200
+		combo_tracker_widget_fade_inout_speed = 6
+		combo_tracker_widget_frame_B = 153
+		combo_tracker_widget_frame_G = 191
+		combo_tracker_widget_frame_R = 169
+		combo_tracker_widget_frame_opacity = 255
+		combo_tracker_widget_horizontal_offset = 0
+		combo_tracker_widget_next_B = 110
+		combo_tracker_widget_next_G = 242
+		combo_tracker_widget_next_R = 245
+		combo_tracker_widget_next_opacity = 200
+		combo_tracker_widget_only_in_training_grounds = true
+		combo_tracker_widget_show_next_attacks = true
+		combo_tracker_widget_vertical_offset = 0
+	}

@@ -1,0 +1,71 @@
+{
+		_last_mission_id = "a4060663-b63c-41f2-b212-3b211b556bdf"
+		_saved_mission = [
+			{
+				display_name = "Hab Dreyko · Investigation · Malice · Maelstrom Mission C-I-VI"
+				expired = true
+				id = "a6eec814-4ac4-405a-9454-1894bd448ada"
+				start = 1741430760
+			}
+			{
+				display_name = "Rolling Steel · Operations · Auric Level · Damnation · Hi-Intensity Engagement Zone"
+				id = "6ba418e9-75df-4db2-a4f9-7cd743bcd691"
+				start = 1741621260
+			}
+			{
+				display_name = "Ascension Riser 31 · Strike · Auric Level · Damnation · Maelstrom Mission I-IX-E-F"
+				id = "802084a1-ea93-4e93-aa9e-a090c2b58740"
+				start = 1741628340
+			}
+			{
+				display_name = "Rolling Steel · Operations · Auric Level · Heresy · Hi-Intensity Shock Troop Gauntlet"
+				id = "ac057828-6959-409b-9bf9-510e7fe964d8"
+				start = 1741759260
+			}
+			{
+				display_name = "Dark Communion · Investigation · {#color(255,84,0)}Heresy{#reset()} · Dark Rituals · Seize Grimoires"
+				id = "351ca76f-4fda-4821-94af-cdd3b8e276f9"
+				start = 1748291460
+			}
+			{
+				display_name = "Chasm Station HL-16-11 · Assassination · {#color(255,84,0)}Heresy{#reset()} · Dark Rituals · Recover Scriptures"
+				id = "bfc76fd2-9fdc-47c3-8aa2-4ec38e56ee30"
+				start = 1748462460
+			}
+			{
+				display_name = "Chasm Logistratum · Raid · Auric · Maelstrom Mission C-I-VI"
+				id = "b9a3ad7b-fc4e-4c77-9910-79359338c8ce"
+				start = 1761730980
+			}
+			{
+				display_name = "Warren 6-19 · Disruption · Auric · Maelstrom Mission I-E"
+				id = "e28ea2df-f150-4a88-9465-1c65b76945d2"
+				start = 1761770580
+			}
+			{
+				display_name = "Relay Station TRS-150 · Disruption · {#color(255,215,0)}Auric{#reset()} · Maelstrom Mission I-E-F"
+				id = "1cd6c6be-4d4b-4c50-be4e-f2a1a15faea7"
+				start = 1762272780
+			}
+			{
+				display_name = "Hab Dreyko · Investigation · {#color(255,215,0)}Auric{#reset()} · Maelstrom Mission I-III"
+				id = "e4e4e52c-7df0-4a02-bcb4-4826fb07f76e"
+				start = 1762373580
+			}
+			{
+				display_name = "Relay Station TRS-150 · Disruption · {#color(255,215,0)}Auric{#reset()} · Maelstrom Mission I-E"
+				id = "44c9e88d-f0ad-42c1-bfa0-c04079f8e5dd"
+				start = 1762719180
+			}
+			{
+				display_name = "Mercantile HL-70-04 · Raid · {#color(255,215,0)}Auric{#reset()} · Hi-Intensity Shock Troop Gauntlet"
+				id = "01cf1651-b959-4c62-8a06-c9f0f455f5d6"
+				start = 1764523020
+			}
+			{
+				display_name = "Dark Communion · Investigation · {#color(255,215,0)}Auric{#reset()} · Maelstrom Mission B-VIII-V-F"
+				id = "37a58753-1ec4-4711-a3e6-6291239a67ea"
+				start = 1768857180
+			}
+		]
+	}

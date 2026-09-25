@@ -1,0 +1,5 @@
+Mod: helbore_passive_charge
+LastSeen: 20260824_120913
+Hash: 37823913
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\helbore_passive_charge_b0860a89.configpart

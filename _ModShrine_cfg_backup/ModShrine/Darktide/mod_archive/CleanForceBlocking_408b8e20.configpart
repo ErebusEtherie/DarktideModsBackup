@@ -1,0 +1,6 @@
+{
+		remove_blocking_effect = true
+		remove_blocking_sound = true
+		remove_push_attack_effect = true
+		remove_pushing_effect = true
+	}

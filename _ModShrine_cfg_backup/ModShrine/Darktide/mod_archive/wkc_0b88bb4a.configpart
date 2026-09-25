@@ -1,0 +1,2410 @@
+{
+		stats_data = {
+			blessing_deny_migration_done = true
+			bomber_pin_split_done = true
+			class_counter_rebuild_done = true
+			dot_deny_migration_done = true
+			instances = {
+				"4383fe9c-d939-4c2c-a14f-a14af96a408c" = {
+					breeds = {
+						chaos_daemonhost = {
+							damage = 10394
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 9815
+							kills = 9
+						}
+						chaos_newly_infected = {
+							damage = 47596
+							kills = 155
+						}
+						chaos_ogryn_bulwark = {
+							damage = 9971
+							kills = 4
+						}
+						chaos_ogryn_executor = {
+							damage = 26939
+							kills = 5
+						}
+						chaos_ogryn_gunner = {
+							damage = 4806
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 37246
+							kills = 112
+						}
+						chaos_poxwalker_bomber = {
+							damage = 1237
+							kills = 0
+						}
+						chaos_spawn = {
+							damage = 12904
+							kills = 0
+						}
+						corruptor_body = {
+							damage = 2514
+							kills = 0
+						}
+						corruptor_pustule = {
+							damage = 900
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 28609
+							kills = 82
+						}
+						cultist_berzerker = {
+							damage = 28657
+							kills = 21
+						}
+						cultist_flamer = {
+							damage = 2912
+							kills = 0
+						}
+						cultist_grenadier = {
+							damage = 1485
+							kills = 2
+						}
+						cultist_gunner = {
+							damage = 6802
+							kills = 6
+						}
+						cultist_melee = {
+							damage = 44707
+							kills = 74
+						}
+						cultist_mutant = {
+							damage = 28429
+							kills = 7
+						}
+						cultist_shocktrooper = {
+							damage = 11538
+							kills = 14
+						}
+						cultist_vanguard = {
+							damage = 30936
+							kills = 26
+						}
+						hazard_prop = {
+							damage = 1494
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 4458
+							kills = 9
+						}
+						renegade_berzerker = {
+							damage = 12082
+							kills = 5
+						}
+						renegade_captain = {
+							damage = 8435
+							kills = 0
+						}
+						renegade_executor = {
+							damage = 5213
+							kills = 2
+						}
+						renegade_flamer = {
+							damage = 2419
+							kills = 1
+						}
+						renegade_gunner = {
+							damage = 722
+							kills = 2
+						}
+						renegade_melee = {
+							damage = 10610
+							kills = 16
+						}
+						renegade_netgunner = {
+							damage = 2124
+							kills = 4
+						}
+						renegade_plasma_gunner = {
+							damage = 1793
+							kills = 1
+						}
+						renegade_rifleman = {
+							damage = 1657
+							kills = 2
+						}
+						renegade_shocktrooper = {
+							damage = 4223
+							kills = 5
+						}
+						renegade_vanguard = {
+							damage = 7759
+							kills = 6
+						}
+					}
+					crit_kills = 264
+					damage = 411386
+					damage_type_kills = {
+						metal_slashing_medium = 556
+						power_sword_p3_heavy = 1
+						power_sword_p3_light = 7
+					}
+					display_family = "Mechanicus Power Sword"
+					display_mark = "Mk VI"
+					display_pattern = "Branx"
+					dot_kills = 1
+					elite_kills = 65
+					kills = 570
+					label = "Mechanicus Power Sword Branx Mk VI"
+					last_honorific_threshold = 450
+					melee_kills = 0
+					missions_played = 2
+					missions_won = 1
+					parry_kills = 0
+					rating = 380
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 27
+					special_active_kills = 8
+					special_kills = 23
+					template = "powersword_p3_m1"
+					weakspot_kills = 372
+				}
+				"6eb9269e-a386-4f4a-bfcb-6a1a3e93b901" = {
+					breeds = {
+						chaos_armored_hound = {
+							damage = 26788
+							kills = 13
+						}
+						chaos_armored_infected = {
+							damage = 22118
+							kills = 52
+						}
+						chaos_beast_of_nurgle = {
+							damage = 78316
+							kills = 3
+						}
+						chaos_daemonhost = {
+							damage = 11316
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 184814
+							kills = 119
+						}
+						chaos_hound_mutator = {
+							damage = 9546
+							kills = 84
+						}
+						chaos_lesser_mutated_poxwalker = {
+							damage = 23983
+							kills = 84
+						}
+						chaos_mutated_poxwalker = {
+							damage = 62324
+							kills = 153
+						}
+						chaos_newly_infected = {
+							damage = 830721
+							kills = 4277
+						}
+						chaos_ogryn_bulwark = {
+							damage = 88949
+							kills = 23
+						}
+						chaos_ogryn_executor = {
+							damage = 158186
+							kills = 27
+						}
+						chaos_ogryn_gunner = {
+							damage = 183998
+							kills = 39
+						}
+						chaos_ogryn_houndmaster = {
+							damage = 54621
+							kills = 0
+						}
+						chaos_plague_ogryn = {
+							damage = 51654
+							kills = 1
+						}
+						chaos_poxwalker = {
+							damage = 997998
+							kills = 3910
+						}
+						chaos_poxwalker_bomber = {
+							damage = 122571
+							kills = 71
+						}
+						chaos_spawn = {
+							damage = 24406
+							kills = 1
+						}
+						corruptor_body = {
+							damage = 497
+							kills = 0
+						}
+						corruptor_pustule = {
+							damage = 800
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 193112
+							kills = 642
+						}
+						cultist_berzerker = {
+							damage = 223440
+							kills = 103
+						}
+						cultist_flamer = {
+							damage = 47434
+							kills = 28
+						}
+						cultist_grenadier = {
+							damage = 31181
+							kills = 32
+						}
+						cultist_gunner = {
+							damage = 178338
+							kills = 149
+						}
+						cultist_melee = {
+							damage = 237507
+							kills = 382
+						}
+						cultist_mutant = {
+							damage = 526472
+							kills = 120
+						}
+						cultist_mutant_mutator = {
+							damage = 30102
+							kills = 16
+						}
+						cultist_shocktrooper = {
+							damage = 116541
+							kills = 147
+						}
+						cultist_vanguard = {
+							damage = 173812
+							kills = 127
+						}
+						druglab_tank = {
+							damage = 2181
+							kills = 0
+						}
+						druglab_tank_shield = {
+							damage = 1803
+							kills = 0
+						}
+						filtration_tank = {
+							damage = 4071
+							kills = 0
+						}
+						hazard_prop = {
+							damage = 84489
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 11582
+							kills = 0
+						}
+						ice_chunk = {
+							damage = 2793
+							kills = 0
+						}
+						icicle = {
+							damage = 512
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 186736
+							kills = 483
+						}
+						renegade_berzerker = {
+							damage = 151001
+							kills = 66
+						}
+						renegade_captain = {
+							damage = 31565
+							kills = 1
+						}
+						renegade_executor = {
+							damage = 359113
+							kills = 120
+						}
+						renegade_flamer = {
+							damage = 84000
+							kills = 51
+						}
+						renegade_grenadier = {
+							damage = 39597
+							kills = 44
+						}
+						renegade_gunner = {
+							damage = 146085
+							kills = 103
+						}
+						renegade_melee = {
+							damage = 416688
+							kills = 589
+						}
+						renegade_netgunner = {
+							damage = 117847
+							kills = 118
+						}
+						renegade_plasma_gunner = {
+							damage = 78952
+							kills = 35
+						}
+						renegade_rifleman = {
+							damage = 204289
+							kills = 659
+						}
+						renegade_shocktrooper = {
+							damage = 256667
+							kills = 203
+						}
+						renegade_sniper = {
+							damage = 36683
+							kills = 81
+						}
+						renegade_twin_captain = {
+							damage = 10001
+							kills = 0
+						}
+						renegade_twin_captain_two = {
+							damage = 9606
+							kills = 0
+						}
+						renegade_vanguard = {
+							damage = 198121
+							kills = 171
+						}
+					}
+					crit_kills = 8512
+					damage = 7125927
+					damage_type_kills = {
+						blunt_heavy = 2
+						blunt_light = 2
+						electrocution = 8
+						warpfire = 4618
+					}
+					display_family = "Electrokinetic Force Staff"
+					display_mark = "Mk VI"
+					display_pattern = "Nomanus"
+					dot_kills = 3858
+					elite_kills = 1015
+					havoc = {
+						contaminated_stimms = 145
+						final_toll = 94
+						rampaging = 44
+						rotten_armor = 8
+					}
+					havoc_kills = 1816
+					havoc_missions_played = 2
+					havoc_missions_won = 2
+					kills = 13327
+					label = "Electrokinetic Force Staff Nomanus Mk VI"
+					last_honorific_threshold = 10000
+					melee_kills = 0
+					missions_played = 15
+					missions_won = 13
+					parry_kills = 0
+					rating = 380
+					shots_fired = 41471
+					shots_hit = 14972
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 777
+					template = "forcestaff_p3_m1"
+					warpshock_slash_kills = 94
+					weakspot_kills = 1769
+				}
+				"74caba87-7cb7-481b-b10e-1de0cb7ced18" = {
+					breeds = {
+						chaos_beast_of_nurgle = {
+							damage = 14289
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 3452
+							kills = 1
+						}
+						chaos_lesser_mutated_poxwalker = {
+							damage = 1186
+							kills = 3
+						}
+						chaos_mutated_poxwalker = {
+							damage = 134
+							kills = 1
+						}
+						chaos_newly_infected = {
+							damage = 52344
+							kills = 179
+						}
+						chaos_ogryn_bulwark = {
+							damage = 3027
+							kills = 0
+						}
+						chaos_ogryn_executor = {
+							damage = 3591
+							kills = 1
+						}
+						chaos_ogryn_gunner = {
+							damage = 2548
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 27384
+							kills = 69
+						}
+						chaos_poxwalker_bomber = {
+							damage = 8662
+							kills = 3
+						}
+						cultist_assault = {
+							damage = 26716
+							kills = 49
+						}
+						cultist_berzerker = {
+							damage = 22337
+							kills = 11
+						}
+						cultist_flamer = {
+							damage = 7889
+							kills = 5
+						}
+						cultist_grenadier = {
+							damage = 4580
+							kills = 3
+						}
+						cultist_gunner = {
+							damage = 23902
+							kills = 15
+						}
+						cultist_melee = {
+							damage = 31753
+							kills = 35
+						}
+						cultist_mutant = {
+							damage = 14286
+							kills = 3
+						}
+						cultist_shocktrooper = {
+							damage = 20001
+							kills = 19
+						}
+						cultist_vanguard = {
+							damage = 27421
+							kills = 17
+						}
+						hazard_prop = {
+							damage = 4005
+							kills = 0
+						}
+						renegade_netgunner = {
+							damage = 6802
+							kills = 7
+						}
+						renegade_sniper = {
+							damage = 3937
+							kills = 7
+						}
+					}
+					crit_kills = 384
+					damage = 310246
+					damage_type_kills = {
+						warpfire = 17
+					}
+					display_family = "Electrokinetic Force Staff"
+					display_mark = "Mk VI"
+					display_pattern = "Nomanus"
+					dot_kills = 8
+					elite_kills = 46
+					kills = 428
+					last_honorific_threshold = 250
+					melee_kills = 0
+					missions_played = 0
+					missions_won = 0
+					parry_kills = 0
+					rating = 380
+					shots_fired = 1620
+					shots_hit = 604
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 29
+					template = "forcestaff_p3_m1"
+					weakspot_kills = 95
+				}
+				"e5ed0115-494c-47d0-a42e-bca939d55deb" = {
+					breeds = {
+						chaos_armored_hound = {
+							damage = 3851
+							kills = 3
+						}
+						chaos_armored_infected = {
+							damage = 10026
+							kills = 16
+						}
+						chaos_beast_of_nurgle = {
+							damage = 24823
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 14593
+							kills = 11
+						}
+						chaos_hound_mutator = {
+							damage = 2494
+							kills = 7
+						}
+						chaos_lesser_mutated_poxwalker = {
+							damage = 4579
+							kills = 11
+						}
+						chaos_mutated_poxwalker = {
+							damage = 20597
+							kills = 50
+						}
+						chaos_newly_infected = {
+							damage = 240607
+							kills = 680
+						}
+						chaos_ogryn_bulwark = {
+							damage = 20567
+							kills = 4
+						}
+						chaos_ogryn_executor = {
+							damage = 31562
+							kills = 2
+						}
+						chaos_ogryn_gunner = {
+							damage = 6612
+							kills = 2
+						}
+						chaos_ogryn_houndmaster = {
+							damage = 46128
+							kills = 1
+						}
+						chaos_plague_ogryn = {
+							damage = 1836
+							kills = 1
+						}
+						chaos_poxwalker = {
+							damage = 201519
+							kills = 498
+						}
+						chaos_poxwalker_bomber = {
+							damage = 4547
+							kills = 8
+						}
+						chaos_spawn = {
+							damage = 17806
+							kills = 1
+						}
+						corruptor_pustule = {
+							damage = 700
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 23018
+							kills = 37
+						}
+						cultist_berzerker = {
+							damage = 47108
+							kills = 25
+						}
+						cultist_flamer = {
+							damage = 2202
+							kills = 1
+						}
+						cultist_grenadier = {
+							damage = 232
+							kills = 0
+						}
+						cultist_gunner = {
+							damage = 14198
+							kills = 9
+						}
+						cultist_melee = {
+							damage = 48431
+							kills = 58
+						}
+						cultist_mutant = {
+							damage = 54976
+							kills = 19
+						}
+						cultist_mutant_mutator = {
+							damage = 4095
+							kills = 2
+						}
+						cultist_shocktrooper = {
+							damage = 6201
+							kills = 1
+						}
+						cultist_vanguard = {
+							damage = 29284
+							kills = 19
+						}
+						filtration_tank = {
+							damage = 218
+							kills = 0
+						}
+						hazard_prop = {
+							damage = 11465
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 344
+							kills = 0
+						}
+						ice_chunk = {
+							damage = 1154
+							kills = 0
+						}
+						icicle = {
+							damage = 2478
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 20402
+							kills = 26
+						}
+						renegade_berzerker = {
+							damage = 12998
+							kills = 3
+						}
+						renegade_captain = {
+							damage = 17380
+							kills = 2
+						}
+						renegade_executor = {
+							damage = 27729
+							kills = 3
+						}
+						renegade_flamer = {
+							damage = 4504
+							kills = 3
+						}
+						renegade_grenadier = {
+							damage = 2656
+							kills = 2
+						}
+						renegade_gunner = {
+							damage = 4433
+							kills = 1
+						}
+						renegade_melee = {
+							damage = 57908
+							kills = 77
+						}
+						renegade_netgunner = {
+							damage = 3331
+							kills = 4
+						}
+						renegade_plasma_gunner = {
+							damage = 1385
+							kills = 0
+						}
+						renegade_rifleman = {
+							damage = 20619
+							kills = 31
+						}
+						renegade_shocktrooper = {
+							damage = 15182
+							kills = 9
+						}
+						renegade_sniper = {
+							damage = 1629
+							kills = 2
+						}
+						renegade_twin_captain = {
+							damage = 189
+							kills = 0
+						}
+						renegade_twin_captain_two = {
+							damage = 287
+							kills = 0
+						}
+						renegade_vanguard = {
+							damage = 29339
+							kills = 14
+						}
+					}
+					crit_kills = 645
+					damage = 1118222
+					damage_type_kills = {
+						electrocution = 2
+						force_sword_cleave = 230
+						metal_slashing_heavy = 119
+						metal_slashing_light = 570
+						warp = 8
+						warpfire = 334
+					}
+					display_family = "Blaze Force Greatsword"
+					display_mark = "Mk VI"
+					display_pattern = "Covenant"
+					dot_kills = 336
+					elite_kills = 59
+					havoc = {
+						contaminated_stimms = 7
+						final_toll = 2
+						rampaging = 1
+					}
+					havoc_kills = 81
+					havoc_missions_played = 2
+					havoc_missions_won = 2
+					kills = 1643
+					label = "Blaze Force Greatsword Covenant Mk VI"
+					last_honorific_threshold = 1350
+					melee_kills = 0
+					missions_played = 15
+					missions_won = 13
+					parry_kills = 0
+					rating = 380
+					shots_fired = 36
+					shots_hit = 0
+					soulblaze_kills = 220
+					special_active_hits = 359
+					special_active_kills = 264
+					special_kills = 62
+					template = "forcesword_2h_p1_m1"
+					warpshock_slash_kills = 354
+					weakspot_kills = 484
+				}
+				"fc6b45b1-2628-47ae-8a6d-016621aad40f" = {
+					breeds = {
+						chaos_beast_of_nurgle = {
+							damage = 39495
+							kills = 1
+						}
+						chaos_daemonhost = {
+							damage = 2610
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 2261
+							kills = 1
+						}
+						chaos_newly_infected = {
+							damage = 1199
+							kills = 4
+						}
+						chaos_ogryn_bulwark = {
+							damage = 3905
+							kills = 0
+						}
+						chaos_ogryn_executor = {
+							damage = 12266
+							kills = 3
+						}
+						chaos_ogryn_gunner = {
+							damage = 12748
+							kills = 2
+						}
+						chaos_poxwalker = {
+							damage = 4777
+							kills = 13
+						}
+						chaos_poxwalker_bomber = {
+							damage = 1350
+							kills = 1
+						}
+						chaos_spawn = {
+							damage = 8969
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 2300
+							kills = 5
+						}
+						cultist_berzerker = {
+							damage = 18211
+							kills = 8
+						}
+						cultist_flamer = {
+							damage = 1400
+							kills = 1
+						}
+						cultist_grenadier = {
+							damage = 3377
+							kills = 4
+						}
+						cultist_gunner = {
+							damage = 7755
+							kills = 9
+						}
+						cultist_melee = {
+							damage = 3892
+							kills = 9
+						}
+						cultist_mutant = {
+							damage = 7775
+							kills = 2
+						}
+						cultist_shocktrooper = {
+							damage = 11826
+							kills = 15
+						}
+						cultist_vanguard = {
+							damage = 8569
+							kills = 6
+						}
+						hazard_prop = {
+							damage = 5363
+							kills = 0
+						}
+						human = {
+							damage = 12
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 20
+							kills = 1
+						}
+						renegade_executor = {
+							damage = 2949
+							kills = 0
+						}
+						renegade_flamer = {
+							damage = 1400
+							kills = 1
+						}
+						renegade_grenadier = {
+							damage = 747
+							kills = 1
+						}
+						renegade_gunner = {
+							damage = 4966
+							kills = 3
+						}
+						renegade_melee = {
+							damage = 815
+							kills = 1
+						}
+						renegade_netgunner = {
+							damage = 308
+							kills = 1
+						}
+						renegade_rifleman = {
+							damage = 767
+							kills = 2
+						}
+						renegade_vanguard = {
+							damage = 5698
+							kills = 1
+						}
+					}
+					crit_kills = 53
+					damage = 177730
+					damage_type_kills = {
+						burning = 10
+						phosphor = 79
+						phosphor_dot = 6
+					}
+					display_family = "Phosphor Blast Pistol"
+					display_mark = "Mk XI"
+					display_pattern = "Branx"
+					dot_kills = 16
+					elite_kills = 40
+					kills = 95
+					label = "Phosphor Blast Pistol Branx Mk XI"
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 2
+					missions_won = 1
+					parry_kills = 0
+					rating = 380
+					shots_fired = 273
+					shots_hit = 171
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 12
+					template = "phosphor_pistol_p1_m1"
+					weakspot_kills = 13
+				}
+			}
+			migrated_from_legacy = true
+			phosphor_deny_migration_done = true
+			save_counter = 10594
+			totals = {
+				crit_kills = 18110
+				damage = 18287265
+				elite_kills = 2376
+				havoc = {
+					blight_spreads = 632
+					contaminated_stimms = 174
+					final_toll = 254
+					rampaging = 249
+					rotten_armor = 8
+				}
+				havoc_kills = 3427
+				kills = 32084
+				special_kills = 1560
+				weakspot_kills = 6306
+			}
+			weapons = {
+				combatsword_p3_m2 = {
+					breeds = {
+						chaos_armored_infected = {
+							damage = 69
+							kills = 0
+						}
+						chaos_mutator_daemonhost = {
+							damage = 3263
+							kills = 0
+						}
+						chaos_newly_infected = {
+							damage = 575
+							kills = 3
+						}
+						chaos_ogryn_executor = {
+							damage = 2477
+							kills = 0
+						}
+						chaos_plague_ogryn = {
+							damage = 26956
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 375
+							kills = 1
+						}
+						chaos_poxwalker_bomber = {
+							damage = 1150
+							kills = 1
+						}
+						chaos_spawn = {
+							damage = 14483
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 517
+							kills = 2
+						}
+						cultist_berzerker = {
+							damage = 1320
+							kills = 1
+						}
+						cultist_captain = {
+							damage = 2804
+							kills = 0
+						}
+						cultist_gunner = {
+							damage = 3775
+							kills = 2
+						}
+						cultist_melee = {
+							damage = 747
+							kills = 2
+						}
+						cultist_mutant = {
+							damage = 1429
+							kills = 1
+						}
+						filtration_tank = {
+							damage = 282
+							kills = 0
+						}
+						hazard_prop = {
+							damage = 1451
+							kills = 0
+						}
+						renegade_gunner = {
+							damage = 1700
+							kills = 1
+						}
+					}
+					crit_kills = 2
+					damage = 63373
+					damage_type_kills = {
+						metal_slashing_light = 11
+						warpfire = 2
+					}
+					display_family = "Duelling Sword"
+					display_mark = "Mk IV"
+					display_pattern = "Maccabian"
+					dot_kills = 2
+					elite_kills = 4
+					havoc = {
+						final_toll = 1
+						rampaging = 2
+					}
+					havoc_kills = 3
+					havoc_missions_played = 5
+					kills = 14
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 15
+					missions_won = 8
+					parry_kills = 3
+					shots_fired = 0
+					shots_hit = 0
+					soulblaze_kills = 61
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 2
+					weakspot_kills = 8
+				}
+				forcestaff_p3_m1 = {
+					armored_hound_leap_kills = 1
+					breeds = {
+						chaos_armored_hound = {
+							damage = 34191
+							kills = 17
+						}
+						chaos_armored_infected = {
+							damage = 160160
+							kills = 279
+						}
+						chaos_beast_of_nurgle = {
+							damage = 136488
+							kills = 5
+						}
+						chaos_daemonhost = {
+							damage = 14853
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 329618
+							kills = 206
+						}
+						chaos_hound_mutator = {
+							damage = 9546
+							kills = 85
+						}
+						chaos_lesser_mutated_poxwalker = {
+							damage = 32548
+							kills = 116
+						}
+						chaos_mutated_poxwalker = {
+							damage = 76813
+							kills = 196
+						}
+						chaos_mutator_ritualist = {
+							damage = 7901
+							kills = 3
+						}
+						chaos_newly_infected = {
+							damage = 1659886
+							kills = 7978
+						}
+						chaos_ogryn_bulwark = {
+							damage = 202139
+							kills = 46
+						}
+						chaos_ogryn_executor = {
+							damage = 311719
+							kills = 51
+						}
+						chaos_ogryn_gunner = {
+							damage = 300649
+							kills = 67
+						}
+						chaos_ogryn_houndmaster = {
+							damage = 62806
+							kills = 1
+						}
+						chaos_plague_ogryn = {
+							damage = 146908
+							kills = 3
+						}
+						chaos_poxwalker = {
+							damage = 1880524
+							kills = 6899
+						}
+						chaos_poxwalker_bomber = {
+							damage = 197981
+							kills = 111
+						}
+						chaos_spawn = {
+							damage = 38956
+							kills = 1
+						}
+						corruptor_body = {
+							damage = 3474
+							kills = 0
+						}
+						corruptor_pustule = {
+							damage = 1700
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 441331
+							kills = 1295
+						}
+						cultist_berzerker = {
+							damage = 550550
+							kills = 265
+						}
+						cultist_captain = {
+							damage = 24841
+							kills = 1
+						}
+						cultist_flamer = {
+							damage = 118256
+							kills = 71
+						}
+						cultist_grenadier = {
+							damage = 74677
+							kills = 68
+						}
+						cultist_gunner = {
+							damage = 312793
+							kills = 241
+						}
+						cultist_melee = {
+							damage = 722365
+							kills = 1115
+						}
+						cultist_mutant = {
+							damage = 900759
+							kills = 206
+						}
+						cultist_mutant_mutator = {
+							damage = 30102
+							kills = 16
+						}
+						cultist_shocktrooper = {
+							damage = 238387
+							kills = 258
+						}
+						cultist_vanguard = {
+							damage = 317048
+							kills = 253
+						}
+						druglab_tank = {
+							damage = 2181
+							kills = 0
+						}
+						druglab_tank_shield = {
+							damage = 1803
+							kills = 0
+						}
+						filtration_tank = {
+							damage = 12757
+							kills = 0
+						}
+						hazard_prop = {
+							damage = 151551
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 20571
+							kills = 0
+						}
+						ice_chunk = {
+							damage = 2793
+							kills = 0
+						}
+						icicle = {
+							damage = 512
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 304355
+							kills = 788
+						}
+						renegade_berzerker = {
+							damage = 284194
+							kills = 131
+						}
+						renegade_captain = {
+							damage = 31565
+							kills = 1
+						}
+						renegade_executor = {
+							damage = 622132
+							kills = 207
+						}
+						renegade_flamer = {
+							damage = 121114
+							kills = 74
+						}
+						renegade_grenadier = {
+							damage = 66241
+							kills = 71
+						}
+						renegade_gunner = {
+							damage = 281201
+							kills = 189
+						}
+						renegade_melee = {
+							damage = 606331
+							kills = 866
+						}
+						renegade_netgunner = {
+							damage = 219297
+							kills = 214
+						}
+						renegade_plasma_gunner = {
+							damage = 121765
+							kills = 65
+						}
+						renegade_rifleman = {
+							damage = 287196
+							kills = 955
+						}
+						renegade_shocktrooper = {
+							damage = 474039
+							kills = 358
+						}
+						renegade_sniper = {
+							damage = 69690
+							kills = 129
+						}
+						renegade_twin_captain = {
+							damage = 10001
+							kills = 0
+						}
+						renegade_twin_captain_two = {
+							damage = 9606
+							kills = 0
+						}
+						renegade_vanguard = {
+							damage = 323553
+							kills = 254
+						}
+						train_cogitator = {
+							damage = 4599
+							kills = 0
+						}
+					}
+					crit_kills = 15239
+					damage = 13369016
+					damage_type_kills = {
+						blunt_heavy = 2
+						blunt_light = 2
+						electrocution = 10
+						force_sword_cleave = 15
+						metal_slashing_heavy = 9
+						metal_slashing_light = 46
+						warp = 1
+						warpfire = 7852
+					}
+					display_family = "Electrokinetic Force Staff"
+					display_mark = "Mk VI"
+					display_pattern = "Nomanus"
+					dot_kills = 6444
+					elite_kills = 1878
+					havoc = {
+						blight_spreads = 632
+						contaminated_stimms = 167
+						final_toll = 251
+						rampaging = 246
+						rotten_armor = 8
+					}
+					havoc_kills = 3346
+					havoc_missions_played = 7
+					havoc_missions_won = 2
+					hound_leap_kills = 3
+					kills = 24155
+					last_honorific_threshold = 15000
+					melee_kills = 0
+					missions_played = 28
+					missions_won = 20
+					parry_kills = 0
+					scab_bomber_pin_denied = 19
+					shots_fired = 77473
+					shots_hit = 28962
+					special_active_hits = 0
+					special_active_kills = 27
+					special_kills = 1268
+					tox_bomber_pin_denied = 23
+					warpshock_slash_kills = 94
+					weakspot_kills = 3950
+				}
+				forcestaff_p4_m1 = {
+					_shots_pending = 1
+					breeds = {
+						chaos_hound = {
+							damage = 23666
+							kills = 19
+						}
+						chaos_newly_infected = {
+							damage = 197259
+							kills = 951
+						}
+						chaos_ogryn_bulwark = {
+							damage = 17817
+							kills = 2
+						}
+						chaos_ogryn_executor = {
+							damage = 19371
+							kills = 1
+						}
+						chaos_ogryn_gunner = {
+							damage = 13618
+							kills = 6
+						}
+						chaos_plague_ogryn = {
+							damage = 35661
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 237432
+							kills = 939
+						}
+						chaos_poxwalker_bomber = {
+							damage = 5459
+							kills = 3
+						}
+						cultist_assault = {
+							damage = 54026
+							kills = 170
+						}
+						cultist_berzerker = {
+							damage = 61233
+							kills = 31
+						}
+						cultist_flamer = {
+							damage = 8057
+							kills = 7
+						}
+						cultist_grenadier = {
+							damage = 3151
+							kills = 4
+						}
+						cultist_gunner = {
+							damage = 37369
+							kills = 34
+						}
+						cultist_melee = {
+							damage = 74703
+							kills = 120
+						}
+						cultist_mutant = {
+							damage = 76268
+							kills = 20
+						}
+						cultist_shocktrooper = {
+							damage = 40802
+							kills = 49
+						}
+						cultist_vanguard = {
+							damage = 13868
+							kills = 13
+						}
+						hazard_prop = {
+							damage = 11376
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 1024
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 7573
+							kills = 18
+						}
+						renegade_berzerker = {
+							damage = 7666
+							kills = 4
+						}
+						renegade_executor = {
+							damage = 49123
+							kills = 14
+						}
+						renegade_flamer = {
+							damage = 4634
+							kills = 3
+						}
+						renegade_grenadier = {
+							damage = 2910
+							kills = 3
+						}
+						renegade_gunner = {
+							damage = 12588
+							kills = 8
+						}
+						renegade_melee = {
+							damage = 17787
+							kills = 29
+						}
+						renegade_netgunner = {
+							damage = 19628
+							kills = 19
+						}
+						renegade_plasma_gunner = {
+							damage = 5121
+							kills = 5
+						}
+						renegade_rifleman = {
+							damage = 1986
+							kills = 18
+						}
+						renegade_shocktrooper = {
+							damage = 24274
+							kills = 15
+						}
+						renegade_sniper = {
+							damage = 8331
+							kills = 14
+						}
+						renegade_vanguard = {
+							damage = 15148
+							kills = 12
+						}
+					}
+					crit_kills = 1212
+					damage = 1108929
+					damage_type_kills = {
+						warpfire = 966
+					}
+					display_family = "Voidstrike Force Staff"
+					display_mark = "Mk IV"
+					display_pattern = "Equinox"
+					dot_kills = 801
+					elite_kills = 169
+					kills = 2531
+					last_honorific_threshold = 2250
+					melee_kills = 0
+					missions_played = 2
+					missions_won = 1
+					parry_kills = 0
+					shots_fired = 6999
+					shots_hit = 3009
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 92
+					tox_bomber_pin_denied = 2
+					weakspot_kills = 424
+				}
+				forcesword_2h_p1_m1 = {
+					breeds = {
+						chaos_armored_hound = {
+							damage = 3851
+							kills = 2
+						}
+						chaos_armored_infected = {
+							damage = 10026
+							kills = 15
+						}
+						chaos_beast_of_nurgle = {
+							damage = 24823
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 14593
+							kills = 11
+						}
+						chaos_hound_mutator = {
+							damage = 2494
+							kills = 6
+						}
+						chaos_lesser_mutated_poxwalker = {
+							damage = 4579
+							kills = 11
+						}
+						chaos_mutated_poxwalker = {
+							damage = 20597
+							kills = 50
+						}
+						chaos_newly_infected = {
+							damage = 240607
+							kills = 645
+						}
+						chaos_ogryn_bulwark = {
+							damage = 20567
+							kills = 2
+						}
+						chaos_ogryn_executor = {
+							damage = 31562
+							kills = 1
+						}
+						chaos_ogryn_gunner = {
+							damage = 6612
+							kills = 2
+						}
+						chaos_ogryn_houndmaster = {
+							damage = 46128
+							kills = 0
+						}
+						chaos_plague_ogryn = {
+							damage = 1836
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 201519
+							kills = 474
+						}
+						chaos_poxwalker_bomber = {
+							damage = 4547
+							kills = 8
+						}
+						chaos_spawn = {
+							damage = 17806
+							kills = 1
+						}
+						corruptor_pustule = {
+							damage = 700
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 23018
+							kills = 36
+						}
+						cultist_berzerker = {
+							damage = 47108
+							kills = 20
+						}
+						cultist_flamer = {
+							damage = 2202
+							kills = 1
+						}
+						cultist_grenadier = {
+							damage = 232
+							kills = 0
+						}
+						cultist_gunner = {
+							damage = 14198
+							kills = 9
+						}
+						cultist_melee = {
+							damage = 48431
+							kills = 53
+						}
+						cultist_mutant = {
+							damage = 54976
+							kills = 17
+						}
+						cultist_mutant_mutator = {
+							damage = 4095
+							kills = 2
+						}
+						cultist_shocktrooper = {
+							damage = 6201
+							kills = 1
+						}
+						cultist_vanguard = {
+							damage = 29284
+							kills = 14
+						}
+						filtration_tank = {
+							damage = 218
+							kills = 0
+						}
+						hazard_prop = {
+							damage = 11465
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 344
+							kills = 0
+						}
+						ice_chunk = {
+							damage = 1154
+							kills = 0
+						}
+						icicle = {
+							damage = 2478
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 20402
+							kills = 24
+						}
+						renegade_berzerker = {
+							damage = 12998
+							kills = 2
+						}
+						renegade_captain = {
+							damage = 17380
+							kills = 2
+						}
+						renegade_executor = {
+							damage = 27729
+							kills = 2
+						}
+						renegade_flamer = {
+							damage = 4504
+							kills = 3
+						}
+						renegade_grenadier = {
+							damage = 2656
+							kills = 2
+						}
+						renegade_gunner = {
+							damage = 4433
+							kills = 0
+						}
+						renegade_melee = {
+							damage = 57908
+							kills = 70
+						}
+						renegade_netgunner = {
+							damage = 3331
+							kills = 4
+						}
+						renegade_plasma_gunner = {
+							damage = 1385
+							kills = 0
+						}
+						renegade_rifleman = {
+							damage = 20619
+							kills = 30
+						}
+						renegade_shocktrooper = {
+							damage = 15182
+							kills = 9
+						}
+						renegade_sniper = {
+							damage = 1629
+							kills = 2
+						}
+						renegade_twin_captain = {
+							damage = 189
+							kills = 0
+						}
+						renegade_twin_captain_two = {
+							damage = 287
+							kills = 0
+						}
+						renegade_vanguard = {
+							damage = 29339
+							kills = 10
+						}
+					}
+					crit_kills = 628
+					damage = 1118222
+					damage_type_kills = {
+						force_sword_cleave = 215
+						metal_slashing_heavy = 110
+						metal_slashing_light = 525
+						warp = 7
+						warpfire = 304
+					}
+					display_family = "Blaze Force Greatsword"
+					display_mark = "Mk VI"
+					display_pattern = "Covenant"
+					dot_kills = 304
+					elite_kills = 48
+					havoc = {
+						contaminated_stimms = 7
+						final_toll = 2
+						rampaging = 1
+					}
+					havoc_kills = 78
+					havoc_missions_played = 2
+					havoc_missions_won = 2
+					hound_leap_kills = 1
+					kills = 1541
+					last_honorific_threshold = 1350
+					melee_kills = 0
+					missions_played = 15
+					missions_won = 13
+					parry_kills = 0
+					scab_bomber_pin_denied = 1
+					shots_fired = 0
+					shots_hit = 0
+					soulblaze_kills = 220
+					special_active_hits = 359
+					special_active_kills = 237
+					special_kills = 58
+					warpshock_slash_kills = 354
+					weakspot_kills = 455
+				}
+				phosphor_pistol_p1_m1 = {
+					breeds = {
+						chaos_armored_infected = {
+							damage = 1250
+							kills = 2
+						}
+						chaos_beast_of_nurgle = {
+							damage = 160702
+							kills = 3
+						}
+						chaos_daemonhost = {
+							damage = 2610
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 14375
+							kills = 7
+						}
+						chaos_newly_infected = {
+							damage = 1199
+							kills = 4
+						}
+						chaos_ogryn_bulwark = {
+							damage = 27837
+							kills = 1
+						}
+						chaos_ogryn_executor = {
+							damage = 39182
+							kills = 6
+						}
+						chaos_ogryn_gunner = {
+							damage = 31766
+							kills = 7
+						}
+						chaos_ogryn_houndmaster = {
+							damage = 12442
+							kills = 0
+						}
+						chaos_plague_ogryn = {
+							damage = 53639
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 11167
+							kills = 36
+						}
+						chaos_poxwalker_bomber = {
+							damage = 19901
+							kills = 13
+						}
+						chaos_spawn = {
+							damage = 20709
+							kills = 0
+						}
+						corruptor_pustule = {
+							damage = 100
+							kills = 0
+						}
+						cryptic = {
+							damage = 12
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 4175
+							kills = 9
+						}
+						cultist_berzerker = {
+							damage = 36085
+							kills = 11
+						}
+						cultist_flamer = {
+							damage = 4807
+							kills = 4
+						}
+						cultist_grenadier = {
+							damage = 5513
+							kills = 7
+						}
+						cultist_gunner = {
+							damage = 16561
+							kills = 13
+						}
+						cultist_melee = {
+							damage = 6049
+							kills = 12
+						}
+						cultist_mutant = {
+							damage = 39718
+							kills = 14
+						}
+						cultist_ritualist = {
+							damage = 5431
+							kills = 0
+						}
+						cultist_shocktrooper = {
+							damage = 19709
+							kills = 24
+						}
+						cultist_vanguard = {
+							damage = 10019
+							kills = 7
+						}
+						hazard_prop = {
+							damage = 18764
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 6903
+							kills = 0
+						}
+						heresy_altar = {
+							damage = 4952
+							kills = 0
+						}
+						human = {
+							damage = 12
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 1896
+							kills = 4
+						}
+						renegade_berzerker = {
+							damage = 1945
+							kills = 1
+						}
+						renegade_executor = {
+							damage = 13044
+							kills = 0
+						}
+						renegade_flamer = {
+							damage = 7491
+							kills = 6
+						}
+						renegade_grenadier = {
+							damage = 2350
+							kills = 4
+						}
+						renegade_gunner = {
+							damage = 19364
+							kills = 12
+						}
+						renegade_melee = {
+							damage = 2240
+							kills = 3
+						}
+						renegade_netgunner = {
+							damage = 6172
+							kills = 8
+						}
+						renegade_plasma_gunner = {
+							damage = 5570
+							kills = 1
+						}
+						renegade_rifleman = {
+							damage = 3720
+							kills = 10
+						}
+						renegade_shocktrooper = {
+							damage = 10396
+							kills = 6
+						}
+						renegade_sniper = {
+							damage = 1520
+							kills = 4
+						}
+						renegade_vanguard = {
+							damage = 12407
+							kills = 3
+						}
+					}
+					crit_kills = 134
+					damage = 663704
+					damage_type_kills = {
+						burning = 22
+						phosphor = 211
+						phosphor_dot = 9
+					}
+					display_family = "Phosphor Blast Pistol"
+					display_mark = "Mk XI"
+					display_pattern = "Branx"
+					dot_kills = 31
+					elite_kills = 82
+					kills = 242
+					last_honorific_threshold = 100
+					melee_kills = 0
+					missions_played = 7
+					missions_won = 6
+					parry_kills = 0
+					scab_bomber_pin_denied = 2
+					shots_fired = 766
+					shots_hit = 592
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 67
+					tox_bomber_pin_denied = 2
+					weakspot_kills = 52
+				}
+				powersword_p3_m1 = {
+					breeds = {
+						chaos_armored_hound = {
+							damage = 5235
+							kills = 3
+						}
+						chaos_armored_infected = {
+							damage = 92175
+							kills = 142
+						}
+						chaos_daemonhost = {
+							damage = 10394
+							kills = 0
+						}
+						chaos_hound = {
+							damage = 20756
+							kills = 17
+						}
+						chaos_lesser_mutated_poxwalker = {
+							damage = 800
+							kills = 2
+						}
+						chaos_mutated_poxwalker = {
+							damage = 380
+							kills = 0
+						}
+						chaos_newly_infected = {
+							damage = 111801
+							kills = 371
+						}
+						chaos_ogryn_bulwark = {
+							damage = 64513
+							kills = 16
+						}
+						chaos_ogryn_executor = {
+							damage = 109549
+							kills = 18
+						}
+						chaos_ogryn_gunner = {
+							damage = 12992
+							kills = 2
+						}
+						chaos_ogryn_houndmaster = {
+							damage = 52378
+							kills = 0
+						}
+						chaos_plague_ogryn = {
+							damage = 29614
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 119814
+							kills = 320
+						}
+						chaos_poxwalker_bomber = {
+							damage = 2259
+							kills = 1
+						}
+						chaos_spawn = {
+							damage = 13723
+							kills = 0
+						}
+						corruptor_body = {
+							damage = 2614
+							kills = 0
+						}
+						corruptor_pustule = {
+							damage = 2400
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 42873
+							kills = 113
+						}
+						cultist_berzerker = {
+							damage = 67771
+							kills = 36
+						}
+						cultist_flamer = {
+							damage = 5136
+							kills = 3
+						}
+						cultist_grenadier = {
+							damage = 2935
+							kills = 4
+						}
+						cultist_gunner = {
+							damage = 7496
+							kills = 7
+						}
+						cultist_melee = {
+							damage = 142071
+							kills = 199
+						}
+						cultist_mutant = {
+							damage = 77278
+							kills = 26
+						}
+						cultist_ritualist = {
+							damage = 4824
+							kills = 3
+						}
+						cultist_shocktrooper = {
+							damage = 19719
+							kills = 27
+						}
+						cultist_vanguard = {
+							damage = 69212
+							kills = 48
+						}
+						hazard_prop = {
+							damage = 8979
+							kills = 0
+						}
+						hazard_sphere = {
+							damage = 259
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 33864
+							kills = 63
+						}
+						renegade_berzerker = {
+							damage = 36716
+							kills = 13
+						}
+						renegade_captain = {
+							damage = 8435
+							kills = 0
+						}
+						renegade_executor = {
+							damage = 85818
+							kills = 19
+						}
+						renegade_flamer = {
+							damage = 3114
+							kills = 2
+						}
+						renegade_grenadier = {
+							damage = 494
+							kills = 1
+						}
+						renegade_gunner = {
+							damage = 10350
+							kills = 11
+						}
+						renegade_melee = {
+							damage = 82322
+							kills = 103
+						}
+						renegade_netgunner = {
+							damage = 4974
+							kills = 6
+						}
+						renegade_plasma_gunner = {
+							damage = 3592
+							kills = 2
+						}
+						renegade_rifleman = {
+							damage = 19070
+							kills = 41
+						}
+						renegade_shocktrooper = {
+							damage = 30081
+							kills = 21
+						}
+						renegade_vanguard = {
+							damage = 52749
+							kills = 31
+						}
+					}
+					crit_kills = 752
+					damage = 1471529
+					damage_type_kills = {
+						metal_slashing_medium = 1577
+						power_sword_p3_heavy = 14
+						power_sword_p3_light = 74
+					}
+					display_family = "Mechanicus Power Sword"
+					display_mark = "Mk VI"
+					display_pattern = "Branx"
+					dot_kills = 5
+					elite_kills = 172
+					hound_leap_kills = 2
+					kills = 1671
+					last_honorific_threshold = 1350
+					melee_kills = 0
+					missions_played = 6
+					missions_won = 5
+					parry_kills = 0
+					scab_bomber_pin_denied = 1
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 198
+					special_active_kills = 88
+					special_kills = 63
+					tox_bomber_pin_denied = 1
+					weakspot_kills = 1014
+				}
+				psyker_smite = {
+					_shots_pending = 0
+					breeds = {
+						renegade_flamer = {
+							damage = 1400
+							kills = 1
+						}
+					}
+					crit_kills = 0
+					damage = 1400
+					damage_type_kills = [
+					]
+					display_family = ""
+					display_mark = ""
+					display_pattern = ""
+					elite_kills = 0
+					kills = 1
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 0
+					missions_won = 0
+					parry_kills = 0
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 1
+					weakspot_kills = 1
+				}
+				scanner_equip = {
+					_shots_pending = 0
+					breeds = {
+						cultist_gunner = {
+							damage = 792
+							kills = 1
+						}
+					}
+					crit_kills = 0
+					damage = 792
+					damage_type_kills = [
+					]
+					display_family = ""
+					display_mark = ""
+					display_pattern = ""
+					elite_kills = 1
+					kills = 1
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 0
+					missions_won = 0
+					parry_kills = 0
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 0
+					weakspot_kills = 1
+				}
+				syringe_ability_boost_pocketable = {
+					_shots_pending = 0
+					breeds = {
+						renegade_shocktrooper = {
+							damage = 1500
+							kills = 1
+						}
+					}
+					crit_kills = 0
+					damage = 1500
+					damage_type_kills = [
+					]
+					display_family = ""
+					display_mark = ""
+					display_pattern = ""
+					elite_kills = 1
+					kills = 1
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 0
+					missions_won = 0
+					parry_kills = 0
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 0
+					weakspot_kills = 1
+				}
+				syringe_corruption_pocketable = {
+					_shots_pending = 0
+					breeds = {
+						renegade_gunner = {
+							damage = 1123
+							kills = 1
+						}
+					}
+					crit_kills = 0
+					damage = 1123
+					damage_type_kills = [
+					]
+					display_family = ""
+					display_mark = ""
+					display_pattern = ""
+					elite_kills = 1
+					kills = 1
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 0
+					missions_won = 0
+					parry_kills = 0
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 0
+					weakspot_kills = 1
+				}
+				transonic_claw_p1_m1 = {
+					breeds = {
+						chaos_ogryn_executor = {
+							damage = 5958
+							kills = 1
+						}
+						cultist_berzerker = {
+							damage = 3820
+							kills = 0
+						}
+						cultist_gunner = {
+							damage = 366
+							kills = 1
+						}
+						cultist_shocktrooper = {
+							damage = 3656
+							kills = 5
+						}
+						renegade_sniper = {
+							damage = 500
+							kills = 1
+						}
+					}
+					crit_kills = 8
+					damage = 14300
+					damage_type_kills = {
+						transonic_claw = 8
+					}
+					display_family = "*Transonic claw"
+					display_mark = "M1"
+					display_pattern = "P1"
+					elite_kills = 7
+					kills = 8
+					last_honorific_threshold = 0
+					melee_kills = 0
+					missions_played = 0
+					missions_won = 0
+					parry_kills = 0
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 0
+					special_active_kills = 0
+					special_kills = 1
+					weakspot_kills = 5
+				}
+				transonic_sword_transonic_knife_p1_m1 = {
+					_shots_pending = 0
+					breeds = {
+						chaos_beast_of_nurgle = {
+							damage = 11097
+							kills = 0
+						}
+						chaos_hound_mutator = {
+							damage = 315
+							kills = 2
+						}
+						chaos_newly_infected = {
+							damage = 77910
+							kills = 231
+						}
+						chaos_ogryn_bulwark = {
+							damage = 2984
+							kills = 0
+						}
+						chaos_ogryn_gunner = {
+							damage = 64
+							kills = 0
+						}
+						chaos_poxwalker = {
+							damage = 75971
+							kills = 196
+						}
+						corruptor_body = {
+							damage = 2420
+							kills = 0
+						}
+						corruptor_pustule = {
+							damage = 900
+							kills = 0
+						}
+						cultist_assault = {
+							damage = 3843
+							kills = 7
+						}
+						cultist_berzerker = {
+							damage = 2451
+							kills = 0
+						}
+						cultist_grenadier = {
+							damage = 496
+							kills = 0
+						}
+						cultist_melee = {
+							damage = 687
+							kills = 1
+						}
+						cultist_mutant = {
+							damage = 14051
+							kills = 3
+						}
+						cultist_shocktrooper = {
+							damage = 1004
+							kills = 1
+						}
+						cultist_vanguard = {
+							damage = 6622
+							kills = 4
+						}
+						hazard_prop = {
+							damage = 517
+							kills = 0
+						}
+						renegade_assault = {
+							damage = 10634
+							kills = 17
+						}
+						renegade_berzerker = {
+							damage = 3041
+							kills = 1
+						}
+						renegade_executor = {
+							damage = 16276
+							kills = 5
+						}
+						renegade_flamer = {
+							damage = 1213
+							kills = 1
+						}
+						renegade_gunner = {
+							damage = 1124
+							kills = 1
+						}
+						renegade_melee = {
+							damage = 21484
+							kills = 27
+						}
+						renegade_netgunner = {
+							damage = 1270
+							kills = 2
+						}
+						renegade_rifleman = {
+							damage = 6549
+							kills = 12
+						}
+						renegade_shocktrooper = {
+							damage = 3934
+							kills = 5
+						}
+						renegade_vanguard = {
+							damage = 19191
+							kills = 9
+						}
+					}
+					crit_kills = 135
+					damage = 286048
+					damage_type_kills = {
+						transonic = 525
+					}
+					display_family = "Paired Transonic Blades"
+					display_mark = "Mk XI"
+					display_pattern = "Branx"
+					dot_kills = 2
+					elite_kills = 13
+					hound_leap_kills = 1
+					kills = 525
+					last_honorific_threshold = 450
+					melee_kills = 0
+					missions_played = 1
+					missions_won = 1
+					parry_kills = 0
+					shots_fired = 0
+					shots_hit = 0
+					special_active_hits = 15
+					special_active_kills = 5
+					special_kills = 8
+					weakspot_kills = 394
+				}
+			}
+		}
+		wkc_card_kills = true
+		wkc_detail_kills = true
+		wkc_havoc_winrate_fix = true
+		wkc_hide_havoc = false
+		wkc_honorific_notify = false
+		wkc_honorific_title = true
+		wkc_inventory_prefix = false
+		wkc_legacy_disabled = true
+		wkc_merge_factions = false
+		wkc_migrated = true
+		wkc_per_instance = false
+		wkc_prop_scrub_done = true
+		wkc_reset_trigger = 0
+	}

@@ -1,0 +1,5 @@
+{
+		debug = false
+		show_recommendations = true
+		skip_confirm = false
+	}

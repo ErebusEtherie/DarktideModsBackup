@@ -1,0 +1,16 @@
+{
+		display_grid = true
+		grid_cols = 3
+		grid_rows = 3
+		opacity = 1
+		reset_hud = 0
+		saved_node_settings = [
+		]
+		snap_to_grid = true
+		toggle_hud_customization_key = [
+			"f3"
+		]
+		toggle_hud_hidden_key = [
+			"f2"
+		]
+	}

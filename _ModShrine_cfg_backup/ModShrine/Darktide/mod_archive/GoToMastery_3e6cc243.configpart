@@ -1,0 +1,15 @@
+{
+		kb_cosmetics = [
+		]
+		kb_hadron = [
+		]
+		kb_inspect = [
+		]
+		kb_marks = [
+		]
+		kb_mastery = [
+		]
+		kb_sacrifice = [
+		]
+		show_hotkeys = true
+	}

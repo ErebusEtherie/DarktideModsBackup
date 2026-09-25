@@ -1,0 +1,5 @@
+Mod: combo_tracker
+LastSeen: 20260824_120913
+Hash: 1ae69daa
+Settings: 21
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\combo_tracker_cd8c3f80.configpart

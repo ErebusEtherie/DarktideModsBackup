@@ -1,0 +1,5 @@
+Mod: Tap2Dodge
+LastSeen: 20260824_120913
+Hash: 91c17963
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Tap2Dodge_68de13bf.configpart

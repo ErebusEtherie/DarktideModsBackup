@@ -1,0 +1,31 @@
+{
+		__dl_settings_menu_active_tab = "tab_fury_and_fatigue"
+		__dl_settings_menu_scroll = 0
+		chat_reposition = "on"
+		enable_rumble_global = false
+		fancy_transitions = true
+		fury_rank_font_type = "proxima_nova_medium"
+		global_sp_multiplier = 1
+		killfeed_disable = "on"
+		marker_font_type = "proxima_nova_medium"
+		max_active_markers = 5
+		mission_speaker_reposition = "on"
+		mission_summary_selected_entry = 1786652613
+		mission_summary_selected_mission = "cm_archives"
+		mod_menu_keybind = [
+			"oem_6 (} ])"
+			"left shift"
+		]
+		slot_center = "none"
+		slot_left = "none"
+		slot_left_2 = "none"
+		slot_left_3 = "none"
+		slot_left_4 = "none"
+		slot_right_1 = "stats"
+		slot_right_2 = "none"
+		slot_right_3 = "none"
+		slot_right_4 = "none"
+		statline_dps_update_hz = 8
+		style_meter_font_type = "proxima_nova_medium"
+		wipe_history_confirmation = "unconfirmed"
+	}

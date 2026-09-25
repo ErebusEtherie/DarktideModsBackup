@@ -1,0 +1,5 @@
+Mod: FpsDoctor
+LastSeen: 20260824_120913
+Hash: 7f1f2eb2
+Settings: 44
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FpsDoctor_3e3cc2b9.configpart

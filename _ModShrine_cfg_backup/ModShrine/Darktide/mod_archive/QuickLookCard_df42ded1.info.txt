@@ -1,0 +1,5 @@
+Mod: QuickLookCard
+LastSeen: 20260824_120913
+Hash: a78f119b
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\QuickLookCard_df42ded1.configpart

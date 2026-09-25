@@ -1,0 +1,5 @@
+Mod: RecolorStimms
+LastSeen: 20260824_120913
+Hash: a22079a6
+Settings: 17
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RecolorStimms_59ea41f8.configpart

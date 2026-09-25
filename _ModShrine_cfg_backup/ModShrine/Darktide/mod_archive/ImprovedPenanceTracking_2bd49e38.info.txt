@@ -1,0 +1,5 @@
+Mod: ImprovedPenanceTracking
+LastSeen: 20260824_120913
+Hash: 50dec1c1
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ImprovedPenanceTracking_2bd49e38.configpart

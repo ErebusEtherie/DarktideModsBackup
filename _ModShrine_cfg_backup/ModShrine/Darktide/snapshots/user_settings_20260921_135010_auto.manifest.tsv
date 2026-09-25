@@ -1,0 +1,356 @@
+META	Version	0.5.6
+META	Timestamp	20260921_135010
+META	Kind	auto
+META	Reason	mod_options_closed
+META	SettingsHash	b171484b
+META	RosterHash	0844a6ee
+META	Signature	f469cb4f
+META	SettingsCount	9707
+META	ConfiguredMods	324
+META	InstalledMods	158
+META	EnabledMods	157
+META	ChangeDetailsVersion	1
+META	ChangedMods	0
+META	ChangedSettings	0
+META	RosterAdded	0
+META	RosterRemoved	0
+MOD	A la Mode	1	1	1	0	3d287022	77	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\A_la_Mode_fbd4b978.configpart
+MOD	AbilityGod	0	0	1	1	c8629183	25	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AbilityGod_b348f40d.configpart
+MOD	afk	1	1	1	0	44abf4e6	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\afk_0b885d17.configpart
+MOD	aggro_indicator	0	0	1	1	c292c4bd	33	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\aggro_indicator_b5ffb131.configpart
+MOD	Alfs_DMF_Extensions	1	1	1	0	a2060365	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Alfs_DMF_Extensions_d4c96d70.configpart
+MOD	AncestorsGuidance	0	0	1	1	6cee18e1	61	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AncestorsGuidance_e26cc017.configpart
+MOD	Archivum Messelina	1	1	1	0	f476879e	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Archivum_Messelina_0ace7c85.configpart
+MOD	Audio	0	0	1	1	06baa7e1	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Audio_0f1c28b7.configpart
+MOD	AudioReplacer	0	0	1	1	9219ac24	100	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AudioReplacer_c2deb445.configpart
+MOD	AuspexHelper	0	0	1	1	3401deca	83	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AuspexHelper_e4a7659b.configpart
+MOD	AutoLoot	1	1	1	0	d8ad9c4c	28	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoLoot_45aee03c.configpart
+MOD	AutoMark	1	1	1	0	291ebf75	128	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoMark_45af3169.configpart
+MOD	AutoMedicaeServoSkull	0	0	1	1	fda5ef0e	24	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoMedicaeServoSkull_8c3009c0.configpart
+MOD	AutoPing	0	0	1	1	c90ae294	103	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoPing_45b0f80c.configpart
+MOD	AutoTag	0	0	1	1	68a6ba10	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoTag_47ee26fa.configpart
+MOD	BackstabHitboxDisplay	0	0	1	1	88638451	27	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BackstabHitboxDisplay_51f893c4.configpart
+MOD	barrels	1	1	1	0	2a8da404	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\barrels_661e6cf0.configpart
+MOD	better_buff_management	1	1	1	0	5338c9e1	15	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\better_buff_management_65ac13c9.configpart
+MOD	better_downed_indicators	1	1	1	0	39e92c19	129	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\better_downed_indicators_55cf4f5a.configpart
+MOD	better_tox_gas	1	1	1	0	89adb1b8	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\better_tox_gas_b8c84b7f.configpart
+MOD	BetterBrainer	1	1	1	0	3cb909d5	15	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterBrainer_15642d6e.configpart
+MOD	BetterEnemyTag	0	0	1	1	e284e576	20	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterEnemyTag_5c69b185.configpart
+MOD	BetterLoadouts	0	0	1	1	947ae6e4	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterLoadouts_1533cc56.configpart
+MOD	BetterMelk	1	1	1	0	7b598aa0	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterMelk_99ef72f4.configpart
+MOD	BetterMovement	1	1	1	0	d8789afd	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterMovement_3282b156.configpart
+MOD	BornReady	1	1	1	0	db071f70	10	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BornReady_4a99936b.configpart
+MOD	BrokerAutoStim	0	0	1	1	0a3179f3	36	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BrokerAutoStim_4c2899e0.configpart
+MOD	BrokerStimTimer	0	0	1	1	b580c8a4	35	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BrokerStimTimer_c25b2648.configpart
+MOD	Bubblelicious	0	0	1	1	7ffb1863	20	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Bubblelicious_98528169.configpart
+MOD	BuffStackHUD	0	0	1	1	4d742f02	323	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BuffStackHUD_fb6cb1bf.configpart
+MOD	cancel_loading	1	1	0	0		0	
+MOD	CareerColourOutlines	1	1	0	0		0	
+MOD	character_cosmetics_view_improved	0	0	1	1	188a402c	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\character_cosmetics_view_improved_e6ca0c9a.configpart
+MOD	CharacterGrid	1	1	1	0	b3fcff32	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CharacterGrid_ac514a78.configpart
+MOD	ChatBlock	1	1	1	0	fa9ff3fd	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ChatBlock_398ca730.configpart
+MOD	CleanForceBlocking	1	1	1	0	b187973f	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CleanForceBlocking_408b8e20.configpart
+MOD	CleanKills	1	1	1	0	5260ae7e	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CleanKills_5370ce07.configpart
+MOD	clear_smoke	1	1	1	0	96916ca2	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\clear_smoke_da2b27ea.configpart
+MOD	CollectibleFinder	0	0	1	1	5425f369	67	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CollectibleFinder_5a72a35f.configpart
+MOD	ColorCodedHealthbars	0	0	1	1	941fe7f1	62	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ColorCodedHealthbars_c2026701.configpart
+MOD	ColorMyStamina	1	1	1	0	7270cf1f	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ColorMyStamina_95364997.configpart
+MOD	CombatStats	1	1	1	0	32a07583	22	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CombatStats_8ad220ea.configpart
+MOD	combo_tracker	1	1	1	0	1ae69daa	21	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\combo_tracker_cd8c3f80.configpart
+MOD	commodores_vestures_improved	1	1	1	0	a342da39	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\commodores_vestures_improved_0345da42.configpart
+MOD	Compass Range Finder	0	0	1	1	3b540587	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Compass_Range_Finder_234fd400.configpart
+MOD	contextual_audio_settings	0	0	1	1	ec6aee9c	23	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\contextual_audio_settings_261b288d.configpart
+MOD	creature_spawner	0	0	1	1	5cff514c	22	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\creature_spawner_d02b341f.configpart
+MOD	crosshair_hud	0	0	1	1	1334ff73	160	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crosshair_hud_05b61993.configpart
+MOD	crosshair_remap	1	1	1	0	0acaafc1	89	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crosshair_remap_4c4f2c87.configpart
+MOD	crosshairs_fix	0	0	1	1	bab31963	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crosshairs_fix_bdde07ec.configpart
+MOD	crusher_attack_indicator	1	1	1	0	eb3db877	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crusher_attack_indicator_a16ea774.configpart
+MOD	Crystalline Focus	0	0	1	1	d70bd918	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Crystalline_Focus_f2c4fdcf.configpart
+MOD	custom_hud	0	0	1	1	781a605c	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\custom_hud_1070bba0.configpart
+MOD	CustomFlames	0	0	1	1	5fce8f76	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CustomFlames_001fde38.configpart
+MOD	CustomLoadingBackground	0	0	1	1	543481ff	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CustomLoadingBackground_b246babe.configpart
+MOD	Cut_transmission	1	1	1	0	2730c44f	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Cut_transmission_6fd38d1a.configpart
+MOD	danger_zone	1	1	1	0	b556213d	92	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\danger_zone_1738bc71.configpart
+MOD	DarkCache	1	1	1	0	53baba85	37	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DarkCache_3fe7bf1b.configpart
+MOD	DarktideLocalServer	1	1	0	0		0	
+MOD	DatatideTestSpawner	0	0	1	1	96303c8d	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DatatideTestSpawner_4dad8505.configpart
+MOD	debuff_indicator	0	0	1	1	6d3761e0	115	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\debuff_indicator_5fcd25cd.configpart
+MOD	Decode_Helper	0	0	1	1	2e539720	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Decode_Helper_52f8e428.configpart
+MOD	DecodeMinigameSolver	0	0	1	1	9b47b5bb	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DecodeMinigameSolver_6cab0e4b.configpart
+MOD	default_to_strike_team	1	1	0	0		0	
+MOD	DefaultSprint	1	1	1	0	9ac09e6f	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DefaultSprint_47855d4a.configpart
+MOD	DefaultToHighestBlessingTier	1	1	0	0		0	
+MOD	DifficultyColor	1	1	1	0	01d1519c	15	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DifficultyColor_fddc8c57.configpart
+MOD	DisableScreenEffects	1	1	1	0	a33b57d8	91	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DisableScreenEffects_d4bc7459.configpart
+MOD	Disconnect	1	1	1	0	fbd5bd94	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Disconnect_82223b0f.configpart
+MOD	DisplayPing	0	0	1	1	e4b0478b	32	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DisplayPing_c14cd4c9.configpart
+MOD	DistinctSideMissionIcons	1	1	1	0	10e4bad0	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DistinctSideMissionIcons_c9bc8f6a.configpart
+MOD	DMF	0	1	1	0	5a4e33e0	29	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DMF_0b886abc.configpart
+MOD	DMFKeybindFix	1	1	1	0	0254b63f	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DMFKeybindFix_2e02eb69.configpart
+MOD	Do I Know You	0	0	1	1	dd1378a7	12	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Do_I_Know_You_698e8bbd.configpart
+MOD	DogWhistle	0	0	1	1	81242ad5	69	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DogWhistle_1cd80d7f.configpart
+MOD	dopamine	0	0	1	1	68dc9709	26	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\dopamine_32456b72.configpart
+MOD	DPSMeter	0	0	1	1	55e59391	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DPSMeter_871412c9.configpart
+MOD	DTLogs	0	0	0	1		0	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DTLogs_f9931cf2.configpart
+MOD	DumpStatFinder	1	1	1	0	bca2e365	149	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DumpStatFinder_9d29bfef.configpart
+MOD	DynamicCrosshair	0	0	1	1	98e595bd	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DynamicCrosshair_09358d78.configpart
+MOD	emperors_lantern	0	0	1	1	61a45430	20	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\emperors_lantern_213e98e5.configpart
+MOD	EmperorsGuidance	1	1	1	0	86e65e60	70	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\EmperorsGuidance_4a036bd2.configpart
+MOD	enemies_improved	1	1	1	0	608d35d2	727	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\enemies_improved_5ab01290.configpart
+MOD	enhanced_character_selection	0	0	1	1	3e32b5b4	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\enhanced_character_selection_d28bee8c.configpart
+MOD	Enhanced_descriptions	1	1	1	0	f23ca3de	70	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Enhanced_descriptions_676af391.configpart
+MOD	ENLocalizationFIXAIO	0	0	1	1	7ea5f823	44	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ENLocalizationFIXAIO_6239f3e1.configpart
+MOD	EquippedIconPlus	1	1	1	0	79965ad9	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\EquippedIconPlus_d627e64f.configpart
+MOD	ErrorTracker	0	0	0	1		0	
+MOD	Exceeds Payload	0	0	1	1	63bb6f3c	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Exceeds_Payload_729246b0.configpart
+MOD	excise-vault-scope	1	1	1	0	29ef21aa	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\excise-vault-scope_99954f46.configpart
+MOD	Expeditions Auto-marker	1	1	1	0	a1380055	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Expeditions_Auto-marker_68349639.configpart
+MOD	ExpeditionsMissionGrid	0	0	1	1	40acac2a	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ExpeditionsMissionGrid_abae3f19.configpart
+MOD	Extra Opportunities	1	1	0	0		0	
+MOD	FaithMeter	0	0	1	1	3d2d8c45	59	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FaithMeter_b7f4a90e.configpart
+MOD	Favourite Child	1	1	1	0	34125878	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Favourite_Child_2fd0431e.configpart
+MOD	FilterSacrifice	1	1	1	0	5416dbd1	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FilterSacrifice_b8c8d074.configpart
+MOD	FilterTrash	0	0	1	1	035ac02b	84	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FilterTrash_5a1d020d.configpart
+MOD	for_the_emperor_sometimes	1	1	1	0	b3dabdc9	17	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\for_the_emperor_sometimes_73886afa.configpart
+MOD	ForTheEmperor	0	0	1	1	5ad7b4f1	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ForTheEmperor_6c184dc7.configpart
+MOD	FoundYa	1	1	1	0	38494962	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FoundYa_bae3ae1b.configpart
+MOD	FPS_FIX	1	1	1	0	0bc37fd2	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FPS_FIX_bd0c7294.configpart
+MOD	FpsDoctor	0	0	1	1	7f1f2eb2	44	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FpsDoctor_3e3cc2b9.configpart
+MOD	FullAuto	0	0	1	1	7e90b42d	45	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FullAuto_d0128c11.configpart
+MOD	FXlimiter	1	1	1	0	a50ea421	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FXlimiter_90fca399.configpart
+MOD	GasOutline	1	1	0	0		0	
+MOD	GauntletTrajectory	0	0	1	1	defd440b	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GauntletTrajectory_a9ee2e10.configpart
+MOD	GearClear	0	0	1	1	5af9f846	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GearClear_4220890b.configpart
+MOD	GetOutOfTheWay	1	1	1	0	208ca088	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GetOutOfTheWay_08d5a264.configpart
+MOD	GiftShredder	0	0	1	1	9bdf0d43	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GiftShredder_9ab054a0.configpart
+MOD	GlobalStat	0	0	1	1	05a378f4	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GlobalStat_ccec44d2.configpart
+MOD	GlobalStore	1	1	0	0		0	
+MOD	GoToMastery	1	1	1	0	990a6a73	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\GoToMastery_3e6cc243.configpart
+MOD	guarantee_ability_activation	1	1	1	0	0b661d7c	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\guarantee_ability_activation_7aabab1f.configpart
+MOD	guarantee_special_action	1	1	1	0	ee2797e5	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\guarantee_special_action_65e0b17e.configpart
+MOD	guarantee_weapon_swap	1	1	1	0	f1138604	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\guarantee_weapon_swap_8b68d224.configpart
+MOD	Havoc Auspex	1	1	1	0	4f7c03e7	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Havoc_Auspex_09fcc2cc.configpart
+MOD	HavocPost	1	1	1	0	d9c930d2	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HavocPost_4f1f86dc.configpart
+MOD	HavocQuickplay	0	0	1	1	f601e699	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HavocQuickplay_0b5b0d29.configpart
+MOD	Healthbars	0	0	1	1	3032ce4e	90	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Healthbars_e3bc7b03.configpart
+MOD	HealthScaling	0	0	1	1	f92726b6	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HealthScaling_7dc2f03c.configpart
+MOD	HeatPercentage	1	1	1	0	c8f5b641	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HeatPercentage_10a3da25.configpart
+MOD	helbore_passive_charge	0	0	1	1	37823913	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\helbore_passive_charge_b0860a89.configpart
+MOD	heretical_idol_marker	0	0	1	1	0aef19e9	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\heretical_idol_marker_5e34ed5e.configpart
+MOD	how_did_I_get_that	1	1	1	0	a342da39	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\how_did_I_get_that_bd26a4da.configpart
+MOD	hub_hotkey_menus	0	0	1	0	3afb767a	20	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\hub_hotkey_menus_2e87a37e.configpart
+MOD	HUDTweaker	0	0	1	0	894b706b	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\HUDTweaker_5ee3bc99.configpart
+MOD	huntsalvage	0	0	1	0	df68fcef	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\huntsalvage_8bc727e7.configpart
+MOD	i_wanna_see	1	1	1	0	a6c49230	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\i_wanna_see_e455131e.configpart
+MOD	improve-yourself	0	0	1	0	75d70d43	102	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\improve-yourself_72929a2d.configpart
+MOD	improved_character_menu	1	1	1	0	7dd98aa0	39	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\improved_character_menu_646bbb8b.configpart
+MOD	improved_scoreboard_panel	0	0	1	0	c1eae028	35	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\improved_scoreboard_panel_b7fe243d.configpart
+MOD	ImprovedHavocTags	1	1	1	0	7bf1896b	20	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ImprovedHavocTags_402f2ecb.configpart
+MOD	ImprovedPenanceTracking	1	1	1	0	50dec1c1	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ImprovedPenanceTracking_2bd49e38.configpart
+MOD	Inferno_Sprint_Cancel	0	0	1	0	1b35a63c	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Inferno_Sprint_Cancel_e10a607a.configpart
+MOD	InspectFromPartyFinder	0	0	0	0		0	
+MOD	InspectFromSocial	0	0	1	0	0be94179	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InspectFromSocial_aa46216a.configpart
+MOD	InstantCharacterChange	1	1	1	0	2d3aae9a	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InstantCharacterChange_3e9261d9.configpart
+MOD	InstantHub	0	0	1	0	403b1626	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InstantHub_d8be6f05.configpart
+MOD	Inventory2D	0	0	1	0	73830f76	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Inventory2D_6c853f89.configpart
+MOD	InventoryHider	0	0	1	0	0138247d	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InventoryHider_01119edf.configpart
+MOD	InventoryStats	1	1	1	0	30a36a1d	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InventoryStats_01dea9c2.configpart
+MOD	ItemSorting	1	1	1	0	c693cc17	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ItemSorting_a00056da.configpart
+MOD	IWantToHear	1	1	1	0	adec2f17	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\IWantToHear_1ed7324b.configpart
+MOD	keep_dodging	0	0	1	0	10b7e694	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\keep_dodging_c2f13485.configpart
+MOD	KeepSwinging	0	0	1	0	191f3ce7	15	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\KeepSwinging_e15e59b0.configpart
+MOD	KeepYourHead	1	1	1	0	dd54e962	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\KeepYourHead_1f5e342b.configpart
+MOD	keystone_blitz_bars	0	0	1	0	6d1865e5	56	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\keystone_blitz_bars_245cc002.configpart
+MOD	kill_sound	0	0	1	0	c3d7ec3d	25	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\kill_sound_b87445d9.configpart
+MOD	kill_tracker	0	0	1	0	4c1945d8	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\kill_tracker_f9270fbc.configpart
+MOD	Killfeed Details	0	0	1	0	e4b6de83	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Killfeed_Details_10ce3f8b.configpart
+MOD	Killfeed_Reborn	1	1	1	0	8f7e600f	43	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Killfeed_Reborn_e42a464c.configpart
+MOD	KillfeedImprovements	1	1	1	0	f7a83ae8	35	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\KillfeedImprovements_f293b7ae.configpart
+MOD	Lantern of the Omnissiah	0	0	1	0	8389162e	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Lantern_of_the_Omnissiah_5ca5daba.configpart
+MOD	LessAnnoyingArbites	0	0	1	0	d62a7d2a	25	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingArbites_e33861c9.configpart
+MOD	LessAnnoyingFx	0	0	1	0	5d95f055	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingFx_de231b1d.configpart
+MOD	LessAnnoyingLoading	0	0	1	0	3ab1454e	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingLoading_2ae4801d.configpart
+MOD	LessAnnoyingPing	1	1	1	0	340eca96	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingPing_f35ba0ed.configpart
+MOD	LessDoT	1	1	1	0	538a6486	12	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessDoT_714c1003.configpart
+MOD	Let Me See My Scanner	1	1	1	0	f71b086d	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Let_Me_See_My_Scanner_7ec192e9.configpart
+MOD	LetMePlayHavoc	1	1	0	0		0	
+MOD	LetThereBeLight	1	1	1	0	894510ec	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LetThereBeLight_476f0601.configpart
+MOD	LoadingBar	1	1	1	0	e33390ae	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LoadingBar_ffb7d798.configpart
+MOD	LoadoutMonitor	0	0	1	0	bfd3d1a2	56	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LoadoutMonitor_f6e433e5.configpart
+MOD	LoadoutNames	1	1	1	0	ba00a7ac	66	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LoadoutNames_909af291.configpart
+MOD	LoadScreenDecorationRemover	0	0	1	0	6f4e3842	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LoadScreenDecorationRemover_47d2242d.configpart
+MOD	LobbyModifierInfo	1	1	0	0		0	
+MOD	LogMeIn	0	0	1	0	027b6ecc	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LogMeIn_87c33970.configpart
+MOD	LookAround	0	0	1	0	9065f3c3	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LookAround_f3ccf7a3.configpart
+MOD	machine_gods_beacon	0	0	1	0	087fb06d	18	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\machine_gods_beacon_e76095cd.configpart
+MOD	Many Mission Terminal	0	0	1	0	310f3c60	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Many_Mission_Terminal_40654e58.configpart
+MOD	ManyMoreTry	0	0	1	0	34645e59	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ManyMoreTry_c63ae32c.configpart
+MOD	map_out	0	0	1	0	353116c1	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\map_out_b4b098ba.configpart
+MOD	markers_aio	1	1	1	0	9227ea71	325	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\markers_aio_4bcf12f2.configpart
+MOD	MarkPreview	1	1	0	0		0	
+MOD	master_item_community_patch	1	1	0	0		0	
+MOD	MemLeakFix	0	0	1	0	7b0f67ed	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MemLeakFix_e79041c8.configpart
+MOD	menu_hotkeys	0	0	1	0	9f23b780	19	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\menu_hotkeys_c4b1db80.configpart
+MOD	MergedTalentStats	1	1	1	0	34202100	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MergedTalentStats_46286b50.configpart
+MOD	minimap	0	0	1	0	706a370e	169	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\minimap_c73b1d70.configpart
+MOD	MissionBrief	1	1	1	0	ebd793f9	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MissionBrief_5733a18f.configpart
+MOD	MissionGrid	1	1	1	0	6e28a784	12	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MissionGrid_6f425ded.configpart
+MOD	mod_shrine	1	1	1	0	6d8e420d	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\mod_shrine_5e91e26d.configpart
+MOD	ModificationIconColor	0	0	1	0	71b03d4e	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ModificationIconColor_676a7763.configpart
+MOD	modular_menu_buttons	1	1	1	0	80bb2a39	63	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\modular_menu_buttons_e6f8a6bb.configpart
+MOD	MoreGraphicsOptions	1	1	1	0	67a52ee8	20	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MoreGraphicsOptions_f5db4055.configpart
+MOD	Mourningstar_dialogue_improved	1	1	1	0	f6c92d9a	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Mourningstar_dialogue_improved_97e60dbc.configpart
+MOD	MultiBind	1	1	1	0	b00b732d	32	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MultiBind_14fa948d.configpart
+MOD	MultipleKeybinds	0	0	1	0	71bd3764	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MultipleKeybinds_dbcfccaa.configpart
+MOD	MuteImpacts	1	1	1	0	cf7165bb	80	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MuteImpacts_241a4f51.configpart
+MOD	MyFavorites	1	1	1	0	3c83c509	9	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MyFavorites_11f753be.configpart
+MOD	name_it	0	0	1	0	b6c0e79e	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\name_it_017790a2.configpart
+MOD	NoBrainer	0	0	1	0	1feb7175	31	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NoBrainer_f8ee7e45.configpart
+MOD	NoNews	1	1	0	0		0	
+MOD	Noospheric Mercy	1	1	1	0	a174f14b	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Noospheric_Mercy_2f3555df.configpart
+MOD	NoPetsLeftBehind	0	0	1	0	b51ffebb	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NoPetsLeftBehind_b5424473.configpart
+MOD	NoPingSounds	0	0	1	0	f1b00da9	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NoPingSounds_5165276c.configpart
+MOD	Nothing New	0	0	1	0	1e77f6fd	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Nothing_New_578bf0c6.configpart
+MOD	NumericUI	0	0	1	0	39842d6b	45	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NumericUI_b41a7b76.configpart
+MOD	outline_colours	1	1	1	0	51d4e6b9	28	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\outline_colours_f7de6d8b.configpart
+MOD	ovenproof_scoreboard_plugin	0	0	1	0	29f7c867	31	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ovenproof_scoreboard_plugin_8470ce74.configpart
+MOD	PanicStimm	1	1	1	0	40a8cb6c	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PanicStimm_23b1b43a.configpart
+MOD	party_finder_auto_refresh	1	1	1	0	9a1be04a	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\party_finder_auto_refresh_a0dfe6f2.configpart
+MOD	party_finder_menu	1	1	0	0		0	
+MOD	penances_improved	1	1	1	0	2f3d0e34	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\penances_improved_901cc657.configpart
+MOD	PenancesForTheMission	1	1	1	0	2002b381	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PenancesForTheMission_cde76cdc.configpart
+MOD	PerfectIndicator	0	0	1	0	44fa5dd4	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PerfectIndicator_9391626b.configpart
+MOD	peril_fx	1	1	1	0	7524ddd3	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\peril_fx_48cf63de.configpart
+MOD	PerilGauge	0	0	1	0	377f1696	24	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PerilGauge_bac5da6a.configpart
+MOD	Perspectives	0	0	1	0	3cdfbd31	33	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Perspectives_2c2f0842.configpart
+MOD	pickup_notif_tweaker	0	0	1	0	461a1d98	10	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\pickup_notif_tweaker_73906fc2.configpart
+MOD	player_outlines	0	0	1	0	65056758	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\player_outlines_975a9c84.configpart
+MOD	PlayerDeathfeed	0	0	1	0	08f36211	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PlayerDeathfeed_9f5f942c.configpart
+MOD	PlayerOutlines	1	1	1	0	47e94e70	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PlayerOutlines_36921ae5.configpart
+MOD	Power_DI	1	1	1	0	7a3bd667	10	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Power_DI_55fa767e.configpart
+MOD	PreferAuric	0	0	1	0	9c09020f	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PreferAuric_97c48ffd.configpart
+MOD	psych_ward	1	1	1	0	416afa1f	70	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\psych_ward_b7a9c439.configpart
+MOD	PsykaniumDefaultDifficulty	1	1	1	0	682c58de	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PsykaniumDefaultDifficulty_1f95117e.configpart
+MOD	quick_chat	0	0	1	0	820fb854	30	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\quick_chat_e7848741.configpart
+MOD	quick_level_mastery	1	1	1	0	fbb45b36	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\quick_level_mastery_a2d524fd.configpart
+MOD	quickest_play	0	0	1	0	f747734a	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\quickest_play_a836f263.configpart
+MOD	QuickLeave	1	1	1	0	96cce4c2	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\QuickLeave_e870c36f.configpart
+MOD	QuickLookCard	1	1	1	0	a78f119b	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\QuickLookCard_df42ded1.configpart
+MOD	Radar	1	1	1	0	b8a574cb	768	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Radar_1044d0af.configpart
+MOD	Ration Pack	1	1	1	0	3c9e19f1	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Ration_Pack_e9b0f251.configpart
+MOD	RearGuard	1	1	1	0	1eb0895e	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RearGuard_43c6a6a2.configpart
+MOD	RecolorBossHealthBars	1	1	1	0	2968aacb	31	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RecolorBossHealthBars_445fa950.configpart
+MOD	RecolorStimms	0	0	1	0	a22079a6	17	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RecolorStimms_59ea41f8.configpart
+MOD	Reconnect	0	0	1	0	425e4f41	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Reconnect_d7368a46.configpart
+MOD	red_weapons_at_home	0	0	1	0	0fdf2c3f	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\red_weapons_at_home_5cd59398.configpart
+MOD	reforged_in_fury_females	0	0	1	0	3dcd4715	105	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\reforged_in_fury_females_b43c51ea.configpart
+MOD	reforged_in_fury_males	0	0	1	0	9f07eb3e	105	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\reforged_in_fury_males_7b98f63f.configpart
+MOD	RememberDifficulty	1	1	1	0	63d3bfef	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RememberDifficulty_67981267.configpart
+MOD	RememberServerLocation	0	0	1	0	64087f2e	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RememberServerLocation_cfb9dc64.configpart
+MOD	RemoveTagSkulls	0	0	1	0	bdaa4195	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RemoveTagSkulls_1f44f58d.configpart
+MOD	ReorderChars	0	0	1	0	76ce84d3	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ReorderChars_1c2c80e9.configpart
+MOD	reroll_until_rarity	0	0	1	0	e3f7dcc2	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\reroll_until_rarity_7fadca1a.configpart
+MOD	RespawnRewind	1	1	1	0	4f869904	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RespawnRewind_dd30044e.configpart
+MOD	RetainSelection	1	1	0	0		0	
+MOD	ReviveSuccessSound	0	0	1	0	50285af9	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ReviveSuccessSound_f9487fd8.configpart
+MOD	RingHud	0	0	1	0	dd946b43	38	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RingHud_481d21b6.configpart
+MOD	RitualDangerZones	1	1	1	0	ec18e2a1	40	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RitualDangerZones_d6261ad6.configpart
+MOD	RitualZones	0	0	1	0	e1a83a68	46	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RitualZones_e91e1aa5.configpart
+MOD	salvage	0	0	1	0	63551894	24	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\salvage_82520288.configpart
+MOD	ScanHelper	0	0	0	0		0	
+MOD	Scanner Darkly	1	1	1	0	198557e2	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Scanner_Darkly_aca7a416.configpart
+MOD	ScannerSuccessSound	0	0	1	0	cbc3cb42	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScannerSuccessSound_e8e70d51.configpart
+MOD	scoreboard	0	0	1	0	9275dd52	41	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\scoreboard_bd4c12a9.configpart
+MOD	scoreboard-ii	0	0	1	0	608af5ca	40	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\scoreboard-ii_54084b68.configpart
+MOD	ScoreboardDamage	0	0	1	0	c80a4e54	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScoreboardDamage_e02044c8.configpart
+MOD	ScoreboardExplosive	1	1	1	0	a2d75361	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScoreboardExplosive_416fb5c8.configpart
+MOD	ScoreboardTagCounter	0	0	1	0	93ccefaa	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ScoreboardTagCounter_31e110c5.configpart
+MOD	scores	1	1	1	0	75bb8b96	40	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\scores_1b5e8f74.configpart
+MOD	servo_friend	0	0	1	0	2f8a8d33	36	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\servo_friend_693a33ab.configpart
+MOD	ServoSkullCommander	0	0	1	0	b88669b1	60	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoSkullCommander_cfd8abf5.configpart
+MOD	ServoSkullHoundCommander	0	0	1	0	7dfd82db	139	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoSkullHoundCommander_5e9097d3.configpart
+MOD	ServoSkullTransparency	1	1	1	0	02705120	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoSkullTransparency_83dc10b9.configpart
+MOD	ServoTempus	0	0	1	0	e858e1ec	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoTempus_a8750512.configpart
+MOD	settings_extension	1	1	0	0		0	
+MOD	shorten_usernames	0	0	1	0	380cb91f	8	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\shorten_usernames_7731587a.configpart
+MOD	show-current-penance-stat	1	1	1	0	d315e12d	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\show-current-penance-stat_96e9a086.configpart
+MOD	show_crit_chance	1	1	1	0	06e596b1	11	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\show_crit_chance_02cff898.configpart
+MOD	show_remaining_dodges	0	0	1	0	15ce53bc	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\show_remaining_dodges_626af854.configpart
+MOD	ShowEquippedInLobby	0	0	1	0	c49ed674	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ShowEquippedInLobby_9bbb7072.configpart
+MOD	ShowInsignias	0	0	1	0	632fbdaa	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ShowInsignias_87d7570b.configpart
+MOD	ShowMeRealWeaponStats	1	1	1	0	57d8c0f2	7	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ShowMeRealWeaponStats_ba7a9255.configpart
+MOD	SimpleAssets	1	1	0	0		0	
+MOD	SimpleAudio	1	1	1	0	6aa1f334	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SimpleAudio_de75cc01.configpart
+MOD	SimpleBuffFilter	0	0	1	0	5936ddeb	42	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SimpleBuffFilter_f694cc58.configpart
+MOD	SimpleEnemyOutlines	1	1	1	0	ed3d3752	40	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SimpleEnemyOutlines_e0937f80.configpart
+MOD	SkitariiUIFix	0	0	1	0	4dd034f5	38	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SkitariiUIFix_fabd75aa.configpart
+MOD	Skitarius	1	1	1	0	592747fc	57	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Skitarius_addc3684.configpart
+MOD	SlotFix	1	1	1	0	bec8bce2	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SlotFix_9c3007ce.configpart
+MOD	smaller_talent_tree	0	0	1	0	55756b64	12	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\smaller_talent_tree_0ec0d00b.configpart
+MOD	SMOG	1	1	1	0	85474590	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SMOG_7c9dfd7b.configpart
+MOD	SoloPlay	0	0	1	0	bad8440c	42	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SoloPlay_01cb4978.configpart
+MOD	sorted_mission_grid	0	0	1	0	b8afda4b	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\sorted_mission_grid_d1406fdc.configpart
+MOD	SortModMenu	1	1	1	0	4ae530de	24	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SortModMenu_52aa79c2.configpart
+MOD	SoundFilter	1	1	1	0	426987a4	79	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SoundFilter_5d246bd4.configpart
+MOD	SpawnFeed	0	0	1	0	7485c2e7	68	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SpawnFeed_eb3789a2.configpart
+MOD	SpecialsTracker	0	0	1	0	a0dcfff8	77	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SpecialsTracker_906d3bc5.configpart
+MOD	Spidey Sense	1	1	1	0	6ad0fb28	287	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Spidey_Sense_c2b5bdf1.configpart
+MOD	status_colours	0	0	1	0	e5a70109	33	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\status_colours_4445178f.configpart
+MOD	SteadyHands	0	0	1	0	6a1febab	12	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SteadyHands_56742b9d.configpart
+MOD	StimmCountdown	0	0	1	0	193df0a7	25	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\StimmCountdown_ea2682b0.configpart
+MOD	StimmsPickupIcon	1	1	1	0	e9e7c5a5	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\StimmsPickupIcon_3de43d37.configpart
+MOD	StimmSupplyRings	1	1	1	0	2c37e5fb	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\StimmSupplyRings_d74b375f.configpart
+MOD	SuperFlashlight	1	1	1	0	0c8f8f4d	52	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SuperFlashlight_47fd307a.configpart
+MOD	SuperImpact	0	0	1	0	f0bb2f79	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SuperImpact_1d9e3092.configpart
+MOD	swagger	0	0	0	0		0	
+MOD	TagKeys	0	0	1	0	17c33fa4	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TagKeys_ceebcffd.configpart
+MOD	TalentPreview	0	0	1	0	52716fd8	27	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TalentPreview_a5a39b0f.configpart
+MOD	TalentRefundBelow	1	1	1	0	2031116e	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TalentRefundBelow_90be738a.configpart
+MOD	Tap2Dodge	0	0	1	0	91c17963	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Tap2Dodge_68de13bf.configpart
+MOD	Targeter	0	0	1	0	3abb4539	13	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Targeter_c5c615e3.configpart
+MOD	teammate_tracker	0	0	1	0	d0d9b6fe	19	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\teammate_tracker_b84ea5fe.configpart
+MOD	TertiumFixes	0	0	1	0	d5114ad7	45	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TertiumFixes_d4a6306e.configpart
+MOD	testing_utilities	0	0	1	0	e9c3e456	21	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\testing_utilities_a4d591fe.configpart
+MOD	thank_you	1	1	1	0	0585b60f	28	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\thank_you_e86d1c37.configpart
+MOD	tome_markers	0	0	1	0	85692b62	12	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\tome_markers_653da18e.configpart
+MOD	train_timer	1	1	1	0	82000d0a	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\train_timer_29d665c3.configpart
+MOD	TrainSolver	0	0	1	0	278d7944	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TrainSolver_5824e33e.configpart
+MOD	transonic_crosshair	0	0	1	0	c008a791	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\transonic_crosshair_41b2b9c3.configpart
+MOD	transonic_slayer	0	0	1	0	79ca656d	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\transonic_slayer_e0626a05.configpart
+MOD	TransparentShield	0	0	1	0	ea197a74	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TransparentShield_9ae58750.configpart
+MOD	TraumaOutlines	0	0	1	0	ed892a68	5	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TraumaOutlines_4e6b6d62.configpart
+MOD	TraversalAssist	0	0	1	0	896840f5	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TraversalAssist_42a4b210.configpart
+MOD	Triage	0	0	1	0	71e2092e	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Triage_1ebf9541.configpart
+MOD	true_level	1	1	1	0	3a65349e	123	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\true_level_2828077c.configpart
+MOD	TrueSoloQoL	0	0	1	0	e26eda82	6	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TrueSoloQoL_383038ae.configpart
+MOD	tweax	0	0	1	0	b174498b	2	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\tweax_1075164e.configpart
+MOD	ui_extension	1	1	0	0		0	
+MOD	UngaBunga	0	0	1	0	f9b84eef	80	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\UngaBunga_9567eabd.configpart
+MOD	UnlimitedPower	0	0	1	0	cad40e22	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\UnlimitedPower_72ce31fd.configpart
+MOD	uptime	1	1	1	0	6f82c796	19	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\uptime_20f6b7d9.configpart
+MOD	valkyrie	1	1	1	0	725d990e	10	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\valkyrie_909e1d6c.configpart
+MOD	valkyrie_dog	0	0	1	0	7c019376	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\valkyrie_dog_c43cc385.configpart
+MOD	veil_shield	0	0	1	0	a75122c4	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\veil_shield_13d3ce4d.configpart
+MOD	vfx_limiter	0	0	1	0	a7f2dfe0	15	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\vfx_limiter_bd8d680e.configpart
+MOD	vfx_swapper	1	1	1	0	9ddab22f	89	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\vfx_swapper_f837e9ba.configpart
+MOD	visual_loadout_customization_community_patch	1	1	0	0		0	
+MOD	voc_outline	0	0	1	0	69d4b3f2	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\voc_outline_5723fdec.configpart
+MOD	volleyfiretimer	0	0	1	0	4979c70f	27	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\volleyfiretimer_c24c4047.configpart
+MOD	Vox Manifold	0	0	1	0	1da735f0	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Vox_Manifold_fb9a8e2c.configpart
+MOD	WarpFiend	0	0	1	0	85721dac	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpFiend_f108a325.configpart
+MOD	WarpGod	1	1	1	0	856cbadb	10	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpGod_b6a458d9.configpart
+MOD	WarpHorror	0	0	1	0	d0b6d58f	15	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpHorror_173b1fdb.configpart
+MOD	WarpUnboundTimer	0	0	1	0	3e988607	1	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WarpUnboundTimer_1f1d703b.configpart
+MOD	weakspots	1	1	1	0	d19636fa	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\weakspots_7ab76346.configpart
+MOD	weapon_action_details	1	1	0	0		0	
+MOD	weapon_cosmetics_view_improved	1	1	1	0	c58b88db	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\weapon_cosmetics_view_improved_bbcbfe77.configpart
+MOD	weapon_customization	0	0	1	0	3d02e877	55	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\weapon_customization_d7314e27.configpart
+MOD	Weapon_XP_Farm	0	0	1	0	9450907a	4	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Weapon_XP_Farm_687fa01b.configpart
+MOD	WeaponFilter	1	1	1	0	2d3a3169	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WeaponFilter_af71f695.configpart
+MOD	whats_in_the_box	0	0	1	0	c27b75ce	29	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\whats_in_the_box_e2369b0a.configpart
+MOD	WhatTheLocalization	0	0	1	0	036cf7b5	3	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\WhatTheLocalization_3ce2a9e3.configpart
+MOD	who_are_you	1	1	1	0	34fa494a	58	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\who_are_you_f846eea6.configpart
+MOD	wkc	1	1	1	0	dc99c975	14	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\wkc_0b88bb4a.configpart
+MOD	ZealotThrowingKnife	0	0	1	0	86ade75f	41	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ZealotThrowingKnife_f0abe933.configpart
+MOD	ZipIt	0	0	1	0	54fe8eb5	57	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ZipIt_10da2bd5.configpart
+MOD	ZipIt2	1	1	1	0	1f4830b9	139	C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ZipIt2_2c1fa6a7.configpart

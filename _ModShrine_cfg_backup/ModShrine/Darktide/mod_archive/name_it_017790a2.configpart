@@ -1,0 +1,8 @@
+{
+		button_reset_all = false
+		enable_ime = true
+		keybind_change_name = "hotkey_menu_special_2"
+		name_list = [
+		]
+		replace_pattern_name = false
+	}

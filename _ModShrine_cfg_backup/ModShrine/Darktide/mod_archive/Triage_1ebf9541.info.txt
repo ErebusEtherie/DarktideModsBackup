@@ -1,0 +1,5 @@
+Mod: Triage
+LastSeen: 20260824_120913
+Hash: 71e2092e
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Triage_1ebf9541.configpart

@@ -1,0 +1,5 @@
+Mod: NoPingSounds
+LastSeen: 20260824_120913
+Hash: f1b00da9
+Settings: 13
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NoPingSounds_5165276c.configpart

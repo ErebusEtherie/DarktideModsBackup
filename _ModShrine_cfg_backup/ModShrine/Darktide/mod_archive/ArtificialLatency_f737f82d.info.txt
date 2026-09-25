@@ -1,0 +1,5 @@
+Mod: ArtificialLatency
+LastSeen: 20260824_120913
+Hash: c41029ce
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ArtificialLatency_f737f82d.configpart

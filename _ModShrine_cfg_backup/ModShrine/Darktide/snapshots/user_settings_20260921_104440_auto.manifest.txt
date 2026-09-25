@@ -1,0 +1,399 @@
+MODSHRINE SNAPSHOT MANIFEST
+==========================
+Version: 0.5.6
+Timestamp: 20260921_104440
+Kind: auto
+Reason: mod_options_closed_live_change
+
+SUMMARY
+-------
+Enabled mods: 158
+Installed mods: 159
+Configured mod blocks: 325
+Meaningful stored settings: 9713
+Changed mods vs previous snapshot: 5
+Changed settings vs previous snapshot: 17
+Missing active mods: 142
+New mods: 0
+Returned mods: 0
+Retired mods: 39
+Inventory anomaly: false
+Settings anomaly: false
+
+SNAPSHOT CHANGE DETAILS
+-----------------------
+- AutoMark: 10 settings changed
+- better_buff_management: 1 setting changed
+- DarkCache: 3 settings changed
+- LoadingBar: 1 setting changed
+- mod_shrine: 2 settings changed
+
+ROSTER CHANGES VS PREVIOUS SNAPSHOT
+-----------------------------------
+(no installed-mod roster changes)
+
+NOTE
+----
+The full raw snapshot contains the exact historical settings for every mod.
+Persistent per-mod archives are maintained separately under mod_archive.
+
+ENABLED
+-------
+- A La Mode [settings archived]
+- AFK [settings archived]
+- Alfs_DMF_Extensions [settings archived]
+- Archivum Messelina [settings archived]
+- AutoLoot [settings archived]
+- AutoMark [settings archived]
+- barrels [settings archived]
+- better_buff_management [settings archived]
+- better_downed_indicators [settings archived]
+- better_tox_gas [settings archived]
+- BetterBrainer [settings archived]
+- BetterMelk [settings archived]
+- BetterMovement [settings archived]
+- BornReady [settings archived]
+- cancel_loading
+- CareerColourOutlines
+- CharacterGrid [settings archived]
+- ChatBlock [settings archived]
+- CleanForceBlocking [settings archived]
+- CleanKills [settings archived]
+- clear_smoke [settings archived]
+- ColorMyStamina [settings archived]
+- CombatStats [settings archived]
+- combo_tracker [settings archived]
+- commodores_vestures_improved [settings archived]
+- crosshair_remap [settings archived]
+- crusher_attack_indicator [settings archived]
+- Cut_transmission [settings archived]
+- danger_zone [settings archived]
+- DarkCache [settings archived]
+- DarktideLocalServer
+- default_to_strike_team
+- DefaultSprint [settings archived]
+- DefaultToHighestBlessingTier
+- DifficultyColor [settings archived]
+- DisableScreenEffects [settings archived]
+- Disconnect [settings archived]
+- DistinctSideMissionIcons [settings archived]
+- DMFKeybindFix [settings archived]
+- DumpStatFinder [settings archived]
+- EmperorsGuidance [settings archived]
+- enemies_improved [settings archived]
+- Enhanced_descriptions [settings archived]
+- EquippedIconPlus [settings archived]
+- excise-vault-scope [settings archived]
+- Expeditions Auto-marker [settings archived]
+- Extra Opportunities
+- Favourite Child [settings archived]
+- FilterSacrifice [settings archived]
+- for_the_emperor_sometimes [settings archived]
+- FoundYa [settings archived]
+- FPS_FIX [settings archived]
+- FXlimiter [settings archived]
+- GasOutline
+- GetOutOfTheWay [settings archived]
+- GlobalStore
+- GoToMastery [settings archived]
+- guarantee_ability_activation [settings archived]
+- guarantee_special_action [settings archived]
+- guarantee_weapon_swap [settings archived]
+- Havoc Auspex [settings archived]
+- HavocPost [settings archived]
+- HeatPercentage [settings archived]
+- how_did_I_get_that [settings archived]
+- i_wanna_see [settings archived]
+- improved_character_menu [settings archived]
+- ImprovedHavocTags [settings archived]
+- ImprovedPenanceTracking [settings archived]
+- InstantCharacterChange [settings archived]
+- InstantHub [settings archived]
+- InventoryStats [settings archived]
+- ItemSorting [settings archived]
+- IWantToHear [settings archived]
+- KeepYourHead [settings archived]
+- Killfeed_Reborn [settings archived]
+- KillfeedImprovements [settings archived]
+- LessAnnoyingPing [settings archived]
+- LessDoT [settings archived]
+- Let Me See My Scanner [settings archived]
+- LetMePlayHavoc
+- LetThereBeLight [settings archived]
+- LoadingBar [settings archived]
+- LoadoutNames [settings archived]
+- LobbyModifierInfo
+- markers_aio [settings archived]
+- MarkPreview
+- master_item_community_patch
+- MergedTalentStats [settings archived]
+- MissionBrief [settings archived]
+- MissionGrid [settings archived]
+- mod_shrine [settings archived]
+- modular_menu_buttons [settings archived]
+- MoreGraphicsOptions [settings archived]
+- Mourningstar_dialogue_improved [settings archived]
+- MultiBind [settings archived]
+- MuteImpacts [settings archived]
+- MyFavorites [settings archived]
+- NoNews
+- Noospheric Mercy [settings archived]
+- outline_colours [settings archived]
+- PanicStimm [settings archived]
+- party_finder_auto_refresh [settings archived]
+- party_finder_menu
+- penances_improved [settings archived]
+- PenancesForTheMission [settings archived]
+- peril_fx [settings archived]
+- PlayerOutlines [settings archived]
+- Power_DI [settings archived]
+- psych_ward [settings archived]
+- PsykaniumDefaultDifficulty [settings archived]
+- quick_level_mastery [settings archived]
+- QuickLeave [settings archived]
+- QuickLookCard [settings archived]
+- Radar [settings archived]
+- Ration Pack [settings archived]
+- RearGuard [settings archived]
+- RecolorBossHealthBars [settings archived]
+- RememberDifficulty [settings archived]
+- RespawnRewind [settings archived]
+- RetainSelection
+- RitualDangerZones [settings archived]
+- Scanner Darkly [settings archived]
+- ScoreboardExplosive [settings archived]
+- scores [settings archived]
+- ServoSkullTransparency [settings archived]
+- settings_extension
+- show-current-penance-stat [settings archived]
+- show_crit_chance [settings archived]
+- ShowMeRealWeaponStats [settings archived]
+- SimpleAssets
+- SimpleAudio [settings archived]
+- SimpleEnemyOutlines [settings archived]
+- Skitarius [settings archived]
+- SlotFix [settings archived]
+- SMOG [settings archived]
+- SortModMenu [settings archived]
+- SoundFilter [settings archived]
+- Spidey Sense [settings archived]
+- StimmsPickupIcon [settings archived]
+- StimmSupplyRings [settings archived]
+- SuperFlashlight [settings archived]
+- TalentRefundBelow [settings archived]
+- thank_you [settings archived]
+- train_timer [settings archived]
+- true_level [settings archived]
+- ui_extension
+- uptime [settings archived]
+- valkyrie [settings archived]
+- vfx_swapper [settings archived]
+- visual_loadout_customization_community_patch
+- WarpGod [settings archived]
+- weakspots [settings archived]
+- weapon_action_details
+- weapon_cosmetics_view_improved [settings archived]
+- WeaponFilter [settings archived]
+- who_are_you [settings archived]
+- wkc [settings archived]
+- ZipIt2 [settings archived]
+
+INSTALLED BUT DISABLED
+----------------------
+- DMF [settings archived]
+
+MISSING
+-------
+- AncestorsGuidance [settings archived]
+- enhanced_character_selection [settings archived]
+- ENLocalizationFIXAIO [settings archived]
+- ErrorTracker
+- Exceeds Payload [settings archived]
+- ExpeditionsMissionGrid [settings archived]
+- FaithMeter [settings archived]
+- FilterTrash [settings archived]
+- ForTheEmperor [settings archived]
+- FpsDoctor [settings archived]
+- FullAuto [settings archived]
+- GauntletTrajectory [settings archived]
+- GearClear [settings archived]
+- GiftShredder [settings archived]
+- GlobalStat [settings archived]
+- HavocQuickplay [settings archived]
+- Healthbars [settings archived]
+- HealthScaling [settings archived]
+- helbore_passive_charge [settings archived]
+- heretical_idol_marker [settings archived]
+- hub_hotkey_menus [settings archived]
+- HUDTweaker [settings archived]
+- huntsalvage [settings archived]
+- improve-yourself [settings archived]
+- improved_scoreboard_panel [settings archived]
+- Inferno_Sprint_Cancel [settings archived]
+- InspectFromPartyFinder
+- InspectFromSocial [settings archived]
+- Inventory2D [settings archived]
+- InventoryHider [settings archived]
+- keep_dodging [settings archived]
+- KeepSwinging [settings archived]
+- keystone_blitz_bars [settings archived]
+- kill_sound [settings archived]
+- kill_tracker [settings archived]
+- Killfeed Details [settings archived]
+- Lantern of the Omnissiah [settings archived]
+- LessAnnoyingArbites [settings archived]
+- LessAnnoyingFx [settings archived]
+- LessAnnoyingLoading [settings archived]
+- LoadoutMonitor [settings archived]
+- LoadScreenDecorationRemover [settings archived]
+- LogMeIn [settings archived]
+- LookAround [settings archived]
+- machine_gods_beacon [settings archived]
+- Many Mission Terminal [settings archived]
+- ManyMoreTry [settings archived]
+- map_out [settings archived]
+- MemLeakFix [settings archived]
+- menu_hotkeys [settings archived]
+- minimap [settings archived]
+- ModificationIconColor [settings archived]
+- MultipleKeybinds [settings archived]
+- name_it [settings archived]
+- NoBrainer [settings archived]
+- NoPetsLeftBehind [settings archived]
+- NoPingSounds [settings archived]
+- Nothing New [settings archived]
+- NumericUI [settings archived]
+- ovenproof_scoreboard_plugin [settings archived]
+- PerfectIndicator [settings archived]
+- PerilGauge [settings archived]
+- Perspectives [settings archived]
+- pickup_notif_tweaker [settings archived]
+- player_outlines [settings archived]
+- PlayerDeathfeed [settings archived]
+- PreferAuric [settings archived]
+- quick_chat [settings archived]
+- quickest_play [settings archived]
+- RecolorStimms [settings archived]
+- Reconnect [settings archived]
+- red_weapons_at_home [settings archived]
+- reforged_in_fury_females [settings archived]
+- reforged_in_fury_males [settings archived]
+- RememberServerLocation [settings archived]
+- RemoveTagSkulls [settings archived]
+- ReorderChars [settings archived]
+- reroll_until_rarity [settings archived]
+- ReviveSuccessSound [settings archived]
+- RingHud [settings archived]
+- RitualZones [settings archived]
+- salvage [settings archived]
+- ScanHelper
+- ScannerSuccessSound [settings archived]
+- scoreboard [settings archived]
+- scoreboard-ii [settings archived]
+- ScoreboardDamage [settings archived]
+- ScoreboardTagCounter [settings archived]
+- servo_friend [settings archived]
+- ServoSkullCommander [settings archived]
+- ServoSkullHoundCommander [settings archived]
+- ServoTempus [settings archived]
+- shorten_usernames [settings archived]
+- show_remaining_dodges [settings archived]
+- ShowEquippedInLobby [settings archived]
+- ShowInsignias [settings archived]
+- SimpleBuffFilter [settings archived]
+- SkitariiUIFix [settings archived]
+- smaller_talent_tree [settings archived]
+- SoloPlay [settings archived]
+- sorted_mission_grid [settings archived]
+- SpawnFeed [settings archived]
+- SpecialsTracker [settings archived]
+- status_colours [settings archived]
+- SteadyHands [settings archived]
+- StimmCountdown [settings archived]
+- SuperImpact [settings archived]
+- swagger
+- TagKeys [settings archived]
+- TalentPreview [settings archived]
+- Tap2Dodge [settings archived]
+- Targeter [settings archived]
+- teammate_tracker [settings archived]
+- TertiumFixes [settings archived]
+- testing_utilities [settings archived]
+- tome_markers [settings archived]
+- TrainSolver [settings archived]
+- transonic_crosshair [settings archived]
+- transonic_slayer [settings archived]
+- TransparentShield [settings archived]
+- TraumaOutlines [settings archived]
+- TraversalAssist [settings archived]
+- Triage [settings archived]
+- TrueSoloQoL [settings archived]
+- tweax [settings archived]
+- UngaBunga [settings archived]
+- UnlimitedPower [settings archived]
+- valkyrie_dog [settings archived]
+- veil_shield [settings archived]
+- vfx_limiter [settings archived]
+- voc_outline [settings archived]
+- volleyfiretimer [settings archived]
+- Vox Manifold [settings archived]
+- WarpFiend [settings archived]
+- WarpHorror [settings archived]
+- WarpUnboundTimer [settings archived]
+- weapon_customization [settings archived]
+- Weapon_XP_Farm [settings archived]
+- whats_in_the_box [settings archived]
+- WhatTheLocalization [settings archived]
+- ZealotThrowingKnife [settings archived]
+- ZipIt [settings archived]
+
+NEW
+---
+(none)
+
+RETURNED
+--------
+(none)
+
+RETIRED
+-------
+- AbilityGod [settings archived]
+- aggro_indicator [settings archived]
+- Audio [settings archived]
+- AudioReplacer [settings archived]
+- AuspexHelper [settings archived]
+- AutoMedicaeServoSkull [settings archived]
+- AutoPing [settings archived]
+- AutoTag [settings archived]
+- BackstabHitboxDisplay [settings archived]
+- BetterEnemyTag [settings archived]
+- BetterLoadouts [settings archived]
+- BrokerAutoStim [settings archived]
+- BrokerStimTimer [settings archived]
+- Bubblelicious [settings archived]
+- BuffStackHUD [settings archived]
+- character_cosmetics_view_improved [settings archived]
+- CollectibleFinder [settings archived]
+- ColorCodedHealthbars [settings archived]
+- Compass Range Finder [settings archived]
+- contextual_audio_settings [settings archived]
+- creature_spawner [settings archived]
+- crosshair_hud [settings archived]
+- crosshairs_fix [settings archived]
+- Crystalline Focus [settings archived]
+- custom_hud [settings archived]
+- CustomFlames [settings archived]
+- CustomLoadingBackground [settings archived]
+- DatatideTestSpawner [settings archived]
+- debuff_indicator [settings archived]
+- Decode_Helper [settings archived]
+- DecodeMinigameSolver [settings archived]
+- DisplayPing [settings archived]
+- Do I Know You [settings archived]
+- DogWhistle [settings archived]
+- dopamine [settings archived]
+- DPSMeter [settings archived]
+- DTLogs [settings archived]
+- DynamicCrosshair [settings archived]
+- emperors_lantern [settings archived]
+

@@ -1,0 +1,5 @@
+Mod: train_timer
+LastSeen: 20260824_120913
+Hash: 82000d0a
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\train_timer_29d665c3.configpart

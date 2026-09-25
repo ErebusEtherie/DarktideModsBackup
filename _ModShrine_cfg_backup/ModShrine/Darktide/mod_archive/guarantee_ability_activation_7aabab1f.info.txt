@@ -1,0 +1,5 @@
+Mod: guarantee_ability_activation
+LastSeen: 20260824_120913
+Hash: 0b661d7c
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\guarantee_ability_activation_7aabab1f.configpart

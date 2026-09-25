@@ -1,0 +1,9 @@
+{
+		key_despawn_bot = [
+		]
+		key_next_bot = [
+		]
+		key_spawn_bot = [
+		]
+		next_bot_on_spawn = true
+	}

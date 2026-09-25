@@ -1,0 +1,5 @@
+Mod: hub_hotkey_menus
+LastSeen: 20260824_120913
+Hash: 3afb767a
+Settings: 20
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\hub_hotkey_menus_2e87a37e.configpart

@@ -1,0 +1,5 @@
+Mod: sorted_mission_grid
+LastSeen: 20260824_120913
+Hash: b8afda4b
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\sorted_mission_grid_d1406fdc.configpart

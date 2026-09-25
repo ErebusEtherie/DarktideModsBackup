@@ -1,0 +1,6 @@
+{
+		enable_expedition_automark = true
+		enable_expedition_automark_extraction = true
+		enable_expedition_automark_vault = true
+		expedition_automark_silent = true
+	}

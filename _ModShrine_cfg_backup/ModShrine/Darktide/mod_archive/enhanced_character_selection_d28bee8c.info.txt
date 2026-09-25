@@ -1,0 +1,5 @@
+Mod: enhanced_character_selection
+LastSeen: 20260824_120913
+Hash: 3e32b5b4
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\enhanced_character_selection_d28bee8c.configpart

@@ -1,0 +1,5 @@
+Mod: creature_spawner
+LastSeen: 20260824_120913
+Hash: 5cff514c
+Settings: 22
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\creature_spawner_d02b341f.configpart

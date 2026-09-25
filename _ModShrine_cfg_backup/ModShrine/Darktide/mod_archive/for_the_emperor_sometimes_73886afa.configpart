@@ -1,0 +1,20 @@
+{
+		ability_chance = 10
+		assist_chance = 70
+		boss_chance = 90
+		boss_encounter_chance = 90
+		cooldown = 60
+		deployable_chance = 50
+		elevator_chance = 50
+		grenade_chance = 30
+		horde_chance = 90
+		keybind_emperor = [
+		]
+		killstreak_chance = 10
+		last_standing_chance = 100
+		reply_emperor_chance = 100
+		reply_thanks_chance = 100
+		rescued_chance = 90
+		stimm_chance = 30
+		teammate_down_chance = 70
+	}

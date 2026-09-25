@@ -1,0 +1,5 @@
+Mod: RememberServerLocation
+LastSeen: 20260824_120913
+Hash: 64087f2e
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RememberServerLocation_cfb9dc64.configpart

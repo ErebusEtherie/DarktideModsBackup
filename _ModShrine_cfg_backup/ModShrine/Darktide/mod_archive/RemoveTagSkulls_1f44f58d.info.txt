@@ -1,0 +1,5 @@
+Mod: RemoveTagSkulls
+LastSeen: 20260824_120913
+Hash: bdaa4195
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RemoveTagSkulls_1f44f58d.configpart

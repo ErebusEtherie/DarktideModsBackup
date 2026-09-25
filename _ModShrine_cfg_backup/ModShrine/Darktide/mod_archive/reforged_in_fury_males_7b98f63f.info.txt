@@ -1,0 +1,5 @@
+Mod: reforged_in_fury_males
+LastSeen: 20260824_120913
+Hash: 9f07eb3e
+Settings: 105
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\reforged_in_fury_males_7b98f63f.configpart

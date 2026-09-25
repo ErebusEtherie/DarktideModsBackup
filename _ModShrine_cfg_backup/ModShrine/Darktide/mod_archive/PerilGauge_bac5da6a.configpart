@@ -1,0 +1,26 @@
+{
+		appear_delay = 0
+		appear_speed = 5
+		bar_direction = 1
+		comp_bracket = true
+		comp_orientation = 0
+		gauge_alpha = 1
+		gauge_length = 200
+		gauge_thick = 12
+		lbl_horiz = 1
+		lbl_text = "lbl_text_none"
+		lbl_vert = 1
+		override_peril_alpha = true
+		override_peril_color = true
+		override_peril_text = true
+		perc_horiz = -1
+		perc_lead_zeroes = 0
+		perc_num_decimals = 0
+		perc_vert = 1
+		show_perc = false
+		vanilla_alpha_mult = 1
+		vanish_delay = 1.2
+		vanish_speed = 5
+		vis_behavior = 0
+		wep_counter_behavior = 0
+	}

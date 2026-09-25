@@ -1,0 +1,337 @@
+{
+		auric_text_colour = [
+			255
+			255
+			215
+			0
+		]
+		bleed_text_colour = [
+			255
+			204
+			26
+			28
+		]
+		brittleness_text_colour = [
+			255
+			186
+			85
+			211
+		]
+		burn_text_colour = [
+			255
+			160
+			82
+			45
+		]
+		chemtox_text_colour = [
+			255
+			145
+			226
+			42
+		]
+		class_arbites_text_colour = [
+			255
+			126
+			153
+			230
+		]
+		class_ogryn_text_colour = [
+			255
+			209
+			136
+			88
+		]
+		class_psyker_text_colour = [
+			255
+			126
+			153
+			230
+		]
+		class_scum_text_colour = [
+			255
+			132
+			156
+			99
+		]
+		class_veteran_text_colour = [
+			255
+			226
+			210
+			117
+		]
+		class_zealot_text_colour = [
+			255
+			180
+			88
+			162
+		]
+		cleave_text_colour = [
+			255
+			255
+			125
+			230
+		]
+		coherency_text_colour = [
+			255
+			247
+			158
+			134
+		]
+		color_preset = "default"
+		combat_ability_text_colour = [
+			255
+			107
+			142
+			35
+		]
+		corruption_text_colour = [
+			255
+			130
+			66
+			170
+		]
+		crit_text_colour = [
+			255
+			255
+			218
+			0
+		]
+		damage_text_colour = [
+			255
+			238
+			56
+			35
+		]
+		damnation_text_colour = [
+			255
+			255
+			0
+			0
+		]
+		dump_stat2_text_colour = [
+			255
+			169
+			191
+			153
+		]
+		dump_stat3_text_colour = [
+			255
+			169
+			191
+			153
+		]
+		dump_stat_text_colour = [
+			255
+			169
+			191
+			153
+		]
+		electrocuted_text_colour = [
+			255
+			128
+			167
+			193
+		]
+		enable_curious_file = true
+		enable_debug_mode = false
+		enable_menus_file = true
+		enable_names_file = false
+		enable_names_tal_bless_file = false
+		enable_penances_file = true
+		enable_talents_file = true
+		enable_weapons_file = true
+		enhanced_descriptions_enabled = true
+		enhanced_descriptions_enabled2 = true
+		enhanced_descriptions_nodes_enabled = true
+		enhanced_descriptions_penances_enabled = false
+		enhdesc_text_colour = "terminal_text_body"
+		finesse_text_colour = [
+			255
+			30
+			144
+			255
+		]
+		fnp_text_colour = [
+			255
+			240
+			128
+			128
+		]
+		focus_text_colour = [
+			255
+			148
+			0
+			211
+		]
+		focust_text_colour = [
+			255
+			0
+			128
+			128
+		]
+		fury_text_colour = [
+			255
+			255
+			105
+			180
+		]
+		health_text_colour = [
+			255
+			255
+			0
+			0
+		]
+		heresy_text_colour = [
+			255
+			255
+			84
+			0
+		]
+		hit_mass_text_colour = [
+			255
+			42
+			99
+			48
+		]
+		impact_text_colour = [
+			255
+			46
+			139
+			87
+		]
+		language_override = "auto"
+		luckyb_text_colour = [
+			255
+			255
+			165
+			0
+		]
+		malice_text_colour = [
+			255
+			255
+			234
+			0
+		]
+		meleejust_text_colour = "sandy_brown"
+		meleespec_text_colour = [
+			255
+			246
+			69
+			69
+		]
+		momentum_text_colour = [
+			255
+			242
+			122
+			99
+		]
+		note_text_colour = [
+			255
+			200
+			140
+			20
+		]
+		numbers_text_colour = [
+			255
+			218
+			186
+			126
+		]
+		peril_text_colour = [
+			255
+			148
+			46
+			14
+		]
+		power_text_colour = [
+			255
+			70
+			130
+			180
+		]
+		precision_text_colour = [
+			255
+			59
+			102
+			150
+		]
+		rangedjust_text_colour = "royal_blue"
+		rangedspec_text_colour = [
+			255
+			67
+			97
+			116
+		]
+		rending_text_colour = [
+			255
+			238
+			130
+			238
+		]
+		soulblaze_text_colour = [
+			255
+			108
+			187
+			196
+		]
+		stagger_text_colour = [
+			255
+			167
+			129
+			64
+		]
+		stamina_text_colour = [
+			255
+			255
+			160
+			122
+		]
+		stealth_text_colour = [
+			255
+			152
+			152
+			152
+		]
+		talents_text_colour = [
+			255
+			226
+			199
+			126
+		]
+		toughness_text_colour = [
+			255
+			0
+			255
+			204
+		]
+		trample_text_colour = [
+			255
+			34
+			139
+			34
+		]
+		uprising_text_colour = [
+			255
+			192
+			255
+			0
+		]
+		variables_text_colour = [
+			255
+			218
+			186
+			126
+		]
+		warning_text_colour = [
+			255
+			198
+			52
+			53
+		]
+		weakspot_text_colour = [
+			255
+			173
+			255
+			47
+		]
+	}

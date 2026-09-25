@@ -1,0 +1,47 @@
+{
+		disable_all_enabled = false
+		enable_autogun_p1_m1 = true
+		enable_autogun_p1_m2 = true
+		enable_autogun_p1_m3 = true
+		enable_autogun_p2_m1 = true
+		enable_autogun_p2_m2 = true
+		enable_autogun_p2_m3 = true
+		enable_autogun_p3_m1 = true
+		enable_autogun_p3_m2 = true
+		enable_autogun_p3_m3 = true
+		enable_autopistol_p1_m1 = true
+		enable_bolter_p1_m1 = true
+		enable_bolter_p1_m2 = true
+		enable_boltpistol_p1_m1 = true
+		enable_boltpistol_p1_m2 = true
+		enable_debug = false
+		enable_flamer_p1_m1 = true
+		enable_lasgun_p1_m1 = true
+		enable_lasgun_p1_m2 = true
+		enable_lasgun_p1_m3 = true
+		enable_lasgun_p3_m1 = true
+		enable_lasgun_p3_m2 = true
+		enable_lasgun_p3_m3 = true
+		enable_laspistol_p1_m1 = true
+		enable_laspistol_p1_m3 = true
+		enable_shotgun_p1_m1 = true
+		enable_shotgun_p1_m2 = true
+		enable_shotgun_p1_m3 = true
+		enable_shotgun_p2_m1 = true
+		enable_stubrevolver_p1_m1 = false
+		enable_stubrevolver_p1_m2 = false
+		global_enabled = true
+		mod_enable_debug = false
+		mod_enable_held = [
+		]
+		mod_enable_pressed = [
+		]
+		mod_enable_toggle = [
+		]
+		mod_enable_verbose = false
+		mod_enabled = true
+		reset_all_enabled = false
+		switch_ranged_no_throw = [
+		]
+		throw_delay = 0
+	}

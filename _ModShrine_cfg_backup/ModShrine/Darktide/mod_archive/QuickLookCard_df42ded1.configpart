@@ -1,0 +1,10 @@
+{
+		opt_base_level = true
+		opt_blessing = true
+		opt_curio_blessing = true
+		opt_curio_perk = true
+		opt_highlight_dump_stat = true
+		opt_modifier = true
+		opt_modifier_mode = "current"
+		opt_perk = true
+	}

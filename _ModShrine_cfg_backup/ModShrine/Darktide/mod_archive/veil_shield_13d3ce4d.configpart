@@ -1,0 +1,6 @@
+{
+		fade_speed = 1
+		hide_slab_shield = true
+		hide_suppression_shield = true
+		shield_opacity = 0.5
+	}

@@ -1,0 +1,5 @@
+Mod: weakspots
+LastSeen: 20260828_235814
+Hash: d19636fa
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\weakspots_7ab76346.configpart

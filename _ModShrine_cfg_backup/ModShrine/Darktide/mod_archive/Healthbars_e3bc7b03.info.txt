@@ -1,0 +1,5 @@
+Mod: Healthbars
+LastSeen: 20260824_120913
+Hash: 3032ce4e
+Settings: 90
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Healthbars_e3bc7b03.configpart

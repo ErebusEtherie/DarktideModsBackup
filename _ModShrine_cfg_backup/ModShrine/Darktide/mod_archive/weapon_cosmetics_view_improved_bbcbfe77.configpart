@@ -1,0 +1,28 @@
+{
+		mod_name_pizazz_toggle = true
+		placeholder = true
+		show_unobtainable = false
+		wishlisted_items = [
+			{
+				dev_name = "Forcesword 1H P1"
+				display_name = "loc_forcesword_2h_p1_us002_1539"
+				gearid = "48eeae58-9169-4947-b695-2ce38bd54cab"
+				name = "content/items/weapons/player/skins/forcesword_2h/forcesword_2h_p1_us002_1539"
+				parent_item = "Final Decree"
+			}
+			{
+				dev_name = "Forcesword 1H P1"
+				display_name = "loc_forcesword_2h_p1_us001_1539"
+				gearid = "2d6862a5-0088-4a62-b5f6-b04906f7995b"
+				name = "content/items/weapons/player/skins/forcesword_2h/forcesword_2h_p1_us001_1539"
+				parent_item = "Sanguisuge"
+			}
+			{
+				dev_name = "Forcestaff P1"
+				display_name = "loc_forcestaff_p1_us005_1545"
+				gearid = "27d2eedd-acab-442a-ba30-00ad19bf7651"
+				name = "content/items/weapons/player/skins/forcestaff/forcestaff_p1_us005_1545"
+				parent_item = "Seer's Stave"
+			}
+		]
+	}

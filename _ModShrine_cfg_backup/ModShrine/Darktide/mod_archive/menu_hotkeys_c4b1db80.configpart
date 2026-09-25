@@ -1,0 +1,37 @@
+{
+		close_menu_with_hotkey = true
+		enable_in_psykhanium = true
+		enable_in_soloplay = true
+		open_barber_view_key = [
+		]
+		open_commissary_view_key = [
+		]
+		open_contracts_view_key = [
+		]
+		open_crafting_view_key = [
+		]
+		open_credits_vendor_view_key = [
+		]
+		open_expedition_view_key = [
+		]
+		open_havoc_background_view_key = [
+		]
+		open_havoc_view_key = [
+		]
+		open_inventory_view_key = [
+		]
+		open_meatgrinder_view_key = [
+		]
+		open_mission_board_view_key = [
+		]
+		open_penance_view_key = [
+		]
+		open_premium_store_view_key = [
+		]
+		open_requisitorium_view_key = [
+		]
+		open_social_view_key = [
+		]
+		open_training_grounds_view_key = [
+		]
+	}

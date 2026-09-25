@@ -1,0 +1,5 @@
+Mod: danger_zone
+LastSeen: 20260824_120913
+Hash: b556213d
+Settings: 92
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\danger_zone_1738bc71.configpart

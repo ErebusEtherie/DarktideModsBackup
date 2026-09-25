@@ -1,0 +1,5 @@
+Mod: wkc
+LastSeen: 20260921_103009
+Hash: dc99c975
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\wkc_0b88bb4a.configpart

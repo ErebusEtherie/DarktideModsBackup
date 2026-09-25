@@ -1,0 +1,5 @@
+Mod: RespawnRewind
+LastSeen: 20260904_212435
+Hash: 4f869904
+Settings: 11
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RespawnRewind_dd30044e.configpart

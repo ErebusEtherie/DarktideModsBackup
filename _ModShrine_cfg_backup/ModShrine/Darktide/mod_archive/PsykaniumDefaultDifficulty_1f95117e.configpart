@@ -1,0 +1,5 @@
+{
+		auto_select = "none"
+		default_difficulty = 5
+		interact_psykanium_option = 2
+	}

@@ -1,0 +1,5 @@
+Mod: valkyrie
+LastSeen: 20260824_120913
+Hash: 725d990e
+Settings: 10
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\valkyrie_909e1d6c.configpart

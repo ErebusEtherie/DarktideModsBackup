@@ -1,0 +1,696 @@
+{
+		default_alpha = 255
+		default_color = "white"
+		shape_editor_action_state = "primary"
+		shape_editor_default_shape = "dot"
+		shape_editor_enemy_shape = "larger_dot"
+		shape_editor_weakspot_shape = "larger_dot"
+		shape_editor_weapon_class = "melee_class"
+		shape_profiles = {
+			autogun_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			autogun_p2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			autogun_p3_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			autopistol_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			bolter_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			boltpistol_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			broker_missile_launcher_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			dual_autopistols_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			dual_stubpistols_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			flamer_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			forcestaff_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			forcestaff_p2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			forcestaff_p3_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			forcestaff_p4_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			lasgun_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			lasgun_p2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			lasgun_p3_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			laspistol_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			melee_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			melee_throwing_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			needlepistol_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			ogryn_gauntlet_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			ogryn_heavystubber_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			ogryn_heavystubber_p2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			ogryn_rippergun_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			ogryn_thumper_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			ogryn_thumper_p2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			plasmagun_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			psyker_chain_lightning_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			psyker_smite_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			psyker_throwing_knives_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotgun_p1_m1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotgun_p1_m2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotgun_p1_m3_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotgun_p2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotgun_p4_m1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotgun_p4_m2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			shotpistol_shield_p1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			stubrevolver_p1_m1_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+			stubrevolver_p1_m2_class = {
+				primary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				secondary = {
+					default = "dot"
+					enemy = "larger_dot"
+					weakspot = "larger_dot"
+				}
+				special = {
+					default = "none"
+					enemy = "none"
+					weakspot = "none"
+				}
+			}
+		}
+		target_locked_alpha = 255
+		target_locked_color = "citadel_troll_slayer_orange"
+		use_current_ranged_weapon = false
+		weakspot_locked_alpha = 255
+		weakspot_locked_color = "ui_zealot"
+	}

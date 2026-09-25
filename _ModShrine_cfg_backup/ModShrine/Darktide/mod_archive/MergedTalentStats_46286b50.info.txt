@@ -1,0 +1,5 @@
+Mod: MergedTalentStats
+LastSeen: 20260824_120913
+Hash: 34202100
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MergedTalentStats_46286b50.configpart

@@ -1,0 +1,4 @@
+{
+		enable_filter_by_default = true
+		keybind_toggle_filter = "hotkey_menu_special_2"
+	}

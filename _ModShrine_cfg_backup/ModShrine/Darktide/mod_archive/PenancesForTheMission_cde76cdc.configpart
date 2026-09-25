@@ -1,0 +1,7 @@
+{
+		enable_debug_mode = false
+		grid_height = 700
+		grid_width = 700
+		keybind_toggle = "hotkey_item_inspect"
+		show_by_default = false
+	}

@@ -1,0 +1,95 @@
+{
+		aggro_captain_color = [
+			255
+			255
+			96
+			0
+		]
+		aggro_captain_enabled = true
+		aggro_crusher_color = [
+			255
+			0
+			0
+			255
+		]
+		aggro_crusher_enabled = false
+		aggro_daemonhost_color = [
+			255
+			0
+			255
+			0
+		]
+		aggro_daemonhost_enabled = true
+		aggro_dog_color = [
+			255
+			255
+			255
+			0
+		]
+		aggro_dog_enabled = true
+		aggro_flamer_color = [
+			255
+			86
+			10
+			40
+		]
+		aggro_flamer_enabled = false
+		aggro_grenadier_color = [
+			255
+			34
+			100
+			34
+		]
+		aggro_grenadier_enabled = false
+		aggro_monstrosity_color = [
+			255
+			0
+			255
+			255
+		]
+		aggro_monstrosity_enabled = true
+		aggro_mutant_color = [
+			255
+			120
+			77
+			255
+		]
+		aggro_mutant_enabled = false
+		aggro_pox_burster_color = [
+			255
+			255
+			0
+			255
+		]
+		aggro_pox_burster_enabled = true
+		aggro_rager_color = [
+			255
+			255
+			43
+			96
+		]
+		aggro_rager_enabled = false
+		aggro_sniper_color = [
+			255
+			255
+			0
+			0
+		]
+		aggro_sniper_enabled = true
+		aggro_trapper_color = [
+			255
+			70
+			0
+			100
+		]
+		aggro_trapper_enabled = true
+		always_on = false
+		arrow_orbit_distance = 5
+		arrow_size = 16
+		indicator_horizontal_alignment = "center"
+		indicator_offset_x = -30
+		indicator_offset_y = 0
+		indicator_size = 25
+		indicator_vertical_alignment = "center"
+		show_facing_arrow = false
+	}

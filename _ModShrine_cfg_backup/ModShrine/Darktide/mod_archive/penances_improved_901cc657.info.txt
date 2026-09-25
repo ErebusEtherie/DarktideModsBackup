@@ -1,0 +1,5 @@
+Mod: penances_improved
+LastSeen: 20260824_120913
+Hash: 2f3d0e34
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\penances_improved_901cc657.configpart

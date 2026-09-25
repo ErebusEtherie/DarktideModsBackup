@@ -1,0 +1,5 @@
+Mod: vfx_swapper
+LastSeen: 20260920_191842
+Hash: 9ddab22f
+Settings: 89
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\vfx_swapper_f837e9ba.configpart

@@ -1,0 +1,5 @@
+Mod: AuspexHelper
+LastSeen: 20260824_120913
+Hash: 3401deca
+Settings: 83
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AuspexHelper_e4a7659b.configpart

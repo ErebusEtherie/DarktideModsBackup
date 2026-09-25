@@ -1,0 +1,17 @@
+{
+		_is_private = false
+		_page_index = 1
+		_was_auric = false
+		diff_level = 5
+		enable_auto_queue = false
+		enable_auto_restart = true
+		enable_for_quickplay_only = true
+		enable_override = false
+		key_cancel_auto_queue = [
+		]
+		key_start = [
+			"left"
+		]
+		key_start_auric = [
+		]
+	}

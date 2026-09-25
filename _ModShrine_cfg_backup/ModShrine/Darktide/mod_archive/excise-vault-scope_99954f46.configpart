@@ -1,0 +1,8 @@
+{
+		countdown = false
+		include_cypher_ident_mid_event = true
+		indicate_level = false
+		mark_final_button = true
+		marker_max_distance = "Far"
+		marker_size = "Small"
+	}

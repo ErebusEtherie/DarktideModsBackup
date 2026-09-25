@@ -1,0 +1,5 @@
+Mod: red_weapons_at_home
+LastSeen: 20260824_120913
+Hash: 0fdf2c3f
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\red_weapons_at_home_5cd59398.configpart

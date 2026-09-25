@@ -1,0 +1,5 @@
+Mod: ServoTempus
+LastSeen: 20260824_120913
+Hash: e858e1ec
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ServoTempus_a8750512.configpart

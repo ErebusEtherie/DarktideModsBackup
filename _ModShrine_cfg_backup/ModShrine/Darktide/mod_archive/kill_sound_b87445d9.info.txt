@@ -1,0 +1,5 @@
+Mod: kill_sound
+LastSeen: 20260824_120913
+Hash: c3d7ec3d
+Settings: 25
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\kill_sound_b87445d9.configpart

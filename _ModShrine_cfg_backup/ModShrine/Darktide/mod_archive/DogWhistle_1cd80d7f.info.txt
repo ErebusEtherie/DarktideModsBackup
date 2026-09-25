@@ -1,0 +1,5 @@
+Mod: DogWhistle
+LastSeen: 20260824_120913
+Hash: 81242ad5
+Settings: 69
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DogWhistle_1cd80d7f.configpart

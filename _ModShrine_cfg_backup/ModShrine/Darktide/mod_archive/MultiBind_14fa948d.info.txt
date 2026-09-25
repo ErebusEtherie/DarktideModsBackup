@@ -1,0 +1,5 @@
+Mod: MultiBind
+LastSeen: 20260824_120913
+Hash: b00b732d
+Settings: 32
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MultiBind_14fa948d.configpart

@@ -1,0 +1,5 @@
+Mod: RitualDangerZones
+LastSeen: 20260914_194934
+Hash: ec18e2a1
+Settings: 40
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RitualDangerZones_d6261ad6.configpart

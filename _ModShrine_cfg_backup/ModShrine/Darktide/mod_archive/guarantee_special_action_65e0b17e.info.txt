@@ -1,0 +1,5 @@
+Mod: guarantee_special_action
+LastSeen: 20260824_120913
+Hash: ee2797e5
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\guarantee_special_action_65e0b17e.configpart

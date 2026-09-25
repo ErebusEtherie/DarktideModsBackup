@@ -1,0 +1,7 @@
+{
+		account_link_action = "none"
+		account_link_status = "linked"
+		account_unlink_action = "keep"
+		auto_upload_completed_missions = true
+		auto_upload_scope = "all_missions"
+	}

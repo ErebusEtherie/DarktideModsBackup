@@ -1,0 +1,21 @@
+{
+		_filters = {
+			category = {
+				common = true
+				maelstrom = true
+			}
+			condition = {
+				witches = true
+			}
+			match = {
+				any = true
+			}
+			side = {
+				side_mission_grimoire = true
+				side_mission_tome = true
+			}
+		}
+		notify_skips = true
+		show_all_missions = true
+		use_archive = true
+	}

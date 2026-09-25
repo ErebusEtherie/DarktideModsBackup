@@ -1,0 +1,5 @@
+Mod: InventoryStats
+LastSeen: 20260824_120913
+Hash: 30a36a1d
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InventoryStats_01dea9c2.configpart

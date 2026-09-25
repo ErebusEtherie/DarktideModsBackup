@@ -1,0 +1,6 @@
+{
+		smg_auto_refresh = true
+		smg_refresh_board = [
+		]
+		smg_sort_order = "asc"
+	}

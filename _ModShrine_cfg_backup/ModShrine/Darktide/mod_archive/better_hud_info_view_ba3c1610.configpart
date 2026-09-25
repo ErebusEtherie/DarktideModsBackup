@@ -1,0 +1,26 @@
+{
+		circumstance_description_font_size = 20
+		circumstance_name_font_size = 24
+		circumstance_offset_x = -435
+		circumstance_offset_y = 0
+		danger_offset_x = 0
+		danger_offset_y = 0
+		diamantine_offset_x = 0
+		diamantine_offset_y = 0
+		havoc_description_font_size = 17
+		havoc_name_font_size = 20
+		havoc_offset_x = -435
+		havoc_offset_y = 0
+		havoc_rank_offset_x = 0
+		havoc_rank_offset_y = 0
+		left_buff_offset_y = 1000
+		mission_offset_x = 0
+		mission_offset_y = 0
+		mortis_toggle = true
+		plasteel_offset_x = 0
+		plasteel_offset_y = 0
+		right_board_offset_x = 0
+		right_board_offset_y = 0
+		scoreboard_offset_x = -260
+		scoreboard_offset_y = -100
+	}

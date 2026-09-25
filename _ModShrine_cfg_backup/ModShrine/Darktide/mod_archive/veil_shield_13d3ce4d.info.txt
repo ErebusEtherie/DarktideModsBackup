@@ -1,0 +1,5 @@
+Mod: veil_shield
+LastSeen: 20260824_120913
+Hash: a75122c4
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\veil_shield_13d3ce4d.configpart

@@ -1,0 +1,12 @@
+{
+		setting_delay = 200
+		setting_delay_same = 1000
+		setting_enable_debug_mode = false
+		setting_key_enable = [
+			"oem_5 (| )"
+		]
+		setting_skip_same_target = true
+		setting_skip_self_sound = true
+		setting_sound_replace = true
+		setting_sound_to_play = "wwise/events/ui/play_smart_tag_location_default_enter"
+	}

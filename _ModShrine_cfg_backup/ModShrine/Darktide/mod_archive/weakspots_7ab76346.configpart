@@ -1,0 +1,9 @@
+{
+		_weakspot_dimension_cache = {
+			breeds = [
+			]
+			schema = 1
+		}
+		boss_only = false
+		marker_range = 20
+	}

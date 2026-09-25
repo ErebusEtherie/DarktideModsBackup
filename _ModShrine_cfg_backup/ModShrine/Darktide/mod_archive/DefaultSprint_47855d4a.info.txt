@@ -1,0 +1,5 @@
+Mod: DefaultSprint
+LastSeen: 20260824_120913
+Hash: 9ac09e6f
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DefaultSprint_47855d4a.configpart

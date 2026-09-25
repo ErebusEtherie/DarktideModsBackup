@@ -1,0 +1,5 @@
+Mod: DMF
+LastSeen: 20260925_090059
+Hash: 6f41706d
+Settings: 29
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DMF_0b886abc.configpart

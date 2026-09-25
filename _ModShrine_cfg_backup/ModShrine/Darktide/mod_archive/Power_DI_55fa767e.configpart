@@ -1,0 +1,17 @@
+{
+		auto_save = true
+		auto_save_interval = 60
+		clear_user_reports = [
+		]
+		date_format = "%d/%m/%Y"
+		debug_dump = [
+		]
+		debug_mode = false
+		max_cycles = 1000
+		open_pdi_view = [
+			"f9"
+		]
+		open_ui_on_end_screen = false
+		toggle_force_report_generation = [
+		]
+	}

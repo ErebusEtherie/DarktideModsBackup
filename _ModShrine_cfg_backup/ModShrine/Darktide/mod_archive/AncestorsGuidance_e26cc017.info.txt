@@ -1,0 +1,5 @@
+Mod: AncestorsGuidance
+LastSeen: 20260824_120913
+Hash: 6cee18e1
+Settings: 61
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AncestorsGuidance_e26cc017.configpart

@@ -1,0 +1,5 @@
+Mod: BornReady
+LastSeen: 20260824_120913
+Hash: db071f70
+Settings: 10
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BornReady_4a99936b.configpart

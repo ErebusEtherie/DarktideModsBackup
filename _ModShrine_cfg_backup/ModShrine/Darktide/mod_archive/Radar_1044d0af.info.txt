@@ -1,0 +1,5 @@
+Mod: Radar
+LastSeen: 20260925_081821
+Hash: 3854892d
+Settings: 389
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Radar_1044d0af.configpart

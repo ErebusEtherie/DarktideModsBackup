@@ -1,0 +1,5 @@
+Mod: LetThereBeLight
+LastSeen: 20260920_191842
+Hash: 894510ec
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LetThereBeLight_476f0601.configpart

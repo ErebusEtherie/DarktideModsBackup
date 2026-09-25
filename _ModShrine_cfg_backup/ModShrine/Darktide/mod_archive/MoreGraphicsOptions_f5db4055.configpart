@@ -1,0 +1,23 @@
+{
+		GIenabled = true
+		Volenabled = false
+		apply = [
+		]
+		decallifetime = 5
+		high_quality = false
+		light_shafts = false
+		local_lights_shadow_atlas_size = 256
+		local_lights_shadows_enabled = true
+		maxblooddecals = 10
+		maximpactdecals = 5
+		maxragdolls = 5
+		meshquality = 0.9
+		particles_capacity_multiplier = 0.75
+		rtxgi_scale = 0.4
+		static_sun_shadow_map_size = 256
+		static_sun_shadows = true
+		sun_shadow_map_size = 256
+		sunshadows = true
+		volumetric_local_lights = false
+		volumetric_shadows = false
+	}

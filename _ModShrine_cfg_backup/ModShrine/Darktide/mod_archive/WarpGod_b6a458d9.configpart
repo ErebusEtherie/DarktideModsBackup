@@ -1,0 +1,12 @@
+{
+		auto_gaze_enable = false
+		auto_quell_duration = 0.2
+		auto_quell_enable = true
+		auto_quell_threshold = 0.98
+		auto_vent_enable = false
+		debounce_enter_percentage = 0.98
+		debounce_exit_time = 0.7
+		peril_threshold = 0.99
+		prevent_psyker_explosion_enable = true
+		warp_unbound_bug_fix_enable = true
+	}

@@ -1,0 +1,14 @@
+{
+		calc_method = "average"
+		decimals = 2
+		enable_auto_hide = true
+		enable_debug_mode = false
+		font_opacity = 255
+		font_size = 24
+		hide_timer = 3
+		hotkey_reset_meter = [
+		]
+		ignore_overkill_damage = false
+		reset_timer = 5
+		shooting_range_only = true
+	}

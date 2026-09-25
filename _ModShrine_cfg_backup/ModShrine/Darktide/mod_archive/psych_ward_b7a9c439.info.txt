@@ -1,0 +1,5 @@
+Mod: psych_ward
+LastSeen: 20260824_120913
+Hash: 416afa1f
+Settings: 70
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\psych_ward_b7a9c439.configpart

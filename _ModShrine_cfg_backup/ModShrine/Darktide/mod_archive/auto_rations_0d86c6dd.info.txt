@@ -1,0 +1,5 @@
+Mod: auto_rations
+LastSeen: 20260824_120913
+Hash: 6e2c84d5
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\auto_rations_0d86c6dd.configpart

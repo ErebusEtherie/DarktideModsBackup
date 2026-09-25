@@ -1,0 +1,90 @@
+{
+		ammo_efficiency = false
+		award_announcements = false
+		detailed_kill_split = false
+		dev_mode = false
+		end_scoreboard_vertical_offset = 0
+		hide_legacy_ui = true
+		history_save_mode = 2
+		history_save_mode_migrated = true
+		me_first = true
+		opaque_scoreboard_backdrop = false
+		open_scoreboard = [
+			"f6"
+		]
+		open_scoreboard_history = [
+			"f5"
+		]
+		player_name_display = "character"
+		row_backgrounds = true
+		save_all_scoreboards = true
+		scoreboard_history_cache_version = 2
+		scoreboard_history_entries = [
+			"1783629805.lua"
+			"1783631813.lua"
+			"1783718383.lua"
+			"1783720328.lua"
+			"1783722804.lua"
+			"1783760058.lua"
+			"1783761780.lua"
+			"1783763415.lua"
+			"1783765309.lua"
+			"1783765870.lua"
+			"1784965802.lua"
+			"1784967458.lua"
+			"1785098162.lua"
+			"1785099311.lua"
+			"1785161797.lua"
+			"1785162654.lua"
+			"1785163521.lua"
+			"1785164787.lua"
+			"1785165734.lua"
+			"1785166887.lua"
+			"1785185689.lua"
+			"1785186073.lua"
+			"1785187390.lua"
+			"1785188567.lua"
+			"1785224099.lua"
+			"1785225898.lua"
+			"1785228019.lua"
+			"1785228567.lua"
+			"1785250481.lua"
+			"1785252056.lua"
+			"1785253219.lua"
+			"1785270082.lua"
+			"1785271540.lua"
+			"1785274046.lua"
+			"1785312354.lua"
+			"1785314519.lua"
+			"1785315826.lua"
+			"1785358053.lua"
+			"1785358990.lua"
+			"1785360734.lua"
+			"1785445909.lua"
+			"1785447036.lua"
+		]
+		show_accuracy = false
+		show_ammo_collected = true
+		show_attacks_blocked = true
+		show_boss_damage_dealt = true
+		show_coherency_efficiency = true
+		show_critical_hits = false
+		show_deaths = false
+		show_heal_station_used = true
+		show_melee_ranged_kills = false
+		show_resources_collected = true
+		show_revived_rescued = true
+		show_scoreboard_on_mission_end = true
+		show_team_saves = true
+		show_times_disabled = true
+		show_times_downed = true
+		show_weakspot_hit_percent = false
+		show_weakspot_hits = true
+		split_damage_dealt = false
+		split_resources_collected = false
+		tactical_overview = true
+		toggle_end_scoreboard_visibility = [
+		]
+		worst_values = 1
+		zero_values = 3
+	}

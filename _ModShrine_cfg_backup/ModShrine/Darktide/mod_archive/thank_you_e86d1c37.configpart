@@ -1,0 +1,32 @@
+{
+		assisted_ally_enabled = true
+		assisted_ally_line = "for_the_emperor"
+		cooldown = 16
+		debug_echo = false
+		delay = 1
+		disabled_enabled = true
+		disabled_line = "enemy_there"
+		file_log = true
+		ledge_saved_enabled = true
+		ledge_saved_line = "thank_you_delayed"
+		low_health_enabled = false
+		low_health_line = "need_health"
+		low_health_threshold = 35
+		out_of_ammo_enabled = false
+		out_of_ammo_line = "need_ammo"
+		report_key = [
+		]
+		rescued_enabled = true
+		rescued_line = "thank_you_delayed"
+		revived_enabled = true
+		revived_line = "thank_you_delayed"
+		send_chat = true
+		test_key = [
+		]
+		test_line = "thank_you"
+		thanked_enabled = true
+		thanked_line = "for_the_emperor"
+		thanked_scope = "helped"
+		went_down_enabled = false
+		went_down_line = "need_health"
+	}

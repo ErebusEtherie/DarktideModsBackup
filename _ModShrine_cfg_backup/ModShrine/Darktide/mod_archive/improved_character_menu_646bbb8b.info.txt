@@ -1,0 +1,5 @@
+Mod: improved_character_menu
+LastSeen: 20260824_120913
+Hash: 7dd98aa0
+Settings: 39
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\improved_character_menu_646bbb8b.configpart

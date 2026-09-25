@@ -1,0 +1,26 @@
+{
+		add_to_esc_menu = true
+		breed_boss = true
+		breed_disabler = true
+		breed_elite = true
+		breed_horde = true
+		breed_monster = true
+		breed_ritualist = true
+		breed_special = true
+		breed_specialist = true
+		breed_unknown = true
+		enable_in_hub = false
+		enable_in_missions = false
+		engagement_timeout = 5
+		hud_pos_x = 20
+		hud_pos_y = 100
+		only_in_psykhanium = false
+		save_history = true
+		show_hud_in_hub = false
+		show_hud_in_missions = false
+		show_hud_overlay = false
+		toggle_view_keybind = [
+			"f10"
+		]
+		track_incoming_attacks = true
+	}

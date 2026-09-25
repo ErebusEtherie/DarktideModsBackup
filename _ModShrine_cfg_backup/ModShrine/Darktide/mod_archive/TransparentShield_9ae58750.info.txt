@@ -1,0 +1,5 @@
+Mod: TransparentShield
+LastSeen: 20260824_120913
+Hash: ea197a74
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TransparentShield_9ae58750.configpart

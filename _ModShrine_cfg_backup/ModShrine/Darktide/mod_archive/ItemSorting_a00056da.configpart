@@ -1,0 +1,20 @@
+{
+		always_on_top_curio = true
+		always_on_top_equipped = true
+		always_on_top_myfav = true
+		always_on_top_new = false
+		custom_sort_base_level_asc = false
+		custom_sort_base_level_desc = true
+		custom_sort_category = true
+		custom_sort_category_mark = false
+		enable_vanilla_level_asc = false
+		enable_vanilla_level_desc = true
+		enable_vanilla_name_asc = true
+		enable_vanilla_name_desc = false
+		enable_vanilla_price_asc = false
+		enable_vanilla_price_desc = false
+		enable_vanilla_rarity_asc = false
+		enable_vanilla_rarity_desc = true
+		entire_category_on_top = true
+		on_top_of_category = true
+	}

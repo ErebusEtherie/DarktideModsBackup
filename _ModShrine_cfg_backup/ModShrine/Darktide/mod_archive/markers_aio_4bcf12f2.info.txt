@@ -1,0 +1,5 @@
+Mod: markers_aio
+LastSeen: 20260919_215334
+Hash: 9227ea71
+Settings: 325
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\markers_aio_4bcf12f2.configpart

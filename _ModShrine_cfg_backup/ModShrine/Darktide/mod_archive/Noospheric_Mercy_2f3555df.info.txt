@@ -1,0 +1,5 @@
+Mod: Noospheric Mercy
+LastSeen: 20260824_120913
+Hash: a174f14b
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Noospheric_Mercy_2f3555df.configpart

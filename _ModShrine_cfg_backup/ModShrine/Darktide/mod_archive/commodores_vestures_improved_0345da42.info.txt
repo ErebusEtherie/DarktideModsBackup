@@ -1,0 +1,5 @@
+Mod: commodores_vestures_improved
+LastSeen: 20260824_120913
+Hash: a342da39
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\commodores_vestures_improved_0345da42.configpart

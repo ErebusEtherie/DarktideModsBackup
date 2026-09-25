@@ -1,0 +1,20 @@
+{
+		always_sprint = true
+		auto_vault = true
+		better_sprint = true
+		better_toggle_crouch = false
+		debug_enabled = false
+		easy_dodge_slide = true
+		easy_sprint_slide = false
+		hold_dodge_slide = false
+		hold_dodge_slide_duration = 0.25
+		hold_dodge_slide_guarantee_slide = true
+		hold_to_sprint = false
+		hold_to_walk = true
+		keep_dodging = false
+		luggable_keep_push = true
+		no_sprinting_stamina = true
+		prevent_accidental_jump = true
+		sprint_dodge = true
+		toggle_sprint = false
+	}

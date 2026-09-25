@@ -1,0 +1,5 @@
+Mod: party_finder_auto_refresh
+LastSeen: 20260824_120913
+Hash: 9a1be04a
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\party_finder_auto_refresh_a0dfe6f2.configpart

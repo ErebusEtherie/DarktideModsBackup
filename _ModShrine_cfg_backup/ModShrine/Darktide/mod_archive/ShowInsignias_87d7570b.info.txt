@@ -1,0 +1,5 @@
+Mod: ShowInsignias
+LastSeen: 20260824_120913
+Hash: 632fbdaa
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ShowInsignias_87d7570b.configpart

@@ -1,0 +1,6 @@
+{
+		hide_fatshark_heat_bar = true
+		show_when_ability_active = true
+		show_when_weapon_inactive = true
+		warning_threshold = 85
+	}

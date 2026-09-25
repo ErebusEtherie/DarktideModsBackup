@@ -1,0 +1,4 @@
+{
+		add_ring = false
+		peril_threshold = 90
+	}

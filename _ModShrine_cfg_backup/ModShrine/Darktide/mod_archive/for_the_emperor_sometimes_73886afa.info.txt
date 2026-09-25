@@ -1,0 +1,5 @@
+Mod: for_the_emperor_sometimes
+LastSeen: 20260920_183853
+Hash: b3dabdc9
+Settings: 17
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\for_the_emperor_sometimes_73886afa.configpart

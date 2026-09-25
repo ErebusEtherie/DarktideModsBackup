@@ -1,0 +1,5 @@
+Mod: teammate_tracker
+LastSeen: 20260824_120913
+Hash: d0d9b6fe
+Settings: 19
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\teammate_tracker_b84ea5fe.configpart

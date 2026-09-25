@@ -1,0 +1,5 @@
+Mod: bot_spawner
+LastSeen: 20260824_120913
+Hash: 3a189aa7
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\bot_spawner_cf16c889.configpart

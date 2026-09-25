@@ -1,0 +1,49 @@
+{
+		ammo_efficiency = true
+		detailed_kill_split = false
+		dev_mode = false
+		developer_diagnostics = [
+		]
+		end_scoreboard_vertical_offset = 0
+		hide_legacy_ui = true
+		history_save_mode = 2
+		history_save_mode_migrated = true
+		me_first = true
+		opaque_scoreboard_backdrop = false
+		open_scoreboard = [
+			"f6"
+		]
+		open_scoreboard_history = [
+			"f11"
+		]
+		player_name_display = "character"
+		row_backgrounds = true
+		scoreboard_history_cache_version = 3
+		scoreboard_history_entries = [
+		]
+		show_accuracy = true
+		show_ammo_collected = false
+		show_attacks_blocked = false
+		show_boss_damage_dealt = false
+		show_coherency_efficiency = false
+		show_combat_ability_uses = false
+		show_critical_hits = true
+		show_deaths = false
+		show_heal_station_used = false
+		show_melee_ranged_kills = true
+		show_resources_collected = false
+		show_revived_rescued = true
+		show_scoreboard_on_mission_end = true
+		show_team_saves = true
+		show_times_disabled = false
+		show_times_downed = true
+		show_weakspot_hit_percent = true
+		show_weakspot_hits = false
+		split_damage_dealt = false
+		split_resources_collected = false
+		tactical_overview = false
+		toggle_end_scoreboard_visibility = [
+		]
+		worst_values = 2
+		zero_values = 2
+	}

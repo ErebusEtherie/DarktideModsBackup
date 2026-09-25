@@ -1,0 +1,5 @@
+Mod: NoBrainer
+LastSeen: 20260824_120913
+Hash: 1feb7175
+Settings: 31
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\NoBrainer_f8ee7e45.configpart

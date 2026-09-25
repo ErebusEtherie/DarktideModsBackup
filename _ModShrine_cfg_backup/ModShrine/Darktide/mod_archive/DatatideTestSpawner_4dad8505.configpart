@@ -1,0 +1,22 @@
+{
+		autosave_slider = 20
+		keybind_echo_mission_name = [
+		]
+		keybind_next_test_selection = [
+		]
+		keybind_position_at_cursor = [
+		]
+		keybind_previous_test_selection = [
+		]
+		keybind_save_test = [
+		]
+		keybind_spawn_test = [
+		]
+		test_group_dropdown = "any"
+		toggle_auto_fail = true
+		toggle_bad = true
+		toggle_cleanup_ragdolls = true
+		toggle_notes_buffs = true
+		toggle_reset_scoreboard = true
+		toggle_until_death_fail = true
+	}

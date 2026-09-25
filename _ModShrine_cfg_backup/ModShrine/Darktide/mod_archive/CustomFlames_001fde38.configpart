@@ -1,0 +1,10 @@
+{
+		flamer_burst = 1
+		flamer_color = 1
+		flamer_held = 1
+		flamer_sound = false
+		flamestaff_burst = 2
+		flamestaff_color = 2
+		flamestaff_held = 1
+		nurgle_ground = false
+	}

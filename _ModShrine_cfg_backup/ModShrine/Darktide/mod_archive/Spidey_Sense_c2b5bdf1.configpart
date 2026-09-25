@@ -1,0 +1,594 @@
+{
+		arc_side = "both"
+		barrel_active = false
+		barrel_active_range = false
+		barrel_arrow_colour = [
+			255
+			255
+			168
+			0
+		]
+		barrel_arrow_distance = 0
+		barrel_back_colour = [
+			255
+			164
+			117
+			82
+		]
+		barrel_back_opacity = 255
+		barrel_copy_from = "none"
+		barrel_distance = 40
+		barrel_front_colour = [
+			255
+			255
+			168
+			0
+		]
+		barrel_front_opacity = 255
+		barrel_multi_enemy_show_numbers = false
+		barrel_nurgle_blessed = false
+		barrel_only_behind = false
+		barrel_radius = 50
+		beast_of_nurgle_active = false
+		beast_of_nurgle_active_range = false
+		beast_of_nurgle_arrow_colour = [
+			255
+			255
+			242
+			0
+		]
+		beast_of_nurgle_arrow_distance = 0
+		beast_of_nurgle_back_colour = [
+			255
+			164
+			117
+			82
+		]
+		beast_of_nurgle_back_opacity = 255
+		beast_of_nurgle_copy_from = "none"
+		beast_of_nurgle_distance = 40
+		beast_of_nurgle_front_colour = [
+			255
+			255
+			242
+			0
+		]
+		beast_of_nurgle_front_opacity = 255
+		beast_of_nurgle_multi_enemy_show_numbers = false
+		beast_of_nurgle_nurgle_blessed = false
+		beast_of_nurgle_only_behind = false
+		beast_of_nurgle_radius = 50
+		burster_active = true
+		burster_active_range = true
+		burster_arrow_colour = [
+			255
+			168
+			42
+			112
+		]
+		burster_arrow_distance = 10
+		burster_back_colour = [
+			255
+			168
+			42
+			112
+		]
+		burster_back_opacity = 255
+		burster_copy_from = "none"
+		burster_distance = 40
+		burster_front_colour = [
+			255
+			168
+			42
+			112
+		]
+		burster_front_opacity = 255
+		burster_multi_enemy_show_numbers = false
+		burster_nurgle_blessed = false
+		burster_only_behind = false
+		burster_radius = 50
+		chaos_spawn_active = false
+		chaos_spawn_active_range = false
+		chaos_spawn_arrow_colour = [
+			255
+			255
+			168
+			0
+		]
+		chaos_spawn_arrow_distance = 0
+		chaos_spawn_back_colour = [
+			255
+			158
+			28
+			16
+		]
+		chaos_spawn_back_opacity = 255
+		chaos_spawn_copy_from = "none"
+		chaos_spawn_distance = 40
+		chaos_spawn_front_colour = [
+			255
+			255
+			168
+			0
+		]
+		chaos_spawn_front_opacity = 255
+		chaos_spawn_multi_enemy_show_numbers = false
+		chaos_spawn_nurgle_blessed = false
+		chaos_spawn_only_behind = false
+		chaos_spawn_radius = 50
+		crusher_active = false
+		crusher_active_range = false
+		crusher_arrow_colour = [
+			255
+			160
+			82
+			45
+		]
+		crusher_arrow_distance = 0
+		crusher_back_colour = [
+			255
+			158
+			28
+			16
+		]
+		crusher_back_opacity = 255
+		crusher_copy_from = "none"
+		crusher_distance = 40
+		crusher_front_colour = [
+			255
+			160
+			82
+			45
+		]
+		crusher_front_opacity = 255
+		crusher_multi_enemy_show_numbers = false
+		crusher_nurgle_blessed = false
+		crusher_only_behind = false
+		crusher_radius = 50
+		crusher_range_max = 10
+		daemonhost_active = true
+		daemonhost_active_range = false
+		daemonhost_arrow_colour = [
+			255
+			0
+			128
+			128
+		]
+		daemonhost_arrow_distance = 0
+		daemonhost_back_colour = [
+			255
+			138
+			43
+			226
+		]
+		daemonhost_back_opacity = 255
+		daemonhost_copy_from = "none"
+		daemonhost_distance = 40
+		daemonhost_front_colour = [
+			255
+			0
+			128
+			128
+		]
+		daemonhost_front_opacity = 255
+		daemonhost_multi_enemy_show_numbers = false
+		daemonhost_nurgle_blessed = false
+		daemonhost_only_behind = false
+		daemonhost_radius = 120
+		enemy_type_selector = "none"
+		flamer_active = false
+		flamer_active_range = false
+		flamer_arrow_colour = [
+			255
+			145
+			226
+			42
+		]
+		flamer_arrow_distance = 0
+		flamer_back_colour = [
+			255
+			199
+			21
+			133
+		]
+		flamer_back_opacity = 255
+		flamer_copy_from = "none"
+		flamer_distance = 40
+		flamer_front_colour = [
+			255
+			145
+			226
+			42
+		]
+		flamer_front_opacity = 255
+		flamer_multi_enemy_show_numbers = false
+		flamer_nurgle_blessed = false
+		flamer_only_behind = false
+		flamer_radius = 50
+		font_colour_charge = [
+			255
+			226
+			199
+			126
+		]
+		font_colour_cleave = [
+			255
+			226
+			199
+			126
+		]
+		font_colour_net = [
+			255
+			246
+			69
+			69
+		]
+		font_colour_pounce = [
+			255
+			246
+			69
+			69
+		]
+		font_colour_shot = [
+			255
+			226
+			199
+			126
+		]
+		font_colour_sniper = [
+			255
+			226
+			199
+			126
+		]
+		font_name_charge = "proxima_nova_light"
+		font_name_cleave = "proxima_nova_light"
+		font_name_net = "proxima_nova_light"
+		font_name_pounce = "proxima_nova_light"
+		font_name_shot = "proxima_nova_light"
+		font_name_sniper = "proxima_nova_light"
+		font_size_charge = 28
+		font_size_cleave = 28
+		font_size_net = 40
+		font_size_pounce = 40
+		font_size_shot = 28
+		font_size_sniper = 40
+		grenadier_active = false
+		grenadier_active_range = false
+		grenadier_arrow_colour = [
+			255
+			244
+			164
+			96
+		]
+		grenadier_arrow_distance = 0
+		grenadier_back_colour = [
+			255
+			91
+			121
+			82
+		]
+		grenadier_back_opacity = 255
+		grenadier_copy_from = "none"
+		grenadier_distance = 40
+		grenadier_front_colour = [
+			255
+			244
+			164
+			96
+		]
+		grenadier_front_opacity = 255
+		grenadier_multi_enemy_show_numbers = false
+		grenadier_nurgle_blessed = false
+		grenadier_only_behind = false
+		grenadier_radius = 50
+		hound_active = true
+		hound_active_range = true
+		hound_arrow_colour = [
+			255
+			127
+			255
+			0
+		]
+		hound_arrow_distance = 0
+		hound_back_colour = [
+			255
+			95
+			158
+			160
+		]
+		hound_back_opacity = 255
+		hound_copy_from = "none"
+		hound_distance = 40
+		hound_front_colour = [
+			255
+			127
+			255
+			0
+		]
+		hound_front_opacity = 255
+		hound_multi_enemy_show_numbers = false
+		hound_nurgle_blessed = false
+		hound_only_behind = false
+		hound_radius = 50
+		hound_range_max = 12
+		mauler_active = false
+		mauler_active_range = false
+		mauler_arrow_colour = [
+			255
+			64
+			224
+			208
+		]
+		mauler_arrow_distance = 0
+		mauler_back_colour = [
+			255
+			107
+			209
+			241
+		]
+		mauler_back_opacity = 255
+		mauler_copy_from = "none"
+		mauler_distance = 40
+		mauler_front_colour = [
+			255
+			64
+			224
+			208
+		]
+		mauler_front_opacity = 255
+		mauler_multi_enemy_show_numbers = false
+		mauler_nurgle_blessed = false
+		mauler_only_behind = false
+		mauler_radius = 50
+		melee_backstab_active = false
+		melee_backstab_arrow_distance = 0
+		melee_backstab_back_colour = [
+			255
+			226
+			199
+			126
+		]
+		melee_backstab_back_opacity = 255
+		melee_backstab_distance = 40
+		melee_backstab_front_colour = [
+			255
+			226
+			199
+			126
+		]
+		melee_backstab_front_opacity = 255
+		melee_backstab_radius = 50
+		mutant_active = true
+		mutant_active_range = false
+		mutant_arrow_colour = [
+			255
+			74
+			199
+			60
+		]
+		mutant_arrow_distance = 0
+		mutant_back_colour = [
+			255
+			0
+			255
+			127
+		]
+		mutant_back_opacity = 255
+		mutant_copy_from = "none"
+		mutant_distance = 40
+		mutant_front_colour = [
+			255
+			74
+			199
+			60
+		]
+		mutant_front_opacity = 255
+		mutant_multi_enemy_show_numbers = false
+		mutant_nurgle_blessed = false
+		mutant_only_behind = true
+		mutant_radius = 50
+		open_imgui_settings = false
+		plague_ogryn_active = false
+		plague_ogryn_active_range = false
+		plague_ogryn_arrow_colour = [
+			255
+			176
+			224
+			230
+		]
+		plague_ogryn_arrow_distance = 0
+		plague_ogryn_back_colour = [
+			255
+			27
+			161
+			105
+		]
+		plague_ogryn_back_opacity = 255
+		plague_ogryn_copy_from = "none"
+		plague_ogryn_distance = 40
+		plague_ogryn_front_colour = [
+			255
+			176
+			224
+			230
+		]
+		plague_ogryn_front_opacity = 255
+		plague_ogryn_multi_enemy_show_numbers = false
+		plague_ogryn_nurgle_blessed = false
+		plague_ogryn_only_behind = false
+		plague_ogryn_radius = 50
+		plasma_gunner_active = true
+		plasma_gunner_active_range = false
+		plasma_gunner_arrow_colour = [
+			255
+			65
+			105
+			225
+		]
+		plasma_gunner_arrow_distance = 0
+		plasma_gunner_back_colour = [
+			255
+			255
+			99
+			71
+		]
+		plasma_gunner_back_opacity = 255
+		plasma_gunner_copy_from = "none"
+		plasma_gunner_distance = 40
+		plasma_gunner_front_colour = [
+			255
+			65
+			105
+			225
+		]
+		plasma_gunner_front_opacity = 255
+		plasma_gunner_multi_enemy_show_numbers = false
+		plasma_gunner_nurgle_blessed = false
+		plasma_gunner_only_behind = false
+		plasma_gunner_radius = 50
+		pogryn_range_max = 10
+		rager_active = false
+		rager_active_range = false
+		rager_arrow_colour = [
+			255
+			0
+			250
+			154
+		]
+		rager_arrow_distance = 0
+		rager_back_colour = [
+			255
+			25
+			25
+			112
+		]
+		rager_back_opacity = 255
+		rager_copy_from = "none"
+		rager_distance = 40
+		rager_front_colour = [
+			255
+			0
+			250
+			154
+		]
+		rager_front_opacity = 255
+		rager_multi_enemy_show_numbers = false
+		rager_nurgle_blessed = false
+		rager_only_behind = false
+		rager_radius = 50
+		ranged_backstab_active = false
+		ranged_backstab_back_colour = [
+			255
+			226
+			199
+			126
+		]
+		ranged_backstab_back_opacity = 255
+		ranged_backstab_distance = 40
+		ranged_backstab_front_colour = [
+			255
+			226
+			199
+			126
+		]
+		ranged_backstab_front_opacity = 255
+		ranged_backstab_radius = 50
+		render_crusher_warning = false
+		render_hound_warning = true
+		render_pack_hound_warning = false
+		render_pogryn_warning = false
+		render_shotgun_warning = false
+		render_sniper_warning = false
+		render_trapper_warning = false
+		shotgun_range_max = 10
+		sniper_active = false
+		sniper_active_range = false
+		sniper_arrow_colour = [
+			255
+			176
+			224
+			230
+		]
+		sniper_arrow_distance = 0
+		sniper_back_colour = [
+			255
+			102
+			38
+			98
+		]
+		sniper_back_opacity = 255
+		sniper_copy_from = "none"
+		sniper_distance = 40
+		sniper_front_colour = [
+			255
+			176
+			224
+			230
+		]
+		sniper_front_opacity = 255
+		sniper_multi_enemy_show_numbers = false
+		sniper_nurgle_blessed = false
+		sniper_only_behind = false
+		sniper_radius = 50
+		text_warning_selector = "none"
+		toxbomber_active = true
+		toxbomber_active_range = false
+		toxbomber_arrow_colour = [
+			255
+			255
+			255
+			255
+		]
+		toxbomber_arrow_distance = 0
+		toxbomber_back_colour = [
+			255
+			27
+			161
+			105
+		]
+		toxbomber_back_opacity = 255
+		toxbomber_copy_from = "none"
+		toxbomber_distance = 40
+		toxbomber_front_colour = [
+			255
+			127
+			255
+			0
+		]
+		toxbomber_front_opacity = 255
+		toxbomber_multi_enemy_show_numbers = false
+		toxbomber_nurgle_blessed = false
+		toxbomber_only_behind = false
+		toxbomber_radius = 50
+		trapper_active = true
+		trapper_active_range = true
+		trapper_arrow_colour = [
+			255
+			245
+			121
+			21
+		]
+		trapper_arrow_distance = 15
+		trapper_back_colour = [
+			255
+			251
+			195
+			86
+		]
+		trapper_back_opacity = 255
+		trapper_copy_from = "none"
+		trapper_distance = 40
+		trapper_front_colour = [
+			255
+			245
+			121
+			21
+		]
+		trapper_front_opacity = 255
+		trapper_multi_enemy_show_numbers = false
+		trapper_nurgle_blessed = false
+		trapper_only_behind = false
+		trapper_radius = 50
+		trapper_range_max = 15
+	}

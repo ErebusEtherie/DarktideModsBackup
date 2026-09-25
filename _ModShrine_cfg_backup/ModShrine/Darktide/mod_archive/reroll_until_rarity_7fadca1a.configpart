@@ -1,0 +1,10 @@
+{
+		rur_cancel_keybind = [
+			"up"
+		]
+		rur_desired_rarity = 4
+		rur_enable_selected_perk = true
+		rur_hush_hadron = true
+		rur_max_attempts = 40
+		rur_selected_perk = "Toughness Regeneration Speed"
+	}

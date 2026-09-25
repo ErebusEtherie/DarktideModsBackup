@@ -1,0 +1,5 @@
+Mod: voc_outline
+LastSeen: 20260824_120913
+Hash: 69d4b3f2
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\voc_outline_5723fdec.configpart

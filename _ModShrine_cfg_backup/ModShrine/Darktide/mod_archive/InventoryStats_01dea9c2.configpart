@@ -1,0 +1,20 @@
+{
+		crit_chance = true
+		crit_dmg = true
+		dodge_count = true
+		dodge_dist = false
+		force_equip = true
+		health = true
+		page_size = 12
+		sprint_speed = false
+		sprint_time = false
+		stamina = true
+		stamina_regen = true
+		tough_bounty = true
+		tough_regen_delay = false
+		tough_regen_moving = false
+		tough_regen_still = false
+		toughness = true
+		use_custom_pages = true
+		wounds = true
+	}

@@ -1,0 +1,5 @@
+Mod: smaller_talent_tree
+LastSeen: 20260824_120913
+Hash: 55756b64
+Settings: 12
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\smaller_talent_tree_0ec0d00b.configpart

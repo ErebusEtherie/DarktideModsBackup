@@ -1,0 +1,16 @@
+{
+		auto_shriek_enable = true
+		custom_peril_cost = 0
+		debug_logging = false
+		elite_priority = true
+		hold_shriek_for_value = true
+		input_mode = "auto_cast"
+		micro_quell_duration = 0.35
+		peril_emergency_threshold = 0.97
+		peril_peak_threshold = 0.8333
+		staff_type = "surge"
+		target_density_threshold = 3
+		track_becalming_eruption = true
+		track_empyric_shock = true
+		track_psykinetic_aura = true
+	}

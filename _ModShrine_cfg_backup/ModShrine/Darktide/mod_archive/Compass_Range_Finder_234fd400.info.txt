@@ -1,0 +1,5 @@
+Mod: Compass Range Finder
+LastSeen: 20260824_120913
+Hash: 3b540587
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Compass_Range_Finder_234fd400.configpart

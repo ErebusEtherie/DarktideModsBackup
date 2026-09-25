@@ -1,0 +1,5 @@
+Mod: ColorCodedHealthbars
+LastSeen: 20260824_120913
+Hash: 941fe7f1
+Settings: 62
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ColorCodedHealthbars_c2026701.configpart

@@ -1,0 +1,1103 @@
+{
+		arch_adamant_bar = 1
+		arch_adamant_rule = "allow"
+		arch_adamant_talent = "__collect__"
+		arch_broker_bar = 1
+		arch_broker_rule = "allow"
+		arch_broker_talent = "__collect__"
+		arch_cryptic_bar = 1
+		arch_cryptic_rule = "allow"
+		arch_cryptic_talent = "__collect__"
+		arch_ogryn_bar = 1
+		arch_ogryn_rule = "allow"
+		arch_ogryn_talent = "__collect__"
+		arch_psyker_bar = 1
+		arch_psyker_rule = "allow"
+		arch_psyker_talent = "__collect__"
+		arch_veteran_bar = 1
+		arch_veteran_rule = "allow"
+		arch_veteran_talent = "__collect__"
+		arch_zealot_bar = 1
+		arch_zealot_rule = "allow"
+		arch_zealot_talent = "__collect__"
+		bars_opacity = 255
+		bars_scale = 1
+		bars_target_bar = 1
+		bars_x_offset = 0
+		bars_y_offset = 0
+		misc_bar = 1
+		misc_choice = "__collect__"
+		misc_rule = "allow"
+		moods_choice = "__collect__"
+		moods_rule = "allow"
+		prefs = {
+			buffs = {
+				adamant_cleave_after_push = {
+					group = "adamant"
+					loc = "loc_talent_adamant_cleave_after_push"
+					rule = "allow"
+				}
+				adamant_companion_aura = {
+					group = "adamant"
+					loc = "loc_talent_adamant_companion_coherency"
+					rule = "allow"
+				}
+				adamant_damage_vs_staggered_aura = {
+					group = "adamant"
+					loc = "loc_talent_adamant_damage_vs_staggered_aura"
+					rule = "allow"
+				}
+				adamant_dodge_grants_damage = {
+					group = "adamant"
+					loc = "loc_talent_adamant_dodge_grants_damage"
+					rule = "allow"
+				}
+				adamant_drone_improved_buff = {
+					group = "adamant"
+					loc = "loc_talent_ability_area_buff_drone"
+					rule = "allow"
+				}
+				adamant_elite_special_kills_offensive_boost = {
+					group = "adamant"
+					loc = "loc_talent_adamant_elite_special_kills_offensive_boost"
+					rule = "allow"
+				}
+				adamant_forceful_offensive_duration = {
+					group = "adamant"
+					loc = "loc_talent_adamant_forceful_ranged"
+					rule = "allow"
+				}
+				adamant_forceful_stacks = {
+					group = "adamant"
+					loc = "loc_talent_adamant_forceful"
+					rule = "allow"
+				}
+				adamant_forceful_strength_stacks = {
+					group = "adamant"
+					loc = "loc_talent_adamant_forceful_refresh_on_ability"
+					rule = "allow"
+				}
+				adamant_forceful_stun_immune_duration = {
+					group = "adamant"
+					loc = "loc_talent_adamant_forceful_stamina_block_and_push_alt"
+					rule = "allow"
+				}
+				adamant_grenade_replenishment = {
+					group = "adamant"
+					loc = "loc_talent_adamant_disable_companion"
+					rule = "allow"
+				}
+				adamant_hitting_multiple_gives_tdr = {
+					group = "adamant"
+					loc = "loc_talent_adamant_hitting_multiple_gives_tdr"
+					rule = "allow"
+				}
+				adamant_multiple_hits_attack_speed = {
+					group = "adamant"
+					loc = "loc_talent_adamant_multiple_hits_attack_speed"
+					rule = "allow"
+				}
+				adamant_perfect_block_damage_boost_buff = {
+					group = "adamant"
+					loc = "loc_talent_adamant_perfect_block_damage_boost"
+					rule = "allow"
+				}
+				adamant_pinning_dog_kills_buff_allies_buff = {
+					group = "adamant"
+					loc = "loc_talent_adamant_pinning_dog_kills_buff_allies"
+					rule = "allow"
+				}
+				adamant_post_charge_buff = {
+					group = "adamant"
+					loc = "loc_talent_adamant_charge_ability_name"
+					rule = "allow"
+				}
+				adamant_reload_speed_aura = {
+					group = "adamant"
+					loc = "loc_talent_adamant_wield_speed_aura"
+					rule = "allow"
+				}
+				adamant_stacking_damage_buff = {
+					group = "adamant"
+					loc = "loc_talent_adamant_stacking_damage"
+					rule = "allow"
+				}
+				adamant_staggers_reduce_damage_taken_buff = {
+					group = "adamant"
+					loc = "loc_talent_adamant_staggers_reduce_damage_taken"
+					rule = "allow"
+				}
+				adamant_stamina_spent_replenish_toughness_buff = {
+					group = "adamant"
+					loc = "loc_talent_adamant_stamina_regens_toughness"
+					rule = "allow"
+				}
+				beast_of_nurgle_in_slime = {
+					group = "misc"
+					loc = "loc_breed_display_name_chaos_beast_of_nurgle"
+					rule = "allow"
+				}
+				broker_aura_gunslinger_improved = {
+					group = "broker"
+					loc = "loc_talent_broker_aura_gunslinger"
+					rule = "allow"
+				}
+				broker_coherency_critical_chance = {
+					group = "broker"
+					loc = "loc_talent_broker_aura_anarchist"
+					rule = "allow"
+				}
+				broker_coherency_melee_damage = {
+					group = "broker"
+					loc = "loc_talent_broker_aura_ruffian"
+					rule = "allow"
+				}
+				broker_keystone_chemical_dependency_stack = {
+					group = "broker"
+					loc = "loc_talent_broker_keystone_chemical_dependency"
+					rule = "allow"
+				}
+				broker_passive_close_range_damage_on_dodge = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_close_range_damage_on_dodge"
+					rule = "allow"
+				}
+				broker_passive_dodge_melee_on_slide = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_dodge_melee_on_slide"
+					rule = "allow"
+				}
+				broker_passive_ninja_grants_crit_chance = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_ninja_grants_crit_chance"
+					rule = "allow"
+				}
+				broker_passive_reload_speed_on_close_kill_effect = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_reload_speed_on_close_kill"
+					rule = "allow"
+				}
+				broker_passive_replenish_toughness_on_ranged_toughness_damage_regen = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_replenish_toughness_on_ranged_toughness_damage"
+					rule = "allow"
+				}
+				broker_passive_stamina_grants_atk_speed = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_stamina_grants_atk_speed"
+					rule = "allow"
+				}
+				broker_passive_stun_immunity_on_toughness_broken = {
+					group = "broker"
+					loc = "loc_talent_broker_passive_stun_immunity_on_toughness_broken"
+					rule = "allow"
+				}
+				broker_punk_rage_exhaustion = {
+					group = "broker"
+					loc = "loc_talent_broker_ability_punk_rage"
+					rule = "allow"
+				}
+				broker_punk_rage_ramping_melee_power = {
+					group = "broker"
+					loc = "loc_talent_broker_ability_punk_rage"
+					rule = "allow"
+				}
+				broker_punk_rage_stance = {
+					group = "broker"
+					loc = "loc_talent_broker_ability_punk_rage"
+					rule = "allow"
+				}
+				broker_vultures_mark_dodge_on_ranged_crit_dodge_buff = {
+					group = "broker"
+					loc = "loc_talent_broker_keystone_vultures_mark_dodge_on_ranged_crit"
+					rule = "allow"
+				}
+				chaos_beast_of_nurgle_being_eaten = {
+					group = "misc"
+					loc = "loc_breed_display_name_chaos_beast_of_nurgle"
+					rule = "allow"
+				}
+				chaos_beast_of_nurgle_hit_by_vomit = {
+					group = "misc"
+					loc = "loc_breed_display_name_chaos_beast_of_nurgle"
+					rule = "allow"
+				}
+				cm_habs_tree_in_slime = {
+					group = "misc"
+					loc = "loc_havoc_enemies_corrupted_name"
+					rule = "allow"
+				}
+				coherency_toughness_regen = {
+					group = "misc"
+					loc = "loc_player_buff_coherency_toughness_regen"
+					rule = "allow"
+				}
+				cultist_flamer_in_fire_liquid = {
+					group = "misc"
+					loc = "loc_breed_display_name_cultist_flamer"
+					rule = "allow"
+				}
+				cultist_flamer_leaving_liquid_fire_spread_increase = {
+					group = "misc"
+					loc = "loc_breed_display_name_cultist_flamer"
+					rule = "allow"
+				}
+				houndmaster_electrocution = {
+					group = "misc"
+					loc = "houndmaster_electrocution"
+					rule = "allow"
+				}
+				in_cultist_grenadier_gas = {
+					group = "misc"
+					loc = "loc_breed_display_name_cultist_grenadier"
+					rule = "allow"
+				}
+				in_toxic_gas = {
+					group = "misc"
+					loc = "loc_circumstance_toxic_gas_title"
+					rule = "allow"
+				}
+				in_twin_toxic_gas = {
+					group = "misc"
+					loc = "loc_circumstance_toxic_gas_title"
+					rule = "allow"
+				}
+				knocked_down_damage_reduction_linger = {
+					group = "misc"
+					loc = "loc_veteran_male_a__knocked_down_1_01"
+					rule = "allow"
+				}
+				knocked_down_damage_tick = {
+					group = "misc"
+					loc = "loc_veteran_male_a__knocked_down_1_01"
+					rule = "allow"
+				}
+				leaving_liquid_fire_spread_increase = {
+					group = "misc"
+					loc = "loc_adamant_male_c__warning_exploding_barrel_03"
+					rule = "allow"
+				}
+				left_twin_toxic_gas = {
+					group = "misc"
+					loc = "loc_circumstance_toxic_gas_title"
+					rule = "allow"
+				}
+				live_event_abhuman_explosions_grenade_regen_on_elite_kill = {
+					group = "misc"
+					loc = "live_event_abhuman_explosions_grenade_regen_on_elite_kill"
+					rule = "allow"
+				}
+				live_event_broker_stimms_perma_buff = {
+					group = "misc"
+					loc = "live_event_broker_stimms_perma_buff"
+					rule = "allow"
+				}
+				live_event_broker_stimms_toxic_gas_resistance = {
+					group = "misc"
+					loc = "live_event_broker_stimms_toxic_gas_resistance"
+					rule = "allow"
+				}
+				ogryn_allied_movement_speed_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_bull_rush_movement_speed"
+					rule = "allow"
+				}
+				ogryn_aura_increased_damage_vs_suppressed = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_damage_vs_suppressed"
+					rule = "allow"
+				}
+				ogryn_blo_ally_ranged_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_blo_ally_ranged_buffs"
+					rule = "allow"
+				}
+				ogryn_blo_melee_active_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_blo_melee"
+					rule = "allow"
+				}
+				ogryn_blo_stacking_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_chance_to_not_consume_ammo"
+					rule = "allow"
+				}
+				ogryn_charge_speed_on_lunge = {
+					group = "ogryn"
+					loc = "loc_ability_ogryn_charge"
+					rule = "allow"
+				}
+				ogryn_coherency_increased_melee_damage = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_2_base_4"
+					rule = "allow"
+				}
+				ogryn_cooldown_on_elite_kills_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_cooldown_on_elite_kills"
+					rule = "allow"
+				}
+				ogryn_crit_chance_on_kill_effect = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_crit_chance_on_kill"
+					rule = "allow"
+				}
+				ogryn_damage_reduction_after_elite_kill = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_damage_reduction_after_elite_kill_name"
+					rule = "allow"
+				}
+				ogryn_increased_damage_after_reload = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_ranged_damage_on_reload"
+					rule = "allow"
+				}
+				ogryn_increased_reload_speed_on_multiple_hits_effect = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_reload_speed_on_multiple_hits"
+					rule = "allow"
+				}
+				ogryn_melee_damage_coherency_improved = {
+					group = "ogryn"
+					loc = "loc_talent_damage_aura"
+					rule = "allow"
+				}
+				ogryn_melee_revenge_damage_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_revenge_damage"
+					rule = "allow"
+				}
+				ogryn_movement_speed_on_ranged_kill = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_ranged_kill_grant_movement_speed"
+					rule = "allow"
+				}
+				ogryn_no_ammo_consumption_passive_cooldown_buff = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_leadbelcher_grant_cooldown_reduction"
+					rule = "allow"
+				}
+				ogryn_passive_stagger = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_melee_stagger"
+					rule = "allow"
+				}
+				ogryn_protect_allies = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_protect_allies_name"
+					rule = "allow"
+				}
+				ogryn_protect_allies_toughness_broken = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_protect_allies_name"
+					rule = "allow"
+				}
+				ogryn_ranged_damage_immunity = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_ranged_damage_immunity"
+					rule = "allow"
+				}
+				ogryn_reload_speed_on_empty = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_reload_speed_on_empty_name"
+					rule = "allow"
+				}
+				ogryn_taunt_restore_toughness_over_time = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_taunt_restore_toughness"
+					rule = "allow"
+				}
+				ogryn_toughness_regen_aura = {
+					group = "ogryn"
+					loc = "loc_talent_ogryn_toughness_regen_aura"
+					rule = "allow"
+				}
+				player_spawn_grace = {
+					group = "misc"
+					loc = "loc_interrogator_a__mission_core_objective_02_a_01"
+					rule = "allow"
+				}
+				prop_in_corruptor_liquid_corruption = {
+					group = "misc"
+					loc = "loc_adamant_male_c__warning_exploding_barrel_03"
+					rule = "allow"
+				}
+				prop_in_druglab_tank_goo = {
+					group = "misc"
+					loc = "loc_adamant_male_c__warning_exploding_barrel_03"
+					rule = "allow"
+				}
+				prop_in_liquid_fire_burning_movement_slow = {
+					group = "misc"
+					loc = "loc_adamant_male_c__warning_exploding_barrel_03"
+					rule = "allow"
+				}
+				psyker_aura_ability_cooldown_improved = {
+					group = "psyker"
+					loc = "loc_talent_psyker_cooldown_aura_improved"
+					rule = "allow"
+				}
+				psyker_aura_crit_chance_aura = {
+					group = "psyker"
+					loc = "loc_ability_psyker_gunslinger_aura"
+					rule = "allow"
+				}
+				psyker_aura_damage_vs_elites = {
+					group = "psyker"
+					loc = "loc_talent_psyker_base_3"
+					rule = "allow"
+				}
+				psyker_boost_allies_in_sphere_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_force_field_grants_toughness"
+					rule = "allow"
+				}
+				psyker_boost_allies_in_sphere_end_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_force_field_grants_toughness"
+					rule = "allow"
+				}
+				psyker_cooldown_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_elite_kills_give_combat_ability_cd_coherency"
+					rule = "allow"
+				}
+				psyker_crits_empower_warp_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_crits_empower_next_attack"
+					rule = "allow"
+				}
+				psyker_damage_resistance_stun_immunity = {
+					group = "psyker"
+					loc = "loc_talent_psyker_damage_resistance_stun_immunity"
+					rule = "allow"
+				}
+				psyker_damage_resistance_stun_immunity_duration = {
+					group = "psyker"
+					loc = "loc_talent_psyker_damage_resistance_stun_immunity"
+					rule = "allow"
+				}
+				psyker_dodge_after_crits = {
+					group = "psyker"
+					loc = "loc_talent_psyker_dodge_after_crits"
+					rule = "allow"
+				}
+				psyker_guaranteed_ranged_shot_on_stacked = {
+					group = "psyker"
+					loc = "loc_talent_psyker_weakspot_grants_crit"
+					rule = "allow"
+				}
+				psyker_killing_enemy_with_warpfire_boosts_boost_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_nearby_soulblaze_reduced_damage"
+					rule = "allow"
+				}
+				psyker_marked_enemies_passive_bonus = {
+					group = "psyker"
+					loc = "loc_talent_psyker_marked_enemies_passive"
+					rule = "allow"
+				}
+				psyker_marked_enemies_passive_bonus_stacking_increased_duration = {
+					group = "psyker"
+					loc = "loc_talent_psyker_mark_increased_max_stacks"
+					rule = "allow"
+				}
+				psyker_overcharge_stance = {
+					group = "psyker"
+					loc = "loc_talent_psyker_combat_ability_overcharge_stance"
+					rule = "allow"
+				}
+				psyker_overcharge_stance_damage = {
+					group = "psyker"
+					loc = "loc_talent_psyker_combat_ability_overcharge_stance"
+					rule = "allow"
+				}
+				psyker_shout_warp_generation_reduction = {
+					group = "psyker"
+					loc = "loc_talent_psyker_shout_reduces_warp_charge_generation"
+					rule = "allow"
+				}
+				psyker_smite_on_hit = {
+					group = "psyker"
+					loc = "loc_talent_psyker_smite_on_hit"
+					rule = "allow"
+				}
+				psyker_souls_increased_max_stacks = {
+					group = "psyker"
+					loc = "loc_talent_psyker_souls"
+					rule = "allow"
+				}
+				psyker_souls_replenish_toughness_stacking_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_toughness_regen_on_soul"
+					rule = "allow"
+				}
+				psyker_stacking_movement_buff = {
+					group = "psyker"
+					loc = "loc_talent_psyker_crits_regen_tougness_and_movement_speed"
+					rule = "allow"
+				}
+				renegade_flamer_in_fire_liquid = {
+					group = "misc"
+					loc = "loc_breed_display_name_renegade_flamer"
+					rule = "allow"
+				}
+				renegade_flamer_leaving_liquid_fire_spread_increase = {
+					group = "misc"
+					loc = "loc_breed_display_name_renegade_flamer"
+					rule = "allow"
+				}
+				renegade_grenadier_in_fire_liquid = {
+					group = "misc"
+					loc = "loc_breed_display_name_renegade_grenadier"
+					rule = "allow"
+				}
+				renegade_grenadier_leaving_liquid_fire_spread_increase = {
+					group = "misc"
+					loc = "loc_breed_display_name_renegade_grenadier"
+					rule = "allow"
+				}
+				renegade_plasma_gunner_toughness_reduction = {
+					group = "misc"
+					loc = "loc_breed_display_name_renegade_plasma_gunner"
+					rule = "allow"
+				}
+				sprint_with_stamina_buff = {
+					group = "misc"
+					loc = "loc_player_buff_sprint_with_stamina_buff"
+					rule = "allow"
+				}
+				syringe_ability_boost_buff = {
+					group = "misc"
+					loc = "loc_pickup_syringe_pocketable_02"
+					rule = "allow"
+				}
+				syringe_ability_boost_buff_stimm_field = {
+					group = "misc"
+					loc = "loc_pickup_syringe_pocketable_02"
+					rule = "allow"
+				}
+				syringe_broker_buff = {
+					group = "misc"
+					loc = "loc_broker_stimm_builder_view_display_name"
+					rule = "allow"
+				}
+				syringe_broker_buff_stimm_field = {
+					group = "broker"
+					loc = "loc_talent_broker_ability_stimm_field"
+					rule = "allow"
+				}
+				syringe_heal_corruption_buff = {
+					group = "misc"
+					loc = "loc_pickup_pocketable_01"
+					rule = "allow"
+				}
+				syringe_heal_corruption_buff_stimm_field = {
+					group = "misc"
+					loc = "syringe_heal_corruption_buff_stimm_field"
+					rule = "allow"
+				}
+				syringe_power_boost_buff = {
+					group = "misc"
+					loc = "loc_pickup_syringe_pocketable_03"
+					rule = "allow"
+				}
+				syringe_power_boost_buff_stimm_field = {
+					group = "misc"
+					loc = "loc_pickup_syringe_pocketable_03"
+					rule = "allow"
+				}
+				syringe_speed_boost_buff = {
+					group = "misc"
+					loc = "loc_pickup_syringe_pocketable_04"
+					rule = "allow"
+				}
+				syringe_speed_boost_buff_stimm_field = {
+					group = "misc"
+					loc = "loc_pickup_syringe_pocketable_04"
+					rule = "allow"
+				}
+				veteran_aura_gain_ammo_on_elite_kill = {
+					group = "veteran"
+					loc = "loc_talent_veteran_elite_kills_grant_ammo_coop"
+					rule = "allow"
+				}
+				veteran_aura_gain_ammo_on_elite_kill_improved = {
+					group = "veteran"
+					loc = "loc_talent_veteran_elite_kills_grant_ammo_coop_improved"
+					rule = "allow"
+				}
+				veteran_combat_ability_increase_toughness_to_coherency = {
+					group = "veteran"
+					loc = "loc_talent_veteran_combat_ability_increase_and_restore_toughness_to_coherency"
+					rule = "allow"
+				}
+				veteran_damage_coherency = {
+					group = "veteran"
+					loc = "loc_talent_veteran_damage_coherency"
+					rule = "allow"
+				}
+				veteran_improved_tag_allied_buff = {
+					group = "veteran"
+					loc = "loc_talent_veteran_improved_tag_dead_bonus"
+					rule = "allow"
+				}
+				veteran_improved_tag_allied_buff_increased_stacks = {
+					group = "veteran"
+					loc = "loc_talent_veteran_improved_tag_dead_bonus"
+					rule = "allow"
+				}
+				veteran_movement_speed_coherency = {
+					group = "veteran"
+					loc = "loc_talent_veteran_movement_speed_coherency"
+					rule = "allow"
+				}
+				veteran_reduced_damage_taken = {
+					group = "veteran"
+					loc = "loc_talent_veteran_movement_speed_towards_downed"
+					rule = "allow"
+				}
+				veteran_replenish_toughness_of_ally_close_to_victim_damage_buff = {
+					group = "veteran"
+					loc = "loc_talent_veteran_replenish_toughness_and_boost_allies"
+					rule = "allow"
+				}
+				vultures_mark = {
+					group = "broker"
+					loc = "loc_talent_broker_keystone_vultures_mark_aoe_stagger"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_autopistol_p1_power_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_autopistol_p1_stacking_crit_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_stacking_crit_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_autopistol_p1_stacking_power_bonus_on_staggering_enemies_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_stacking_power_bonus_on_staggering_enemies"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_bolter_p1_stacking_power_bonus_on_staggering_enemies_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_stacking_power_bonus_on_staggering_enemies"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_boltpistol_p1_close_explosion = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_close_explosion"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainaxe_p1_guaranteed_melee_crit_on_activated_kill_effect = {
+					group = "melee"
+					loc = "guaranteed_melee_crit_on_activated_kill_effect"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainaxe_p1_increase_power_on_hit_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increase_power_on_hit"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainaxe_p1_increase_power_on_kill_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increase_power_on_kill"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainsword_2h_p1_increased_melee_damage_on_multiple_hits = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increased_melee_damage_on_multiple_hits"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainsword_2h_p1_pass_past_armor_on_crit = {
+					group = "melee"
+					loc = "loc_trait_bespoke_pass_past_armor_on_crit"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainsword_p1_chained_hits_increases_crit_chance_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_chained_hits_increases_crit_chance"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_chainsword_p1_increased_melee_damage_on_multiple_hits = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increased_melee_damage_on_multiple_hits"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_combataxe_p1_chained_hits_increases_crit_chance_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_chained_hits_increases_crit_chance"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_combataxe_p2_chained_hits_increases_crit_chance_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_chained_hits_increases_crit_chance"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_combataxe_p2_increase_power_on_hit_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increase_power_on_hit"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_combatsword_p3_dodge_grants_critical_strike_chance = {
+					group = "melee"
+					loc = "loc_trait_bespoke_dodge_grants_crit_chance"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_combatsword_p3_dodge_grants_finesse_bonus = {
+					group = "melee"
+					loc = "loc_trait_bespoke_dodge_grants_finesse_bonus"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_combatsword_p3_increased_melee_damage_on_multiple_hits = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increased_melee_damage_on_multiple_hits"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_crowbar_p1_crit_chance_on_push = {
+					group = "melee"
+					loc = "loc_trait_bespoke_crit_chance_on_push"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_crowbar_p1_elite_kills_grants_stackable_power_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_elite_kills_grants_stackable_power"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_crowbar_p1_pass_past_armor_on_heavy_attack = {
+					group = "melee"
+					loc = "loc_trait_bespoke_pass_past_armor_on_heavy_attack"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_dual_autopistols_p1_power_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_dual_autopistols_p1_reload_speed_on_slide_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_reload_speed_on_slide"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_dual_shivs_p1_heavy_chained_hits_increases_killing_blow_chance_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_heavy_chained_hits_increases_killing_blow_chance"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_dual_stubpistols_p1_count_as_dodge_vs_ranged_on_close_kill = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_count_as_dodge_vs_ranged_on_close_kill"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_dual_stubpistols_p1_dodge_grants_critical_strike_chance = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_crit_chance_on_successful_dodge"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_dual_stubpistols_p1_hipfire_while_sprinting = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_allow_hipfire_while_sprinting"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_flamer_p1_power_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_forcestaff_p2_power_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_forcestaff_p3_warp_charge_critical_strike_chance_bonus = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_increased_crit_chance_scaled_on_peril"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_needlepistol_p1_hipfire_while_sprinting = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_allow_hipfire_while_sprinting"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_needlepistol_p1_increased_sprint_speed = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_increased_sprint_speed"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_ogryn_heavystubber_p1_power_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_ogryn_thumper_p2_explosion_radius_bonus_on_continuous_fire = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_explosion_radius_bonus_on_continuous_fire"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_powermaul_p2_stacking_increase_impact_on_hit_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_stacking_increase_impact_on_hit"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_powermaul_shield_p1_stacking_increase_impact_on_hit_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_stacking_increase_impact_on_hit"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_powersword_2h_p1_chained_hits_increases_melee_cleave_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_chained_hits_increases_cleave"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_powersword_2h_p1_chained_weakspot_hits_increase_finesse_and_reduce_overheat_parent = {
+					group = "melee"
+					loc = "loc_chained_weakspot_hits_increase_finesse_and_reduce_overheat"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_powersword_2h_p1_increased_melee_damage_on_multiple_hits = {
+					group = "melee"
+					loc = "loc_trait_bespoke_increased_melee_damage_on_multiple_hits"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_saw_p1_chained_hits_increases_crit_chance_parent = {
+					group = "melee"
+					loc = "loc_trait_bespoke_chained_hits_increases_crit_chance"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p1_crit_chance_on_hitting_multiple_with_one_shot_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_crit_chance_on_hitting_multiple_with_one_shot"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p1_power_bonus_on_hitting_single_enemy_with_all = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_hitting_single_enemy_with_all"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p2_crit_chance_on_hitting_multiple_with_one_shot_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_crit_chance_on_hitting_multiple_with_one_shot"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p2_power_bonus_on_hitting_single_enemy_with_all = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_hitting_single_enemy_with_all"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p4_crit_chance_on_hitting_multiple_with_one_shot_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_crit_chance_on_hitting_multiple_with_one_shot"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p4_increase_close_damage_on_close_kill_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_increase_close_damage_on_close_kill"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p4_increase_power_on_close_kill_parent = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_increase_power_on_close_kill"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_shotgun_p4_power_bonus_on_hitting_single_enemy_with_all = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_power_bonus_on_hitting_single_enemy_with_all"
+					rule = "allow"
+				}
+				weapon_trait_bespoke_stubrevolver_p1_crit_chance_based_on_ammo_left = {
+					group = "ranged"
+					loc = "loc_trait_bespoke_crit_chance_based_on_ammo_left"
+					rule = "allow"
+				}
+				windup_increases_power_default_parent = {
+					group = "misc"
+					loc = "windup_increases_power_default_parent"
+					rule = "allow"
+				}
+				zealot_backstab_periodic_damage = {
+					group = "zealot"
+					loc = "loc_talent_zealot_backstab_periodic_damage"
+					rule = "allow"
+				}
+				zealot_bleeding_crits_effect = {
+					group = "zealot"
+					loc = "loc_talent_zealot_bleed_melee_crit_chance"
+					rule = "allow"
+				}
+				zealot_channel_damage = {
+					group = "zealot"
+					loc = "loc_talent_zealot_zealot_channel_grants_offensive_buff"
+					rule = "allow"
+				}
+				zealot_channel_toughness_bonus = {
+					group = "zealot"
+					loc = "loc_talent_zealot_bolstering_prayer"
+					rule = "allow"
+				}
+				zealot_channel_toughness_damage_reduction = {
+					group = "zealot"
+					loc = "loc_talent_zealot_zealot_channel_grants_defensive_buff"
+					rule = "allow"
+				}
+				zealot_coherency_toughness_damage_resistance_improved = {
+					group = "zealot"
+					loc = "loc_talent_zealot_aura_efficiency"
+					rule = "allow"
+				}
+				zealot_combat_ability_attack_speed_increase = {
+					group = "zealot"
+					loc = "loc_talent_maniac_attack_speed_after_dash"
+					rule = "allow"
+				}
+				zealot_crits_cooldown_buff = {
+					group = "zealot"
+					loc = "loc_talent_maniac_cooldown_on_melee_crits"
+					rule = "allow"
+				}
+				zealot_critstrike_damage_on_dodge = {
+					group = "zealot"
+					loc = "loc_talent_zealot_increased_finesse_post_dodge"
+					rule = "allow"
+				}
+				zealot_damage_reduction_after_dodge = {
+					group = "zealot"
+					loc = "loc_talent_reduced_damage_after_dodge"
+					rule = "allow"
+				}
+				zealot_decrease_threat_increase_backstab_damage = {
+					group = "zealot"
+					loc = "loc_talent_zealot_increased_stealth_duration"
+					rule = "allow"
+				}
+				zealot_elite_kills_empowers_effect = {
+					group = "zealot"
+					loc = "loc_talent_zealot_elite_kills_empowers"
+					rule = "allow"
+				}
+				zealot_fanatic_rage_shared = {
+					group = "zealot"
+					loc = "loc_talent_zealot_fanatic_rage"
+					rule = "allow"
+				}
+				zealot_invisibility_increased_duration = {
+					group = "zealot"
+					loc = "loc_ability_zealot_stealth"
+					rule = "allow"
+				}
+				zealot_leaving_stealth_restores_toughness = {
+					group = "zealot"
+					loc = "loc_talent_zealot_leaving_stealth_restores_toughness"
+					rule = "allow"
+				}
+				zealot_martyrdom_base = {
+					group = "zealot"
+					loc = "loc_talent_zealot_martyrdom"
+					rule = "allow"
+				}
+				zealot_movement_enhanced = {
+					group = "zealot"
+					loc = "loc_talent_zealot_movement_speed_on_damaged"
+					rule = "allow"
+				}
+				zealot_offensive_vs_many = {
+					group = "zealot"
+					loc = "loc_talent_zealot_offensive_vs_many"
+					rule = "allow"
+				}
+				zealot_preacher_ally_defensive_buff = {
+					group = "zealot"
+					loc = "loc_talent_zealot_3_tier_4_ability_3"
+					rule = "allow"
+				}
+				zealot_preacher_coherency_corruption_healing_improved = {
+					group = "zealot"
+					loc = "loc_talent_zealot_corruption_healing_coherency_improved"
+					rule = "allow"
+				}
+				zealot_preacher_melee_increase_next_melee_proc = {
+					group = "zealot"
+					loc = "loc_talent_zealot_3_tier_2_ability_1"
+					rule = "allow"
+				}
+				zealot_preacher_push_on_hit = {
+					group = "zealot"
+					loc = "loc_talent_zealot_3_tier_3_ability_1"
+					rule = "allow"
+				}
+				zealot_quickness_active = {
+					group = "zealot"
+					loc = "loc_talent_zealot_quickness"
+					rule = "allow"
+				}
+				zealot_quickness_passive = {
+					group = "zealot"
+					loc = "loc_talent_zealot_quickness"
+					rule = "allow"
+				}
+				zealot_recuperate_a_portion_of_damage_taken = {
+					group = "zealot"
+					loc = "loc_talent_zealot_heal_damage_taken"
+					rule = "allow"
+				}
+				zealot_reduced_toughness_damage_taken_on_critical_strike_hits_effect = {
+					group = "zealot"
+					loc = "loc_talent_zealot_toughness_melee_effectiveness"
+					rule = "allow"
+				}
+				zealot_resist_death_improved_with_leech = {
+					group = "zealot"
+					loc = "loc_talent_zealot_heal_during_resist_death"
+					rule = "allow"
+				}
+				zealot_revive_speed_effect = {
+					group = "zealot"
+					loc = "loc_talent_zealot_revive_speed"
+					rule = "allow"
+				}
+				zealot_sprint_improvements_slowdown_immunity = {
+					group = "zealot"
+					loc = "loc_talent_zealot_dodge_improvements"
+					rule = "allow"
+				}
+				zealot_stacking_melee_damage_effect = {
+					group = "zealot"
+					loc = "loc_talent_zealot_increased_damage_stacks_on_hit"
+					rule = "allow"
+				}
+				zealot_stamina_cost_multiplier_aura = {
+					group = "zealot"
+					loc = "loc_talent_zealot_aura_efficiency"
+					rule = "allow"
+				}
+				zealot_weakspot_backstab_hit_cooldown_cooldown_buff = {
+					group = "zealot"
+					loc = "loc_talent_maniac_cooldown_on_melee_crits"
+					rule = "allow"
+				}
+				zealot_weakspot_damage_reduction_effect = {
+					group = "zealot"
+					loc = "loc_talent_zealot_weakspot_damage_reduction"
+					rule = "allow"
+				}
+			}
+			hud = {
+				opacity = 255
+				scale = 1
+				x = 0
+				y = 0
+			}
+		}
+		tbuff_debug_discovery = false
+		tbuff_refresh_now = false
+		tbuff_wipe_now = false
+		tbuff_wipe_target = "__all__"
+		traits_melee_bar = 1
+		traits_melee_choice = "__collect__"
+		traits_melee_rule = "allow"
+		traits_ranged_bar = 1
+		traits_ranged_choice = "__collect__"
+		traits_ranged_rule = "allow"
+	}

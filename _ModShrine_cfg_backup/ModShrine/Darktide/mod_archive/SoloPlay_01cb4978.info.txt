@@ -1,0 +1,5 @@
+Mod: SoloPlay
+LastSeen: 20260824_120913
+Hash: bad8440c
+Settings: 42
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SoloPlay_01cb4978.configpart

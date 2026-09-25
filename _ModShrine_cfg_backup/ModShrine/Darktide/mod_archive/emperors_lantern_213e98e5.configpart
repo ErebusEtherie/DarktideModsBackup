@@ -1,0 +1,26 @@
+{
+		dog_light_color_b = 50
+		dog_light_color_g = 165
+		dog_light_color_r = 255
+		dog_light_intensity = 30
+		dog_light_radius = 5
+		dog_light_toggle_key = [
+		]
+		enable_dog_light = true
+		enable_lantern_mod = false
+		enable_player_light = true
+		flashlight_mode = false
+		flashlight_toggle_key = [
+		]
+		flicker_mode = false
+		latnern_toggle_key = [
+		]
+		light_color_b = 255
+		light_color_g = 255
+		light_color_r = 255
+		light_intensity = 100
+		light_radius = 15
+		only_dark_missions = true
+		player_light_toggle_key = [
+		]
+	}

@@ -1,0 +1,5 @@
+Mod: Ammonia
+LastSeen: 20260824_120913
+Hash: 8399efa7
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Ammonia_34c61de7.configpart

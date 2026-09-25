@@ -1,0 +1,5 @@
+Mod: Many Mission Terminal
+LastSeen: 20260824_120913
+Hash: 310f3c60
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Many_Mission_Terminal_40654e58.configpart

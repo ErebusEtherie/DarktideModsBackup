@@ -1,0 +1,8 @@
+{
+		hide_markers = false
+		player_1_color = "player_slot_1"
+		player_2_color = "player_slot_2"
+		player_3_color = "player_slot_3"
+		player_4_color = "player_slot_4"
+		recolor_markers = true
+	}

@@ -1,0 +1,5 @@
+Mod: AutoLoot
+LastSeen: 20260914_194934
+Hash: d8ad9c4c
+Settings: 28
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AutoLoot_45aee03c.configpart

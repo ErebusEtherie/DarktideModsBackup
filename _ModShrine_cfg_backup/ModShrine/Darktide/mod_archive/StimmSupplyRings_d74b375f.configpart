@@ -1,0 +1,35 @@
+{
+		attack_speed_color = [
+			255
+			0
+			0
+			255
+		]
+		cooldown_color = [
+			255
+			255
+			255
+			0
+		]
+		enable_logging = false
+		max_opacity = 30
+		min_investment = 2
+		min_opacity = 3
+		opacity_scaling_power = 2
+		show_attack_speed = true
+		show_cooldown = true
+		show_strength = true
+		show_toughness = true
+		strength_color = [
+			255
+			255
+			0
+			0
+		]
+		toughness_color = [
+			255
+			200
+			0
+			255
+		]
+	}

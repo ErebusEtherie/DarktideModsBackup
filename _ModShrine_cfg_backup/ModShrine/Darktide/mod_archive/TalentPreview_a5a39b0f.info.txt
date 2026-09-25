@@ -1,0 +1,5 @@
+Mod: TalentPreview
+LastSeen: 20260824_120913
+Hash: 52716fd8
+Settings: 27
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TalentPreview_a5a39b0f.configpart

@@ -1,0 +1,26 @@
+{
+		enable_reliquaries = true
+		enable_salvage = true
+		enable_tech_remnants = true
+		field_of_view = false
+		hide_if_close_to_exit_location = true
+		mark_fallen_comrades = "never"
+		mark_player_dropped_remnants = true
+		player_drop_warning = false
+		salvage_blue_decal = false
+		salvage_daemonhost_shield = false
+		salvage_electricity_grenade_01 = false
+		salvage_fire_360angle_01 = false
+		salvage_fire_trail_01 = true
+		salvage_staggering_pulse = false
+		show_distance = true
+		tech_remnants_daemonhost_shield = true
+		tech_remnants_electricity_grenade_01 = false
+		tech_remnants_fire_360angle_01 = false
+		tech_remnants_fire_trail_01 = false
+		tech_remnants_green_decal = false
+		tech_remnants_staggering_pulse = false
+		three_mins_to_go = true
+		use_exit_icon = true
+		warn_early_evacuation = false
+	}

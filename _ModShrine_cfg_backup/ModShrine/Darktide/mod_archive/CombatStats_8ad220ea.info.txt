@@ -1,0 +1,5 @@
+Mod: CombatStats
+LastSeen: 20260824_120913
+Hash: 32a07583
+Settings: 22
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CombatStats_8ad220ea.configpart

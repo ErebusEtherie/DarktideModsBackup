@@ -1,0 +1,5 @@
+Mod: reroll_until_rarity
+LastSeen: 20260824_120913
+Hash: e3f7dcc2
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\reroll_until_rarity_7fadca1a.configpart

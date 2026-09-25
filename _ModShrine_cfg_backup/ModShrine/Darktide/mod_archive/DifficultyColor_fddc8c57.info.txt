@@ -1,0 +1,5 @@
+Mod: DifficultyColor
+LastSeen: 20260824_120913
+Hash: 01d1519c
+Settings: 15
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DifficultyColor_fddc8c57.configpart

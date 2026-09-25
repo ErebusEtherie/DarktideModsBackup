@@ -1,0 +1,10 @@
+{
+		enable_shorten_account_name = true
+		enable_shorten_character_name = true
+		max_length = 18
+		max_length_account_name = 10
+		only_in_gameplay = false
+		shorten_myself = false
+		shorten_teammates = true
+		truncation_string = "."
+	}

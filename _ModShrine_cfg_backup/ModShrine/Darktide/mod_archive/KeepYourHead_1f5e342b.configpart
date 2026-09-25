@@ -1,0 +1,16 @@
+{
+		allow_inferno_fire_with_vent = false
+		block_force_staff_fire = true
+		block_force_sword = true
+		block_laspistol_push = true
+		block_warp_ability = true
+		debug_dump = false
+		disable_when_vent_ready = true
+		disable_with_crystalline_will = true
+		hud_offset_x = 0
+		hud_offset_y = 0
+		hud_scale = 100
+		inferno_fire_duration = 4
+		peril_threshold = 99.8
+		show_warning_hud = false
+	}

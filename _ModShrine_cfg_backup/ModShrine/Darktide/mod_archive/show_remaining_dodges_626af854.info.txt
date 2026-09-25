@@ -1,0 +1,5 @@
+Mod: show_remaining_dodges
+LastSeen: 20260824_120913
+Hash: 15ce53bc
+Settings: 13
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\show_remaining_dodges_626af854.configpart

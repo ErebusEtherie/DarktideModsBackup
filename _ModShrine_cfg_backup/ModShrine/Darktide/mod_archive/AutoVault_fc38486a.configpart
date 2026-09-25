@@ -1,0 +1,7 @@
+{
+		autoJump = true
+		onlyForward = true
+		toggle_auto_vault_hotkey = [
+			"numpad ."
+		]
+	}

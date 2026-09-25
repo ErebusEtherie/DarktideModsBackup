@@ -1,0 +1,9 @@
+{
+		block_duration = 0.2
+		cycle_response_mode_keybind = [
+		]
+		dodge_queue_duration = 0.08
+		response_mode = "dodge"
+		trigger_cooldown = 0.12
+		trigger_on_melee = true
+	}

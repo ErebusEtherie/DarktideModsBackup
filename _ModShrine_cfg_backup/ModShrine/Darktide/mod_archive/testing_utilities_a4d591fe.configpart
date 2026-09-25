@@ -1,0 +1,25 @@
+{
+		desired_DD_stacks = 15
+		desired_IJ_stacks = 15
+		desired_WS_stacks = 6
+		desired_wounds_remaining = 2
+		keybind_remove_buffs = [
+		]
+		keybind_reset_character = [
+		]
+		toggle_BP_buff_handling = true
+		toggle_DD_buff_handling = true
+		toggle_IJ_buff_handling = true
+		toggle_WS_buff_handling = true
+		toggle_buff_handling = true
+		toggle_combat_ability_handling = true
+		toggle_despawn_units = false
+		toggle_grenade_handling = true
+		toggle_health_handling = true
+		toggle_infinite_buffs = false
+		toggle_non_marty_hp = true
+		toggle_peril_handling = true
+		toggle_toughness_handling = true
+		toggle_weapon_ammo_handling = true
+		toggle_weapon_heat_handling = true
+	}

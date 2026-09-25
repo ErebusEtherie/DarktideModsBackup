@@ -1,0 +1,7 @@
+{
+		enable_debug_mode = false
+		option_amplify = true
+		option_completion_sound = "wwise/events/ui/play_ui_empower_weapon_max"
+		option_debug_mode = false
+		option_play_for_others = false
+	}

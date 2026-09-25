@@ -1,0 +1,5 @@
+Mod: QuickLeave
+LastSeen: 20260824_120913
+Hash: 96cce4c2
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\QuickLeave_e870c36f.configpart

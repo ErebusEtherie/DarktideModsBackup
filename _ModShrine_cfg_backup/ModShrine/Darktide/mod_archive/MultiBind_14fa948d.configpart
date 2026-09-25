@@ -1,0 +1,69 @@
+{
+		action_one = [
+		]
+		action_two = [
+		]
+		com_wheel = [
+		]
+		combat_ability = [
+		]
+		crouch = [
+			"extra_2"
+		]
+		dodge = [
+		]
+		grenade_ability = [
+		]
+		hotkey_inventory = [
+		]
+		interact = [
+		]
+		interact_inspect = [
+		]
+		jump = [
+		]
+		keyboard_move_backward = [
+		]
+		keyboard_move_forward = [
+		]
+		keyboard_move_left = [
+		]
+		keyboard_move_right = [
+		]
+		quick_wield = [
+		]
+		show_chat = [
+		]
+		smart_tag = [
+			"wheel_up"
+		]
+		spectate_next = [
+		]
+		sprint = [
+		]
+		tactical_overlay = [
+		]
+		voip_push_to_talk = [
+		]
+		weapon_extra = [
+		]
+		weapon_inspect = [
+		]
+		weapon_reload = [
+			"extra_2"
+		]
+		wield_1 = [
+		]
+		wield_2 = [
+		]
+		wield_3 = [
+		]
+		wield_4 = [
+		]
+		wield_5 = [
+		]
+		wield_scroll_down = [
+		]
+		wield_scroll_up = [
+		]
+	}

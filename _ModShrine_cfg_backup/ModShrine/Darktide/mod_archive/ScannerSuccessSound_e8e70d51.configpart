@@ -1,0 +1,5 @@
+{
+		enable_debug_mode = false
+		scan_sound = "ability_shout.events.ogryn_taunt_shout"
+		use_audio = false
+	}

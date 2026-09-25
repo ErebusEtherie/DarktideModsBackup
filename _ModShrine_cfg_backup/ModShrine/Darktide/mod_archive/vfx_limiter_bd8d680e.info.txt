@@ -1,0 +1,5 @@
+Mod: vfx_limiter
+LastSeen: 20260824_120913
+Hash: a7f2dfe0
+Settings: 15
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\vfx_limiter_bd8d680e.configpart

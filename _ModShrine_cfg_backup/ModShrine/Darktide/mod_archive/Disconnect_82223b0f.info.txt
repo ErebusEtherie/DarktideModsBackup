@@ -1,0 +1,5 @@
+Mod: Disconnect
+LastSeen: 20260824_120913
+Hash: fbd5bd94
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Disconnect_82223b0f.configpart

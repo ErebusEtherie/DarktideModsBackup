@@ -1,0 +1,5 @@
+Mod: whats_in_the_box
+LastSeen: 20260824_120913
+Hash: c27b75ce
+Settings: 29
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\whats_in_the_box_e2369b0a.configpart

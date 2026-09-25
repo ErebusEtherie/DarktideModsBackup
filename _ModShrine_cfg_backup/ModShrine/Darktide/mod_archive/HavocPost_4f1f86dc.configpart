@@ -1,0 +1,10 @@
+{
+		debug_mode = false
+		show_charges = true
+		show_fading_light = false
+		show_havoc_tag = true
+		show_post_button = true
+		show_rank = true
+		show_startup_message = false
+		show_status_messages = false
+	}

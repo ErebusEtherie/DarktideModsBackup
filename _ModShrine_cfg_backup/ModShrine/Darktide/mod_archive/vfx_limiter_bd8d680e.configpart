@@ -1,0 +1,17 @@
+{
+		box_grenade_ogryn_vfx = true
+		fire_grenade_vfx = true
+		frag_bomb_ogryn_vfx = true
+		frag_grenade_vfx = true
+		krak_grenade_vfx = true
+		net_elecric_vfx = false
+		replace_gas_vfx = "content/fx/particles/weapons/grenades/gas_grenade_ground"
+		replace_immolation_vfx = false
+		ritual_vfx = true
+		rotten_vfx = true
+		scum_rampage_screen = false
+		scum_stimm_screen = false
+		"scum_сhem_explode" = true
+		stumm_grenade_vfx = false
+		voidstrike_explosion_vfx = false
+	}

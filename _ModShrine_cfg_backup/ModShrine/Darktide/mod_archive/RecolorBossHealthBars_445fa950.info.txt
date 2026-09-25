@@ -1,0 +1,5 @@
+Mod: RecolorBossHealthBars
+LastSeen: 20260824_120913
+Hash: 2968aacb
+Settings: 31
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RecolorBossHealthBars_445fa950.configpart

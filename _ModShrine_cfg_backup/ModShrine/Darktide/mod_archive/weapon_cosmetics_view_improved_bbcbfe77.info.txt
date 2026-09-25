@@ -1,0 +1,5 @@
+Mod: weapon_cosmetics_view_improved
+LastSeen: 20260920_211216
+Hash: c58b88db
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\weapon_cosmetics_view_improved_bbcbfe77.configpart

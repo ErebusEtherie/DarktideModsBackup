@@ -1,0 +1,45 @@
+{
+		close_menu_with_hotkey = true
+		enable_in_psykhanium = true
+		enable_in_pykhanium = true
+		enable_inv_in_psykhanium = true
+		open_barber_view_key = [
+		]
+		open_commissary_view_key = [
+		]
+		open_contracts_view_key = [
+			"k"
+		]
+		open_crafting_view_key = [
+			"c"
+		]
+		open_credits_vendor_view_key = [
+		]
+		open_group_finder_view = [
+		]
+		open_havoc_background_view = [
+			"h"
+		]
+		open_inbox_view_key = [
+		]
+		open_inventory_background_view_key = [
+			"i"
+		]
+		open_inventory_view_key = [
+			"i"
+		]
+		open_mission_board_view_key = [
+			"m"
+		]
+		open_penance_view_key = [
+		]
+		open_premium_store_view_key = [
+		]
+		open_social_view_key = [
+		]
+		open_store_view_key = [
+		]
+		open_training_grounds_view_key = [
+			"p"
+		]
+	}

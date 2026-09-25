@@ -1,0 +1,5 @@
+{
+		enable_ads_cancel_special = true
+		enable_blocking_cancel_special = true
+		enable_debug_modding_tools = false
+	}

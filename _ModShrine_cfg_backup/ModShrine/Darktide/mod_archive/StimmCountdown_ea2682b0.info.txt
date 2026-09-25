@@ -1,0 +1,5 @@
+Mod: StimmCountdown
+LastSeen: 20260824_120913
+Hash: 193df0a7
+Settings: 25
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\StimmCountdown_ea2682b0.configpart

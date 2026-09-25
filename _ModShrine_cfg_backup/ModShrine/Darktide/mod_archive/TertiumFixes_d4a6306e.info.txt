@@ -1,0 +1,5 @@
+Mod: TertiumFixes
+LastSeen: 20260824_120913
+Hash: d5114ad7
+Settings: 45
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\TertiumFixes_d4a6306e.configpart

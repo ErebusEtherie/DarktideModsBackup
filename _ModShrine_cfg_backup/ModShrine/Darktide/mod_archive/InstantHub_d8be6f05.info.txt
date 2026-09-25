@@ -1,0 +1,5 @@
+Mod: InstantHub
+LastSeen: 20260920_191842
+Hash: 403b1626
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InstantHub_d8be6f05.configpart

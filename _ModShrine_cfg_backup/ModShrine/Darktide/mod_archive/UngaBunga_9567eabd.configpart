@@ -1,0 +1,487 @@
+{
+		attack_bind = [
+		]
+		block_cancel = false
+		cancel = false
+		cancel_mode = "block"
+		cancel_toggle_bind = [
+		]
+		cancel_toggle_bind_held = [
+		]
+		chainaxe_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		chainaxe_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		chainsword_2h_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		chainsword_2h_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		chainsword_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		chainsword_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p2_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p2_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p2_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p3_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p3_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combataxe_p3_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatknife_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatknife_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p2_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p2_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p2_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p3_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p3_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		combatsword_p3_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		debug = [
+		]
+		enabled = false
+		forcesword_2h_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		forcesword_2h_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		forcesword_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		forcesword_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		forcesword_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		max_special_stacks = 0
+		max_stacks = 0
+		ogryn_club_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_club_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_club_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_club_p2_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_club_p2_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_club_p2_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_combatblade_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_combatblade_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_combatblade_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_gauntlet_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_pickaxe_2h_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_pickaxe_2h_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_pickaxe_2h_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_powermaul_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_powermaul_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_powermaul_p1_m3 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		ogryn_powermaul_slabshield_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powermaul_2h_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powermaul_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powermaul_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powersword_2h_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powersword_2h_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powersword_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		powersword_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		reset = false
+		split_specials = false
+		thunderhammer_2h_p1_m1 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		thunderhammer_2h_p1_m2 = {
+			weapon_block_cancel = false
+			weapon_cancel_mode = "block"
+			weapon_enabled = false
+			weapon_max_special_stacks = 0
+			weapon_max_stacks = 0
+			weapon_split_specials = false
+		}
+		toggle_bind = [
+		]
+		toggle_bind_held = [
+		]
+		verbose = true
+		weapon_block_cancel = false
+		weapon_cancel = false
+		weapon_cancel_mode = "block"
+		weapon_enabled = false
+		weapon_max_special_stacks = 0
+		weapon_max_stacks = 0
+		weapon_selector = "chainaxe_p1_m1"
+		weapon_split_specials = false
+	}

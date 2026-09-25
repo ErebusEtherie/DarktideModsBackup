@@ -1,0 +1,11 @@
+{
+		auto_restart = true
+		disable_bots = true
+		restart_level = [
+		]
+		skip_cutscene = true
+		teleport_to_cursor = [
+		]
+		toggle_pause = [
+		]
+	}

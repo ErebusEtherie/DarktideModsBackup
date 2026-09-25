@@ -1,0 +1,5 @@
+Mod: custom_hud
+LastSeen: 20260824_120913
+Hash: 781a605c
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\custom_hud_1070bba0.configpart

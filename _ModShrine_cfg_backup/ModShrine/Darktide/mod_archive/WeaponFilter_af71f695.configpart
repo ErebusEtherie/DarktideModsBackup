@@ -1,0 +1,5 @@
+{
+		enable_debug_mode = false
+		enable_filter_panel_by_default = false
+		keybind_toggle_filter_panel = "cycle_list_secondary"
+	}

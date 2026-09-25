@@ -1,0 +1,5 @@
+Mod: guarantee_weapon_swap
+LastSeen: 20260824_120913
+Hash: f1138604
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\guarantee_weapon_swap_8b68d224.configpart

@@ -1,0 +1,5 @@
+Mod: better_tox_gas
+LastSeen: 20260824_120913
+Hash: 89adb1b8
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\better_tox_gas_b8c84b7f.configpart

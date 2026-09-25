@@ -1,0 +1,6 @@
+{
+		auto_character_select = false
+		cancel_auto_character_select = [
+			"enter"
+		]
+	}

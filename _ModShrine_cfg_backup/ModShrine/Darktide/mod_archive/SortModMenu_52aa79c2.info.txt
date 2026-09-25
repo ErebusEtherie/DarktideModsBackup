@@ -1,0 +1,5 @@
+Mod: SortModMenu
+LastSeen: 20260824_120913
+Hash: 4ae530de
+Settings: 24
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SortModMenu_52aa79c2.configpart

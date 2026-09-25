@@ -1,0 +1,26 @@
+{
+		lb_bottom_margin = 90
+		lb_calibration = {
+			"n:other:despawn" = 9
+			"n:other:generic" = 50
+			"n:other:global" = 50
+			"n:other:mission" = 50
+			"n:other:network" = 50
+			"n:other:sync" = 50
+			"n:other:terminal" = 13
+			"other:despawn" = 0.179525
+			"other:generic" = 0.144099
+			"other:global" = 1.43829
+			"other:mission" = 3.37846
+			"other:network" = 6.70624
+			"other:sync" = 3.89147
+			"other:terminal" = 0.445223
+		}
+		lb_enabled = true
+		lb_hide_spinner = true
+		lb_hide_wait_text = true
+		lb_scale = 1
+		lb_show_percentage = false
+		lb_show_reason = true
+		lb_style = "heavy"
+	}

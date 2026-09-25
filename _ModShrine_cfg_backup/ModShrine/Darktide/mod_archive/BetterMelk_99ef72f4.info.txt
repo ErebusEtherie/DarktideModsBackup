@@ -1,0 +1,5 @@
+Mod: BetterMelk
+LastSeen: 20260824_120913
+Hash: 7b598aa0
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterMelk_99ef72f4.configpart

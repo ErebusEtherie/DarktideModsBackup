@@ -1,0 +1,5 @@
+Mod: testing_utilities
+LastSeen: 20260824_120913
+Hash: e9c3e456
+Settings: 21
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\testing_utilities_a4d591fe.configpart

@@ -1,0 +1,5 @@
+Mod: emperors_lantern
+LastSeen: 20260920_191842
+Hash: 61a45430
+Settings: 20
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\emperors_lantern_213e98e5.configpart

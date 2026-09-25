@@ -1,0 +1,5 @@
+Mod: SimpleEnemyOutlines
+LastSeen: 20260824_120913
+Hash: ed3d3752
+Settings: 40
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SimpleEnemyOutlines_e0937f80.configpart

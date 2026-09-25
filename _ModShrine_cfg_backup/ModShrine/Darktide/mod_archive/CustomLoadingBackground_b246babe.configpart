@@ -1,0 +1,14 @@
+{
+		cycleImageLoading = true
+		cycleImageLoadingInterval = 5
+		cycleImageNext = [
+		]
+		cycleImagePrev = [
+		]
+		loadCurated = true
+		loadLocal = false
+		loadWeb = false
+		slideshowInterval = 8
+		toggleSlideShow = [
+		]
+	}

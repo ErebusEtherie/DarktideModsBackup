@@ -1,0 +1,5 @@
+Mod: Mourningstar_dialogue_improved
+LastSeen: 20260824_120913
+Hash: f6c92d9a
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Mourningstar_dialogue_improved_97e60dbc.configpart

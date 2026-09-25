@@ -1,0 +1,5 @@
+Mod: SimpleBuffFilter
+LastSeen: 20260824_120913
+Hash: 5936ddeb
+Settings: 42
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SimpleBuffFilter_f694cc58.configpart

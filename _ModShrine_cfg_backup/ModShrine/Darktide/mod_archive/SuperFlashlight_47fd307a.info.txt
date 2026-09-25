@@ -1,0 +1,5 @@
+Mod: SuperFlashlight
+LastSeen: 20260824_120913
+Hash: 0c8f8f4d
+Settings: 52
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SuperFlashlight_47fd307a.configpart

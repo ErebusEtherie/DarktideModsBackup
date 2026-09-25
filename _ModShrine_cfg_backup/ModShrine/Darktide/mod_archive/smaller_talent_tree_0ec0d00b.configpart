@@ -1,0 +1,14 @@
+{
+		adamant_tree_factor = 1
+		adamant_tree_factor_x = 1
+		broker_tree_factor = 1
+		broker_tree_factor_x = 1
+		ogryn_tree_factor = 0.85
+		ogryn_tree_factor_x = 1
+		psyker_tree_factor = 0.85
+		psyker_tree_factor_x = 1
+		veteran_tree_factor = 0.85
+		veteran_tree_factor_x = 1
+		zealot_tree_factor = 0.85
+		zealot_tree_factor_x = 1
+	}

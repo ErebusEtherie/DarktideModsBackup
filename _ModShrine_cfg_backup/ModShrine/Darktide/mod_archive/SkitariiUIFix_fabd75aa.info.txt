@@ -1,0 +1,5 @@
+Mod: SkitariiUIFix
+LastSeen: 20260824_120913
+Hash: 4dd034f5
+Settings: 38
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SkitariiUIFix_fabd75aa.configpart

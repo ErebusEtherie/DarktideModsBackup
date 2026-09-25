@@ -1,0 +1,5 @@
+Mod: enemies_improved
+LastSeen: 20260919_205229
+Hash: 608d35d2
+Settings: 727
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\enemies_improved_5ab01290.configpart

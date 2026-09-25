@@ -1,0 +1,5 @@
+Mod: PenancesForTheMission
+LastSeen: 20260824_120913
+Hash: 2002b381
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PenancesForTheMission_cde76cdc.configpart

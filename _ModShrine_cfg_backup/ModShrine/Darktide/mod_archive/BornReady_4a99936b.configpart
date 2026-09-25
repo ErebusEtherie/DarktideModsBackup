@@ -1,0 +1,15 @@
+{
+		autojoin = 0
+		automatch = true
+		autoready = true
+		autoskip = true
+		autowelcome = 0
+		end_skip_time = 3
+		eom_cancel_chat = true
+		eom_cancel_kb = [
+		]
+		eom_skip_now_kb = [
+		]
+		leave_party = [
+		]
+	}

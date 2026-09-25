@@ -1,0 +1,5 @@
+Mod: CleanForceBlocking
+LastSeen: 20260824_120913
+Hash: b187973f
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CleanForceBlocking_408b8e20.configpart

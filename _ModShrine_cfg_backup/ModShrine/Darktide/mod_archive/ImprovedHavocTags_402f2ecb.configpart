@@ -1,0 +1,117 @@
+{
+		armored_infected = [
+			255
+			70
+			130
+			180
+		]
+		bolstering_enemies = [
+			255
+			208
+			136
+			48
+		]
+		chaos_ritual = [
+			255
+			0
+			255
+			0
+		]
+		darkness = [
+			255
+			20
+			16
+			14
+		]
+		darkness_hunting_grounds = [
+			255
+			20
+			16
+			14
+		]
+		ember = [
+			255
+			160
+			82
+			45
+		]
+		encroaching_garden = [
+			255
+			138
+			43
+			226
+		]
+		enemies_corrupted = [
+			255
+			128
+			128
+			0
+		]
+		enemies_parasite_headshot = [
+			255
+			255
+			160
+			122
+		]
+		enraged = [
+			255
+			255
+			54
+			36
+		]
+		highest_difficulty = [
+			255
+			255
+			255
+			255
+		]
+		increased_difficulty = [
+			255
+			255
+			255
+			255
+		]
+		revert_to_original_names = false
+		rotten_armor = [
+			255
+			132
+			156
+			99
+		]
+		stimmed_minions = [
+			255
+			255
+			242
+			0
+		]
+		tougher_skin = [
+			255
+			157
+			169
+			75
+		]
+		toxic_gas = [
+			255
+			154
+			205
+			50
+		]
+		toxic_gas_cultist_grenadier = [
+			255
+			154
+			205
+			50
+		]
+		ventilation_purge = [
+			255
+			128
+			128
+			128
+		]
+		ventilation_purge_with_snipers = [
+			255
+			128
+			128
+			128
+		]
+	}

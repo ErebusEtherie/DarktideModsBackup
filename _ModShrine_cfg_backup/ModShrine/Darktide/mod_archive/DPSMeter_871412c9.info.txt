@@ -1,0 +1,5 @@
+Mod: DPSMeter
+LastSeen: 20260824_120913
+Hash: 55e59391
+Settings: 11
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DPSMeter_871412c9.configpart

@@ -1,0 +1,5 @@
+Mod: PerilGauge
+LastSeen: 20260830_210142
+Hash: 377f1696
+Settings: 24
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PerilGauge_bac5da6a.configpart

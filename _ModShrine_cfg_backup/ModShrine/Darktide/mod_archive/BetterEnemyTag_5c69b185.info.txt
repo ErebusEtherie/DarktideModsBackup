@@ -1,0 +1,5 @@
+Mod: BetterEnemyTag
+LastSeen: 20260824_120913
+Hash: e284e576
+Settings: 20
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterEnemyTag_5c69b185.configpart

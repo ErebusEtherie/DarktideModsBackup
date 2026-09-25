@@ -1,0 +1,14 @@
+{
+		bleed_elite = true
+		bleed_horde = false
+		bleed_monster = true
+		bleed_special = false
+		burn_elite = true
+		burn_horde = false
+		burn_monster = true
+		burn_special = false
+		lightning_elite = true
+		lightning_horde = false
+		lightning_monster = true
+		lightning_special = false
+	}

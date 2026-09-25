@@ -1,0 +1,5 @@
+Mod: Audio
+LastSeen: 20260824_120913
+Hash: 06baa7e1
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Audio_0f1c28b7.configpart

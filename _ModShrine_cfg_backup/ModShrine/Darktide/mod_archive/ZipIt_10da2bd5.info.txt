@@ -1,0 +1,5 @@
+Mod: ZipIt
+LastSeen: 20260824_120913
+Hash: 54fe8eb5
+Settings: 57
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ZipIt_10da2bd5.configpart

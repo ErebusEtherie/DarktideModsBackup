@@ -1,0 +1,5 @@
+Mod: Power_DI
+LastSeen: 20260824_121613
+Hash: 7a3bd667
+Settings: 10
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Power_DI_55fa767e.configpart

@@ -1,0 +1,5 @@
+Mod: Perspectives
+LastSeen: 20260824_120913
+Hash: 3cdfbd31
+Settings: 33
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Perspectives_2c2f0842.configpart

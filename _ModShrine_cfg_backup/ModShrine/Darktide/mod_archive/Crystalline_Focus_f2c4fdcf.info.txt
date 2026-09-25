@@ -1,0 +1,5 @@
+Mod: Crystalline Focus
+LastSeen: 20260824_120913
+Hash: d70bd918
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Crystalline_Focus_f2c4fdcf.configpart

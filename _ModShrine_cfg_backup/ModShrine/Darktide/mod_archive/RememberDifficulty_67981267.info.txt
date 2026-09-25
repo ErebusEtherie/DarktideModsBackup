@@ -1,0 +1,5 @@
+Mod: RememberDifficulty
+LastSeen: 20260824_120913
+Hash: 63d3bfef
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\RememberDifficulty_67981267.configpart

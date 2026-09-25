@@ -1,0 +1,5 @@
+Mod: BetterLoadouts
+LastSeen: 20260824_120913
+Hash: 947ae6e4
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BetterLoadouts_1533cc56.configpart

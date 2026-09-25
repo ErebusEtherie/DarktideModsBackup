@@ -1,0 +1,5 @@
+Mod: keep_dodging
+LastSeen: 20260824_120913
+Hash: 10b7e694
+Settings: 13
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\keep_dodging_c2f13485.configpart

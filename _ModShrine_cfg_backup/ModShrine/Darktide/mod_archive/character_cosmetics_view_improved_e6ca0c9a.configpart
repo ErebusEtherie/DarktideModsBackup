@@ -1,0 +1,15 @@
+{
+		display_commodores_price_in_inventory = true
+		mod_name_pizazz_toggle = true
+		show_commodores = "loc_VPCC_show_available_commodores"
+		show_unobtainable = false
+		wishlisted_items = [
+			{
+				dev_name = "Forcesword 1H P1"
+				display_name = "loc_forcesword_2h_p1_us002_1539"
+				gearid = "48eeae58-9169-4947-b695-2ce38bd54cab"
+				name = "content/items/weapons/player/skins/forcesword_2h/forcesword_2h_p1_us002_1539"
+				parent_item = "Final Decree"
+			}
+		]
+	}

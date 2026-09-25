@@ -1,0 +1,5 @@
+Mod: DatatideTestSpawner
+LastSeen: 20260824_120913
+Hash: 96303c8d
+Settings: 14
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DatatideTestSpawner_4dad8505.configpart

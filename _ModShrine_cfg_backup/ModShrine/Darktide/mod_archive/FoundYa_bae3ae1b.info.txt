@@ -1,0 +1,5 @@
+Mod: FoundYa
+LastSeen: 20260824_120913
+Hash: 38494962
+Settings: 18
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\FoundYa_bae3ae1b.configpart

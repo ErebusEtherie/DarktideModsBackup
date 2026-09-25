@@ -1,0 +1,5 @@
+Mod: reforged_in_fury_females
+LastSeen: 20260824_120913
+Hash: 3dcd4715
+Settings: 105
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\reforged_in_fury_females_b43c51ea.configpart

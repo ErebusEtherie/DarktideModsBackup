@@ -1,0 +1,5 @@
+Mod: peril_fx
+LastSeen: 20260920_191842
+Hash: 7524ddd3
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\peril_fx_48cf63de.configpart

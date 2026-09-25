@@ -1,0 +1,5 @@
+Mod: pickup_notif_tweaker
+LastSeen: 20260824_120913
+Hash: 461a1d98
+Settings: 10
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\pickup_notif_tweaker_73906fc2.configpart

@@ -1,0 +1,9 @@
+{
+		debug_setting = false
+		store_armoury = true
+		store_brunts = true
+		store_hadron_entreat = true
+		store_melk = true
+		store_melk_acquisitions = true
+		store_requisition = true
+	}

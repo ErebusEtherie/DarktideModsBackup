@@ -1,0 +1,21 @@
+{
+		difficulty_therehold = 3
+		display_style = "text_full"
+		enable_scoreboard_records = true
+		others_day_therehold = 0
+		self_day_therehold = 0
+		show_no_record = false
+		show_others = true
+		show_self = false
+		split_others_by_class = false
+		split_self_by_class = false
+		tt_display_end_view = true
+		tt_display_group_finder = true
+		tt_display_inspect_player = true
+		tt_display_inventory = false
+		tt_display_lobby = true
+		tt_display_main_menu = false
+		tt_display_nameplate = false
+		tt_display_social_menu = true
+		tt_display_team_panel = true
+	}

@@ -1,0 +1,51 @@
+{
+		anchor = "top_left"
+		auto_reset = false
+		auto_reset_minutes = 10
+		compact_overlay = false
+		deep_clean = true
+		deep_clean_key = [
+		]
+		dmf_release = false
+		engine_gc = true
+		fast_loading = false
+		fix_hud_leaks = true
+		force_gc_key = [
+		]
+		gc_budget_us = 1500
+		gc_mode = "aggressive"
+		gc_pause = 700
+		gc_stepmul = 300
+		heap_ceiling_mb = 1024
+		hitch_ms = 50
+		menu_drain = false
+		migrated_default_aggressive_v16 = true
+		mod_profiler = false
+		mute_telemetry = false
+		opacity_bg = 60
+		opacity_text = 100
+		overlay_scale = 100
+		periodic_minutes = 10
+		pos_x = 24
+		pos_y = 24
+		reset_stats_key = [
+		]
+		restart_advice_mb = 512
+		show_fps = true
+		show_frame_ms = true
+		show_gc_mode = true
+		show_heap = true
+		show_hitch = true
+		show_low = true
+		show_mission = true
+		show_overlay = false
+		show_proc_mem = false
+		show_session = false
+		silent = true
+		smooth_collect = true
+		threshold_mb = 1024
+		toggle_overlay_key = [
+			"f6"
+		]
+		uncap_menus = false
+	}

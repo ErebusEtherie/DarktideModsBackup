@@ -1,0 +1,5 @@
+Mod: PanicStimm
+LastSeen: 20260920_183853
+Hash: 40a8cb6c
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\PanicStimm_23b1b43a.configpart

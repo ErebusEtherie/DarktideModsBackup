@@ -1,0 +1,5 @@
+Mod: LessAnnoyingArbites
+LastSeen: 20260824_120913
+Hash: d62a7d2a
+Settings: 25
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingArbites_e33861c9.configpart

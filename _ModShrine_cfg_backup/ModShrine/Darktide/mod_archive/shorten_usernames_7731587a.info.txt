@@ -1,0 +1,5 @@
+Mod: shorten_usernames
+LastSeen: 20260824_120913
+Hash: 380cb91f
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\shorten_usernames_7731587a.configpart

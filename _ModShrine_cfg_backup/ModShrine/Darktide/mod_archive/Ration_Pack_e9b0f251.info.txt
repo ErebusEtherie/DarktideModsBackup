@@ -1,0 +1,5 @@
+Mod: Ration Pack
+LastSeen: 20260824_120913
+Hash: 3c9e19f1
+Settings: 3
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Ration_Pack_e9b0f251.configpart

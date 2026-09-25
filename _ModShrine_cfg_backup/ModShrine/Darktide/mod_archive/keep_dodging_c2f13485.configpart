@@ -1,0 +1,17 @@
+{
+		color_disabled = "white_smoke"
+		color_enabled = "ui_interaction_mission"
+		disable_sd_while_active = true
+		enable_icon = true
+		enable_on_start = false
+		enable_stationary_dodge = false
+		icon_size = 30
+		key_hold = [
+		]
+		key_toggle = [
+		]
+		opacity_disabled = 80
+		opacity_enabled = 230
+		position_x = 0
+		position_y = 75
+	}

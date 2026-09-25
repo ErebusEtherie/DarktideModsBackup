@@ -1,0 +1,5 @@
+Mod: AbilityGod
+LastSeen: 20260824_120913
+Hash: c8629183
+Settings: 25
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\AbilityGod_b348f40d.configpart

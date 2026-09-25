@@ -1,0 +1,5 @@
+Mod: MissionBrief
+LastSeen: 20260824_120913
+Hash: ebd793f9
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\MissionBrief_5733a18f.configpart

@@ -1,0 +1,5 @@
+Mod: ZealotThrowingKnife
+LastSeen: 20260824_120913
+Hash: 86ade75f
+Settings: 41
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ZealotThrowingKnife_f0abe933.configpart

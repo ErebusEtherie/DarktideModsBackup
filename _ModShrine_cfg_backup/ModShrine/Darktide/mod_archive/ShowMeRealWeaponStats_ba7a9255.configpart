@@ -1,0 +1,9 @@
+{
+		current_substats_display_mode = "current"
+		max_dump_modifier_score = 60
+		max_modifier_score = 80
+		show_full_bar = true
+		show_potential_breakdown = true
+		show_real_max_breakdown = true
+		substats_range_display_mode = "0_80"
+	}

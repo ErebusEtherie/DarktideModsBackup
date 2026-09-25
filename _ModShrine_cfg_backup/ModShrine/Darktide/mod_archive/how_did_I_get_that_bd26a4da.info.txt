@@ -1,0 +1,5 @@
+Mod: how_did_I_get_that
+LastSeen: 20260824_120913
+Hash: a342da39
+Settings: 2
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\how_did_I_get_that_bd26a4da.configpart

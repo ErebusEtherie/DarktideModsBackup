@@ -1,0 +1,20 @@
+{
+		ghost_alpha = 96
+		ghost_blue = 207
+		ghost_green = 229
+		ghost_red = 216
+		heroes_alpha = 255
+		heroes_blue = 255
+		heroes_green = 165
+		heroes_red = 96
+		perspectives_reposition = 2
+		props_alpha = 255
+		props_blue = 0
+		props_green = 165
+		props_red = 255
+		show_ghost_crosshair = true
+		villains_alpha = 255
+		villains_blue = 0
+		villains_green = 0
+		villains_red = 255
+	}

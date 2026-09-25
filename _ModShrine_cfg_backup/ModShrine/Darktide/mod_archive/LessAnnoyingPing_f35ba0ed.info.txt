@@ -1,0 +1,5 @@
+Mod: LessAnnoyingPing
+LastSeen: 20260824_120913
+Hash: 340eca96
+Settings: 8
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\LessAnnoyingPing_f35ba0ed.configpart

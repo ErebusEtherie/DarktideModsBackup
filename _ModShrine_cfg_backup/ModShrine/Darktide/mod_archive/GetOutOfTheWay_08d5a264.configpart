@@ -1,0 +1,13 @@
+{
+		apply_to_cyber_mastiff = true
+		apply_to_my_cyber_mastiff = true
+		apply_to_my_servo_skull = true
+		apply_to_servo_skull = true
+		keep_allies_visible_while_holding_support_items = true
+		keep_rescue_targets_visible = true
+		max_distance = 10
+		max_height_difference = 10
+		min_distance = 2
+		only_ogryn = true
+		prevent_own_player_fade = false
+	}

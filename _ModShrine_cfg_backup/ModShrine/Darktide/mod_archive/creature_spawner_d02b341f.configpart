@@ -1,0 +1,39 @@
+{
+		cs_active_trial = 0
+		cs_add_toughness_keybind = [
+		]
+		cs_assist_player_keybind = [
+		]
+		cs_destroy_keybind = [
+		]
+		cs_enable_training_grounds_invisibility = true
+		cs_enable_training_grounds_invisibility_keybind = [
+		]
+		cs_enable_training_grounds_invulnerability = true
+		cs_enable_training_grounds_invulnerability_keybind = [
+		]
+		cs_enable_training_grounds_respawn = true
+		cs_enable_training_grounds_sound_muffler = true
+		cs_heal_player_keybind = [
+		]
+		cs_next_keybind = [
+		]
+		cs_next_trial_keybind = [
+		]
+		cs_prev_keybind = [
+		]
+		cs_previous_trial_keybind = [
+		]
+		cs_reset_combat_ability_cooldown_keybind = [
+		]
+		cs_selected_unit = "chaos_beast_of_nurgle"
+		cs_spawn_keybind = [
+		]
+		cs_spawn_saved_unit_one_keybind = [
+		]
+		cs_spawn_saved_unit_three_keybind = [
+		]
+		cs_spawn_saved_unit_two_keybind = [
+		]
+		cs_unit_list = "regular_units"
+	}

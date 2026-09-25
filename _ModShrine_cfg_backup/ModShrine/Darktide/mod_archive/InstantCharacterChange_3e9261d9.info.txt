@@ -1,0 +1,5 @@
+Mod: InstantCharacterChange
+LastSeen: 20260824_120913
+Hash: 2d3aae9a
+Settings: 9
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\InstantCharacterChange_3e9261d9.configpart

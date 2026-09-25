@@ -1,0 +1,22 @@
+{
+		border_pulse_enabled = true
+		color_shift_enabled = true
+		custom_colors_enabled = false
+		end_color_blue = 97
+		end_color_green = 105
+		end_color_red = 255
+		glow_threshold = 30
+		hud_element_scale = 100
+		mid_color_blue = 151
+		mid_color_green = 253
+		mid_color_red = 253
+		only_my_shields = true
+		prioritize_closest_shield = false
+		reflect_status_enabled = false
+		show_as_non_psyker = false
+		start_color_blue = 119
+		start_color_green = 221
+		start_color_red = 119
+		vline_threshold = 30
+		voiceline_enabled = false
+	}

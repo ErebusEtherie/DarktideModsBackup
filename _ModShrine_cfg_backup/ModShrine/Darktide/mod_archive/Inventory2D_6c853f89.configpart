@@ -1,0 +1,20 @@
+{
+		curio_blessing_font_size = 16
+		curio_detail_mode = false
+		curio_detail_mode_blessing_font_size = 16
+		curio_detail_mode_perks_font_size = 14
+		darken_item_icons = 20
+		enable_for_curios = false
+		enable_for_primary_weapons = false
+		enable_for_secondary_weapons = false
+		grid_spacing = 15
+		item_base_level_font_size = 16
+		item_level_font_size = 22
+		item_name_font_size = 16
+		items_per_row = 3
+		show_curio_blessing_text = true
+		show_equipped_glow = true
+		show_item_base_level = true
+		show_rarity_tag = false
+		show_traits = true
+	}

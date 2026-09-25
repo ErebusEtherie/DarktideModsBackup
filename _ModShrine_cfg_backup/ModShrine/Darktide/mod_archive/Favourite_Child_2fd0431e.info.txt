@@ -1,0 +1,5 @@
+Mod: Favourite Child
+LastSeen: 20260824_120913
+Hash: 34125878
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Favourite_Child_2fd0431e.configpart

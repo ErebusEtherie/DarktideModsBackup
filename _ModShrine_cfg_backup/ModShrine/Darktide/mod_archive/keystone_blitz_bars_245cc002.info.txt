@@ -1,0 +1,5 @@
+Mod: keystone_blitz_bars
+LastSeen: 20260830_203612
+Hash: 6d1865e5
+Settings: 56
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\keystone_blitz_bars_245cc002.configpart

@@ -1,0 +1,6 @@
+{
+		debug_enabled = false
+		loop_end_delay = 0.05
+		sprint_delay = 0.15
+		sprint_duration = 0.12
+	}

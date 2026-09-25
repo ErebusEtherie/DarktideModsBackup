@@ -1,0 +1,5 @@
+Mod: SpecialsTracker
+LastSeen: 20260824_120913
+Hash: a0dcfff8
+Settings: 77
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\SpecialsTracker_906d3bc5.configpart

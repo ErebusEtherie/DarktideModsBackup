@@ -1,0 +1,5 @@
+Mod: improved_scoreboard_panel
+LastSeen: 20260824_120913
+Hash: c1eae028
+Settings: 35
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\improved_scoreboard_panel_b7fe243d.configpart

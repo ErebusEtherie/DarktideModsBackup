@@ -1,0 +1,5 @@
+Mod: BrokerAutoStim
+LastSeen: 20260824_120913
+Hash: 0a3179f3
+Settings: 36
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\BrokerAutoStim_4c2899e0.configpart

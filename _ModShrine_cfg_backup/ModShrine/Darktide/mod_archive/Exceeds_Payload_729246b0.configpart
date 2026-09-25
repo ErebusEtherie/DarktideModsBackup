@@ -1,0 +1,5 @@
+{
+		ep_list_deg = 6
+		ep_sag_deg = 2
+		ep_settle_deg = 0.6
+	}

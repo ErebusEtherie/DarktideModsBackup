@@ -1,0 +1,9 @@
+{
+		debug_enabled = false
+		leave_party_with_quick_leave = false
+		quick_leave_hotkey = [
+		]
+		show_in_intro = false
+		show_in_outro = true
+		use_safe_button_template = false
+	}

@@ -1,0 +1,25 @@
+{
+		a_default__option_master_slider = 100
+		a_default__options_music_slider = 100
+		a_default__options_sfx_slider = 100
+		character_select__option_master_slider = 100
+		character_select__options_music_slider = 100
+		character_select__options_sfx_slider = 100
+		character_select_enabled = false
+		hub__option_master_slider = 100
+		hub__options_music_slider = 100
+		hub__options_sfx_slider = 100
+		hub_enabled = false
+		loading__option_master_slider = 100
+		loading__options_music_slider = 100
+		loading__options_sfx_slider = 100
+		loading_enabled = false
+		mission__option_master_slider = 100
+		mission__options_music_slider = 100
+		mission__options_sfx_slider = 100
+		mission_enabled = false
+		psykhanium__option_master_slider = 100
+		psykhanium__options_music_slider = 60
+		psykhanium__options_sfx_slider = 60
+		psykhanium_enabled = true
+	}

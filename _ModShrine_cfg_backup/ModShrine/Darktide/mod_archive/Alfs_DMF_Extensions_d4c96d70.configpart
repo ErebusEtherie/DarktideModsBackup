@@ -1,0 +1,20 @@
+{
+		enable_RGB_widget = true
+		enable_dropdown_icons = true
+		enable_font_support = true
+		enable_generalised_mod_tabs = true
+		enable_mod_tabs = true
+		enable_scroll_position_saving = true
+		enable_scrollable_dropdown = true
+		enable_tab_reset = true
+		"gen_tabs_per_mod_Machine God's Beacon" = true
+		"gen_tabs_per_mod_Sound Filter" = true
+		"gen_tabs_per_mod_{#color(80,255,160)} Auspex Helper {#reset()}" = false
+		keybind_reset_tab = "hotkey_menu_special_1"
+		mod_name_pizazz_toggle = true
+		reload_mods_keybind = [
+			"r"
+			"left shift"
+			"left ctrl"
+		]
+	}

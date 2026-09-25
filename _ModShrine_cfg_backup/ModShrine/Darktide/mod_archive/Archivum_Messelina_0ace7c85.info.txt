@@ -1,0 +1,5 @@
+Mod: Archivum Messelina
+LastSeen: 20260824_120913
+Hash: f476879e
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Archivum_Messelina_0ace7c85.configpart

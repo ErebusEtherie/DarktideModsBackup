@@ -1,0 +1,5 @@
+Mod: debuff_indicator
+LastSeen: 20260920_191842
+Hash: 6d3761e0
+Settings: 115
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\debuff_indicator_5fcd25cd.configpart

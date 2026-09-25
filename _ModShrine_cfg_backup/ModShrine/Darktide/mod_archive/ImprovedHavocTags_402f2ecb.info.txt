@@ -1,0 +1,5 @@
+Mod: ImprovedHavocTags
+LastSeen: 20260903_213148
+Hash: 7bf1896b
+Settings: 20
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ImprovedHavocTags_402f2ecb.configpart

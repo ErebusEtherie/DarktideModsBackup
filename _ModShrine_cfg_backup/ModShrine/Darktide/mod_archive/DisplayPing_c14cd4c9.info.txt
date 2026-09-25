@@ -1,0 +1,5 @@
+Mod: DisplayPing
+LastSeen: 20260824_120913
+Hash: e4b0478b
+Settings: 32
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\DisplayPing_c14cd4c9.configpart

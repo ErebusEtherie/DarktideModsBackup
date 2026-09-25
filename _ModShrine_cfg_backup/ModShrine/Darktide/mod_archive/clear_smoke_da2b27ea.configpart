@@ -1,0 +1,8 @@
+{
+		color_b = 255
+		color_g = 255
+		color_r = 137
+		pulse_effect = true
+		remove_smoke = true
+		show_radius = true
+	}

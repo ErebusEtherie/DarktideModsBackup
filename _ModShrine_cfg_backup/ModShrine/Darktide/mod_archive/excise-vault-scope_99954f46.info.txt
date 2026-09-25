@@ -1,0 +1,5 @@
+Mod: excise-vault-scope
+LastSeen: 20260824_120913
+Hash: 29ef21aa
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\excise-vault-scope_99954f46.configpart

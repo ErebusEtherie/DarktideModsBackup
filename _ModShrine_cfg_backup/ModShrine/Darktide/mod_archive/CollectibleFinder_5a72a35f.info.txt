@@ -1,0 +1,5 @@
+Mod: CollectibleFinder
+LastSeen: 20260824_120913
+Hash: 5425f369
+Settings: 67
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\CollectibleFinder_5a72a35f.configpart

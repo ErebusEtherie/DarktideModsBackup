@@ -1,0 +1,5 @@
+Mod: name_it
+LastSeen: 20260824_120913
+Hash: b6c0e79e
+Settings: 5
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\name_it_017790a2.configpart

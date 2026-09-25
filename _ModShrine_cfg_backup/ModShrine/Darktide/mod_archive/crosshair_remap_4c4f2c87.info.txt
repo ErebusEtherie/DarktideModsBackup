@@ -1,0 +1,5 @@
+Mod: crosshair_remap
+LastSeen: 20260824_120913
+Hash: 0acaafc1
+Settings: 89
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\crosshair_remap_4c4f2c87.configpart

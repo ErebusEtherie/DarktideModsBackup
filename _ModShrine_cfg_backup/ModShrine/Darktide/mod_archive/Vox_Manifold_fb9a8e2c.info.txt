@@ -1,0 +1,5 @@
+Mod: Vox Manifold
+LastSeen: 20260824_120913
+Hash: 1da735f0
+Settings: 1
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Vox_Manifold_fb9a8e2c.configpart

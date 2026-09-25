@@ -1,0 +1,5 @@
+Mod: Inferno_Sprint_Cancel
+LastSeen: 20260828_224734
+Hash: 1b35a63c
+Settings: 4
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\Inferno_Sprint_Cancel_e10a607a.configpart

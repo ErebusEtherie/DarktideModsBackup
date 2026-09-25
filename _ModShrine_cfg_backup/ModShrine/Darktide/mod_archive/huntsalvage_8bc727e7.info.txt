@@ -1,0 +1,5 @@
+Mod: huntsalvage
+LastSeen: 20260824_120913
+Hash: df68fcef
+Settings: 6
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\huntsalvage_8bc727e7.configpart

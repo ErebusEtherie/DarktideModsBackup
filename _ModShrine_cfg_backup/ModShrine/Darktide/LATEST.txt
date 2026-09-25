@@ -1,0 +1,16 @@
+Version: 0.5.6
+Timestamp: 20260925_090059
+Kind: auto
+Reason: mod_options_closed_live_change
+Source: C:\Users\lukas\AppData\Roaming\Fatshark\Darktide\user_settings.config
+Snapshot: C:\Users\lukas\AppData\Local\ModShrine\Darktide\snapshots\user_settings_20260925_090059_auto.config
+Bytes: 768924
+RawHash: 1644ee7d
+SettingsHash: 8cda722b
+RosterHash: ab35b268
+Signature: a3b9d3ab
+SettingsCount: 9466
+ConfiguredMods: 325
+InstalledMods: 159
+EnabledMods: 158
+Manifest: C:\Users\lukas\AppData\Local\ModShrine\Darktide\snapshots\user_settings_20260925_090059_auto.manifest.tsv

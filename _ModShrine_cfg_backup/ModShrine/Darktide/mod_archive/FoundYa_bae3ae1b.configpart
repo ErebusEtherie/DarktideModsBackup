@@ -1,0 +1,20 @@
+{
+		add_heretical_idol_icon = false
+		alter_chest_icon = false
+		alter_large_ammo_icon = true
+		alter_luggable_icon = true
+		alter_skull_icon = false
+		max_distance_book = 25
+		max_distance_button = 25
+		max_distance_chest = 25
+		max_distance_device = 15
+		max_distance_event = 25
+		max_distance_luggable = 25
+		max_distance_material = 25
+		max_distance_penance = 25
+		max_distance_station = 25
+		max_distance_supply = 25
+		max_distance_unknown = 25
+		max_distance_vendor = 25
+		max_tag_distance = 40
+	}

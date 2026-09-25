@@ -1,0 +1,7 @@
+{
+		auto_backup_enabled = true
+		auto_backup_limit = 5
+		show_advanced_tools = false
+		show_missing_mod_rows = true
+		show_notifications = false
+	}

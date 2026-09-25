@@ -1,0 +1,54 @@
+{
+		delete_old_entries = true
+		end_view_scoreboard_position = "down"
+		legacy_history_compatibility = true
+		number_of_save_files = 30
+		open_uptime_history = [
+			"f12"
+		]
+		show_average_stacks_combat = true
+		show_combat_max_stack_mode = "percentage"
+		show_combat_percentage_at_max_stack = true
+		show_combat_percentage_per_stack = true
+		show_combat_time_at_max_stack = true
+		show_uptime = false
+		show_uptime_combat = false
+		show_uptime_combat_mode = "percentage"
+		show_uptime_combat_percentage = true
+		show_uptime_mode = "none"
+		show_uptime_percentage = true
+		track_damage = "view_and_tactical"
+		track_meat_grinder = false
+		uptime_history_entries = [
+			"1788001404.json"
+			"1788020887.json"
+			"1788041087.json"
+			"1788101186.json"
+			"1788102956.json"
+			"1788104950.json"
+			"1788119773.json"
+			"1788206336.json"
+			"1788291707.json"
+			"1788295914.json"
+			"1788368720.json"
+			"1788369891.json"
+			"1788371077.json"
+			"1788377984.json"
+			"1788379795.json"
+			"1788381373.json"
+			"1788464057.json"
+			"1788465839.json"
+			"1788467259.json"
+			"1788552033.json"
+			"1788553239.json"
+			"1788554570.json"
+			"1789409798.json"
+			"1789414502.json"
+			"1789847107.json"
+			"1789849441.json"
+			"1789850760.json"
+			"1789852033.json"
+			"1789852770.json"
+			"1789932158.json"
+		]
+	}

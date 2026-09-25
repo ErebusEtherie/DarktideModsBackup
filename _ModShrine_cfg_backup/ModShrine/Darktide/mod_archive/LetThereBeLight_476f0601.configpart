@@ -1,0 +1,7 @@
+{
+		chat_notification = true
+		normalize_dawn = true
+		normalize_inferno = true
+		power_interruption_mode = "normal_environment"
+		remove_ventilation_purge_fog = true
+	}

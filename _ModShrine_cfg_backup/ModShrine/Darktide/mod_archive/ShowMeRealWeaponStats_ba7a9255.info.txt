@@ -1,0 +1,5 @@
+Mod: ShowMeRealWeaponStats
+LastSeen: 20260824_120913
+Hash: 57d8c0f2
+Settings: 7
+Archive: C:\Users\lukas\AppData\Local\ModShrine\Darktide\mod_archive\ShowMeRealWeaponStats_ba7a9255.configpart
