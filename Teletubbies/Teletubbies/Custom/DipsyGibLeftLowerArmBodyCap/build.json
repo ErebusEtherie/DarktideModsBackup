@@ -1,0 +1,349 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_bones"
+      },
+      "role": "primary",
+      "path": "left_lower_arm_body_cap_bones.bones",
+      "size": 220
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_bc"
+      },
+      "role": "primary",
+      "path": "left_lower_arm_body_cap_material_0_bc.texture",
+      "size": 27234
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/3966f7693c8ead9a.stream",
+      "size": 296869
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_nm"
+      },
+      "role": "primary",
+      "path": "left_lower_arm_body_cap_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/f69d412ddfea0c70.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_orm"
+      },
+      "role": "primary",
+      "path": "left_lower_arm_body_cap_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/3cd610d323119bf9.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0"
+      },
+      "role": "primary",
+      "path": "left_lower_arm_body_cap_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/9fed725af88a34f6",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap"
+      },
+      "role": "primary",
+      "path": "left_lower_arm_body_cap.unit",
+      "size": 2869
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_bones"
+      },
+      "name_hash": "f4ac633e85de1e3a",
+      "file": {
+        "path": "left_lower_arm_body_cap_bones.bones",
+        "size": 220,
+        "crc32": "634efe71"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_bc"
+      },
+      "name_hash": "3ad82744a75763bf",
+      "file": {
+        "path": "left_lower_arm_body_cap_material_0_bc.texture",
+        "size": 27234,
+        "crc32": "a5ce9e9b"
+      },
+      "stream": {
+        "name": "data/am/3966f7693c8ead9a.stream",
+        "file": {
+          "path": "data/am/3966f7693c8ead9a.stream",
+          "size": 296869,
+          "crc32": "e8cc3229"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_nm"
+      },
+      "name_hash": "4138f7e8114fc2d4",
+      "file": {
+        "path": "left_lower_arm_body_cap_material_0_nm.texture",
+        "size": 357,
+        "crc32": "eec4a32e"
+      },
+      "stream": {
+        "name": "data/am/f69d412ddfea0c70.stream",
+        "file": {
+          "path": "data/am/f69d412ddfea0c70.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_orm"
+      },
+      "name_hash": "ecbc1df93ae4d14f",
+      "file": {
+        "path": "left_lower_arm_body_cap_material_0_orm.texture",
+        "size": 349,
+        "crc32": "265dc4b9"
+      },
+      "stream": {
+        "name": "data/am/3cd610d323119bf9.stream",
+        "file": {
+          "path": "data/am/3cd610d323119bf9.stream",
+          "size": 86,
+          "crc32": "cda6fca4"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0"
+      },
+      "name_hash": "151865cbc47b1a4c",
+      "file": {
+        "path": "left_lower_arm_body_cap_material_0.material",
+        "size": 68,
+        "crc32": "78fa93e3"
+      },
+      "stream": {
+        "name": "data/am/9fed725af88a34f6",
+        "file": {
+          "path": "data/am/9fed725af88a34f6",
+          "size": 760,
+          "crc32": "c850caa5"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap"
+      },
+      "name_hash": "15c32fd233fa855a",
+      "file": {
+        "path": "left_lower_arm_body_cap.unit",
+        "size": 2869,
+        "crc32": "710f7c8f"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/dipsy/left_lower_arm_body_cap_material_0"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ]
+}

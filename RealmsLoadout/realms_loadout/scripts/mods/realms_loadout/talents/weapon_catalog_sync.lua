@@ -28,8 +28,8 @@ local MAX_ENTRY_BYTES = 8 * 1024
 local MAX_TOTAL_BYTES = 64 * 1024
 local MAX_SANITIZE_DEPTH = 8
 local MAX_SANITIZE_NODES = 4000
-local MAX_PERKS = 15
-local MAX_TRAITS = 10
+local MAX_PERKS = WeaponCatalog.MAX_MODIFIER_SLOTS
+local MAX_TRAITS = WeaponCatalog.MAX_MODIFIER_SLOTS
 local MAX_BASE_STATS = 8
 local MAX_SLOTS = 6
 
@@ -303,16 +303,16 @@ end
 
 local function sanitize_overrides(overrides)
 	if overrides == nil then
-		return nil
+		return nil, "missing"
 	end
 	if type(overrides) ~= "table" then
-		return nil
+		return nil, "type"
 	end
 
 	local clean = sanitize(overrides, 0, {}, { nodes = 0 })
 
 	if type(clean) ~= "table" then
-		return nil
+		return nil, "structure"
 	end
 
 	local result = {}
@@ -329,48 +329,57 @@ local function sanitize_overrides(overrides)
 		local value = result[INTEGER_OVERRIDE_KEYS[i]]
 
 		if value ~= nil and (type(value) ~= "number" or value % 1 ~= 0 or value < 0 or value > 100000) then
-			return nil
+			return nil, INTEGER_OVERRIDE_KEYS[i] .. ".integer_range"
 		end
 	end
 
 	if result.perks ~= nil then
-		if type(result.perks) ~= "table" or #result.perks > MAX_PERKS then
-			return nil
+		if type(result.perks) ~= "table" then
+			return nil, "perks.type"
+		end
+		if #result.perks > MAX_PERKS then
+			return nil, "perks.count(limit=" .. MAX_PERKS .. ")"
 		end
 
 		for i = 1, #result.perks do
 			local perk = result.perks[i]
 
 			if type(perk) ~= "table" or type(perk.id) ~= "string" then
-				return nil
+				return nil, "perks[" .. i .. "].id"
 			end
 		end
 	end
 
 	if result.traits ~= nil then
-		if type(result.traits) ~= "table" or #result.traits > MAX_TRAITS then
-			return nil
+		if type(result.traits) ~= "table" then
+			return nil, "traits.type"
+		end
+		if #result.traits > MAX_TRAITS then
+			return nil, "traits.count(limit=" .. MAX_TRAITS .. ")"
 		end
 
 		for i = 1, #result.traits do
 			local trait = result.traits[i]
 
 			if type(trait) ~= "table" or type(trait.id) ~= "string" then
-				return nil
+				return nil, "traits[" .. i .. "].id"
 			end
 		end
 	end
 
 	if result.base_stats ~= nil then
-		if type(result.base_stats) ~= "table" or #result.base_stats > MAX_BASE_STATS then
-			return nil
+		if type(result.base_stats) ~= "table" then
+			return nil, "base_stats.type"
+		end
+		if #result.base_stats > MAX_BASE_STATS then
+			return nil, "base_stats.count(limit=" .. MAX_BASE_STATS .. ")"
 		end
 
 		for i = 1, #result.base_stats do
 			local stat = result.base_stats[i]
 
 			if type(stat) ~= "table" or type(stat.name) ~= "string" or type(stat.value) ~= "number" then
-				return nil
+				return nil, "base_stats[" .. i .. "]"
 			end
 		end
 	end
@@ -457,10 +466,10 @@ local function valid_entry(raw)
 		return nil, "unknown_item"
 	end
 
-	local overrides = sanitize_overrides(raw.overrides)
+	local overrides, override_reason = sanitize_overrides(raw.overrides)
 
 	if raw.overrides ~= nil and overrides == nil then
-		return nil, "overrides"
+		return nil, "overrides." .. override_reason
 	end
 
 	local entry = {
@@ -639,6 +648,18 @@ local function prepare_catalog(peer, payload, profile)
 		local entry, reason = valid_entry(entries[i])
 
 		if not entry then
+			if reason and reason:match("^overrides%.") then
+				local slots = {}
+				local item_data = profile.loadout_item_data
+				for slot_name, data in pairs(type(item_data) == "table" and item_data or {}) do
+					if type(slot_name) == "string" and type(data) == "table"
+						and data.source_gear_id == entries[i].source_gear_id then
+						slots[#slots + 1] = slot_name
+					end
+				end
+				table.sort(slots)
+				reason = reason .. " slot=" .. (#slots > 0 and table.concat(slots, ",") or "unknown") .. " stage=catalog"
+			end
 			return { accepted = false, reason = reason or "invalid" }
 		end
 
@@ -694,6 +715,9 @@ local function prepare_catalog(peer, payload, profile)
 			local canonical, reason = valid_entry(trim_entry(entry, kind, data))
 
 			if not canonical then
+				if reason and reason:match("^overrides%.") then
+					reason = reason .. " slot=" .. tostring(slot_name) .. " stage=profile"
+				end
 				return { accepted = false, reason = reason or "overrides" }
 			end
 
@@ -718,10 +742,10 @@ local function prepare_catalog(peer, payload, profile)
 			local gear = item.__gear or item.gear
 			local instance_data = gear and gear.masterDataInstance
 			local overrides = instance_data and instance_data.overrides or item.overrides
-			local normalized = sanitize_overrides(overrides)
+			local normalized, override_reason = sanitize_overrides(overrides)
 
 			if type(normalized) ~= "table" then
-				return { accepted = false, reason = "overrides" }
+				return { accepted = false, reason = "overrides." .. override_reason .. " slot=" .. tostring(slot_name) .. " stage=instance" }
 			end
 
 			canonical.overrides = normalized

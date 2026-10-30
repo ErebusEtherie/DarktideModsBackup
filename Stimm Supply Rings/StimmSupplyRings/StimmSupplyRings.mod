@@ -8,5 +8,7 @@ return {
 			mod_localization = "StimmSupplyRings/scripts/StimmSupplyRings_localization",
 		})
 	end,
-	packages = {},
+	packages = {
+		"content/levels/training_grounds/missions/mission_tg_basic_combat_01",
+	},
 }

@@ -1,4 +1,4 @@
--- Guarantee Weapon Swap by KamiUnitY. Ver. 1.4.4
+-- Guarantee Weapon Swap by KamiUnitY. Ver. 1.4.6
 
 local mod = get_mod("guarantee_weapon_swap")
 local modding_tools = get_mod("modding_tools")
@@ -153,12 +153,11 @@ end
 
 local function setPromise(action)
     table.insert(mod.promises, action)
-
     if #mod.promises > mod.settings["queue_limit"] then
         table.remove(mod.promises, 1)
     end
-
     mod.promise_exist = true
+    if modding_tools then debug:print_mod("Setting promise for action: " .. tostring(action)) end
 end
 
 local function clearPromise(action)
@@ -169,6 +168,7 @@ local function clearPromise(action)
             return
         end
     end
+    if modding_tools then debug:print_mod("Clearing promise for action: " .. tostring(action)) end
 end
 
 local function clearAllPromises()
@@ -176,6 +176,7 @@ local function clearAllPromises()
         table.clear(mod.promises)
         mod.promise_exist = false
     end
+    if modding_tools then debug:print_mod("Clearing all promises") end
 end
 
 local function isPromised(action)
@@ -215,24 +216,22 @@ local function _on_slot_wielded(self)
     local inventory_component = self._inventory_component
     local wielded_slot = inventory_component.wielded_slot
 
-    if wielded_slot ~= current_slot then
-        previous_slot = current_slot
-        current_slot = wielded_slot
+    previous_slot = current_slot
+    current_slot = wielded_slot
 
-        local slot_weapon = self._weapons[current_slot]
-        local weapon_template = slot_weapon and slot_weapon.weapon_template
-        local weapon_keywords = weapon_template and weapon_template.keywords
-        is_attack_prevent_weapon = weapon_keywords and (
-            table.contains(weapon_keywords, "psyker") or
-            table.contains(weapon_keywords, "force_staff")
-        )
+    local slot_weapon = self._weapons[current_slot]
+    local weapon_template = slot_weapon and slot_weapon.weapon_template
+    local weapon_keywords = weapon_template and weapon_template.keywords
+    is_attack_prevent_weapon = weapon_keywords and (
+        table.contains(weapon_keywords, "psyker") or
+        table.contains(weapon_keywords, "force_staff")
+    )
 
-        clearPromise("quick")
-        clearPromise(PROMISE_SLOT_MAP[current_slot])
+    clearPromise("quick")
+    clearPromise(PROMISE_SLOT_MAP[current_slot])
 
-        if current_slot ~= "" and previous_slot ~= "" then
-            if modding_tools then debug:print_mod(previous_slot .. " -> " .. current_slot) end
-        end
+    if current_slot ~= "" and previous_slot ~= "" then
+        if modding_tools then debug:print_mod(previous_slot .. " -> " .. current_slot) end
     end
 end
 
@@ -257,12 +256,14 @@ mod:hook_safe("PlayerUnitWeaponExtension", "server_correction_occurred", functio
     end
 end)
 
-mod:hook_safe("PlayerUnitAbilityExtension", "use_ability_charge", function(self, ability_type, optional_num_charges)
+mod:hook("PlayerUnitAbilityExtension", "can_use_ability", function(func, self, ability_type)
+    local can_use_ability = func(self, ability_type)
     if self._player.viewport_name == "player1" then
-        if ability_type == "grenade_ability" then
+        if can_use_ability and ability_type == "grenade_ability" then
             clearPromise("grenade")
         end
     end
+    return can_use_ability
 end)
 
 -- CLEAR PROMISE ON FAILING TO WIELD GRENADE

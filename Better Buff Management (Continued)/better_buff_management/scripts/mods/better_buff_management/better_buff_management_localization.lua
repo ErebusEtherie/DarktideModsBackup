@@ -6,7 +6,13 @@ return {
         en = 'Hide, group, and separate buffs into separate bars. Pairs best with custom hud for easy positioning',
     },
     configure_buffs = {
-        en = 'Open configure buffs window'
+        en = 'Open / close buff editor'
+    },
+    open_editor = {
+        en = 'Buff editor'
+    },
+    open_editor_button = {
+        en = 'Open editor'
     },
     add_buff_direction = {
         en = 'Select what direction buffs are add from'
@@ -44,17 +50,29 @@ return {
     recent_buffs_display_limit = {
         en = 'Recent buff line length'
     },
-    configure_window_width = {
-        en = 'Configure window width'
+    combat_fade_general = {
+        en = 'Default Bar Fade: General'
     },
-    configure_window_height = {
-        en = 'Configure window height'
+    combat_fade_enabled = {
+        en = 'Fade default bar out of combat'
     },
-    configure_window_x = {
-        en = 'Configure window X position'
+    combat_fade_enabled_description = {
+        en = 'Fades the vanilla buff bar while you are out of combat. BBM bars have their own fade settings in the editor.'
     },
-    configure_window_y = {
-        en = 'Configure window Y position'
+    combat_fade_timeout = {
+        en = 'Out of Combat Timeout (seconds)'
+    },
+    combat_fade_fading = {
+        en = 'Default Bar Fade: Fading'
+    },
+    combat_fade_in_duration = {
+        en = 'Fade-In Duration (seconds)'
+    },
+    combat_fade_out_duration = {
+        en = 'Fade-Out Duration (seconds)'
+    },
+    combat_fade_opacity = {
+        en = 'Out of Combat Opacity'
     },
     recent_buffs_display_limit_option_5 = {
         en = '5'
@@ -191,6 +209,15 @@ return {
     buff_order_option_preserved = {
         en = 'Preserved (stable)'
     },
+    buff_ads_option_show = {
+        en = 'Shown in ADS'
+    },
+    buff_ads_option_hide = {
+        en = 'Hidden in ADS'
+    },
+    buff_ads_option_only = {
+        en = 'Only in ADS'
+    },
     -- '%%' not '%': mod:localize() runs the value through string.format, so a bare
     -- '%' raises "invalid option '%' to 'format'" and the key falls back to
     -- <bar_opacity>. '%%' renders as a literal '%'.
@@ -232,5 +259,57 @@ return {
     },
     class_label_cryptic = {
         en = 'Skitarius'
-    }
+    },
+
+    -- ===== BBM editor =====
+    -- Any literal percent sign must be written '%%' (DMF runs loc strings through string.format).
+    bbm_not_in_hub = { en = 'The buff editor is only available in a mission (or the Psykhanium).' },
+    bbm_loading = { en = 'Loading buff icons, press again in a moment.' },
+    bbm_title = { en = 'Better Buff Management' },
+    bbm_hint = { en = 'Hover an icon for its details. Position, direction, order and opacity apply live; other changes apply when the editor closes.' },
+    bbm_tt_class_talent = { en = '%s Talent' },
+    bbm_tt_talent = { en = 'Talent' },
+    bbm_tt_blessing = { en = 'Blessing' },
+    bbm_tt_buff = { en = 'Buff' },
+    bbm_on = { en = 'ON' },
+    bbm_off = { en = 'OFF' },
+    bbm_page_of = { en = 'of' },
+    bbm_bars = { en = 'Bars' },
+    bbm_new_bar = { en = '+ New bar' },
+    bbm_default_bar_name = { en = 'Bar %d' },
+    bbm_settings = { en = 'Settings' },
+    bbm_opt_toggle_default_bar = { en = 'Hide default buff bar' },
+    bbm_opt_leave_default_bar_alone = { en = 'Leave default bar alone' },
+    bbm_opt_group_buffs_in_categories = { en = 'Group by category' },
+    bbm_reindex = { en = 'Reindex catalog' },
+    bbm_reindexed = { en = 'Buff catalog reindexed.' },
+    bbm_reset = { en = 'Reset settings' },
+    bbm_reset_confirm = { en = 'Click again to reset' },
+    bbm_reset_done = { en = 'Settings reset to defaults (bars and assignments kept).' },
+    bbm_no_bars = { en = 'No bars yet - create one with "+ New bar".' },
+    bbm_name = { en = 'Name' },
+    bbm_name_placeholder = { en = 'Bar name' },
+    bbm_rename_rejected = { en = 'Rename rejected: the name is empty or already used by another bar.' },
+    bbm_preview = { en = 'Preview' },
+    bbm_preview_done = { en = 'Done' },
+    bbm_preview_pos = { en = 'X: %d   Y: %d' },
+    bbm_opacity = { en = 'Opacity' },
+    bbm_fade = { en = 'OoC Fading' },
+    bbm_fade_timeout = { en = 'OoC Timeout' },
+    bbm_fade_opacity = { en = 'OoC Opacity' },
+    bbm_fade_in_out = { en = 'Fade in / out' },
+    bbm_clear_bar = { en = 'Clear bar' },
+    bbm_delete_bar = { en = 'Delete bar' },
+    bbm_delete_confirm = { en = 'Click again to delete' },
+    bbm_bar_buffs = { en = 'Buffs on this bar (%d)' },
+    bbm_remove_selected = { en = 'Remove selected (%d)' },
+    bbm_tab_recent = { en = 'Recent' },
+    bbm_tab_all = { en = 'All' },
+    bbm_search_placeholder = { en = 'Name or effect' },
+    bbm_unassigned_only = { en = 'Unassigned only' },
+    bbm_selected_count = { en = '%d selected' },
+    bbm_select_visible = { en = 'Select visible' },
+    bbm_deselect_all = { en = 'Deselect all' },
+    bbm_add_selected = { en = 'Add selected to %s' },
+    bbm_add_selected_no_bar = { en = 'Add selected (create a bar first)' },
 }

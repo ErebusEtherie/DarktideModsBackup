@@ -2,13 +2,16 @@
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
-local ProximitySystem                      = {}
+local ProximitySystem = {}
+
+local Vector3_distance_squared = Vector3.distance_squared
+local Unit_world_position = Unit.world_position
 
 -------------------------------------------------------------------------------
 -- System State & Constants
 -------------------------------------------------------------------------------
 
-local ITEM_VALUES                          = {
+local ITEM_VALUES = {
     -- Healing (Value: 1-2)
     medical_crate_pocketable = { healing = 1, crate = true },
     medical_crate_deployable = { healing = 1 },
@@ -21,247 +24,302 @@ local ITEM_VALUES                          = {
     ammo_cache_deployable = { ammo = 3 },
 
     -- Stimms (Boolean)
-    syringe_corruption_pocketable = { healing = 2, stimm = true }, -- Has both healing and stimm properties
+    syringe_corruption_pocketable = { healing = 2, stimm = true },
     syringe_power_boost_pocketable = { stimm = true },
     syringe_speed_boost_pocketable = { stimm = true },
     syringe_ability_boost_pocketable = { stimm = true },
 
     -- Other Crates (Boolean)
     tome_pocketable = { crate = true },
-    grimoire_pocketable = { crate = true }, -- Grimoires are not technically crates but are pocketable items found in similar locations.
+    grimoire_pocketable = { crate = true },
 }
 
--- Initialize the new mod-level variables.
-mod.prox_healing                           = 0
-mod.prox_ammo                              = 0
-mod.prox_stimm                             = false
-mod.prox_crate                             = false
+local PROXIMITY_SCAN_INTERVAL = 0.5
+local RESCUE_SCAN_INTERVAL = 5
+local ADD_MARKER_GRACE_S = 0.25
+local MARKERS_AIO_MED_TEMPLATE_NAME = "med_marker"
 
--- This table is now only used to identify which items should be tracked.
-mod._item_configs                          = mod._item_configs or {
-    { name = "syringe_corruption_pocketable" },
-    { name = "syringe_power_boost_pocketable" },
-    { name = "syringe_speed_boost_pocketable" },
-    { name = "syringe_ability_boost_pocketable" },
-    { name = "small_clip" },
-    { name = "large_clip" },
-    { name = "ammo_cache_pocketable" },
-    { name = "ammo_cache_deployable" },
-    { name = "medical_crate_pocketable" },
-    { name = "medical_crate_deployable" },
-    { name = "health_station" },
-    { name = "tome_pocketable" },
-    { name = "grimoire_pocketable" },
-}
+local next_proximity_scan_time = 0
+local next_rescue_scan_time = 0
 
--- Timers / queues
-mod._next_proximity_scan_time              = mod._next_proximity_scan_time or 0
-mod._PROXIMITY_SCAN_INTERVAL               = mod._PROXIMITY_SCAN_INTERVAL or 0.5
-mod._deferred_marker_additions             = mod._deferred_marker_additions or {}
+local deferred_marker_additions = {}
+local pending_medcrate_markers = {}
+local processed_deployables = setmetatable({}, { __mode = "k" })
+local tracked_item_types = setmetatable({}, { __mode = "k" })
+local tracked_item_units = mod:persistent_table("tracked_item_units")
 
--- Pending queue to give other mods first dibs on med-crate markers
-mod._pending_medcrate_markers              = mod._pending_medcrate_markers or
-    {} -- unit -> { t_added=..., name="medical_crate_deployable" }
-local ADD_MARKER_GRACE_S                   = 0.25
+local RingHudItemTrackerMarker = mod:io_dofile("RingHud/scripts/mods/RingHud/context/RingHud_marker")
 
--- Marker template & persistent tracking table
-local RingHudItemTrackerMarker             = mod:io_dofile("RingHud/scripts/mods/RingHud/context/RingHud_marker")
-mod._tracked_item_units                    = mod._tracked_item_units or mod:persistent_table("tracked_item_units")
+-- Values consumed by other RingHud files.
+mod.prox_healing = 0
+mod.prox_ammo = 0
+mod.prox_stimm = false
+mod.prox_crate = false
 
--- Guards for once-only wiring
 local are_ringhud_unit_template_hooks_done = false
-
--- Known external template names
-local MARKERS_AIO_MED_TEMPLATE_NAME        =
-"med_marker" -- markers_aio medical-crate template name.
 
 -------------------------------------------------------------------------------
 -- Private Helper Functions
 -------------------------------------------------------------------------------
 
-local function _get_pickup_name(unit)
-    return unit and Unit.get_data(unit, "pickup_type")
+local function _reset_proximity_state()
+    mod.prox_healing = 0
+    mod.prox_ammo = 0
+    mod.prox_stimm = false
+    mod.prox_crate = false
 end
 
 local function _is_tracked_item_type(name)
-    if not name then return false end
-    -- Check against our new simplified value map. Performance is excellent.
-    return ITEM_VALUES[name] ~= nil
+    return name ~= nil and ITEM_VALUES[name] ~= nil
 end
 
-local function _is_notified(unit) return Unit.get_data(unit, "rh_notified") end
-local function _set_notified(unit, val) if unit and Unit.alive(unit) then Unit.set_data(unit, "rh_notified", val) end end
-local function _set_collected(unit, val) if unit and Unit.alive(unit) then Unit.set_data(unit, "rh_collected", val) end end
-local function _set_last_t(unit, t) if unit and Unit.alive(unit) then Unit.set_data(unit, "rh_last_t", t) end end
-local function _can_repeat(unit, t)
-    local lt = Unit.get_data(unit, "rh_last_t"); return not lt or lt + 1 < t
-end
-
-local function _is_being_tracked_by_rh(unit)
-    return unit and Unit.get_data(unit, "rh_tracking")
-end
-
-local function _set_rh_tracking_status(unit, val)
-    if unit and Unit.alive(unit) then
-        Unit.set_data(unit, "rh_tracking", val)
+local function _track_item(unit, item_name)
+    if not unit or not _is_tracked_item_type(item_name) then
+        return false
     end
+
+    tracked_item_units[unit] = unit
+    tracked_item_types[unit] = item_name
+
+    return true
 end
 
--- Live HudElementWorldMarkers
+local function _untrack_item(unit)
+    tracked_item_units[unit] = nil
+    tracked_item_types[unit] = nil
+    pending_medcrate_markers[unit] = nil
+    deferred_marker_additions[unit] = nil
+    processed_deployables[unit] = nil
+end
+
 local function _hewm()
-    local hud = Managers.ui and Managers.ui._hud
-    return hud and hud:element("HudElementWorldMarkers") or nil
+    return rawget(mod, "_hewm_world_markers")
 end
 
--- Best-effort retrieve a marker object for a unit (varies across game builds/mods)
+-- Current Darktide stores world markers in an array. This lookup only runs for
+-- the rare med-crate marker compatibility path, not during normal proximity scans.
 local function _get_marker_for_unit(unit)
     local hewm = _hewm()
-    if not hewm or not unit then return nil end
-    local by_unit = hewm._markers_by_unit or hewm._markers or hewm._active_markers
-    if type(by_unit) ~= "table" then return nil end
+    local markers = hewm and hewm._markers
 
-    local got = by_unit[unit]
-    -- Sometimes it’s a single marker; sometimes a list; handle both.
-    if got and got.unit then
-        return got
-    elseif type(got) == "table" then
-        for _, maybe in pairs(got) do
-            if maybe and maybe.unit == unit then
-                return maybe
-            end
+    if not markers or not unit then
+        return nil
+    end
+
+    for i = 1, #markers do
+        local marker = markers[i]
+
+        if marker and marker.unit == unit then
+            return marker
         end
     end
+
     return nil
 end
 
--- Does ANY marker exist for this unit?
 local function _unit_has_any_marker(unit)
     return _get_marker_for_unit(unit) ~= nil
 end
 
--- Is the unit marked specifically by markers_aio's med-crate template?
 local function _unit_has_markers_aio_medcrate_marker(unit)
-    local m = _get_marker_for_unit(unit)
-    if not m then return false end
-    local tmpl = m.template or (m.data and m.data.template) or {}
-    local name = tmpl.name or m.name
+    local marker = _get_marker_for_unit(unit)
+
+    if not marker then
+        return false
+    end
+
+    local template = marker.template
+    local name = template and template.name or marker.name
+
     if name == MARKERS_AIO_MED_TEMPLATE_NAME then
         return true
     end
-    -- Secondary heuristic: markers_aio sets template.data.type = "medical_crate_deployable".
-    local data = m.data
-    if data and data.type == "medical_crate_deployable" then
-        -- Avoid misclassifying RingHud's invisible tracker:
-        if name ~= RingHudItemTrackerMarker.name then
-            return true
-        end
-    end
-    return false
+
+    local data = marker.data
+
+    return data
+        and data.type == "medical_crate_deployable"
+        and name ~= RingHudItemTrackerMarker.name
+        or false
 end
 
--- Ensure our (invisible) item tracker template exists in HEWM (used only for med crate deployable).
 local function _ensure_item_template()
     local hewm = _hewm()
-    if not hewm or not hewm._marker_templates then return false end
-    if not hewm._marker_templates[RingHudItemTrackerMarker.name] then
-        hewm._marker_templates[RingHudItemTrackerMarker.name] = RingHudItemTrackerMarker
+    local templates = hewm and hewm._marker_templates
+
+    if not templates then
+        return false
     end
+
+    if not templates[RingHudItemTrackerMarker.name] then
+        templates[RingHudItemTrackerMarker.name] = RingHudItemTrackerMarker
+    end
+
     return true
 end
 
--- Add our invisible marker if needed (currently for medical_crate_deployable only).
 local function _add_marker(unit, data_for_marker)
-    if not unit or not Unit.alive(unit) then return end
-    -- NEVER place if markers_aio already marked this med crate.
-    if _unit_has_markers_aio_medcrate_marker(unit) then
+    if not unit or not Unit.alive(unit) then
         return
     end
-    -- Also skip if any other marker has claimed it (compat).
-    if _unit_has_any_marker(unit) then
+
+    if _unit_has_markers_aio_medcrate_marker(unit) or _unit_has_any_marker(unit) then
         return
     end
+
     if not _ensure_item_template() then
-        mod._deferred_marker_additions[unit] = data_for_marker
+        deferred_marker_additions[unit] = data_for_marker
         return
     end
-    Managers.event:trigger("add_world_marker_unit", RingHudItemTrackerMarker.name, unit, nil, nil, data_for_marker)
+
+    Managers.event:trigger(
+        "add_world_marker_unit",
+        RingHudItemTrackerMarker.name,
+        unit,
+        nil,
+        nil,
+        data_for_marker
+    )
 end
 
--- Unit-template spawn hooks (deployables that may lack a vanilla marker path).
 local function _handle_deployable_spawn(unit, deployable_name)
-    if not unit or not Unit.alive(unit) then return end
-    if Unit.get_data(unit, "rh_processed_spawn_" .. deployable_name) then return end
-    if not _is_tracked_item_type(deployable_name) then return end
+    if not unit or not Unit.alive(unit) or processed_deployables[unit] then
+        return
+    end
 
-    _set_rh_tracking_status(unit, true)
-    Unit.set_data(unit, "rh_processed_spawn_" .. deployable_name, true)
-    Unit.set_data(unit, "rh_marker_type", deployable_name) -- fallback if pickup_type is missing
-    mod._tracked_item_units[unit] = unit
+    if not _track_item(unit, deployable_name) then
+        return
+    end
 
-    -- Only "medical_crate_deployable" may get a RingHud marker.
+    processed_deployables[unit] = true
+
     if deployable_name == "medical_crate_deployable" then
-        -- Defer with a grace window to allow other mods (e.g. markers_aio) to attach their marker first
-        local now = (Managers.time and Managers.time:time("main")) or 0
-        mod._pending_medcrate_markers[unit] = { t_added = now, name = deployable_name }
+        pending_medcrate_markers[unit] = {
+            t_added = Managers.time:time("main"),
+            name = deployable_name,
+        }
     end
 end
 
--- Adopt any existing markers we see from external mods (ensures tracking even if spawn hook missed).
-local function _adopt_external_markers()
-    local hewm = _hewm()
-    if not hewm then return end
-    local by_unit = hewm._markers_by_unit or hewm._markers or hewm._active_markers
-    if type(by_unit) ~= "table" then return end
+local function _resolve_item_name(unit)
+    local item_name = tracked_item_types[unit]
 
-    for unit, _ in pairs(by_unit) do
-        if type(unit) == "userdata" and Unit.alive(unit) and not mod._tracked_item_units[unit] then
-            local m = _get_marker_for_unit(unit)
-            local data = m and m.data
-            if data then
-                -- Adopt if it's a medcrate or a health station handled by markers_aio or similar
-                if data.type == "medical_crate_deployable" or data.type == "health_station" then
-                    _set_rh_tracking_status(unit, true)
-                    Unit.set_data(unit, "rh_marker_type", data.type)
-                    mod._tracked_item_units[unit] = unit
+    if item_name then
+        return item_name
+    end
+
+    item_name = Unit.get_data(unit, "pickup_type") or Unit.get_data(unit, "rh_marker_type")
+
+    if not item_name then
+        local interactee_extension = ScriptUnit.has_extension(unit, "interactee_system")
+
+        if interactee_extension
+            and interactee_extension.interaction_type
+            and interactee_extension:interaction_type() == "health_station"
+        then
+            item_name = "health_station"
+        end
+    end
+
+    if _is_tracked_item_type(item_name) then
+        tracked_item_types[unit] = item_name
+        return item_name
+    end
+
+    return nil
+end
+
+-- This is intentionally much slower than the normal proximity scan. Its job is
+-- only to recover units missed because of a mod reload or unusual marker order.
+local function _run_rescue_discovery(alive_lookup)
+    local extension_manager = Managers.state.extension
+
+    if extension_manager then
+        local interactees = extension_manager:get_entities("InteracteeExtension")
+
+        if interactees then
+            for unit, extension in pairs(interactees) do
+                if not tracked_item_units[unit]
+                    and (not alive_lookup or alive_lookup[unit])
+                    and extension.interaction_type
+                    and extension:interaction_type() == "health_station"
+                then
+                    _track_item(unit, "health_station")
+                end
+            end
+        end
+    end
+
+    local hud = Managers.ui and Managers.ui._hud
+    local interaction_element = hud and hud:element("HudElementInteraction")
+    local interaction_units = interaction_element and interaction_element._interaction_units
+
+    if interaction_units then
+        for unit, data in pairs(interaction_units) do
+            if not tracked_item_units[unit] and (not alive_lookup or alive_lookup[unit]) then
+                local item_name = Unit.get_data(unit, "pickup_type")
+
+                if not _track_item(unit, item_name) then
+                    local extension = data and data.extension
+
+                    if extension
+                        and extension.interaction_type
+                        and extension:interaction_type() == "health_station"
+                    then
+                        _track_item(unit, "health_station")
+                    end
+                end
+            end
+        end
+    end
+
+    local hewm = _hewm()
+    local markers = hewm and hewm._markers
+
+    if markers then
+        for i = 1, #markers do
+            local marker = markers[i]
+            local unit = marker and marker.unit
+
+            if unit and not tracked_item_units[unit] and (not alive_lookup or alive_lookup[unit]) then
+                local data = marker.data
+                local item_name = data and data.type
+
+                if item_name == "medical_crate_deployable" or item_name == "health_station" then
+                    _track_item(unit, item_name)
                 end
             end
         end
     end
 end
 
--- Sweep existing active markers (Fix for Ration Pack / Markers AIO keeping markers alive)
-local function _scan_existing_interaction_markers()
-    local hud = Managers.ui and Managers.ui._hud
-    local interaction_element = hud and hud:element("HudElementInteraction")
+local function _process_marker_queues()
+    if next(deferred_marker_additions) ~= nil then
+        local retry = deferred_marker_additions
+        deferred_marker_additions = {}
 
-    if interaction_element and interaction_element._active_markers then
-        for unit, _ in pairs(interaction_element._active_markers) do
-            if type(unit) == "userdata" and Unit.alive(unit) and not mod._tracked_item_units[unit] then
-                -- Check for Health Station
-                local interactee_extension = ScriptUnit.has_extension(unit, "interactee_system") and
-                    ScriptUnit.extension(unit, "interactee_system")
-                if interactee_extension and interactee_extension.interaction_type and interactee_extension:interaction_type() == "health_station" then
-                    mod._tracked_item_units[unit] = unit
-                end
-
-                -- Check for other tracked pickups (robustness)
-                local pickup_name = Unit.get_data(unit, "pickup_type")
-                if pickup_name then
-                    -- Syringes (tag-only in RingHud)
-                    if pickup_name == "syringe_corruption_pocketable"
-                        or pickup_name == "syringe_ability_boost_pocketable"
-                        or pickup_name == "syringe_power_boost_pocketable"
-                        or pickup_name == "syringe_speed_boost_pocketable" then
-                        _set_rh_tracking_status(unit, true)
-                        mod._tracked_item_units[unit] = unit
-
-                        -- Other tracked items (ammo, etc)
-                    elseif _is_tracked_item_type(pickup_name) then
-                        _set_rh_tracking_status(unit, true)
-                        mod._tracked_item_units[unit] = unit
-                    end
-                end
+        for unit, payload in pairs(retry) do
+            if unit and Unit.alive(unit) then
+                _add_marker(unit, payload)
             end
+        end
+    end
+
+    if next(pending_medcrate_markers) == nil then
+        return
+    end
+
+    local now = Managers.time:time("main")
+
+    for unit, info in pairs(pending_medcrate_markers) do
+        if not Unit.alive(unit) then
+            _untrack_item(unit)
+        elseif now - info.t_added >= ADD_MARKER_GRACE_S then
+            if not _unit_has_markers_aio_medcrate_marker(unit) and not _unit_has_any_marker(unit) then
+                _add_marker(unit, { rh_pickup_name = info.name })
+            end
+
+            pending_medcrate_markers[unit] = nil
         end
     end
 end
@@ -271,219 +329,201 @@ end
 -------------------------------------------------------------------------------
 
 function ProximitySystem.init()
-    -- When a vanilla interaction marker spawns, we TAG & TRACK the unit (no RingHud marker).
-    -- Syringes are already handled in a similar tag-only style; keep that behavior.
+    -- Most resources are discovered by the vanilla interaction HUD. Cache their
+    -- type once here so the periodic proximity scan performs no extension lookup.
     mod:hook_safe(CLASS.HudElementInteraction, "_on_interaction_marker_spawned",
         function(self_hud_interaction, unit)
-            if not unit or not Unit.alive(unit) then return end
-
-            local pickup_name_from_unit_data = Unit.get_data(unit, "pickup_type")
-            if pickup_name_from_unit_data == "syringe_corruption_pocketable"
-                or pickup_name_from_unit_data == "syringe_ability_boost_pocketable"
-                or pickup_name_from_unit_data == "syringe_power_boost_pocketable"
-                or pickup_name_from_unit_data == "syringe_speed_boost_pocketable"
-            then
-                -- Syringes: tag-only (SPI/other mods can style the visible vanilla marker).
-                _set_rh_tracking_status(unit, true)
-                mod._tracked_item_units[unit] = unit
+            if not unit or not Unit.alive(unit) then
                 return
             end
 
-            local identified_item_name = pickup_name_from_unit_data
+            local item_name = Unit.get_data(unit, "pickup_type")
 
-            -- If no pickup_type but it's a health station interactable, tag it.
-            if not identified_item_name and ScriptUnit.has_extension(unit, "interactee_system") then
+            if not _track_item(unit, item_name)
+                and ScriptUnit.has_extension(unit, "interactee_system")
+            then
                 local interactee_extension = ScriptUnit.extension(unit, "interactee_system")
-                if interactee_extension and interactee_extension:interaction_type() == "health_station" then
-                    identified_item_name = "health_station"
-                end
-            end
 
-            -- ammo_cache_deployable is now discovered via this interaction-marker path.
-            if identified_item_name and _is_tracked_item_type(identified_item_name) then
-                -- Tag & track ONLY (no RingHud marker) for:
-                -- small_clip, large_clip, ammo_cache_pocketable, ammo_cache_deployable,
-                -- medical_crate_pocketable, health_station, tome_pocketable, grimoire_pocketable
-                _set_rh_tracking_status(unit, true)
-                mod._tracked_item_units[unit] = unit
+                if interactee_extension
+                    and interactee_extension.interaction_type
+                    and interactee_extension:interaction_type() == "health_station"
+                then
+                    _track_item(unit, "health_station")
+                end
             end
         end
     )
 
-    -- NEW: Track health stations via InteracteeExtension regardless of UI interaction state.
-    -- This ensures they are detected even when the local player is full health.
+    -- Health stations can suppress their interaction marker when the player does
+    -- not need healing, so register them directly when their interactee starts.
     if CLASS.InteracteeExtension then
         mod:hook_safe(CLASS.InteracteeExtension, "init", function(self, extension_init_context, unit, ...)
             if self.interaction_type and self:interaction_type() == "health_station" then
-                mod._tracked_item_units[unit] = unit
+                _track_item(unit, "health_station")
             end
         end)
     end
-
-    -- Let our template’s update function prune dead units and state.
-    mod:hook_safe(RingHudItemTrackerMarker, "update_function",
-        function(_, _, widget, marker, self_template, dt, t)
-            local unit = marker and marker.unit
-            if not unit or not Unit.alive(unit) then
-                if unit and mod._tracked_item_units[unit] then
-                    mod._tracked_item_units[unit] = nil
-                end
-                return
-            end
-
-            if ScriptUnit.has_extension(unit, "pickup_system") then
-                local ps = ScriptUnit.extension(unit, "pickup_system")
-                if ps and ps._picked_up then
-                    _set_collected(unit, true)
-                end
-            end
-
-            if _can_repeat(unit, t) then
-                _set_last_t(unit, t)
-            end
-        end
-    )
 end
 
-function ProximitySystem.update(dt)
-    -- Try any deferred marker additions (template not ready yet).
-    if next(mod._deferred_marker_additions) ~= nil then
-        local snapshot = mod._deferred_marker_additions
-        mod._deferred_marker_additions = {}
-        for unit, payload in pairs(snapshot) do
-            if unit and Unit.alive(unit) then
-                _add_marker(unit, payload)
-            end
-        end
-    end
+function ProximitySystem.update()
+    -- Marker queues are normally empty, so this is only meaningful work while a
+    -- deployed med crate is waiting for its short compatibility grace period.
+    _process_marker_queues()
 
-    -- Process the grace window for medical_crate_deployable pending markers.
-    do
-        local now = (Managers.time and Managers.time:time("main")) or 0
-        for unit, info in pairs(mod._pending_medcrate_markers) do
-            if type(unit) ~= "userdata" or not Unit.alive(unit) then
-                mod._pending_medcrate_markers[unit] = nil
-            elseif (now - (info.t_added or 0)) >= ADD_MARKER_GRACE_S then
-                -- Prefer markers_aio’s med marker if present; otherwise, add our invisible tracker.
-                if not _unit_has_markers_aio_medcrate_marker(unit) and not _unit_has_any_marker(unit) then
-                    _add_marker(unit, { rh_pickup_name = info.name or "medical_crate_deployable" })
-                end
-                mod._pending_medcrate_markers[unit] = nil
-            end
-        end
-    end
+    -- RingHud.lua owns this clock. Do not advance it here as well.
+    local t_now = mod._ringhud_accumulated_time or 0
 
-    -- Periodic proximity scan cadence
-    local t_now = (mod._ringhud_accumulated_time or 0) + (dt or 0)
-    mod._ringhud_accumulated_time = t_now
-
-    if t_now < (mod._next_proximity_scan_time or 0) then
-        return
-    end
-    mod._next_proximity_scan_time = t_now + (mod._PROXIMITY_SCAN_INTERVAL or 0.5)
-
-    -- Rescue discovery for health stations (finds them even if UI suppressed or reload missed init)
-    local extension_system = Managers.state.extension
-    if extension_system then
-        local interactees = extension_system:get_entities("InteracteeExtension")
-        for unit, ext in pairs(interactees) do
-            if type(unit) == "userdata" and not mod._tracked_item_units[unit] and ext:interaction_type() == "health_station" then
-                mod._tracked_item_units[unit] = unit
-            end
-        end
-    end
-
-    -- Adopt any late-arriving external markers (e.g. markers_aio).
-    _adopt_external_markers()
-
-    -- Sweep existing markers (fixes compatibility with Ration Pack / Markers AIO)
-    _scan_existing_interaction_markers()
-
-    -- Reset new mod-level variables at the start of each scan.
-    mod.prox_healing = 0
-    mod.prox_ammo = 0
-    mod.prox_stimm = false
-    mod.prox_crate = false
-
-    -- Only run in missions / range
-    local gm = Managers.state and Managers.state.game_mode
-    local gm_name = gm and gm:game_mode_name() or "unknown"
-    if gm_name ~= "coop_complete_objective" and gm_name ~= "shooting_range" then
+    if t_now < next_proximity_scan_time then
         return
     end
 
-    -- Player position
-    local lp = Managers.player and Managers.player:local_player_safe(1)
-    local player_unit = lp and lp.player_unit
-    local player_pos = (player_unit and Unit.alive(player_unit)) and Unit.world_position(player_unit, 1) or nil
-    if not player_pos then return end
+    next_proximity_scan_time = t_now + PROXIMITY_SCAN_INTERVAL
+    _reset_proximity_state()
 
-    local range = tonumber(mod._settings.trigger_detection_range) or 0
-    if range <= 0 then return end
+    local game_mode_manager = Managers.state and Managers.state.game_mode
+    local game_mode_name = game_mode_manager and game_mode_manager:game_mode_name()
+
+    if game_mode_name ~= "coop_complete_objective" and game_mode_name ~= "shooting_range" then
+        return
+    end
+
+    local player = Managers.player and Managers.player:local_player_safe(1)
+    local player_unit = player and player.player_unit
+    local alive_lookup = ALIVE
+
+    if not player_unit then
+        return
+    end
+
+    local player_alive = alive_lookup and alive_lookup[player_unit]
+
+    if player_alive == nil then
+        player_alive = Unit.alive(player_unit)
+    end
+
+    if not player_alive then
+        return
+    end
+
+    local range = mod._settings and mod._settings.trigger_detection_range or 0
+
+    if range <= 0 then
+        return
+    end
+
+    if t_now >= next_rescue_scan_time then
+        next_rescue_scan_time = t_now + RESCUE_SCAN_INTERVAL
+        _run_rescue_discovery(alive_lookup)
+    end
+
+    local player_position = Unit_world_position(player_unit, 1)
+
     local range_sq = range * range
+    local prox_healing = 0
+    local prox_ammo = 0
+    local prox_stimm = false
+    local prox_crate = false
 
-    -- Walk tracked units and set new prox flags
-    for unit in pairs(mod._tracked_item_units) do
-        if type(unit) == "userdata" and Unit.alive(unit) then
-            local pickup_name = Unit.get_data(unit, "pickup_type") or Unit.get_data(unit, "rh_marker_type")
-            if not pickup_name and ScriptUnit.has_extension(unit, "interactee_system") then
-                local iext = ScriptUnit.extension(unit, "interactee_system")
-                if iext and iext:interaction_type() == "health_station" then
-                    pickup_name = "health_station"
-                end
-            end
+    for unit in pairs(tracked_item_units) do
+        local unit_alive = alive_lookup and alive_lookup[unit]
 
-            if pickup_name then
-                local upos = Unit.world_position(unit, 1)
-                local dx = upos.x - player_pos.x
-                local dy = upos.y - player_pos.y
-                local dz = upos.z - player_pos.z
-                local dist_sq = dx * dx + dy * dy + dz * dz
+        if unit_alive == nil then
+            unit_alive = Unit.alive(unit)
+        end
 
-                if dist_sq <= range_sq then
-                    local values = ITEM_VALUES[pickup_name]
-                    if values then
-                        if values.healing then
-                            mod.prox_healing = math.max(mod.prox_healing, values.healing)
-                        end
-                        if values.ammo then
-                            mod.prox_ammo = math.max(mod.prox_ammo, values.ammo)
-                        end
-                        if values.stimm then
-                            mod.prox_stimm = true
-                        end
-                        if values.crate then
-                            mod.prox_crate = true
-                        end
+        if not unit_alive then
+            _untrack_item(unit)
+        else
+            local item_name = _resolve_item_name(unit)
+            local values = item_name and ITEM_VALUES[item_name]
+
+            if values then
+                if Vector3_distance_squared(Unit_world_position(unit, 1), player_position) <= range_sq then
+                    local healing = values.healing
+                    local ammo = values.ammo
+
+                    if healing and healing > prox_healing then
+                        prox_healing = healing
+                    end
+
+                    if ammo and ammo > prox_ammo then
+                        prox_ammo = ammo
+                    end
+
+                    if values.stimm then
+                        prox_stimm = true
+                    end
+
+                    if values.crate then
+                        prox_crate = true
+                    end
+
+                    if prox_healing == 2
+                        and prox_ammo == 3
+                        and prox_stimm
+                        and prox_crate
+                    then
+                        break
                     end
                 end
             end
-        else
-            mod._tracked_item_units[unit] = nil
         end
     end
+
+    mod.prox_healing = prox_healing
+    mod.prox_ammo = prox_ammo
+    mod.prox_stimm = prox_stimm
+    mod.prox_crate = prox_crate
+end
+
+function ProximitySystem.on_game_state_changed(status, state_name)
+    if status ~= "enter" or state_name ~= "StateLoading" then
+        return
+    end
+
+    next_proximity_scan_time = 0
+    next_rescue_scan_time = 0
+
+    table.clear(deferred_marker_additions)
+    table.clear(pending_medcrate_markers)
+    table.clear(processed_deployables)
+    table.clear(tracked_item_types)
+    table.clear(tracked_item_units)
+
+    _reset_proximity_state()
 end
 
 function ProximitySystem.on_all_mods_loaded()
-    if are_ringhud_unit_template_hooks_done then return end
+    if are_ringhud_unit_template_hooks_done then
+        return
+    end
 
-    -- Deployables: track spawns ONLY where vanilla lacks a world marker.
+    -- The deployed medical crate has no vanilla interaction-marker registration
+    -- path that is reliable for this HUD use case, so register it at spawn.
     mod:hook_require("scripts/extension_systems/unit_templates", function(unit_templates)
-        if are_ringhud_unit_template_hooks_done then return end
-        if unit_templates then
-            -- Keep med-crate deployable (no vanilla interaction marker).
-            if unit_templates.medical_crate_deployable then
-                mod:hook_safe(unit_templates.medical_crate_deployable, "husk_init",
-                    function(unit) _handle_deployable_spawn(unit, "medical_crate_deployable") end)
-                mod:hook_safe(unit_templates.medical_crate_deployable, "local_unit_spawned",
-                    function(unit) _handle_deployable_spawn(unit, "medical_crate_deployable") end)
-            end
-            -- ammo_cache_deployable: no spawn hooks (handled via interaction marker)
+        if are_ringhud_unit_template_hooks_done then
+            return
         end
+
+        local medical_crate_template = unit_templates and unit_templates.medical_crate_deployable
+
+        if medical_crate_template then
+            mod:hook_safe(medical_crate_template, "husk_init",
+                function(unit)
+                    _handle_deployable_spawn(unit, "medical_crate_deployable")
+                end
+            )
+            mod:hook_safe(medical_crate_template, "local_unit_spawned",
+                function(unit)
+                    _handle_deployable_spawn(unit, "medical_crate_deployable")
+                end
+            )
+        end
+
         are_ringhud_unit_template_hooks_done = true
     end)
 
-    -- Inject our (invisible) item template for the med-crate fallback when HEWM boots.
+    -- Register the invisible fallback marker template once when HEWM is ready.
     if type(mod.on_world_markers_init) == "function" then
         mod:on_world_markers_init(function(hewm)
             if hewm and hewm._marker_templates then

@@ -18,6 +18,9 @@ return {
 	equipment = {
 		en = "Equipment",
 	},
+	combo = {
+		en = "Combo",
+	},
 	buffs = {
 		en = "Buffs",
 	},
@@ -52,6 +55,22 @@ return {
 	},
 	havoc_rank = {
 		en = "Havoc Rank",
+	},
+	title = {
+		en = "Title",
+	},
+	title_color = {
+		en = "Title Color",
+	},
+	location = {
+		en = "Location (Gamemode)",
+	},
+
+	account_name = {
+		en = "Account Name",
+	},
+	platform_icon = {
+		en = "Platform Icon",
 	},
 
 	tl_display_name = {
@@ -112,9 +131,6 @@ return {
 	slot_color = {
 		en = "Player Slot Color",
 	},
-	slot_color_bright = {
-		en = "Player Slot Color (Bright)",
-	},
 	text_icon = {
 		en = "Class Icon (Text)",
 	},
@@ -157,6 +173,9 @@ return {
 	},
 	toughness_percent = {
 		en = "Toughness [%%]",
+	},
+	toughness_color = {
+		en = "Toughness Color",
 	},
 	has_golden_toughness = {
 		en = "Has Golden Toughness?",
@@ -216,7 +235,7 @@ return {
 		en = "Peril [%%]",
 	},
 	peril_quell_lockout = {
-		en = "Peril Lockout? (Local Player Only)",
+		en = "Peril Lockout?",
 	},
 
 	progress_percent_to_max_charges = {
@@ -227,6 +246,18 @@ return {
 	},
 	cooldown_seconds_to_next_charge = {
 		en = "Seconds To Next Charge",
+	},
+	is_active = {
+		en = "Is Active?",
+	},
+	active_progress_percent = {
+		en = "Active Duration Left [%%]",
+	},
+	active_seconds = {
+		en = "Active Seconds Left",
+	},
+	crit_chance_percent = {
+		en = "Crit Chance [%%]",
 	},
 	cooldown_seconds = {
 		en = "Cooldown Seconds",
@@ -269,6 +300,9 @@ return {
 	coherency_others = {
 		en = "Coherency Count (Excl. self)",
 	},
+	in_your_coherency = {
+		en = "In Coherency With You?",
+	},
 	exists = {
 		en = "Exists?",
 	},
@@ -287,14 +321,17 @@ return {
 	alive = {
 		en = "Alive?",
 	},
+	in_play = {
+		en = "In Play (Alive, Not Hogtied)?",
+	},
 	in_party = {
 		en = "In Party?",
 	},
 	spectating = {
-		en = "Is Spectating? (Local Player Only)",
+		en = "Is Spectating?",
 	},
 	spectated = {
-		en = "Is Spectated? (Local Player Only)",
+		en = "Is Spectated?",
 	},
 	disabled = {
 		en = "Disabled?",
@@ -309,10 +346,10 @@ return {
 		en = "Being Revived?",
 	},
 	reviving = {
-		en = "Is Reviving? (Local Player Only)",
+		en = "Is Reviving?",
 	},
 	hogtied = {
-		en = "Hogtied?",
+		en = "Hogtied (Awaiting Rescue)?",
 	},
 	ledge_hanging = {
 		en = "Ledge Hanging?",
@@ -390,8 +427,11 @@ return {
 	held_color = {
 		en = "Held Color",
 	},
+	active_id = {
+		en = "Active ID",
+	},
 	active_seconds_remaining = {
-		en = "Active Seconds Remaining",
+		en = "Active Secs. Remaining",
 	},
 	active_percent_remaining = {
 		en = "Active %% Remaining",
@@ -415,8 +455,17 @@ return {
 	ranged_is_equipped = {
 		en = "Ranged In Hand?",
 	},
+	melee_id = {
+		en = "Melee ID",
+	},
+	ranged_id = {
+		en = "Ranged ID",
+	},
 	melee_name = {
 		en = "Melee Weapon Name",
+	},
+	ranged_name = {
+		en = "Ranged Weapon Name",
 	},
 	melee_keybind = {
 		en = "Melee Keybind",
@@ -470,6 +519,9 @@ return {
 	},
 	ranged_icon = {
 		en = "Ranged Icon Texture",
+	},
+	ammo_icon = {
+		en = "Ammo Icon (Shiv Ammo)",
 	},
 	ranged_special_active = {
 		en = "Ranged Special/Alt Mode Active?",
@@ -562,6 +614,9 @@ return {
 	ammo_rounds_remaining_percent = {
 		en = "Total Rounds Remaining [%%]",
 	},
+	ammo_color = {
+		en = "Ammo Color",
+	},
 	ranged_uses_ammo = {
 		en = "Ranged Uses Ammo?",
 	},
@@ -581,25 +636,80 @@ return {
 		en = "Reloading?",
 	},
 	reload_total_time = {
-		en = "Reload Total Seconds (To Mag Fill)",
+		en = "Reload Total Seconds (Mag Fill)",
 	},
 	reload_time_remaining_seconds = {
-		en = "Reload Seconds Remaining (To Mag Fill)",
+		en = "Reload Secs. Remaining (Mag Fill)",
 	},
 	progress_percent_to_reload_finish = {
-		en = "Reload Progress [%%] (To Mag Fill)",
+		en = "Reload Progress [%%] (Mag Fill)",
 	},
 	reload_animation_total_time = {
 		en = "Reload Total Seconds (Animation)",
 	},
 	reload_animation_time_remaining_seconds = {
-		en = "Reload Seconds Remaining (Animation)",
+		en = "Reload Secs. Remaining (Animation)",
 	},
 	progress_percent_to_reload_animation_finish = {
 		en = "Reload Progress [%%] (Animation)",
 	},
+	progress_percent_to_full_reload = {
+		en = "Reload Progress [%%] (Full Mag - for shotguns etc)",
+	},
 	equipped_slot = {
 		en = "Equipped Slot [ID]",
+	},
+
+	heavy_is_charging = {
+		en = "Charging Heavy?",
+	},
+	heavy_is_ready = {
+		en = "Heavy Ready?",
+	},
+	heavy_is_special = {
+		en = "Charging Special Heavy?",
+	},
+	heavy_ready_total_time = {
+		en = "Heavy Total Seconds (To Swing-Ready)",
+	},
+	heavy_ready_time_remaining_seconds = {
+		en = "Heavy Secs. Remaining (To Swing-Ready)",
+	},
+	progress_percent_to_heavy_ready = {
+		en = "Heavy Progress [%%] (To Swing-Ready)",
+	},
+	heavy_max_total_time = {
+		en = "Heavy Total Seconds (To Hold Limit)",
+	},
+	heavy_max_time_remaining_seconds = {
+		en = "Heavy Secs. Remaining (To Hold Limit)",
+	},
+	progress_percent_to_heavy_max = {
+		en = "Heavy Progress [%%] (To Hold Limit)",
+	},
+	heavy_stage = {
+		en = "Heavy Charge Stage",
+	},
+	heavy_stage_max = {
+		en = "Heavy Charge Stages [Max]",
+	},
+	heavy_stage_time_remaining_seconds = {
+		en = "Heavy Secs. Remaining (To Next Stage)",
+	},
+	progress_percent_to_next_heavy_stage = {
+		en = "Heavy Progress [%%] (To Next Stage)",
+	},
+	is_swinging = {
+		en = "Swinging?",
+	},
+	swing_total_time = {
+		en = "Swing Total Seconds (To Next Attack)",
+	},
+	swing_time_remaining_seconds = {
+		en = "Swing Secs. Remaining (To Next Attack)",
+	},
+	progress_percent_to_swing_finish = {
+		en = "Swing Progress [%%] (To Next Attack)",
 	},
 
 	device = {
@@ -623,5 +733,149 @@ return {
 	},
 	grimoire_is_equipped = {
 		en = "Grimoire In Hand?",
+	},
+
+	held_seconds = {
+		en = "Held For (s)",
+	},
+	since_pressed = {
+		en = "Since Pressed (s)",
+	},
+	presses = {
+		en = "Presses",
+	},
+	primary = {
+		en = "Primary Attack",
+	},
+	secondary = {
+		en = "Secondary Attack / Aim",
+	},
+	special = {
+		en = "Weapon Special",
+	},
+	reload = {
+		en = "Reload",
+	},
+	inspect = {
+		en = "Inspect Weapon",
+	},
+	interact = {
+		en = "Interact",
+	},
+	jump = {
+		en = "Jump",
+	},
+	crouch = {
+		en = "Crouch",
+	},
+	sprint = {
+		en = "Sprint",
+	},
+	scoreboard = {
+		en = "Tactical Overlay",
+	},
+	com_wheel = {
+		en = "Comms Wheel",
+	},
+	push_to_talk = {
+		en = "Push To Talk",
+	},
+	dodge = {
+		en = "Dodge",
+	},
+	ping = {
+		en = "Ping",
+	},
+	quick_wield = {
+		en = "Quick Wield",
+	},
+	wield_melee = {
+		en = "Wield Melee",
+	},
+	wield_ranged = {
+		en = "Wield Ranged",
+	},
+	wield_pocketable = {
+		en = "Wield Pocketable",
+	},
+	wield_stimm = {
+		en = "Wield Stimm",
+	},
+	wield_device = {
+		en = "Wield Device",
+	},
+	count_percent = {
+		en = "Count Percent [%%]",
+	},
+
+	subtitles_count = {
+		en = "Lines Playing",
+	},
+	line_1 = {
+		en = "Main Line",
+	},
+	line_2 = {
+		en = "Secondary Line",
+	},
+	text = {
+		en = "Text",
+	},
+	speaker = {
+		en = "Speaker",
+	},
+	speaker_slot = {
+		en = "Speaker Player Slot",
+	},
+	speaker_is_player = {
+		en = "Speaker Is Player?",
+	},
+
+	unkillable = {
+		en = "Unkillable?",
+	},
+	invulnerable = {
+		en = "Invulnerable?",
+	},
+	death_save_ready = {
+		en = "Death Save Ready?",
+	},
+	immune_to_stun = {
+		en = "Immune to Stun?",
+	},
+	immune_to_slowdown = {
+		en = "Immune to Slowdown?",
+	},
+	immune_to_suppression = {
+		en = "Immune to Suppression?",
+	},
+	uninterruptible = {
+		en = "Uninterruptible?",
+	},
+	invisible = {
+		en = "Invisible?",
+	},
+	burning = {
+		en = "Burning?",
+	},
+	in_toxic_gas = {
+		en = "In Toxic Gas?",
+	},
+	puked_on = {
+		en = "Puked On?",
+	},
+	toughness_regen_blocked = {
+		en = "Toughness Regen Blocked?",
+	},
+	guaranteed_crit = {
+		en = "Guaranteed Crit?",
+	},
+	guaranteed_melee_crit = {
+		en = "Guaranteed Melee Crit?",
+	},
+	guaranteed_ranged_crit = {
+		en = "Guaranteed Ranged Crit?",
+	},
+	free_ammo = {
+		en = "Free Ammo?",
 	},
 }

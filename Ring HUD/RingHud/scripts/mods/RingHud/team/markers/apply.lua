@@ -33,7 +33,32 @@ for seg = 1, C.MAX_HP_SEGMENTS do
     end
 end
 
+-- Constant tables hoisted out of the per-apply path.
+local _EMPTY                  = {}
+local _LEDGE_CONTENT_KEYS     = { base = "ledge_bar_base_visible", edge = "ledge_bar_edge_visible" }
+local _ASSIST_DEFAULT_OUTLINE = { 1, 0, 0, 1 }
+-- Full single-segment envelope; C.ARC_MIN/ARC_MAX/SEGMENT_GAP are static constants.
+local _FULL_ARC               = (U and U.seg_arc_range and U.seg_arc_range(1, 1)) or { 0.38, -0.38 }
+local _FULL_TOP, _FULL_BOTTOM = _FULL_ARC[1], _FULL_ARC[2]
+
 -- ========= Small helpers =========
+
+-- Hides every health/corruption segment pass. The segment passes have no visibility_function
+-- (see the team definitions), so their style.visible flag is what controls drawing; the content
+-- flags are kept in step for other readers (e.g. the editor preview).
+local function _hide_all_segments(content, style)
+    for seg = 1, C.MAX_HP_SEGMENTS do
+        content[_hp_seg_visible_keys[seg]] = false
+        local hp_s = style and style[_hp_seg_style_keys[seg]]
+        if hp_s then hp_s.visible = false end
+
+        if seg <= C.MAX_WOUNDS_CAP then
+            content[_cor_seg_visible_keys[seg]] = false
+            local co_s = style and style[_cor_seg_style_keys[seg]]
+            if co_s then co_s.visible = false end
+        end
+    end
+end
 
 local function _arch_name_from_profile(profile)
     return profile and profile.archetype and profile.archetype.name
@@ -235,15 +260,16 @@ end
 
 local function _apply_health_integer(widget, unit)
     local content = widget.content
-    local he = unit and ScriptUnit.has_extension(unit, "health_system") and ScriptUnit.extension(unit, "health_system")
+    if not content then return end
+    local he  = unit and ScriptUnit.has_extension(unit, "health_system")
     local cur = 0
     if he and he.current_health then
         cur = math.floor((he:current_health() or 0) + 0.5)
     end
-    local s = tostring(cur or 0)
-    if content.health_value_text ~= s then
-        content.health_value_text = s
-        widget.dirty = true
+    if content._rh_hp_int ~= cur or content.health_value_text == nil then
+        content._rh_hp_int        = cur
+        content.health_value_text = tostring(cur)
+        widget.dirty              = true
     end
 end
 
@@ -251,7 +277,7 @@ local function _apply_status(widget, RingHud_state_team)
     local content, style = widget.content, widget.style
     local changed        = false
 
-    local status         = RingHud_state_team.status or {}
+    local status         = RingHud_state_team.status or _EMPTY
     local kind           = status.kind
     local tint           = status.icon_color_argb
 
@@ -306,36 +332,28 @@ local function _apply_assist_or_respawn(widget, RingHud_state_team)
     end
 
     if RingHud_state_team.assist.show then
-        for seg = 1, C.MAX_HP_SEGMENTS do
-            content[_hp_seg_visible_keys[seg]] = false
-            if seg <= C.MAX_WOUNDS_CAP then
-                content[_cor_seg_visible_keys[seg]] = false
-            end
-        end
+        _hide_all_segments(content, style)
 
         if not content.ledge_bar_visible then
             content.ledge_bar_visible = true
             widget.dirty = true
         end
 
-        local full_ab                   = U.seg_arc_range(1, 1)
-        local parent_top, parent_bottom = full_ab[1], full_ab[2]
-
-        local frac                      = math.clamp(RingHud_state_team.assist.amount or 0, 0, 1)
-        local gap                       = RingHud_state_team.assist.gap
-        local eps                       = RingHud_state_team.assist.eps
-        local res                       = Notch.notch_apply(
+        local frac         = math.clamp(RingHud_state_team.assist.amount or 0, 0, 1)
+        local gap          = RingHud_state_team.assist.gap
+        local eps          = RingHud_state_team.assist.eps
+        local res          = Notch.notch_apply(
             widget,
             "ledge_bar_base", "ledge_bar_edge",
-            frac, parent_top, parent_bottom,
+            frac, _FULL_TOP, _FULL_BOTTOM,
             gap, eps,
-            { base = "ledge_bar_base_visible", edge = "ledge_bar_edge_visible" }
+            _LEDGE_CONTENT_KEYS
         )
 
-        base_style.visible              = res.base.show
-        edge_style.visible              = res.edge.show
+        base_style.visible = res.base.show
+        edge_style.visible = res.edge.show
 
-        local src                       = RingHud_state_team.assist.outline_rgba01 or { 1, 0, 0, 1 }
+        local src          = RingHud_state_team.assist.outline_rgba01 or _ASSIST_DEFAULT_OUTLINE
         U.mv_set_outline(base_style.material_values, src)
         U.mv_set_outline(edge_style.material_values, src)
 
@@ -469,12 +487,7 @@ function Apply.apply_all(widget, marker, RingHud_state_team, opts)
             if content then
                 if content.toughness_text_value ~= nil then content.toughness_text_value = nil end
                 if content.health_value_text ~= nil then content.health_value_text = nil end
-                for seg = 1, C.MAX_HP_SEGMENTS do
-                    content[_hp_seg_visible_keys[seg]] = false
-                    if seg <= C.MAX_WOUNDS_CAP then
-                        content[_cor_seg_visible_keys[seg]] = false
-                    end
-                end
+                _hide_all_segments(content, style)
                 if content.crate_icon ~= nil then content.crate_icon = nil end
                 if content.stimm_icon ~= nil then content.stimm_icon = nil end
                 if content.throwable_icon ~= nil then content.throwable_icon = nil end
@@ -498,12 +511,7 @@ function Apply.apply_all(widget, marker, RingHud_state_team, opts)
         if content then
             if content.toughness_text_value ~= nil then content.toughness_text_value = nil end
             if content.health_value_text ~= nil then content.health_value_text = nil end
-            for seg = 1, C.MAX_HP_SEGMENTS do
-                content[_hp_seg_visible_keys[seg]] = false
-                if seg <= C.MAX_WOUNDS_CAP then
-                    content[_cor_seg_visible_keys[seg]] = false
-                end
-            end
+            _hide_all_segments(content, style)
             if content.crate_icon ~= nil then content.crate_icon = nil end
             if content.stimm_icon ~= nil then content.stimm_icon = nil end
             if content.throwable_icon ~= nil then content.throwable_icon = nil end

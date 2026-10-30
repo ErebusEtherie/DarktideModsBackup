@@ -169,10 +169,48 @@ local distance_text_positions = {
 		value = "Center",
 	},
 }
+local spillway_route_fx_options = {
+	{
+		text = "dashed",
+		value = "dashed",
+	},
+	{
+		text = "arrows",
+		value = "arrows",
+	},
+	{
+		text = "dots",
+		value = "dots",
+	},
+	--[[{
+		text = mod:localize("spillway_route_fx_smoke"),
+		value = "smoke",
+	},
+	{
+		text = mod:localize("spillway_route_fx_fire"),
+		value = "fire",
+	},
+	{
+		text = mod:localize("spillway_route_fx_arc"),
+		value = "arc",
+	},
+	{
+		text = mod:localize("spillway_route_fx_warp"),
+		value = "warp",
+	},
+	{
+		text = mod:localize("spillway_route_fx_beacon"),
+		value = "beacon",
+	},]]
+	{
+		text = "off",
+		value = "off",
+	},
+}
 return {
 	name = mod:localize("mod_name"),
 	description = mod:localize("mod_description"),
-	is_togglable = false,
+	is_togglable = true,
 	options = {
 		widgets = {
 
@@ -339,6 +377,12 @@ return {
 						type = "checkbox",
 						default_value = true,
 						tooltip = "display_med_charges_tooltip",
+					},
+					{
+						setting_id = "display_med_crate_estimate",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "display_med_crate_estimate_tooltip",
 					},
 					{
 						setting_id = "change_colour_for_ammo_charges",
@@ -715,9 +759,268 @@ return {
 				},
 			},
 
+			-- AMMO STATUS
+			{
+				setting_id = "ammo_status_settings",
+				type = "group",
+				tab = mod:localize("tab_ammo_status"),
+				sub_widgets = {
+					{
+						setting_id = "ammo_status_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_enable_tooltip",
+					},
+					{
+						setting_id = "ammo_status_colours_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_colours_enable_tooltip",
+					},
+					{
+						setting_id = "ammo_status_dim_unwanted_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_dim_unwanted_enable_tooltip",
+					},
+					{
+						setting_id = "ammo_status_circle_enable",
+						type = "checkbox",
+						default_value = false,
+						tooltip = "ammo_status_circle_enable_tooltip",
+					},
+
+					{
+						setting_id = "ammo_status_show_most_needy",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_show_most_needy_tooltip",
+					},
+					{
+						setting_id = "ammo_status_margin",
+						type = "numeric",
+						default_value = 20,
+						range = { 1, 100 },
+						step_size_value = 1,
+						tooltip = "ammo_status_margin_tooltip",
+					},
+					{
+						setting_id = "ammo_status_numeric_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_numeric_enable_tooltip",
+					},
+					{
+						setting_id = "ammo_status_show_gain",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_show_gain_tooltip",
+					},
+					{
+						setting_id = "ammo_status_show_waste",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_show_waste_tooltip",
+					},
+					{
+						setting_id = "ammo_status_marker_text_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_marker_text_enable_tooltip",
+					},
+					{
+						setting_id = "ammo_status_text_font_size",
+						type = "numeric",
+						default_value = 18,
+						range = { 12, 60 },
+						step_size_value = 1,
+						tooltip = "ammo_status_text_font_size_tooltip",
+					},
+					{
+						setting_id = "ammo_status_text_position",
+						type = "dropdown",
+						options = distance_text_positions,
+						default_value = "Top",
+						tooltip = "ammo_status_text_position_tooltip",
+					},
+					{
+						setting_id = "ammo_status_text_offset",
+						type = "numeric",
+						default_value = 0,
+						range = { -50, 50 },
+						step_size_value = 1,
+						tooltip = "ammo_status_text_offset_tooltip",
+					},
+					{
+						setting_id = "ammo_status_text_width",
+						type = "numeric",
+						default_value = 500,
+						range = { 100, 1000 },
+						step_size_value = 10,
+						tooltip = "ammo_status_text_width_tooltip",
+					},
+					{
+						setting_id = "ammo_status_popup_text_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "ammo_status_popup_text_enable_tooltip",
+					},
+					{
+						setting_id = "ammo_status_green_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "ammo_status_green_colour_R",
+								type = "numeric",
+								default_value = 112,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "ammo_status_green_colour_G",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "ammo_status_green_colour_B",
+								type = "numeric",
+								default_value = 112,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+					{
+						setting_id = "ammo_status_orange_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "ammo_status_orange_colour_R",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "ammo_status_orange_colour_G",
+								type = "numeric",
+								default_value = 191,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "ammo_status_orange_colour_B",
+								type = "numeric",
+								default_value = 44,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+					{
+						setting_id = "ammo_status_red_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "ammo_status_red_colour_R",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "ammo_status_red_colour_G",
+								type = "numeric",
+								default_value = 112,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "ammo_status_red_colour_B",
+								type = "numeric",
+								default_value = 112,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+
+					{
+						setting_id = "ammo_status_gain_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "ammo_status_gain_colour_R",
+								type = "numeric",
+								default_value = 140,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "ammo_status_gain_colour_G",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "ammo_status_gain_colour_B",
+								type = "numeric",
+								default_value = 140,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+					{
+						setting_id = "ammo_status_waste_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "ammo_status_waste_colour_R",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "ammo_status_waste_colour_G",
+								type = "numeric",
+								default_value = 120,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "ammo_status_waste_colour_B",
+								type = "numeric",
+								default_value = 120,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+				},
+			},
+
 			-- CHESTS
 			{
-
 				setting_id = "chest_markers_settings",
 				type = "group",
 				tab = mod:localize("tab_chests"),
@@ -1758,6 +2061,118 @@ return {
 				},
 			},
 
+			-- SPILLWAY PATH
+			{
+
+				setting_id = "spillway_path_markers_settings",
+				type = "group",
+				tab = mod:localize("tab_spillway_path"),
+				sub_widgets = {
+					{
+						setting_id = "spillway_path_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "enable_tooltip",
+					},
+					{
+						setting_id = "spillway_path_route_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "route_enable_tooltip",
+					},
+					{
+						setting_id = "spillway_path_route_fx",
+						type = "dropdown",
+						options = spillway_route_fx_options,
+						default_value = "dashed",
+						tooltip = "spillway_path_route_fx_tooltip",
+					},
+					--[[{
+						setting_id = "spillway_path_route_thickness",
+						type = "numeric",
+						default_value = 1,
+						range = { 1, 4 },
+						decimals_number = 1,
+						step_size_value = 0.5,
+						tooltip = "spillway_path_route_thickness_tooltip",
+					},]]
+					{
+						setting_id = "spillway_path_keep_on_screen",
+						type = "checkbox",
+						default_value = false,
+						tooltip = "keep_on_screen_tooltip",
+					},
+					{
+						setting_id = "spillway_path_require_line_of_sight",
+						type = "checkbox",
+						default_value = false,
+						tooltip = "require_line_of_sight_tooltip",
+					},
+					{
+						setting_id = "spillway_path_max_distance",
+						type = "numeric",
+						default_value = 100,
+						range = { 0, 500 },
+						step_size_value = 1,
+						tooltip = "max_distance_tooltip",
+					},
+					{
+						setting_id = "spillway_path_scale",
+						type = "numeric",
+						default_value = 100,
+						range = { 50, 150 },
+						step_size_value = 1,
+						tooltip = "scale_tooltip",
+					},
+					{
+						setting_id = "spillway_path_alpha",
+						type = "numeric",
+						default_value = 1,
+						range = { 0.1, 1 },
+						decimals_number = 2,
+						step_size_value = 0.05,
+						tooltip = "alpha_tooltip",
+					},
+					{
+						setting_id = "spillway_path_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "spillway_path_colour_R",
+								type = "numeric",
+								default_value = 0,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "spillway_path_colour_G",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "spillway_path_colour_B",
+								type = "numeric",
+								default_value = 0,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+					{
+						setting_id = "spillway_path_border_colour",
+						type = "dropdown",
+						options = border_colours,
+						default_value = "Steel",
+						tooltip = "border_colour_tooltip",
+					},
+				},
+			},
+
 			-- EXPEDITION
 			{
 
@@ -2121,6 +2536,104 @@ return {
 					},
 					{
 						setting_id = "event_border_colour",
+						type = "dropdown",
+						options = border_colours,
+						default_value = "Gold",
+						tooltip = "border_colour_tooltip",
+					},
+				},
+			},
+			-- OBJECTIVE MARKERS
+			{
+				setting_id = "objective_markers_settings",
+				type = "group",
+				tab = mod:localize("tab_objective"),
+				sub_widgets = {
+					{
+						setting_id = "objective_enable",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "enable_tooltip",
+					},
+					{
+						setting_id = "objective_keep_on_screen",
+						type = "checkbox",
+						default_value = true,
+						tooltip = "keep_on_screen_tooltip",
+					},
+					{
+						setting_id = "objective_require_line_of_sight",
+						type = "checkbox",
+						default_value = false,
+						tooltip = "objective_require_line_of_sight_tooltip",
+					},
+					{
+						setting_id = "objective_toggle_los",
+						type = "keybind",
+						function_name = "objective_toggle_los",
+						default_value = {},
+						keybind_global = true,
+						keybind_trigger = "pressed",
+						keybind_type = "function_call",
+						tooltip = "toggle_los_tooltip",
+					},
+					{
+						setting_id = "objective_max_distance",
+						type = "numeric",
+						default_value = 500,
+						range = { 0, 500 },
+						step_size_value = 1,
+						tooltip = "max_distance_tooltip",
+					},
+					{
+						setting_id = "objective_scale",
+						type = "numeric",
+						default_value = 100,
+						range = { 50, 150 },
+						step_size_value = 1,
+						tooltip = "scale_tooltip",
+					},
+					{
+						setting_id = "objective_alpha",
+						type = "numeric",
+						default_value = 1,
+						range = { 0.1, 1 },
+						decimals_number = 2,
+						step_size_value = 0.05,
+						tooltip = "alpha_tooltip",
+					},
+					{
+						setting_id = "objective_colour",
+						type = "group",
+						sub_widgets = {
+							{
+								setting_id = "objective_colour_R",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_R_tooltip",
+							},
+							{
+								setting_id = "objective_colour_G",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_G_tooltip",
+							},
+							{
+								setting_id = "objective_colour_B",
+								type = "numeric",
+								default_value = 255,
+								range = { 0, 255 },
+								step_size_value = 1,
+								tooltip = "colour_B_tooltip",
+							},
+						},
+					},
+					{
+						setting_id = "objective_border_colour",
 						type = "dropdown",
 						options = border_colours,
 						default_value = "Gold",

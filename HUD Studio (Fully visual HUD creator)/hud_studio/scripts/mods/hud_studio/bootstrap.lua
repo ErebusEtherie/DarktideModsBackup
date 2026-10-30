@@ -3,17 +3,19 @@ local mod = get_mod("hud_studio")
 
 local Bootstrap = {}
 
+mod:io_dofile("hud_studio/scripts/mods/hud_studio/lib/lib_loader")(mod)
+
 local function load(path)
 	mod:io_dofile("hud_studio/scripts/mods/hud_studio/" .. path)
 end
 
 mod:io_dofile("hud_studio/scripts/mods/hud_studio/darklib/darklib")(mod, "hud_studio/scripts/mods/hud_studio/darklib")
 
+mod.dl.register("component_color", "hud_studio/scripts/mods/hud_studio/lib/component_color_palette")
+
 load("api/register_blocks")
 
 function Bootstrap.script_phase()
-
-	mod:io_dofile("hud_studio/scripts/mods/hud_studio/lib/lib_loader")(mod)
 
 	load("engine/compiler")
 	load("engine/registry")
@@ -28,6 +30,7 @@ function Bootstrap.script_phase()
 	load("blocks/node_types/progress_bar")
 
 	load("sources/manifest")
+	load("sources/debug_dump")
 
 	load("document/schema")
 	load("document/serialize")
@@ -45,8 +48,6 @@ function Bootstrap.script_phase()
 
 	load("hud/news/news")
 	load("hooks/news_registration")
-
-	mod.hud_studio_register_probe_command()
 end
 
 mod.bootstrap = Bootstrap

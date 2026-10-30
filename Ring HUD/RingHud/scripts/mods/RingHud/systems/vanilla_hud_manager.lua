@@ -4,9 +4,6 @@ if not mod then
     return
 end
 
-local UIWidget                         = require("scripts/managers/ui/ui_widget")
-local UIFontSettings                   = require("scripts/managers/ui/ui_font_settings")
-
 mod.vanilla_hud_manager                = mod.vanilla_hud_manager or {}
 local VanillaHudManager                = mod.vanilla_hud_manager
 
@@ -15,6 +12,8 @@ local Status                           = mod.team_status
 local C                                = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
 local TeamPockets                      = mod.team_pocketables
     or mod:io_dofile("RingHud/scripts/mods/RingHud/team/team_pocketables")
+local TeamAmmo                         = mod.team_ammo_text
+    or mod:io_dofile("RingHud/scripts/mods/RingHud/team/team_ammo")
 
 local Streamliner                      = mod.objective_feed_streamliner
     or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/objective_feed_streamliner")
@@ -25,15 +24,39 @@ local HudUtils                         = mod.utils
 local get_current_hud_instances        = HudUtils.get_current_hud_instances
 local resolve_element_instance         = HudUtils.resolve_element_instance
 
+local PSYKER_NON_GRENADE_ICON          = "content/ui/materials/icons/throwables/hud/small/party_non_grenade"
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- RingHud visibility logic
 -- ─────────────────────────────────────────────────────────────────────────────
 
--- Shared cross-file state (weak keys to avoid leaks)
-mod._ringhud_hooked_elements           = mod._ringhud_hooked_elements
-    or setmetatable({}, { __mode = "k" })
+-- Runtime hook guard has the same lifetime as the DMF mod instance.
+-- Do not hook transient element objects: DMF retains hook target references.
+mod._ringhud_hooked_draw_classes = mod._ringhud_hooked_draw_classes or {}
 mod._ringhud_visibility_applied_to_hud = mod._ringhud_visibility_applied_to_hud
     or setmetatable({}, { __mode = "k" })
+
+local function _draw_if_not_hidden(func, self, ...)
+    if self._is_hidden_by_ringhud then return end
+    return func(self, ...)
+end
+
+-- Classes whose draw hook is installed elsewhere in this file, with the hidden check merged in.
+-- DMF allows one hook per function per mod, so the generic hook must not be added to these again
+-- (doing so logs "Attempting to rehook active hook [draw]" and is ignored).
+local OWN_DRAW_HOOK_CLASSES = {
+    HudElementTeamPlayerPanel = true, -- see _team_panel_draw in VanillaHudManager.init
+}
+
+local function _ensure_class_draw_hook(element)
+    local class_name = element and element.__class_name
+    if not class_name or OWN_DRAW_HOOK_CLASSES[class_name] then return end
+    local cls = CLASS and rawget(CLASS, class_name)
+    if type(cls) ~= "table" or type(rawget(cls, "draw")) ~= "function" then return end
+    if mod._ringhud_hooked_draw_classes[cls] then return end
+    mod._ringhud_hooked_draw_classes[cls] = true
+    mod:hook(cls, "draw", _draw_if_not_hidden)
+end
 
 local RING_HUD_VISIBILITY_RULES        = {
     {
@@ -112,21 +135,8 @@ local function apply_visibility_to_player_panel(panel_instance)
 
     panel_instance._is_hidden_by_ringhud = should_hide_panel
 
-    if should_hide_panel and not mod._ringhud_hooked_elements[panel_instance] then
-        local original_draw_func = panel_instance.draw
-
-        if type(original_draw_func) == "function" then
-            mod:hook(panel_instance, "draw", function(func_ref, self_element, ...)
-                if self_element._is_hidden_by_ringhud then
-                    return
-                end
-
-                return func_ref(self_element, ...)
-            end)
-
-            mod._ringhud_hooked_elements[panel_instance] = true
-        end
-    end
+    -- On the class, not the short-lived HUD instance. No per-instance hook retention.
+    _ensure_class_draw_hook(panel_instance)
 end
 
 local function update_element_visibility()
@@ -145,19 +155,7 @@ local function update_element_visibility()
             element_instance._is_hidden_by_ringhud =
                 (mod:is_enabled() and rule.condition_func()) or false
 
-            if not mod._ringhud_hooked_elements[element_instance] then
-                if type(element_instance.draw) == "function" then
-                    mod:hook(element_instance, "draw", function(func_ref, self_element, ...)
-                        if self_element._is_hidden_by_ringhud then
-                            return
-                        end
-
-                        return func_ref(self_element, ...)
-                    end)
-
-                    mod._ringhud_hooked_elements[element_instance] = true
-                end
-            end
+            _ensure_class_draw_hook(element_instance)
         end
 
         ::continue_rule_loop::
@@ -184,6 +182,27 @@ local function reset_all_visibility_flags()
                 panel_data.panel._is_hidden_by_ringhud = false
             end
         end
+    end
+end
+
+-- Thin vanilla team panel: hide the throwable icon when it carries no information
+-- (Psyker blitzes, or the generic "non-grenade" icon). Only hides; never forces visible.
+local function _hide_thin_panel_throwable(element_instance)
+    local widgets          = element_instance._widgets_by_name
+    local throwable_widget = widgets and widgets.throwable
+
+    if not (throwable_widget and throwable_widget.visible) then
+        return
+    end
+
+    local player    = element_instance._player or (element_instance._data and element_instance._data.player)
+    local is_psyker = player and not player.__deleted and player.archetype_name
+        and player:archetype_name() == "psyker"
+    local texture   = throwable_widget.content and throwable_widget.content.texture
+
+    if is_psyker or texture == PSYKER_NON_GRENADE_ICON then
+        throwable_widget.visible = false
+        throwable_widget.dirty   = true
     end
 end
 
@@ -261,6 +280,24 @@ end
 -------------------------------------------------------------------------------
 -- Hooks
 -------------------------------------------------------------------------------
+
+-- Vanilla team panels draw only in the team modes that use them, with thin-mode styling applied.
+local function _team_panel_draw(func, self, ...)
+    if self._is_hidden_by_ringhud then return end
+
+    local mode = mod._settings and mod._settings.team_hud_mode
+    if mode ~= "team_hud_disabled"
+        and mode ~= "team_hud_floating_vanilla"
+        and mode ~= "team_hud_floating_thin"
+        and mode ~= "team_hud_icons_vanilla"
+    then
+        return
+    end
+
+    VanillaHudManager.apply_team_panel_thin_styles(self)
+
+    return func(self, ...)
+end
 
 function VanillaHudManager.init()
     -- [NEW] Inject ammo text widget into vanilla team panel definitions
@@ -355,114 +392,29 @@ function VanillaHudManager.init()
             end
         )
 
+        -- The only draw hook for vanilla team panels (previously in RingHud.lua). It also carries the
+        -- RingHud hidden flag check that _ensure_class_draw_hook would otherwise add, since a second
+        -- draw hook on this class is rejected by DMF.
+        mod:hook(CLASS.HudElementTeamPlayerPanel, "draw", _team_panel_draw)
+
         mod:hook(CLASS.HudElementTeamPlayerPanel, "update",
             function(func, self, ...)
                 local ret = func(self, ...)
 
-                -- 1. Existing Pocketable Tinting
+                -- Pocketable tints: logic lives in team/team_pocketables.lua
                 if TeamPockets and TeamPockets.apply_vanilla_tints then
                     TeamPockets.apply_vanilla_tints(self)
+                end
+
+                -- Thin-panel ammo reserve text: logic lives in team/team_ammo.lua
+                if TeamAmmo and TeamAmmo.apply_vanilla_text then
+                    TeamAmmo.apply_vanilla_text(self)
                 end
 
                 local s = mod._settings
 
                 if s and s.team_hud_mode == "team_hud_floating_thin" then
-                    local widgets = self._widgets_by_name
-                    local player = self._player or (self._data and self._data.player)
-
-                    -- 2. Ammo Logic
-                    if s.team_munitions ~= "team_munitions_disabled" then
-                        -- A. Disable Vanilla Icon
-                        if widgets.ammo_status then
-                            widgets.ammo_status.visible = false
-                            widgets.ammo_status.dirty = true
-                        end
-
-                        -- B. Update Custom Text
-                        -- TODO How much of this is duplication of team_ammo.lua or some other file?
-                        local ammo_text_widget = widgets.ringhud_ammo_text
-                        if ammo_text_widget then
-                            local content = ammo_text_widget.content
-                            local style = ammo_text_widget.style.text
-                            local unit = player and player.player_unit
-
-                            local text_to_show = ""
-                            local color_to_use = mod.PALETTE_ARGB255.GENERIC_WHITE
-
-                            if unit and Unit.alive(unit) then
-                                local status = Status.for_unit(unit)
-                                local is_disabled = (status == "dead" or status == "hogtied")
-
-                                if not is_disabled then
-                                    local unit_data = ScriptUnit.has_extension(unit, "unit_data_system") and
-                                        ScriptUnit.extension(unit, "unit_data_system")
-                                    if unit_data then
-                                        local comp = unit_data:read_component("slot_secondary")
-                                        if comp then
-                                            local cur = HudUtils.sum_ammo_field(comp.current_ammunition_reserve)
-                                            local max = HudUtils.sum_ammo_field(comp.max_ammunition_reserve)
-
-                                            if max > 0 then
-                                                local f = math.clamp(cur / max, 0, 1)
-                                                text_to_show = string.format("%.0f%%", f * 100)
-
-                                                if f >= 0.85 then
-                                                    color_to_use = mod.PALETTE_ARGB255.AMMO_TEXT_COLOR_HIGH
-                                                elseif f >= 0.65 then
-                                                    color_to_use = mod.PALETTE_ARGB255.AMMO_TEXT_COLOR_MEDIUM_H
-                                                elseif f >= 0.45 then
-                                                    color_to_use = mod.PALETTE_ARGB255.AMMO_TEXT_COLOR_MEDIUM_L
-                                                elseif f >= 0.25 then
-                                                    color_to_use = mod.PALETTE_ARGB255.AMMO_TEXT_COLOR_LOW
-                                                else
-                                                    color_to_use = mod.PALETTE_ARGB255.AMMO_TEXT_COLOR_CRITICAL
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-
-                            if content.text ~= text_to_show then
-                                content.text = text_to_show
-                                ammo_text_widget.dirty = true
-                            end
-
-                            if HudUtils.set_style_text_color(style, color_to_use) then
-                                ammo_text_widget.dirty = true
-                            end
-
-                            if style.visible ~= (text_to_show ~= "") then
-                                style.visible = (text_to_show ~= "")
-                                ammo_text_widget.dirty = true
-                            end
-                        end
-                    end
-
-                    -- 3. Throwable Hiding Logic
-                    local throwable_widget = widgets.throwable
-                    -- Only check if currently visible (don't force visible if vanilla hid it)
-                    if throwable_widget and throwable_widget.visible then
-                        local should_hide = false
-
-                        -- Condition A: Psyker Archetype
-                        if player and not player.__deleted and player.archetype_name and player:archetype_name() == "psyker" then
-                            should_hide = true
-                        end
-
-                        -- Condition B: Specific Icon
-                        if not should_hide then
-                            local tex = throwable_widget.content.texture
-                            if tex == "content/ui/materials/icons/throwables/hud/small/party_non_grenade" then
-                                should_hide = true
-                            end
-                        end
-
-                        if should_hide then
-                            throwable_widget.visible = false
-                            throwable_widget.dirty = true
-                        end
-                    end
+                    _hide_thin_panel_throwable(self)
                 end
 
                 return ret
@@ -488,14 +440,8 @@ function VanillaHudManager.init()
     end
 end
 
--- Called by RingHud.lua's single central on_setting_changed(...)
+-- Called by settings_manager.lua's single central mod.on_setting_changed(...)
 function VanillaHudManager.apply_settings(setting_id)
-    -- Re-apply chat alignment live when either alignment key changes
-    if setting_id == "chat_align_h" or setting_id == "chat_align_v" then
-        local ce_mgr = Managers.ui and Managers.ui._constant_elements
-        return
-    end
-
     -- Existing visibility rules below
     local relevant_to_hiding = false
     local is_player_panel_setting = (setting_id == "hide_default_player")

@@ -21,6 +21,11 @@ local data = {
         default_value = false
       },
       {
+        setting_id = "allow_same_type_weapons",
+        type = "checkbox",
+        default_value = false
+      },
+      {
         setting_id = "allow_uncapped_weapon_stats",
         type = "checkbox",
         default_value = false

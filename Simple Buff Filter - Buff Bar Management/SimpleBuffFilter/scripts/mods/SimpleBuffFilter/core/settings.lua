@@ -106,6 +106,7 @@ local function _prime_settings_cache()
     mod._settings["bars_y_offset"] = h.y
     mod._settings["bars_scale"] = h.scale
     mod._settings["bars_opacity"] = h.opacity
+    mod._settings["bars_alignment"] = h.alignment or "left"
 
     -- Ensure initial HUD application
     if mod.apply_hud_transforms then
@@ -115,6 +116,14 @@ end
 
 function mod.on_all_mods_loaded()
     _prime_settings_cache()
+
+    if mod.static_catalog_once then
+        mod.static_catalog_once()
+    end
+
+    if mod.install_talent_dropdown_icon_hooks then
+        mod.install_talent_dropdown_icon_hooks()
+    end
 end
 
 -- ===== Change Handler =====
@@ -130,13 +139,14 @@ function mod.on_setting_changed(setting_id)
         mod:set("bars_y_offset", h.y, false)
         mod:set("bars_scale", h.scale, false)
         mod:set("bars_opacity", h.opacity, false)
+        mod:set("bars_alignment", h.alignment or "left", false)
         return
     end
 
     -- 2. HUD Transforms
     --    Map DMF slider changes directly to mod.prefs.hud[target_bar]
     if setting_id == "bars_x_offset" or setting_id == "bars_y_offset" or
-        setting_id == "bars_scale" or setting_id == "bars_opacity" then
+        setting_id == "bars_scale" or setting_id == "bars_opacity" or setting_id == "bars_alignment" then
         local target_bar = mod:get("bars_target_bar") or 1
         local val = mod:get(setting_id)
 
@@ -148,6 +158,9 @@ function mod.on_setting_changed(setting_id)
             mod.prefs_set_hud(target_bar, "scale", _clamp_num(val, 0.5, 3.0))
         elseif setting_id == "bars_opacity" then
             mod.prefs_set_hud(target_bar, "opacity", _clamp_int(val, 0, 255))
+        elseif setting_id == "bars_alignment" then
+            local alignment = val == "center" and "center" or (val == "right" and "right" or "left")
+            mod.prefs_set_hud(target_bar, "alignment", alignment)
         end
 
         if mod.apply_hud_transforms then
@@ -249,3 +262,5 @@ function mod.on_game_state_changed(status, state_name)
         end
     end
 end
+
+

@@ -1,5 +1,7 @@
 local mod = get_mod("Bubblelicious")
 
+local Vo = require("scripts/utilities/vo")
+
 -- list of personalities & shield failing voicelines
 -- disabled voicelines that imply that the shield is already dead
 local voicelines = {
@@ -82,10 +84,22 @@ local get_random_voice_line = function(player)
 	return vlines[index]
 end
 
+local play_shield_failing_global = function()
+	local player_unit = Managers.player:local_player_safe(1).player_unit
+
+	if player_unit then
+		Vo.play_combat_ability_event(player_unit, "ability_protectorate_stop")
+	end
+end
+
 mod.voicelines.play_shield_failing_voiceline = function()
 	if not mod.helper.player_is_psyker() then return end
 
-	--Thanks to Norkkom (SanctionedPsyker) for this on-demand audio playback procedure
+	if mod.settings.play_vline_globally then
+		play_shield_failing_global()
+		return
+	end
+
 	local world = Managers.ui:world()
 	local wwise_world = Managers.world:wwise_world(world)
 	local player = Managers.player:local_player_safe(1)

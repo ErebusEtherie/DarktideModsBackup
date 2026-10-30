@@ -1,160 +1,33 @@
 ---@meta
 
 ---@class string : EditorDoc
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function string.chunk_from_right(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function string.ends_with(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function string.pad_right(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@return any
-function string.trim(arg0) end
-
----@param arg0 unknown
----@return any
-function string.is_snake_case(arg0) end
-
----@param arg0 unknown
----@return any
-function string.decode_base64(arg0) end
-
----@param arg0 unknown
----@return any
-function string.encode_base64(arg0) end
-
----@param arg0 unknown
----@return any
-function string.value_or_nil(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function string.split_by_chunk(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function string.split_and_trim(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function string.double_dash_split(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function string.starts_with(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function string.split(arg0, arg1) end
-
----@param s  string|number
----@param i? integer
----@param j? integer
----@return integer ...
-function string.byte(s, i, j) end
-
----@param byte integer
----@param ... integer
----@return string
-function string.char(byte, ...) end
-
----@param f      async fun(...):...
----@param strip? boolean
----@return string
-function string.dump(f, strip) end
-
----@param s       string|number
----@param pattern string|number
----@param init?   integer
----@param plain?  boolean
----@return integer|nil start
----@return integer|nil end
----@return any|nil ... captured
-function string.find(s, pattern, init, plain) end
-
----@param s string|number
----@param ... any
----@return string
-function string.format(s, ...) end
-
----@param s       string|number
----@param pattern string|number
----@param init?   integer
----@return fun():string, ...
-function string.gmatch(s, pattern, init) end
-
----@param s       string|number
----@param pattern string|number
----@param repl    string|number|table|function
----@param n?      integer
----@return string
----@return integer count
-function string.gsub(s, pattern, repl, n) end
-
----@param s string|number
----@return integer
-function string.len(s) end
-
----@param s string|number
----@return string
-function string.lower(s) end
-
----@param s       string|number
----@param pattern string|number
----@param init?   integer
----@return any ...
-function string.match(s, pattern, init) end
-
----@param fmt string
----@param v1  string|number
----@param v2? string|number
----@param ... string|number
----@return string binary
-function string.pack(fmt, v1, v2, ...) end
-
----@param fmt string
----@return integer
-function string.packsize(fmt) end
-
----@param s    string|number
----@param n    integer
----@param sep? string|number
----@return string
-function string.rep(s, n, sep) end
-
----@param s string|number
----@return string
-function string.reverse(s) end
-
----@param s  string|number
----@param i  integer
----@param j? integer
----@return string
-function string.sub(s, i, j) end
-
----@param fmt  string
----@param s    string
----@param pos? integer
----@return any ...
-function string.unpack(fmt, s, pos) end
-
----@param s string|number
----@return string
-function string.upper(s) end
+---@field chunk_from_right fun(str: string, chunk_size: integer, separator: string): string[]  Splits a string into chunks from the right
+---@field ends_with fun(str: string, suffix: string): boolean  Checks whether a string ends with a suffix
+---@field pad_right fun(str: string, length: integer, char: string, truncate: boolean): string  Pads a string on the right to a target length
+---@field trim fun(str: string): string  Removes leading and trailing whitespace
+---@field is_snake_case fun(str: string): boolean  Checks whether a string is in snake_case
+---@field decode_base64 fun(str: string): string  Decodes a Base64 string
+---@field encode_base64 fun(str: string): string  Encodes a string as Base64
+---@field value_or_nil fun(value: any): any|nil  Returns nil for an empty or invalid value
+---@field split_by_chunk fun(str: string, chunk_size: integer): string[]  Splits a string into fixed-size chunks
+---@field split_and_trim fun(str: string, separator: string): string[]  Splits a string and trims each part
+---@field double_dash_split fun(str: string): string[]  Splits a string on double dashes
+---@field starts_with fun(str: string, prefix: string): boolean  Checks whether a string starts with a prefix
+---@field split fun(str: string, separator: string): string[]  Splits a string by a separator
+---@field byte fun(s: string|number, i?: integer, j?: integer) : ...  Returns character codes from `s[i]` to `s[j]`
+---@field char fun(byte: integer, ...: integer) : string  Returns a string from character codes
+---@field dump fun(f: async fun(...), strip?: boolean) : string  Returns the function's binary representation
+---@field find fun(s: string|number, pattern: string|number, init?: integer, plain?: boolean) : integer|nil, integer|nil, ...  Finds the first pattern match and returns its indices and captures
+---@field format fun(s: string|number, ...: any) : string  Returns a formatted string
+---@field gmatch fun(s: string|number, pattern: string|number, init?: integer) : fun():string  Returns an iterator over pattern matches
+---@field gsub fun(s: string|number, pattern: string|number, repl: string|number|table|function, n?: integer) : string, integer  Replaces pattern matches and returns the result and replacement count
+---@field len fun(s: string|number) : integer  Returns the string length
+---@field lower fun(s: string|number) : string  Returns the string in lowercase
+---@field match fun(s: string|number, pattern: string|number, init?: integer) : ...  Returns the first match's captures, or nil
+---@field pack fun(fmt: string, v1: string|number, v2?: string|number, ...: string|number) : string  Packs values into a binary string
+---@field packsize fun(fmt: string) : integer  Returns the packed size for a format string
+---@field rep fun(s: string|number, n: integer, sep?: string|number) : string  Repeats a string `n` times with an optional separator
+---@field reverse fun(s: string|number) : string  Returns the string reversed
+---@field sub fun(s: string|number, i: integer, j?: integer) : string  Returns the substring from `i` to `j`
+---@field unpack fun(fmt: string, s: string, pos?: integer) : ...  Unpacks values from a binary string
+---@field upper fun(s: string|number) : string  Returns the string in uppercase

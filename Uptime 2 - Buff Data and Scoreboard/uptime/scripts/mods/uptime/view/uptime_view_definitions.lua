@@ -10,7 +10,7 @@ local UptimeHistoryViewSettings = mod:io_dofile("uptime/scripts/mods/uptime/hist
 
 local base_z = 100
 local size = { 1000, 900 }
-local max_panel_height = 1000
+local max_panel_height = 1040
 local row_grid_scene_graph_id = "uptime_rows_grid"
 local row_scene_graph_id = "uptime_rows"
 local mission_section_scene_graph_id = "mission_section"
@@ -28,7 +28,7 @@ local scenegraph_definition = {
         vertical_alignment = "center",
         horizontal_alignment = "left",
         size = { 600, 400 },
-        position = { uptime_panel_x, 0, base_z }
+        position = { uptime_panel_x, -20, base_z }
     },
     [mission_section_scene_graph_id] = {
         parent = "container",

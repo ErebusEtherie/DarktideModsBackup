@@ -1,0 +1,349 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_bones"
+      },
+      "role": "primary",
+      "path": "left_lower_leg_body_cap_bones.bones",
+      "size": 117
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_bc"
+      },
+      "role": "primary",
+      "path": "left_lower_leg_body_cap_material_0_bc.texture",
+      "size": 25071
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/b2e30a0f7940ab7c.stream",
+      "size": 233273
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_nm"
+      },
+      "role": "primary",
+      "path": "left_lower_leg_body_cap_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/661e384a8f4c6bab.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_orm"
+      },
+      "role": "primary",
+      "path": "left_lower_leg_body_cap_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/b27f6e6003b83a1b.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0"
+      },
+      "role": "primary",
+      "path": "left_lower_leg_body_cap_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/f9267595b9c89bf8",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap"
+      },
+      "role": "primary",
+      "path": "left_lower_leg_body_cap.unit",
+      "size": 2461
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_bones"
+      },
+      "name_hash": "50b6f5d87fd2d622",
+      "file": {
+        "path": "left_lower_leg_body_cap_bones.bones",
+        "size": 117,
+        "crc32": "45b89f2b"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_bc"
+      },
+      "name_hash": "c09f65be5b1d9d74",
+      "file": {
+        "path": "left_lower_leg_body_cap_material_0_bc.texture",
+        "size": 25071,
+        "crc32": "1572bf85"
+      },
+      "stream": {
+        "name": "data/am/b2e30a0f7940ab7c.stream",
+        "file": {
+          "path": "data/am/b2e30a0f7940ab7c.stream",
+          "size": 233273,
+          "crc32": "2f3686ac"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_nm"
+      },
+      "name_hash": "83fb4b141b4d97aa",
+      "file": {
+        "path": "left_lower_leg_body_cap_material_0_nm.texture",
+        "size": 357,
+        "crc32": "1579e773"
+      },
+      "stream": {
+        "name": "data/am/661e384a8f4c6bab.stream",
+        "file": {
+          "path": "data/am/661e384a8f4c6bab.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_orm"
+      },
+      "name_hash": "662ececebd40cde8",
+      "file": {
+        "path": "left_lower_leg_body_cap_material_0_orm.texture",
+        "size": 349,
+        "crc32": "32d6020d"
+      },
+      "stream": {
+        "name": "data/am/b27f6e6003b83a1b.stream",
+        "file": {
+          "path": "data/am/b27f6e6003b83a1b.stream",
+          "size": 86,
+          "crc32": "cda6fca4"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0"
+      },
+      "name_hash": "07aa97799554041a",
+      "file": {
+        "path": "left_lower_leg_body_cap_material_0.material",
+        "size": 68,
+        "crc32": "4df9339f"
+      },
+      "stream": {
+        "name": "data/am/f9267595b9c89bf8",
+        "file": {
+          "path": "data/am/f9267595b9c89bf8",
+          "size": 760,
+          "crc32": "8516dc56"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap"
+      },
+      "name_hash": "54d70a300d81ff5a",
+      "file": {
+        "path": "left_lower_leg_body_cap.unit",
+        "size": 2461,
+        "crc32": "b5f6e3ca"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/tinkywinky/left_lower_leg_body_cap_material_0"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ]
+}

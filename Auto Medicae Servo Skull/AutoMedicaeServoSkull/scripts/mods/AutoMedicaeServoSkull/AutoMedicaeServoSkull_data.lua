@@ -36,6 +36,20 @@ return {
 				}
 			},
 			{
+				setting_id = "manual_flame_settings",
+				type = "group",
+				sub_widgets = {
+					{
+						setting_id      = "manual_flame_keybind",
+						type            = "keybind",
+						default_value   = {},
+						keybind_trigger = "pressed",
+						keybind_type    = "function_call",
+						function_name   = "manual_flame_press",
+					},
+				}
+			},
+			{
 				setting_id = "manual_inject_settings",
 				type = "group",
 				sub_widgets = {

@@ -82,6 +82,12 @@ end
 -- Re-read data each tick (live stage color and text) and pulse the icon for attention.
 template.update_function = function(_parent, _ui_renderer, widget, marker, _template_instance, _dt, t)
 	local data = marker.data or {}
+	-- The off-screen arrow, per marker: the HUD reads screen_clamp from this marker's own template copy
+	-- every frame, so the setting reaches a banner already on screen.
+	local own_template = marker.template
+	if own_template and data.directional ~= nil then
+		own_template.screen_clamp = data.directional
+	end
 	-- Icon is re-read here as well as in on_enter, so changing the icon setting mid-mission applies
 	-- to a banner that is already on screen instead of only to the next one.
 	widget.content.icon = data.icon or WARN_ICON
@@ -98,7 +104,10 @@ template.update_function = function(_parent, _ui_renderer, widget, marker, _temp
 	end
 	local pulse = 1 + 0.12 * math.sin((t or 0) * 6)
 	local s = base * pulse
-	widget.style.icon.size = { s, s }
+	-- Written in place: a new table here was an allocation per banner per frame.
+	local icon_size = widget.style.icon.size
+	icon_size[1] = s
+	icon_size[2] = s
 	return false
 end
 

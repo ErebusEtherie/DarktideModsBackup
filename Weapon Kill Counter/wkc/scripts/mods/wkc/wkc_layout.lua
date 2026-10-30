@@ -1,7 +1,6 @@
 local mod = get_mod("wkc")
 
-local lua_io         = Mods and Mods.lua and Mods.lua.io
-local lua_loadstring = Mods and Mods.lua and Mods.lua.loadstring
+local lua_io = Mods and Mods.lua and Mods.lua.io
 
 local POLL_INTERVAL = 0.25
 
@@ -13,11 +12,7 @@ function mod._material_ok(path)
 	if type(path) ~= "string" or path == "" then return false end
 	local cached = _material_cache[path]
 	if cached ~= nil then return cached end
-	local ok, exists = pcall(function()
-		return Application and Application.can_get_resource
-			and Application.can_get_resource("material", path)
-	end)
-	local result = (ok and exists) and true or false
+	local result = Application.can_get_resource("material", path) and true or false
 	_material_cache[path] = result
 	return result
 end
@@ -576,37 +571,26 @@ end
 local function read_raw()
 	local path = layout_path()
 	if not (lua_io and path) then return nil end
-	local ok, content = pcall(function()
-		local f = lua_io.open(path, "r")
-		if not f then return nil end
-		local s = f:read("*a")
-		f:close()
-		return s
-	end)
-	return ok and content or nil
+	local f = lua_io.open(path, "r")
+	if not f then return nil end
+	local s = f:read("*a")
+	f:close()
+	return s
 end
 
 function mod._layout_write(tbl)
 	local path = layout_path()
 	if not (lua_io and path) then return false end
-	local ok = pcall(function()
-		local f = lua_io.open(path, "w")
-		if not f then return end
-		f:write("return " .. serialize(tbl, "") .. "\n")
-		f:close()
-	end)
-	return ok and true or false
+	local f = lua_io.open(path, "w")
+	if not f then return false end
+	f:write("return " .. serialize(tbl, "") .. "\n")
+	f:close()
+	return true
 end
 
 local function parse(raw)
-	if not (raw and raw ~= "" and lua_loadstring) then return nil end
-	local ok, result = pcall(function()
-		local chunk = lua_loadstring(raw)
-		if not chunk then return nil end
-		local data = chunk()
-		return type(data) == "table" and data or nil
-	end)
-	return ok and result or nil
+	local data = mod._decode(raw)
+	return type(data) == "table" and data or nil
 end
 
 mod._layout_defaults = build_defaults()

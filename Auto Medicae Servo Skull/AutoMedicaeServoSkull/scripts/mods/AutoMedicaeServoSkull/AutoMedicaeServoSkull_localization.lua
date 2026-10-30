@@ -36,6 +36,22 @@ return {
 		["zh-cn"] = "调试模式",
 		ru = "Режим отладки",
 	},
+	-- manual flame
+	manual_flame_settings = {
+		en = "Manual Flame Settings",
+		["zh-cn"] = "手动喷火设置",
+		ru = "Настройки ручного огня",
+	},
+	manual_flame_keybind = {
+		en = "Manual Flame Keybind",
+		["zh-cn"] = "手动喷火按键",
+		ru = "Клавиша ручного огня",
+	},
+	manual_flame_keybind_description = {
+		en = "Dedicated key to dispatch the Purgator Servo-Skull.",
+		["zh-cn"] = "派遣洗罪者伺服颅骨的专用按键。",
+		ru = "Клавиша для отправки серво-черепа Пургатора.",
+	},
 	-- manual inject
 	manual_inject_settings = {
 		en = "Manual Inject Settings",

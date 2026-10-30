@@ -1,4 +1,3 @@
--- File: RingHud/scripts/mods/RingHud/context/reassurance_context.lua
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
@@ -10,8 +9,6 @@ local Color                 = require("scripts/utilities/ui/colors")
 local Ammo                  = require("scripts/utilities/ammo")
 local U                     = mod.utils or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
 
--- Localization keys for interactions that should trigger HUD "nudges".
--- Pre-hashed into sets for O(1) lookup performance.
 local HEALING_LOC_SET       = table.set({
     "loc_health_station",
     "loc_pickup_pocketable_01",
@@ -32,6 +29,26 @@ local WASTAGE_PICKUP_BY_LOC = {
     loc_pickup_consumable_large_clip_01 = "large_clip",
     loc_pickup_deployable_ammo_crate_01 = "ammo_cache_deployable",
 }
+
+-- DifficultyManager's Havoc ammo modifier is set on the server only.
+-- The Havoc game-mode extension has the authoritative value on clients too.
+local function _get_pickup_ammo_modifier()
+    local cached = mod._havoc_ammo_modifier
+    if cached ~= nil then return cached end
+
+    local game_mode_manager = Managers.state and Managers.state.game_mode
+    local game_mode = game_mode_manager and game_mode_manager:game_mode()
+    if not game_mode then return 1 end
+
+    local havoc = game_mode.extension and game_mode:extension("havoc")
+    if havoc and not havoc._havoc_data then
+        return 1 -- Havoc has not completed on_gameplay_init yet; retry next time
+    end
+
+    cached = havoc and havoc:get_modifier_value("ammo_pickup_modifier") or 1
+    mod._havoc_ammo_modifier = cached
+    return cached
+end
 
 ----------------------------------------------------------------
 -- Suffix helpers
@@ -70,7 +87,6 @@ end
 
 ----------------------------------------------------------------
 -- Background Color override:
--- Changes the interaction prompt background to red when ammo will be wasted.
 ----------------------------------------------------------------
 local function _set_input_background_color(background_widget, to_red)
     if not background_widget then return false end
@@ -92,7 +108,6 @@ local function _set_input_background_color(background_widget, to_red)
         local current_c = style.color
         local base_c = content._ringhud_base_bg_colors[style_id]
 
-        -- Switch to a distinct red, maintaining original alpha
         local target_c = to_red and { base_c[1], 200, 0, 0 } or base_c
 
         if current_c[1] ~= target_c[1] or current_c[2] ~= target_c[2] or current_c[3] ~= target_c[3] or current_c[4] ~= target_c[4] then
@@ -187,7 +202,6 @@ end
 function ReassuranceSystem.init()
     local local_mod = mod
 
-    -- Swap the vanilla player glyph in HudElementInteraction description_text (player interactee only).
     mod:hook_safe("HudElementInteraction", "_setup_interaction_information",
         function(self, interactee_unit, interactee_extension, interactor_extension, use_minimal_presentation)
             _apply_player_archetype_glyph_to_description(self, interactee_unit, use_minimal_presentation, local_mod)
@@ -226,21 +240,26 @@ function ReassuranceSystem.init()
             return
         end
 
-        -- Respect: ammo_reserve_disabled => no wastage text at all
         local ammo_reserve_dropdown = local_mod._settings and local_mod._settings.ammo_reserve_dropdown
         if ammo_reserve_dropdown == "ammo_reserve_disabled" then
             _clear_wastage_visuals(widget, bg_widget)
             return
         end
 
-        -- Only compute wastage for: small clip, large clip, deployable ammo crate
         local pickup_name = WASTAGE_PICKUP_BY_LOC[hud_description]
         if not pickup_name or not widget then
             _clear_wastage_visuals(widget, bg_widget)
             return
         end
 
-        -- Strip any previous suffix first (so we can re-append updated value cleanly)
+        -- Vanilla blocks the pickup when combined magazine + reserve ammo is full.
+        -- Exception: some Blitzes (e.g. Blades of Faith) can still be refilled by
+        -- ammo pickups when conventional ammo is full; show all bullets as wasted.
+        if interactor:hud_block_text() then
+            _clear_wastage_visuals(widget, bg_widget)
+            return
+        end
+
         local base_text = _strip_previous_suffix(widget)
 
         local player = Managers.player:local_player_safe(1)
@@ -251,13 +270,11 @@ function ReassuranceSystem.init()
         end
 
         local unit_data_ext = ScriptUnit.has_extension(unit, "unit_data_system")
-            and ScriptUnit.extension(unit, "unit_data_system")
         if not unit_data_ext then
             _clear_wastage_visuals(widget, bg_widget)
             return
         end
 
-        -- Secondary slot only (RingHud's ammo reserve feature is secondary slot-based)
         local component = unit_data_ext:read_component("slot_secondary")
         if not component then
             _clear_wastage_visuals(widget, bg_widget)
@@ -279,11 +296,8 @@ function ReassuranceSystem.init()
             return
         end
 
-        -- Difficulty ammo modifier (affects all these sources)
-        local diff_ammo_mod = 1
-        if Managers.state and Managers.state.difficulty and Managers.state.difficulty.get_ammo_modifier then
-            diff_ammo_mod = Managers.state.difficulty:get_ammo_modifier() or 1
-        end
+        -- Havoc modifier must come from the client-visible game-mode extension.
+        local diff_ammo_mod = _get_pickup_ammo_modifier()
 
         local pickup_src = Pickups.by_name and Pickups.by_name[pickup_name]
         local ammo_amount_func = pickup_src and pickup_src.ammo_amount_func
@@ -293,7 +307,6 @@ function ReassuranceSystem.init()
             return
         end
 
-        -- Avoid mutating global pickup settings tables: clone + override modifier.
         local pickup_data = table.clone(pickup_src)
         pickup_data.modifier = diff_ammo_mod
 
@@ -327,7 +340,8 @@ function ReassuranceSystem.init()
             ammo_reserve_dropdown,
             offer_fraction,
             cur_clip,
-            max_clip
+            max_clip,
+            component.free_ammunition_transfer == true
         )
         if suffix == nil then suffix = "" end
 

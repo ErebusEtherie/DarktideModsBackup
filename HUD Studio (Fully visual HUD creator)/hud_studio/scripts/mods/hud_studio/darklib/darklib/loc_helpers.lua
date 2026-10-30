@@ -19,6 +19,24 @@ return function(mod)
 		end
 	end
 
+	---@param str string
+	---@param fallback string|fun(str: string, ...): string
+	---@param ... any
+	---@return string
+	LocHelpers.try_localize = function(str, fallback, ...)
+		local localized = mod:localize(str)
+
+		if localized:sub(1, 1) == "<" and localized:sub(-1) == ">" then
+			if type(fallback) == "function" then
+				return fallback(str, ...)
+			end
+
+			return fallback
+		end
+
+		return localized
+	end
+
 	---@param a table
 	---@param b table
 	LocHelpers.merge_tables = function(a, b)
@@ -88,7 +106,12 @@ return function(mod)
 
 	---@param text string
 	LocHelpers.important = function(text)
-		return mod.dl.str.rich_text("( ! ) " .. text, { color = mod.dl.colors.reg.ui.hud_red_light })
+		return mod.dl.str.rich_text("[!] " .. text, { color = mod.dl.colors.reg.ui.hud_red_light })
+	end
+
+	---@param text string
+	LocHelpers.warning = function(text)
+		return mod.dl.str.rich_text("[!] " .. text, { color = mod.dl.colors.reg.ui.hud_warp_charge_low })
 	end
 
 	---@param ... string

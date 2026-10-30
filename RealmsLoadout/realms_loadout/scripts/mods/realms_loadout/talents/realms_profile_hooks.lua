@@ -206,6 +206,9 @@ function ProfileHooks.install()
 
 		local profile = suppress_transforms and new_profile or dispatch(peer_id, local_player_id, new_profile)
 		local result = func(self, peer_id, local_player_id, profile)
+		if mod.loadout_transaction_profile_changed then
+			mod.loadout_transaction_profile_changed(peer_id, local_player_id)
+		end
 
 		if owned then
 			track_owned_update(self, peer_id, local_player_id, context.source)

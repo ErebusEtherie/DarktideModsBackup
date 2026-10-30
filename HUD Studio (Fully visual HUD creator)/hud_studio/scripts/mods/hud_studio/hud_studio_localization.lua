@@ -7,9 +7,12 @@ local files = {
 	"mod",
 	"settings",
 	"editor",
+	"tooltips",
 	"material_categories",
 	"source_fields",
 	"abilities_simple",
+	"context_menu",
+	"debug",
 }
 
 local localization = {}
@@ -27,4 +30,4 @@ if user_loc then
 	end
 end
 
-return localization
+return mod.dl.localization(localization)

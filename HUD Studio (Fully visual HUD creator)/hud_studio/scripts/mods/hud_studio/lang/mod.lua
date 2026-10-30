@@ -9,9 +9,6 @@ return {
 	mod_name = {
 		en = mod.dl.str.rich_text(" HUD Studio", { color = mint_green }),
 	},
-	mod_ver = {
-		en = "1.4.4",
-	},
 	mod_description = {
 		en = description("Build your own HUD using a fully visual editor and IDE."),
 	},

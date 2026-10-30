@@ -46,6 +46,7 @@ function mod.update(main_dt)
 	if mod._player_account_cache_timer <= 0 then
 		mod._player_account_cache_timer = 1
 		mod:refresh_player_account_cache()
+		mod:update_havoc_history_players()
 	end
 
 	mod:update_history_profile_snapshots(main_dt)
@@ -57,14 +58,14 @@ function mod.update(main_dt)
 end
 
 function mod.on_setting_changed(setting_id)
-	if setting_id == "dev_mode" then
+	if setting_id == "dev_mode" or setting_id == "limit_stored_history" then
 		mod.update_option(setting_id)
 	elseif setting_id == "tactical_overview" then
 		mod.tactical_overview = mod:get("tactical_overview")
 	elseif setting_id == "ammo_efficiency" then
 		mod:refresh_ammo_scores()
-	elseif setting_id == "split_damage_dealt" then
-		mod.include_overkill_damage = mod:get("split_damage_dealt") == true
+	elseif setting_id == "overkill_damage_mode" then
+		mod.overkill_damage_mode = tonumber(mod:get("overkill_damage_mode")) or 2
 	elseif setting_id == "player_name_display" and mod.refresh_scoreboard_name_display then
 		mod:refresh_scoreboard_name_display()
 	end

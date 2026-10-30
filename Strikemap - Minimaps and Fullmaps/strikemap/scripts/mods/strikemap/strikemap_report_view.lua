@@ -51,12 +51,16 @@ local DIFF_RGB = {
 	{ 255, 96, 84 },
 }
 
+-- Fallbacks; the game's own class names (loc_class_<arch>_name) win when
+-- they resolve, so new classes and every language label themselves.
 local ARCH_LABEL = {
 	veteran = "VETERAN",
 	zealot = "ZEALOT",
 	psyker = "PSYKER",
 	ogryn = "OGRYN",
 	adamant = "ARBITES",
+	broker = "HIVE SCUM",
+	cryptic = "CRYPTIC",
 }
 
 local ICON_POOL = 200
@@ -373,12 +377,33 @@ local function diff_label(difficulty)
 	return nil, nil
 end
 
+local _arch_labels = {}
+
 local function arch_label(arch)
 	if type(arch) ~= "string" or arch == "" then
 		return nil
 	end
 
-	return ARCH_LABEL[arch] or arch:upper()
+	local cached = _arch_labels[arch]
+
+	if cached then
+		return cached
+	end
+
+	local key = "loc_class_" .. arch .. "_name"
+	local ok, text = pcall(function()
+		return Localize(key)
+	end)
+
+	if ok and type(text) == "string" and text ~= "" and text ~= key and not text:find("^<") then
+		cached = text:upper()
+	else
+		cached = ARCH_LABEL[arch] or arch:upper()
+	end
+
+	_arch_labels[arch] = cached
+
+	return cached
 end
 
 local function parse_flat(str)
@@ -1496,9 +1521,9 @@ function View:_render(ui_renderer, render_settings, t)
 
 	self._layer_now = rv.layer
 
-	self:_text_at("++ MISSION DEBRIEF ++", M + 4, M + 10, 520, 28, 22, { 216, 236, 228 }, 244 * am, layer0 + 60, "left")
-	self:_text_at("MOURNINGSTAR TACTICAL ARCHIVE // COGITATOR RECALL", M + 6, M + 33, 620, 14, 10,
-		{ 136, 178, 170 }, 182 * am, layer0 + 60, "left")
+	self:_text_at("MISSION DEBRIEF", M + 4, M + 10, 520, 28, 22, { 216, 236, 228 }, 244 * am, layer0 + 60, "left")
+	self:_text_at(string.format("%d SAVED %s  ·  PICK ONE TO REPLAY IT", #runs, #runs == 1 and "RUN" or "RUNS"),
+		M + 6, M + 33, 620, 14, 10, { 136, 178, 170 }, 182 * am, layer0 + 60, "left")
 	draw_rect(gui, scale, M, M + 44, sw - 2 * M, 1.25, layer0 + 40, Color(120 * am, 140, 196, 184))
 
 	-- top-right controls
@@ -1508,7 +1533,7 @@ function View:_render(ui_renderer, render_settings, t)
 	self:_button(gui, scale, am, layer0 + 40, x, top_y, 92, 28, "CLOSE", { action = "close" })
 	x = x - 8 - 92
 
-	for _, ol in ipairs({ { "KILLZONES", "kills" }, { "PRESENCE", "time" }, { "ROUTES", "path" } }) do
+	for _, ol in ipairs({ { "KILLS", "kills" }, { "TIME SPENT", "time" }, { "ROUTES", "path" } }) do
 		self:_button(gui, scale, am, layer0 + 40, x, top_y, 88, 28, ol[1], { action = "layer", arg = ol[2] },
 			rv.layer == ol[2])
 		x = x - 6 - 88
@@ -1573,7 +1598,7 @@ function View:_draw_run_list(gui, s, am, layer0, rv, runs)
 			-- delete control on the selected run: first click arms, second
 			-- deletes. Same chrome as _button, tinted for a destructive action.
 			local armed = self._confirm_delete == r.id
-			local bw, bh = armed and 60 or 46, 20
+			local bw, bh = armed and 72 or 60, 20
 			local bx, by = lx + LIST_W - bw - 10, ry + 8
 			local bhover = inside(self._cursor[1], self._cursor[2], { x = bx, y = by, w = bw, h = bh })
 			local ba = armed and 215 or (bhover and 200 or 135)
@@ -1582,14 +1607,14 @@ function View:_draw_run_list(gui, s, am, layer0, rv, runs)
 				Color(ba * am, armed and 92 or 38, armed and 24 or 18, armed and 22 or 16))
 			draw_rect_outline(gui, s, bx, by, bw, bh, 1.25, layer0 + 22,
 				Color((armed or bhover) and 230 * am or 160 * am, 222, 130, 118))
-			self:_text_at(armed and "SURE?" or "DEL", bx + bw * 0.5, by + bh * 0.5, bw - 6, 18, 12,
+			self:_text_at(armed and "DELETE?" or "DELETE", bx + bw * 0.5, by + bh * 0.5, bw - 6, 18, 12,
 				armed and { 255, 210, 200 } or { 226, 170, 160 }, 240 * am, layer0 + 23)
 
 			self._buttons[#self._buttons + 1] = { x = bx, y = by, w = bw, h = bh, action = "delete", id = r.id }
 
 			-- Favorite toggle: protected reports are exempt from automatic
 			-- retention pruning but can still be deleted manually.
-			local fw, fh = r.favorite and 48 or 38, 20
+			local fw, fh = r.favorite and 58 or 38, 20
 			local fx, fy = bx - fw - 6, by
 			local fhover = inside(self._cursor[1], self._cursor[2], { x = fx, y = fy, w = fw, h = fh })
 			local fa = r.favorite and 215 or (fhover and 190 or 125)
@@ -1598,7 +1623,8 @@ function View:_draw_run_list(gui, s, am, layer0, rv, runs)
 				Color(fa * am, r.favorite and 82 or 30, r.favorite and 66 or 28, 14))
 			draw_rect_outline(gui, s, fx, fy, fw, fh, 1.25, layer0 + 22,
 				Color((r.favorite or fhover) and 230 * am or 145 * am, 238, 202, 112))
-			self:_text_at(r.favorite and "FAVED" or "FAV", fx + fw * 0.5, fy + fh * 0.5, fw - 4, 18, 11,
+			-- Pinned runs are never pruned by the 60-run limit.
+			self:_text_at(r.favorite and "PINNED" or "PIN", fx + fw * 0.5, fy + fh * 0.5, fw - 4, 18, 11,
 				r.favorite and { 255, 230, 150 } or { 212, 194, 138 }, 240 * am, layer0 + 23)
 
 			self._buttons[#self._buttons + 1] = { x = fx, y = fy, w = fw, h = fh, action = "favorite", id = r.id }

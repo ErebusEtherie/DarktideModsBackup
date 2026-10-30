@@ -1,7 +1,11 @@
 
 local mod = get_mod("hud_studio")
 
-local important, lines, rt = mod.dl.loc_helpers.important, mod.dl.loc_helpers.lines, mod.dl.str.rich_text
+local dl = mod.dl
+local ic = dl.icons.icons
+local warning = dl.loc_helpers.warning
+
+local important, lines, rt = dl.loc_helpers.important, dl.loc_helpers.lines, dl.str.rich_text
 
 return {
 
@@ -47,6 +51,24 @@ return {
 	clip_center = {
 		en = "Keep center",
 	},
+	clip_center_x = {
+		en = "Keep horizontal center",
+	},
+	clip_center_y = {
+		en = "Keep vertical center",
+	},
+	clip_top_center = {
+		en = "Keep top-center",
+	},
+	clip_bottom_center = {
+		en = "Keep bottom-center",
+	},
+	clip_left_center = {
+		en = "Keep left-center",
+	},
+	clip_right_center = {
+		en = "Keep right-center",
+	},
 	clip_inset = {
 		en = "Trim border",
 	},
@@ -74,30 +96,36 @@ return {
 	shape_curved = {
 		en = "Curved",
 	},
+	shape_ring = {
+		en = "Ring",
+	},
 
-	panel_block_edit_script = {
-		en = "Edit Block Script ",
+	form_tab_properties = {
+		en = " Properties",
+	},
+	form_tab_details = {
+		en = ic.aquila .. " Details",
+	},
+	form_tab_variables = {
+		en = ic.usb .. " Variables",
+	},
+	form_tab_performance = {
+		en = "Rate: %s",
+	},
+	form_tab_performance_auto = {
+		en = "Auto Rate: %s",
+	},
+	rate_cap_hz_auto = {
+		en = "",
+	},
+	rate_cap_hz = {
+		en = "%shz",
 	},
 	panel_node_edit_style_script = {
-		en = "Edit Style Script ",
+		en = "Style Script ",
 	},
 	panel_node_edit_style_script_error = {
-		en = "Edit Style Script [ERROR] ",
-	},
-	panel_block_edit_script_tooltip = {
-		en = "Edit this block's script",
-	},
-	panel_block_edit_script_error = {
-		en = "Edit Block Script [ERROR] ",
-	},
-	panel_block_save_library = {
-		en = "Save Block ",
-	},
-	panel_block_save_library_tooltip = {
-		en = "Save this block to your personal library",
-	},
-	panel_block_save_library_saved = {
-		en = "Save Block (Saved) ",
+		en = "Style Script [ERROR] ",
 	},
 
 	editor_compact_properties_panel = {
@@ -105,6 +133,12 @@ return {
 	},
 	editor_compact_properties_panel_description = {
 		en = "ON: Labels sit on top of form controls\nOFF: Labels sit on the left of form controls",
+	},
+	editor_compact_rows = {
+		en = "Compact Rows",
+	},
+	editor_compact_rows_description = {
+		en = "Shorter rows in the Blocks panel, fitting more of the tree on screen.",
 	},
 
 	curved_top_left = {
@@ -156,26 +190,30 @@ return {
 	semicircle_right_reversed = {
 		en = "Semicircle Right (Reversed Fill)",
 	},
-	add_folder_tooltip = {
-		en = "Add Folder",
+
+	ring_right = {
+		en = "Right",
 	},
-	add_block_tooltip = {
-		en = "Add Block",
+	ring_left = {
+		en = "Left",
 	},
-	copy_selection_tooltip = {
-		en = "Duplicate the selected block or node",
+	ring_top = {
+		en = "Top",
 	},
-	delete_selection_tooltip = {
-		en = "Delete the selected block or node",
+	ring_bottom = {
+		en = "Bottom",
 	},
-	add_text_tooltip = {
-		en = "Add Text",
+	ring_right_reversed = {
+		en = "Right (Reversed Fill)",
 	},
-	add_progress_bar_tooltip = {
-		en = "Add Progress Bar",
+	ring_left_reversed = {
+		en = "Left (Reversed Fill)",
 	},
-	add_rect_tooltip = {
-		en = "Add Rectangle/Texture",
+	ring_top_reversed = {
+		en = "Top (Reversed Fill)",
+	},
+	ring_bottom_reversed = {
+		en = "Bottom (Reversed Fill)",
 	},
 	block_file_path = {
 		en = "Block location: %%appdata%%/Fatshark/Darktide/hud_studio/blocks/[block_id]",
@@ -191,14 +229,201 @@ return {
 		en = "No code bindings yet.",
 	},
 
-	ide_docs_open = {
-		en = "View documentation",
+	ide_workspace_mine = {
+		en = "My Workspace",
+	},
+	ide_workspace_no_scripts = {
+		en = "No scripts in this workspace",
+	},
+
+	ide_function_add = {
+		en = "Add Function",
+	},
+	ide_function_add_description = {
+		en = "A function every block in this workspace can call as workspace.<name>(...)",
+	},
+
+	field_label_function_name = {
+		en = "Name",
+	},
+	function_form_name_help = {
+		en = "Lowercase letters, digits and _",
+	},
+	function_form_name_invalid = {
+		en = "Lowercase letters, digits and single _ between them; no leading digit",
+	},
+	function_form_name_taken = {
+		en = "This workspace already has a function by that name",
+	},
+
+	function_form_name_ok = {
+		en = "workspace.%s(...) in %s",
+	},
+	function_form_create_button = {
+		en = "Add Function",
+	},
+
+	function_form_name_fixed = {
+		en = "Name fixed: %s",
+	},
+	function_form_name_free = {
+		en = "Renamable until something calls it or it is exported",
+	},
+
+	function_form_held_called = {
+		en = "remove from all call sites first",
+	},
+	function_form_held_exported = {
+		en = "function exported to mod",
+	},
+
+	function_form_call_sites = {
+		en = "Call sites",
+	},
+	function_form_call_sites_none = {
+		en = "Nothing calls it",
+	},
+	call_sites_group = {
+		en = "Group",
+	},
+	call_sites_block = {
+		en = "Block",
+	},
+	call_sites_node = {
+		en = "Node",
+	},
+	call_sites_field = {
+		en = "Field",
+	},
+	call_sites_location = {
+		en = "Location",
+	},
+	call_sites_canvas = {
+		en = "Canvas",
+	},
+	call_sites_trash = {
+		en = "Trash",
+	},
+	call_sites_library = {
+		en = "Library",
+	},
+	field_label_function_delete = {
+		en = "Delete",
+	},
+	function_form_delete = {
+		en = "Delete Function",
+	},
+	function_form_delete_help = {
+		en = "Removes it from this workspace; Ctrl+Z brings it back",
+	},
+
+	function_carry_conflict = {
+		en = "workspace.%s is different in %s: nothing was moved",
+	},
+
+	function_carry_export_file = {
+		en = "another of the exported blocks' workspaces",
+	},
+
+	function_form_delete_refused = {
+		en = "Cannot delete: %s",
+	},
+
+	field_label_function_param = {
+		en = "Parameter %d",
+	},
+	field_label_function_return = {
+		en = "Return %d",
+	},
+	function_form_param_help = {
+		en = "name  type  description",
+	},
+	function_form_return_help = {
+		en = "type  description",
+	},
+	field_label_function_shared = {
+		en = "Shared",
+	},
+	field_label_function_rate = {
+		en = "Rate",
+	},
+	field_label_function_rate_hz = {
+		en = "Custom Rate",
+	},
+
+	function_form_rate_data = {
+		en = "Data Rate (%s)",
+	},
+	function_form_rate_animation = {
+		en = "Animation Rate (%s)",
+	},
+	function_form_rate_frame = {
+		en = "Every Frame",
+	},
+	function_form_rate_custom = {
+		en = "Custom",
+	},
+	function_form_shared_help = {
+		en = "Off: each calling block runs its own copy",
+	},
+	function_form_shared_on = {
+		en = "One copy for every caller; same arguments share one result per update",
+	},
+
+	function_form_param_invalid = {
+		en = "'%s' is not a parameter name",
+	},
+	function_form_param_twice = {
+		en = "Two parameters named '%s'",
+	},
+	function_form_vararg_last = {
+		en = "... has to be the last parameter",
+	},
+	ide_explorer_header = {
+		en = "EXPLORER",
+	},
+	ide_tab_problems = {
+		en = "Problems",
+	},
+	ide_tab_scope = {
+		en = "Scope",
+	},
+	ide_tab_globals = {
+		en = "Globals",
+	},
+	ide_tab_types = {
+		en = "Types",
+	},
+	ide_tab_vibe_code = {
+		en = "Vibe Code",
+	},
+
+	ide_tab_placeholder = {
+		en = "Coming soon.",
+	},
+	ide_problems_empty = {
+		en = "No broken scripts.",
+	},
+	ide_table_name = {
+		en = "Name",
+	},
+	ide_table_description = {
+		en = "Description",
+	},
+	ide_table_type = {
+		en = "Type",
+	},
+	ide_table_combination = {
+		en = "Combination",
 	},
 	ide_block_script_declare = {
-		en = "-- Do shared block-wide work here & store results in `state`",
+		en = "-- Do shared work here & write results to `state`; nodes read it back as `block.state`",
 	},
 	ide_block_script_return = {
-		en = "-- Nodes read what you stored as block.state.<your_key>",
+		en = "",
+	},
+	ide_block_script = {
+		en = "Block Script",
 	},
 	ide_prose_style = {
 		en = "Modify this node's style table in one pass. Return only the keys you want to override.",
@@ -207,13 +432,14 @@ return {
 		en = "Control this element's visibility with a code hook.",
 	},
 	ide_prose_script = {
-		en = "Runs per-frame, before its nodes. ",
+		en = "Runs once every %shz, before its nodes. Time things with t and dt, not update counts. ",
 	},
-	ide_return_block = {
-		en = "",
-	},
+
 	ide_return_text = {
 		en = "numbers are formatted by the `decimals` field",
+	},
+	ide_return_bar_color = {
+		en = "{ a, r, g, b } 0..255, or a list of them: one per cell, in fill order",
 	},
 	ide_return_current = {
 		en = "the `current` value, tested against `max`",
@@ -221,11 +447,8 @@ return {
 	ide_return_max = {
 		en = "the `max` value, which `current` tests against",
 	},
-	ide_reset_button_text = {
-		en = "RESET CHANGES",
-	},
-	ide_reset_button_tooltip = {
-		en = "Restore the script to what it was when this editor was opened",
+	ide_hotkeys_button_text = {
+		en = "Hotkeys",
 	},
 
 	ide_prose_threshold = {
@@ -243,18 +466,14 @@ return {
 	ide_prose_value = {
 		en = "Compute the value bound to ",
 	},
-
-	ide_end_fluff = {
-		en = "To commit your changes, you must click away from the editor. To undo once committed, you must do so without the editor having focus.",
-	},
 	ide_end_warning = {
-		en = "You CAN and WILL break this mod and others if you write to anything but the return value and state.",
+		en = "Write ONLY to: state, block.state, and local variables",
 	},
 	quick_conditions = {
-		en = "Add Quick Conditions ",
+		en = "Quick Conditions ",
 	},
-	quick_conditions_tooltip = {
-		en = "Choose from a few convenience visibility conditions",
+	add_filter = {
+		en = "Add Filter ",
 	},
 	quick_condition_shown = {
 		en = " %s",
@@ -263,7 +482,7 @@ return {
 		en = "Gamemodes",
 	},
 	classes = {
-		en = "(Your) Class",
+		en = "Classes",
 	},
 	static = {
 		en = "Static",
@@ -275,77 +494,92 @@ return {
 		en = "Rows",
 	},
 	columns = {
-		en = "Columns",
+		en = "Cols",
 	},
 
 	visibility_option_alive = {
-		en = "Alive",
+		en = ic.person .. " ALIVE",
+	},
+	visibility_option_in_play = {
+		en = ic.person .. " IN PLAY",
+	},
+	visibility_option_hogtied = {
+		en = ic.padlock_closed .. " HOGTIED",
 	},
 	visibility_option_dead = {
-		en = "Dead",
+		en = ic.skull_simple .. " DEAD",
 	},
 	visibility_option_in_party = {
-		en = "In Party",
+		en = ic.in_party .. " IN PARTY",
 	},
 	visibility_option_spectating = {
-		en = "Is Spectating",
-	},
-	visibility_eye_tooltip_hide_block = {
-		en = "Hide Block",
-	},
-	visibility_eye_tooltip_hide_node = {
-		en = "Hide Node",
-	},
-	visibility_eye_tooltip_show_block = {
-		en = "Show Block",
-	},
-	visibility_eye_tooltip_show_node = {
-		en = "Show Node",
+		en = ic.voice_bars_circle .. " SPECTATING",
 	},
 	visibility_eye_force_hidden = {
-		en = "[FORCE-HIDDEN]",
-	},
-	visibility_eye_force_shown = {
-		en = "[FORCE-SHOWN]",
-	},
-	visibility_eye_dynamic_mode = {
-		en = "Visibility controlled dynamically",
-	},
-
-	visibility_eye_script_error = {
-		en = "Script error: ",
+		en = "[FORCED-HIDDEN] ",
 	},
 
 	class_veteran = {
-		en = "Veteran",
+		en = "VET",
 	},
 	class_psyker = {
-		en = "Psyker",
+		en = "PSY",
 	},
 	class_zealot = {
-		en = "Zealot",
+		en = "ZLT",
 	},
-	class_vet = {
-		en = "Veteran",
+	class_ogryn = {
+		en = "OGR",
 	},
 	class_arbites = {
-		en = "Arbites",
+		en = "ARB",
 	},
 	class_hive_scum = {
-		en = "Hive Scum",
+		en = "HIV",
 	},
 	class_skitarii = {
-		en = "Skitarii",
+		en = "SKT",
 	},
 
 	gamemode_mission = {
-		en = "Mission",
+		en = "MISSION",
 	},
 	gamemode_hub = {
-		en = "Mourningstar",
+		en = "HUB",
 	},
 	gamemode_practice = {
-		en = "Meat Grinder",
+		en = "TRAINING",
+	},
+
+	class_veteran_full = {
+		en = "Veteran",
+	},
+	class_psyker_full = {
+		en = "Psyker",
+	},
+	class_zealot_full = {
+		en = "Zealot",
+	},
+	class_ogryn_full = {
+		en = "Ogryn",
+	},
+	class_arbites_full = {
+		en = "Arbitrator",
+	},
+	class_hive_scum_full = {
+		en = "Hive Scum",
+	},
+	class_skitarii_full = {
+		en = "Skitarii",
+	},
+	gamemode_mission_full = {
+		en = "Missions",
+	},
+	gamemode_hub_full = {
+		en = "the Mourningstar hub",
+	},
+	gamemode_practice_full = {
+		en = "the Meat Grinder",
 	},
 
 	player_1 = {
@@ -382,6 +616,43 @@ return {
 	data_source_player_spectated = {
 		en = "Spectated Player",
 	},
+	data_source_effects = {
+		en = "Effects (You)",
+	},
+	data_source_keys = {
+		en = "Keypress",
+	},
+
+	keys = {
+		en = "Keypress",
+	},
+	data_source_actions = {
+		en = "Action",
+	},
+
+	actions = {
+		en = "Action",
+	},
+	data_source_subtitles = {
+		en = "Subtitles",
+	},
+
+	data_source_signals_player_1 = {
+		en = "Player 1",
+	},
+
+	data_category_player = {
+		en = "Player",
+	},
+	data_category_world = {
+		en = "World",
+	},
+	data_category_controls = {
+		en = "Controls",
+	},
+	data_category_signals = {
+		en = "Signals",
+	},
 
 	field_mode_conditions = {
 		en = "Conditions",
@@ -392,12 +663,193 @@ return {
 	field_mode_code = {
 		en = "Code",
 	},
+	field_mode_cases = {
+		en = "Cases",
+	},
+	field_mode_variable = {
+		en = "Variable",
+	},
+	field_label_variable = {
+		en = "Variable",
+	},
+	field_label_variable_alpha = {
+		en = "Opacity",
+	},
+	field_variable_missing = {
+		en = "%s [MISSING!]",
+	},
+	variable_add = {
+		en = "+ Add Variable",
+	},
+	variable_case_add = {
+		en = "+ Add Case",
+	},
+	variable_note = {
+		en = "Named values any field can read using Variable mode.",
+	},
+	group_variable_note = {
+		en = "Shared by every block in this group: [G] in Variable pickers, group_vars in code.",
+	},
+	group_variables_left_behind = {
+		en = "Reads %d group variable(s) it no longer has: those fields use their own values.",
+	},
+	variable_warning = {
+		en = warning("Variables are difficult to untangle once used in multiple fields"),
+	},
+	variable_winner_legend = {
+		en = "current winner",
+	},
+	variable_copy = {
+		en = "COPY",
+	},
+	variable_paste = {
+		en = "PASTE",
+	},
+	variable_copied = {
+		en = "Copied %s variable(s)",
+	},
+	variable_name = {
+		en = "Name",
+	},
+	variable_type = {
+		en = "Type",
+	},
+	variable_id = {
+		en = "ID",
+	},
+	variable_mode = {
+		en = "Mode",
+	},
+	variable_default = {
+		en = "Default",
+	},
+	variable_case = {
+		en = "Case",
+	},
+	variable_case_value = {
+		en = "Value",
+	},
+	variable_preview = {
+		en = "Preview",
+	},
+	variable_type_number = {
+		en = "Number",
+	},
+	variable_type_text = {
+		en = "Text",
+	},
+	variable_type_bool = {
+		en = "Boolean",
+	},
+	variable_type_color = {
+		en = "Colour",
+	},
+	variable_type_material = {
+		en = "Material",
+	},
+	variable_type_enum = {
+		en = "Choice",
+	},
+	variable_options = {
+		en = "Options",
+	},
+	variable_exposed = {
+		en = "User-editable",
+	},
+	variable_exposed_none = {
+		en = "None",
+	},
+	variable_exposed_count = {
+		en = "%s variable(s)",
+	},
+	variable_value_true = {
+		en = "true",
+	},
+	variable_value_false = {
+		en = "false",
+	},
 	field_mode_fixed = {
 		en = "Static",
 	},
 
+	field_mode_image = {
+		en = "Image",
+	},
+
+	field_mode_font = {
+		en = "Custom",
+	},
+
+	font_files_none = {
+		en = "No .slug fonts in this folder",
+	},
+
+	field_mode_screen = {
+		en = "Screen",
+	},
+
+	image_files_loading = {
+		en = "Reading folder...",
+	},
+	image_files_none = {
+		en = "No images in this folder",
+	},
+	image_simple_assets_missing = {
+		en = "SimpleAssets is not enabled",
+	},
+	image_file_missing = {
+		en = "%s  (missing)",
+	},
+
 	field_mode_data_source = {
 		en = "Data Source",
+	},
+
+	field_mode_controls = {
+		en = "Controls",
+	},
+	field_mode_sound = {
+		en = "Game Sound",
+	},
+	event_match_exact = {
+		en = "Is",
+	},
+	event_match_start = {
+		en = "Starts With",
+	},
+	event_match_end = {
+		en = "Ends With",
+	},
+	event_match_contains = {
+		en = "Contains",
+	},
+	event_match_pattern = {
+		en = "Pattern",
+	},
+	event_run_hidden_on = {
+		en = "Even when hidden",
+	},
+	event_run_hidden_off = {
+		en = "Only when visible",
+	},
+	field_label_event_mute = {
+		en = "Mute",
+	},
+	field_label_event_only_when = {
+		en = "...and...",
+	},
+	field_label_event_stop = {
+		en = "...until",
+	},
+	field_label_event_wait = {
+		en = "Delay",
+	},
+	field_label_event_every = {
+		en = "Repeat Every",
+	},
+
+	field_mode_signals = {
+		en = "Signals",
 	},
 	field_mode_thresholds = {
 		en = "Thresholds",
@@ -407,9 +859,6 @@ return {
 		en = "Localized",
 	},
 
-	lib_open_tooltip = {
-		en = "Open Library",
-	},
 	lib_save_form_save = {
 		en = "Save to Library",
 	},
@@ -423,82 +872,86 @@ return {
 		en = "Overwrite %s?",
 	},
 	lib_save_form_save_folder = {
-		en = "Save Folder to Library",
+		en = "Save Group to Library",
 	},
 
-	section_export_to_mod = {
-		en = "Export to Mod",
+	field_hint_max = {
+		en = "[Max %d]",
 	},
-	field_label_label = {
-		en = "Label  [Max %d]",
+	field_hint_up_to = {
+		en = "[Up to %d]",
+	},
+	field_label_block_name = {
+		en = "Block Name",
+	},
+	field_label_library_name = {
+		en = "Library Name",
 	},
 	field_label_summary = {
-		en = "Summary  [Max %d]",
+		en = "Summary",
 	},
 	field_label_mod_version = {
 		en = "Version",
 	},
 	field_label_requires = {
-		en = "Dependency Mods [Up to %d]",
+		en = "Dependencies",
 	},
 	field_label_tags = {
-		en = "Tags [Up to %d]",
+		en = "Tags",
 	},
-	field_label_mod_name = {
-		en = "Mod Name",
+	field_label_save_to = {
+		en = "Save To",
+	},
+	lib_workspace_mine = {
+		en = "My workspace",
 	},
 	field_label_screen_anchor = {
 		en = "Screen Anchor",
 	},
 
-	field_help_label = {
+	field_help_block_name = {
+		en = "What the block is called in the Blocks panel.",
+	},
+	field_help_group_name = {
+		en = "What the group is called in the Blocks panel and the Block Library.",
+	},
+	field_help_library_name = {
 		en = "The block's title and button label in the Block Library.",
 	},
 	field_help_summary = {
 		en = "Describe the purpose or appearance. Shown in the Block Library's details pane.",
 	},
-	field_help_mod_version = {
-		en = "Users are only offered an update if your version is higher than their installed.",
-	},
-	field_help_requires = {
-		en = "Dependency mods, comma separated. e.g. true_level,hud_studio",
-	},
 	field_help_tags = {
-		en = "Library categories to file this block under. Separate with commas, e.g. health,ammo",
+		en = warning("A mod workspace holds up to %d tags."),
 	},
 
-	field_help_tags_library = {
-		en = "Filter the Block Library by these. Separate with commas, e.g. health,ammo",
+	tags_pick_empty = {
+		en = "Type to search or create tags",
 	},
-	field_help_mod_name = {
-		en = "The folder name of the mod to export into, e.g. my_mod.",
+	tags_create = {
+		en = 'Create "%s"',
 	},
-
-	field_help_screen_anchor = {
-		en = "Which part of the screen this block belongs to, so it lands there for users on other aspect ratios (ultrawide, 4:3). Worked out from where you put it when you save; only override it if the guess is wrong.",
+	tags_full_record = {
+		en = "Full: up to %d tags each",
 	},
-	export_form_missing_mod = {
-		en = "Mod Name Required",
+	tags_full_workspace = {
+		en = "Workspace full: %d tags",
 	},
-	export_form_export = {
-		en = "Export to %s",
-	},
-	export_form_no_such_mod = {
-		en = "No Mod '%s'",
-	},
-
-	export_form_note_no_mod = {
-		en = "Enter a mod name to see where this block will be written.",
-	},
-	export_form_note_missing_mod = {
-		en = "No mod '%s' in the mods folder.",
+	export_form_cleanup = {
+		en = "Wipe Inactive Bindings",
 	},
 
 	f_form_title = {
-		en = "Folder",
+		en = "Group",
+	},
+	f_form_coming_soon = {
+		en = "Coming soon!",
 	},
 	f_form_trash_title = {
 		en = "Deleted Items",
+	},
+	f_form_mod_group_note = {
+		en = "This group was shipped by a mod. Its blocks stay in it; hide the ones you don't want.",
 	},
 	f_form_trash_note = {
 
@@ -521,14 +974,14 @@ return {
 	ide_contains_errors = {
 		en = "(Contains Errors)",
 	},
-	ide_docs_max_depth_notification = {
-		en = "Max Depth Reached [%s]",
+	ide_save_notification = {
+		en = "Running script",
 	},
 	script_edit = {
 		en = "Edit Script…",
 	},
 	script_add = {
-		en = "Add Script…",
+		en = "Add Function…",
 	},
 
 	field_label_visible = {
@@ -540,9 +993,7 @@ return {
 	field_label_field = {
 		en = "Field",
 	},
-	text_inputsearch_hint = {
-		en = " Search...",
-	},
+
 	field_label_to = {
 		en = "To",
 	},
@@ -558,6 +1009,9 @@ return {
 	field_label_amount = {
 		en = "Amount",
 	},
+	field_label_amount_y = {
+		en = "Vertical",
+	},
 	field_label_loc_id = {
 		en = "Localization ID",
 	},
@@ -571,11 +1025,138 @@ return {
 	field_label_decimals = {
 		en = "Decimals",
 	},
+	field_label_timing = {
+		en = ic.stopwatch .. " Timing",
+	},
+
+	section_events = {
+		en = ic.envelope .. " Events",
+	},
+	event_add = {
+		en = "+ Add Event",
+	},
+	event_sound_logger = {
+		en = "WWISE LOGGER",
+	},
+
+	event_sound_logger_empty = {
+		en = "Listening for game sounds...",
+	},
+
+	event_summary = {
+		en = "%s: %s",
+	},
+
+	event_summary_more = {
+		en = "%s  (+%d)",
+	},
+	event_action_add = {
+		en = "+ Add Action",
+	},
+	event_action_silence = {
+		en = "Silence Game Sound",
+	},
+	field_label_event_pattern = {
+		en = "",
+	},
+	field_label_event_when = {
+		en = "When...",
+	},
+	field_label_event_edge = {
+		en = "",
+	},
+	event_edge_true = {
+		en = "Becomes True",
+	},
+	event_edge_false = {
+		en = "Becomes False",
+	},
+	event_edge_changes = {
+		en = "Changes",
+	},
+	event_edge_while = {
+		en = "Is True",
+	},
+	field_label_event_loop = {
+		en = "Loop",
+	},
+	event_loop_gapless = {
+		en = "Gapless",
+	},
+	event_loop_retrigger = {
+		en = "Retrigger",
+	},
+	event_loop_custom = {
+		en = "Custom",
+	},
+	event_loop_off = {
+		en = "Off",
+	},
+	field_label_event_fade_out = {
+		en = "Fade Out",
+	},
+	field_label_event_linger = {
+		en = "Linger",
+	},
+	event_action_audio = {
+		en = "Play Audio File",
+	},
+	event_action_random = {
+		en = "Play Random Audio File",
+	},
+	field_label_event_subfolder = {
+		en = "",
+	},
+	event_folder_top = {
+		en = "(top folder)",
+	},
+	event_folder_count = {
+		en = "%s  (%d)",
+	},
+	event_action_wwise = {
+		en = "Play Game Sound",
+	},
+	field_label_event_volume = {
+		en = "Volume %%",
+	},
+	field_label_event_volume_value = {
+		en = "",
+	},
+	field_label_event_file = {
+		en = "",
+	},
+	field_label_event_sound = {
+		en = "",
+	},
+	event_sound_placeholder = {
+		en = "e.g. wwise/events/weapon/...",
+	},
+	field_label_event_delay = {
+		en = "...and holds for",
+	},
+	field_label_event_cooldown = {
+		en = "Cooldown",
+	},
+	event_files_none = {
+		en = "No audio files in this folder",
+	},
+	event_simple_audio_missing = {
+		en = "SimpleAudio is not enabled",
+	},
+	event_simple_audio_note = {
+		en = "Sound actions play through the SimpleAudio mod, which is not installed or is switched off. Nothing will sound until it is enabled.",
+	},
 	field_label_fade_in = {
 		en = "Fade In",
 	},
 	field_label_fade_out = {
 		en = "Fade Out",
+	},
+	field_label_linger = {
+		en = "Linger",
+	},
+	field_label_delay = {
+		en = "Delay",
 	},
 	field_label_easing = {
 		en = "Easing",
@@ -586,18 +1167,23 @@ return {
 	field_label_threshold_mode = {
 		en = "Threshold Mode",
 	},
-
-	color_picker_open_tooltip = {
-		en = "Open Color Picker",
+	behaviour_step = {
+		en = "Step",
 	},
-	color_picker_copy_tooltip = {
-		en = "Copy { A, R, G, B }",
+	behaviour_gradient = {
+		en = "Gradient",
 	},
-	color_picker_paste_tooltip = {
-		en = "Paste { A, R, G, B }",
+	behaviour_smooth = {
+		en = "Smooth",
 	},
-	thresholds_open_tooltip = {
-		en = "Edit Color-by-threshold",
+	td_bands_label = {
+		en = "Bands",
+	},
+	td_preview_start = {
+		en = "Preview",
+	},
+	td_preview_stop = {
+		en = "Stop",
 	},
 
 	field_label_color = {
@@ -608,6 +1194,18 @@ return {
 	},
 	field_label_outline_color = {
 		en = "Outline",
+	},
+	field_label_fill_shadow_color = {
+		en = "Fill shadow",
+	},
+	field_label_ghost_color = {
+		en = "Ghost trail",
+	},
+	field_label_ghost_speed = {
+		en = "Ghost speed",
+	},
+	field_label_ghost_delay = {
+		en = "Ghost delay",
 	},
 	field_label_size = {
 		en = "Size",
@@ -645,6 +1243,12 @@ return {
 	field_label_segment_gap = {
 		en = "Segment gap",
 	},
+	field_label_thickness = {
+		en = "Thickness",
+	},
+	field_label_outline_thickness = {
+		en = "Outline thickness",
+	},
 	field_label_orientation = {
 		en = "Orientation",
 	},
@@ -663,6 +1267,12 @@ return {
 	field_label_rotation = {
 		en = "Rotation",
 	},
+	field_label_opacity = {
+		en = "Opacity",
+	},
+	field_label_backing_color = {
+		en = "Backing color",
+	},
 	field_label_shadow = {
 		en = "Shadow",
 	},
@@ -672,23 +1282,50 @@ return {
 	field_label_full_color_range = {
 		en = "Full Color Range",
 	},
-
-	field_tooltip_full_color_range = {
-		en = "More than 15-30 segments can TANK your FPS!!",
+	field_label_fill_texture = {
+		en = "Fill texture",
+	},
+	field_label_fill_material = {
+		en = "Fill material",
+	},
+	field_label_bg_material = {
+		en = "Background material",
+	},
+	field_label_fill_fit = {
+		en = "Fill fit",
 	},
 
-	property_nothing_selected = {
-		en = "Nothing Selected",
+	fill_texture_square = {
+		en = "Square",
+	},
+	fill_texture_stripes_1 = {
+		en = "Stripes 1",
+	},
+	fill_texture_stripes_2 = {
+		en = "Stripes 2",
+	},
+	fill_texture_raster = {
+		en = "Raster",
+	},
+	fill_texture_smoke = {
+		en = "Smoke",
 	},
 
-	property_multiple_selected = {
-		en = "Multiple Items Selected",
+	fill_material_solid = {
+		en = "Solid",
 	},
-	section_mod_block = {
-		en = "Mod Block",
+	fill_fit_reveal = {
+		en = "Reveal",
 	},
-	section_blocks = {
-		en = "Blocks",
+	fill_fit_stretch = {
+		en = "Stretch",
+	},
+
+	section_title_owned = {
+		en = "%s %s",
+	},
+	section_owner_block = {
+		en = "Block",
 	},
 	section_script = {
 		en = "Script",
@@ -700,13 +1337,52 @@ return {
 		en = "Transitions",
 	},
 	section_tools = {
-		en = "Tools",
+		en = " Tools",
 	},
 	section_style = {
 		en = "Style",
 	},
+	section_customise = {
+		en = "Customise",
+	},
 	section_value = {
 		en = "Value",
+	},
+	section_performance_info = {
+		en = "Performance Info",
+	},
+	section_layout = {
+		en = "Layout",
+	},
+	section_mass_update = {
+		en = "Mass Update",
+	},
+	field_label_update_rate = {
+		en = "Update Rate",
+	},
+	update_rate_auto = {
+		en = "Automatic",
+	},
+	update_rate_auto_derived = {
+		en = "Automatic (%s)",
+	},
+	update_rate_frame = {
+		en = "Frame",
+	},
+	b_form_rate_cap = {
+		en = "Max Update Rate",
+	},
+	rate_cap_none = {
+		en = "As Authored",
+	},
+	tier_summary = {
+		en = "%d nodes: %d data, %d animation, %d every frame",
+	},
+	tier_frame_warning = {
+		en = "%d node(s) update every frame, whatever the rate settings. Max Update Rate caps them.",
+	},
+	lib_tier_line = {
+		en = "Rates: %d data, %d animation, %d every frame",
 	},
 
 	easing_linear = {
@@ -774,16 +1450,57 @@ return {
 	value_mode_action = {
 		en = "%s Mode ",
 	},
-	value_mode_tooltip = {
-		en = "Whether this node's value is one field or up to ten concatenated",
-	},
 
 	n_form_segment = {
 		en = "Segment %d",
 	},
 
-	texture_browser_open_tooltip = {
-		en = "Open Texture Browser…",
+	field_label_text_chain = {
+		en = "Text Chain",
+	},
+	text_chain_open = {
+		en = "Text Chain Editor",
+	},
+	text_chain_copy = {
+		en = "COPY",
+	},
+	text_chain_paste = {
+		en = "PASTE",
+	},
+	text_chain_copied = {
+		en = "Copied text chain",
+	},
+	text_chain_empty = {
+		en = "(empty)",
+	},
+
+	field_label_visible_if = {
+		en = "Visible if",
+	},
+
+	field_mode_always = {
+		en = "Always Visible",
+	},
+	field_label_prefix = {
+		en = "Prefix",
+	},
+	field_label_suffix = {
+		en = "Suffix",
+	},
+	field_label_separator = {
+		en = "Separator",
+	},
+	field_label_segment_size = {
+		en = "Size %%",
+	},
+	field_label_hide_zero = {
+		en = "Hide when zero",
+	},
+	segment_color_node = {
+		en = "Node Color",
+	},
+	segment_color_custom = {
+		en = "Custom",
 	},
 
 	b_form_scale = {
@@ -793,21 +1510,18 @@ return {
 		en = "Factor",
 	},
 	b_form_scale_anchor = {
-		en = "Scale Anchor",
-	},
-	b_form_scale_anchor_tooltip = {
-		en = "Origin: Preferred unless doing animation\n\nOthers cause node drag issues above/below 1 scale",
+		en = "Anchor",
 	},
 
 	anchor_auto = {
-		en = "Automatic",
+		en = "Auto",
 	},
 
 	anchor_auto_derived = {
-		en = "Automatic (%s)",
+		en = "%s",
 	},
 	anchor_origin = {
-		en = "Block Origin " .. rt("[Default]", { color = { 255, 151, 151, 151 } }),
+		en = "Origin",
 	},
 	anchor_top_left = {
 		en = "Top-left",
@@ -842,6 +1556,33 @@ return {
 	b_form_opacity_value = {
 		en = "Amount",
 	},
+	b_form_follow_camera = {
+		en = "Follow Camera",
+	},
+	b_form_follow_motion = {
+		en = "Follow Motion",
+	},
+	b_form_follow_motion_off = {
+		en = "Off",
+	},
+	b_form_follow_motion_motion = {
+		en = "Camera Sway",
+	},
+	b_form_follow_motion_crosshair = {
+		en = "Crosshair",
+	},
+	b_form_follow_camera_strength = {
+		en = "Camera Strength",
+	},
+	b_form_follow_camera_delay = {
+		en = "Camera Delay",
+	},
+	b_form_follow_intensity = {
+		en = "Intensity",
+	},
+	b_form_follow_user_note = {
+		en = "Always customisable by user",
+	},
 
 	b_form_rebind_label = {
 		en = "Rebind Source",
@@ -851,6 +1592,9 @@ return {
 	},
 	b_form_rebind_rewrite_code = {
 		en = "Rewrite Code Bodies",
+	},
+	b_form_rebind_rewrite_script = {
+		en = "Rewrite Block Script",
 	},
 	b_form_rebind_button_text = {
 		en = "Rebind",
@@ -865,14 +1609,8 @@ return {
 		en = "Nothing To Rebind",
 	},
 
-	b_form_mod_owner = {
-		en = "Mod",
-	},
-	b_form_mod_author = {
-		en = "Author",
-	},
-	b_form_mod_version = {
-		en = "Version",
+	b_form_mod_by = {
+		en = "%s by %s",
 	},
 	b_form_mod_owner_missing_label = {
 		en = "Status",
@@ -887,23 +1625,39 @@ return {
 		en = important("This block is switched off because a mod it requires is disabled or uninstalled."),
 	},
 	b_form_mod_note = {
-		en = important("Important: ")
-			.. "Duplicating mod blocks means you take ownership of errors and "
-			.. "won't be able to update without re-adding this block from the library",
+		en = lines(
+			important("Important: "),
+			"",
+			"Duplicating mod blocks means you:",
+			"- take ownership of errors",
+			"- won't be able to update without losing your changes"
+		),
 	},
 	b_form_mod_duplicate = {
 		en = "Duplicate To Edit",
+	},
+	b_form_mod_duplicate_group = {
+		en = "Duplicate Group To Edit",
 	},
 
 	b_form_rebind_warning = {
 		en = "Points every binding on this block to another player, including inactive bindings",
 	},
+	b_form_cleanup_label = {
+		en = "Inactive Bindings",
+	},
+	b_form_cleanup_button_text = {
+		en = "Clean Up %d",
+	},
+	b_form_cleanup_button_text_nothing = {
+		en = "Nothing To Clean Up",
+	},
+	b_form_cleanup_note = {
+		en = "Wipes every binding kept behind a field's current mode, e.g. a Data Source left under Code",
+	},
 
 	block_row_mod_chip_text = {
 		en = "[MOD]",
-	},
-	block_row_mod_chip_tooltip = {
-		en = "[READ ONLY] Duplicate it to edit",
 	},
 	block_row_mod_chip_owner = {
 		en = "From %s",
@@ -922,32 +1676,32 @@ return {
 	chip_deleted = {
 		en = "[DELETED]",
 	},
-	chip_deleted_tooltip = {
-		en = "Right-click to restore or delete permanently",
+	chip_info = {
+		en = "INFO",
+	},
+	chip_in_use = {
+		en = "IN USE",
+	},
+	chip_user_editable = {
+		en = "USER-EDITABLE",
+	},
+	chip_duplicate = {
+		en = ic.copy .. " DUPLICATE",
 	},
 
 	deleted_row_label = {
 		en = "Deleted Nodes (%s)",
 	},
 
-	block_row_hidden_chip_tooltip = {
-		en = "Hidden while in editor - change this in Mod Canvas or Top Toolbar",
-	},
 	canvas_row_title = {
 		en = "Mod Canvas",
 	},
 	canvas_title = {
 		en = "Canvas",
 	},
-	canvas_hide_hidden_tooltip = {
-		en = "Hide Hidden Blocks in Editor",
-	},
-	canvas_show_hidden_tooltip = {
-		en = "Show Hidden Blocks in Editor",
-	},
 
 	dt_canvas_title = {
-		en = "Darktide Canvas",
+		en = "Toggle Vanilla Elements",
 	},
 	toolbar_open_dt_canvas = {
 		en = "Toggle Vanilla Elements",
@@ -994,24 +1748,39 @@ return {
 	dt_canvas_move_buffs = {
 		en = "Move Buff Row",
 	},
+	dt_canvas_move_killfeed = {
+		en = "Move Kill Feed",
+	},
+	dt_canvas_move_objectives = {
+		en = "Move Objectives",
+	},
+	dt_canvas_move_objective_popup = {
+		en = "Move Objective Popup",
+	},
+	dt_canvas_move_chat = {
+		en = "Move Chat",
+	},
+	dt_canvas_subtitles = {
+		en = "Subtitles",
+	},
 
-	toolbar_expand_all_tooltip = {
-		en = "Expand All Blocks",
-	},
-	toolbar_collapse_all_tooltip = {
-		en = "Collapse All Blocks",
-	},
-	toolbar_open_code_editor_tooltip = {
-		en = "Open Code Editor",
-	},
-	toolbar_open_code_editor_errors_tooltip = {
-		en = "Open Code Editor — a script in this document has errors",
-	},
-	toolbar_open_code_editor_empty_tooltip = {
-		en = "Open Code Editor (no scripts in this document yet)",
-	},
-	toolbar_show_raw_row_names_tooltip = {
-		en = "Toggle row IDs/row labels",
+	dt_canvas_player_1_caption = { en = "Player 1" },
+	dt_canvas_player_2_caption = { en = "Player 2" },
+	dt_canvas_player_3_caption = { en = "Player 3" },
+	dt_canvas_player_4_caption = { en = "Player 4" },
+	dt_canvas_crosshair_caption = { en = "Crosshair Bars" },
+	dt_canvas_dodge_stamina_caption = { en = "Dodge / Stamina" },
+	dt_canvas_peril_caption = { en = "Peril" },
+	dt_canvas_subtitles_caption = { en = "Subtitles" },
+	dt_canvas_move_buffs_caption = { en = "Buffs" },
+	dt_canvas_move_killfeed_caption = { en = "Kill Feed" },
+	dt_canvas_move_objectives_caption = { en = "Objectives" },
+	dt_canvas_move_objective_popup_caption = { en = "Objective Popup" },
+	dt_canvas_move_chat_caption = { en = "Chat" },
+	dt_canvas_equipment_caption = { en = "Equipment" },
+	dt_canvas_ability_caption = { en = "Ability" },
+	dt_canvas_crosshair = {
+		en = "Crosshair Area (Charge and Counter Bars)",
 	},
 
 	panel_blocks_title = {
@@ -1032,21 +1801,62 @@ return {
 	panel_texture_browser_title = {
 		en = "Texture Browser",
 	},
+
 	panel_threshold_title = {
 		en = "Threshold Designer",
 	},
 	panel_condition_title = {
 		en = "Condition Builder",
 	},
-	panel_library_title_tooltip = {
-		en = "Block Library",
-	},
 	panel_library_title = {
 		en = "Block Library",
 	},
+	toolbar_library_label = {
+		en = "Library",
+	},
+	search_placeholder = {
+		en = "search",
+	},
+
+	dropdown_more_results = {
+		en = "+ %d more",
+	},
+	panel_help_title = {
+		en = "Help",
+	},
+	help_search_no_results = {
+		en = "No results",
+	},
+	toolbar_help_label = {
+		en = ic.rank .. " Help",
+	},
 
 	panel_threshold_title_dynamic = {
-		en = "Threshold Designer - %s > %s",
+		en = "Threshold Designer - %s → %s",
+	},
+	panel_text_chain_title = {
+		en = "Text Chain Editor",
+	},
+
+	panel_text_chain_title_dynamic = {
+		en = "Text Chain Editor - %s",
+	},
+
+	text_chain_piece_empty = {
+		en = "empty",
+	},
+
+	text_chain_scroll = {
+		en = "Scroll",
+	},
+	text_chain_delete = {
+		en = "Delete Segment",
+	},
+	text_chain_move_left = {
+		en = "Move Left",
+	},
+	text_chain_move_right = {
+		en = "Move Right",
 	},
 
 	panel_condition_title_dynamic = {
@@ -1064,15 +1874,19 @@ return {
 		en = "%s  -  %s",
 	},
 
-	td_mirror_hint = {
-		en = "Edit Current and Max in the Value section (Properties Panel).",
+	texture_browser_copy_hint = {
+		en = "Right-click to copy",
 	},
 
-	field_label_threshold_ratio = {
-		en = "Test Against",
+	td_values_heading = {
+		en = "Values",
 	},
+	td_designer_heading = {
+		en = "Designer",
+	},
+
 	td_ratio_from_value = {
-		en = "Node Value",
+		en = "Node",
 	},
 	td_ratio_custom = {
 		en = "Custom",
@@ -1094,11 +1908,24 @@ return {
 	history_redo = {
 		en = "Redo",
 	},
+	node_drag_uses_variables = {
+		en = "Node uses variables the destination Block doesn't have - copy those over first.",
+	},
+
+	node_drag_calls_functions = {
+		en = "Node calls workspace.%s, which %s doesn't have - copy and paste it instead.",
+	},
 	history_nothing_undo = {
 		en = "Nothing to undo",
 	},
 	history_nothing_redo = {
 		en = "Nothing to redo",
+	},
+	clipboard_copied_node = {
+		en = "Node copied",
+	},
+	clipboard_copied_block = {
+		en = "Block copied",
 	},
 	cp_save_colour = {
 		en = "Save Colour",
@@ -1123,17 +1950,354 @@ return {
 	},
 
 	lib_cat_all = {
-		en = " All",
+		en = ic.diamantine .. " All",
 	},
 	lib_cat_saved = {
-		en = " Saved",
+		en = "My workspace",
+	},
+	lib_my_workspace_author = {
+		en = "by me!",
 	},
 
 	lib_mod_header_by = {
 		en = "By %s",
 	},
-	lib_mod_disclaimer = {
-		en = "External HUDs run unverified code written by their author.",
+
+	lib_sidebar_button = {
+		en = ic.playstation_menu_button .. "  Workspaces & Mods",
+	},
+
+	lib_mode_rows = {
+		en = "Rows",
+	},
+	lib_mode_grid = {
+		en = "Grid",
+	},
+	lib_section_workspaces = {
+		en = "WORKSPACES",
+	},
+	lib_section_mods = {
+		en = "MODS",
+	},
+
+	lib_workspace_card_line = {
+		en = "by %s  |  %s",
+	},
+
+	lib_workspace_card_author = {
+		en = "by %s",
+	},
+	lib_chip_all_in_sync = {
+		en = "ALL IN-SYNC",
+	},
+	lib_chip_to_export = {
+		en = "%d TO EXPORT",
+	},
+	lib_chip_canvas_ahead = {
+		en = "%d EDITED, NOT SAVED",
+	},
+
+	lib_chip_previews_disabled = {
+		en = "No Previews: Install SimpleAssets v2.0",
+	},
+	lib_chip_unsaved_changes = {
+		en = "UNSAVED CHANGES",
+	},
+	lib_chip_no_author = {
+		en = "NO AUTHOR",
+	},
+	lib_chip_no_mod_name = {
+		en = "NO MOD NAME",
+	},
+	field_label_mod_id = {
+		en = "Mod ID",
+	},
+	field_label_readable_name = {
+		en = "Mod Name",
+	},
+	field_label_mod_author = {
+		en = "Author",
+	},
+	field_label_export_folder = {
+		en = "Export Folder",
+	},
+
+	workspace_form_id_placeholder = {
+		en = "e.g. my_cool_hud_mod",
+	},
+
+	workspace_form_id_stand_in = {
+		en = "<mod id>",
+	},
+	workspace_form_name_placeholder = {
+		en = "e.g. My Cool HUD Mod",
+	},
+	workspace_form_author_placeholder = {
+		en = "e.g. White Monster Fan 23",
+	},
+
+	workspace_form_id_help_create = {
+		en = "New Mod!",
+	},
+	workspace_form_id_help_adopt = {
+		en = "Mod found!",
+	},
+
+	workspace_form_id_help_too_long = {
+		en = warning("A new mod's ID can be up to %d characters"),
+	},
+	workspace_form_id_help_reserved = {
+		en = warning("That folder is HUD Studio's or the mod framework's, not a mod of yours"),
+	},
+	workspace_form_id_help_taken = {
+		en = "This mod already has a workspace",
+	},
+
+	workspace_form_id_help_invalid = {
+		en = "Letters, digits, _ and - only",
+	},
+	workspace_form_folder_help = {
+		en = "Always this folder inside your mod",
+	},
+
+	workspace_form_summary_create = {
+		en = '"%s" is a new mod:',
+	},
+	workspace_form_summary_adopt = {
+		en = '"%s" exists:',
+	},
+	workspace_form_summary_creates = {
+		en = "- HUD Studio will create the mod for you at:",
+	},
+	workspace_form_summary_untouched = {
+		en = "- HUD Studio will not touch your mod's existing files in:",
+	},
+	workspace_form_summary_exports = {
+		en = "- Blocks will export to:",
+	},
+	lib_workspace_not_loaded = {
+		en = "Not loaded",
+	},
+	lib_workspace_not_registered = {
+		en = "Not registered",
+	},
+	lib_workspace_by_hand = {
+		en = "Registered by hand, %d not in its list",
+	},
+	lib_workspace_over_cap = {
+		en = "%d entries, a mod registers %d at most",
+	},
+	lib_workspace_by_hand_missing = {
+		en = "Registered by hand, %d not in its list, %d not in this workspace",
+	},
+	lib_workspace_manage = {
+		en = ic.in_party .. "  Manage",
+	},
+
+	field_label_registration_snippet = {
+		en = "Registration",
+	},
+	workspace_form_copy_snippet = {
+		en = "Copy Registration Snippet",
+	},
+
+	workspace_form_copy_snippet_help = {
+		en = "This copies a snippet to paste at the end of '%s_script.lua'",
+	},
+	field_label_nexus_snippet = {
+		en = "Nexus Page",
+	},
+	workspace_form_copy_nexus = {
+		en = "Copy Install Instructions",
+	},
+	workspace_form_copy_nexus_help = {
+		en = "This copies install instructions to paste into the mod's Nexus description",
+	},
+	field_label_bring_in = {
+		en = "Registered",
+	},
+	workspace_form_bring_in = {
+		en = "Bring In %d Blocks",
+	},
+	workspace_form_bring_in_help = {
+		en = "The mod registers blocks this workspace does not hold. Bringing them in copies them here; the mod's files are not changed.",
+	},
+	field_label_remove_workspace = {
+		en = "Remove",
+	},
+	workspace_form_remove = {
+		en = "Remove Workspace",
+	},
+	workspace_form_remove_help = {
+		en = "Removing a workspace does not delete anything. You will have to add this workspace again to use it.",
+	},
+	workspace_form_close = {
+		en = "Close",
+	},
+
+	field_label_step_1 = {
+		en = "Step 1",
+	},
+	field_label_step_2 = {
+		en = "Step 2",
+	},
+	import_export_import_heading = {
+		en = "Import",
+	},
+	import_export_open_import = {
+		en = "Open Import Folder",
+	},
+	import_export_open_import_help = {
+		en = "Drop files exported with the form below into this folder, then return here and press Import Files",
+	},
+
+	import_export_import = {
+		en = "Import %d Files",
+	},
+	import_export_import_help = {
+		en = "A file is removed from the folder once it is imported",
+	},
+	import_export_imported = {
+		en = "Imported %d files",
+	},
+
+	import_export_import_failed = {
+		en = "Imported %d files, %d could not be read (see the log)",
+	},
+	import_export_export_heading = {
+		en = "Export",
+	},
+	import_export_pick_hint = {
+		en = "Select Blocks/Groups",
+	},
+	import_export_pick_empty = {
+		en = "Nothing selected",
+	},
+	import_export_pick_count = {
+		en = "%d selected",
+	},
+
+	import_export_group_option = {
+		en = "%s (group, %d blocks)",
+	},
+
+	import_export_export = {
+		en = "Export %d Selected",
+	},
+	import_export_export_help = {
+		en = "Share the exported file as-is: images and sounds are inside it. It is only importable via the Import form above.",
+	},
+
+	import_export_exported = {
+		en = "Wrote '%s'",
+	},
+	import_export_exporting = {
+		en = "Creating export file...",
+	},
+
+	import_export_exporting_files = {
+		en = "Creating export file... (%d/%d files)",
+	},
+	import_export_export_failed = {
+		en = "Nothing was exported (see the log)",
+	},
+
+	import_export_assets_kept = {
+		en = "%d image or sound files already existed and were kept",
+	},
+
+	import_export_assets_missing = {
+		en = "%d image or sound files were not found and were left out",
+	},
+	lib_status_workspace_removed = {
+		en = "workspace removed",
+	},
+	lib_status_workspace_remove_failed = {
+		en = "could not remove the workspace",
+	},
+	lib_workspace_export_all = {
+		en = ic.engine_cog .. "  Export All",
+	},
+	lib_keep_updated = {
+		en = "Keep Updated",
+	},
+	lib_keep_updated_description = {
+		en = "When this mod ships a new version of a block, your copies update at the next start. Where you placed them stays.",
+	},
+	lib_workspace_show_mod = {
+		en = "Switch to Mod",
+	},
+	lib_workspace_organise = {
+		en = "Organise",
+	},
+	lib_workspace_organise_tooltip = {
+		en = "Drag entries to reorder",
+	},
+	lib_default_workspace = {
+		en = "Default Workspace",
+	},
+	lib_default_workspace_description = {
+		en = "New blocks are filed into this workspace.",
+	},
+	lib_mod_workspace = {
+		en = ic.engine_cog .. " Workspace",
+	},
+	lib_mod_workspace_tooltip = {
+		en = "Switch to Workspace",
+	},
+
+	lib_workspace_new = {
+		en = "+ New",
+	},
+	lib_workspace_new_too_long_button = {
+		en = "Mod ID Too Long",
+	},
+	lib_workspace_new_none_button = {
+		en = "Mod ID Required",
+	},
+	lib_workspace_new_name_button = {
+		en = "Mod Name Required",
+	},
+	lib_workspace_new_author_button = {
+		en = "Author Required",
+	},
+	lib_workspace_new_create_button = {
+		en = ic.bolt .. " Create Mod",
+	},
+	lib_workspace_new_adopt_button = {
+		en = ic.bolt .. " Add Workspace",
+	},
+	lib_status_mod_created = {
+		en = "created, restart to load it",
+	},
+	lib_status_workspace_added = {
+		en = "workspace added",
+	},
+	lib_status_workspace_failed = {
+		en = "could not add the workspace",
+	},
+	lib_status_snippet_copied = {
+		en = "snippet copied",
+	},
+	lib_status_exported = {
+		en = "exported %d",
+	},
+
+	lib_status_exported_functions = {
+		en = "exported the workspace functions",
+	},
+	lib_status_export_failed = {
+		en = "exported %d, %d failed",
+	},
+
+	lib_sync_synced = {
+		en = "IN SYNC",
+	},
+	lib_sync_changed = {
+		en = "CHANGED",
+	},
+	lib_sync_unexported = {
+		en = "NOT EXPORTED",
 	},
 	lib_details_empty = {
 		en = "Select a block to see what it reads.",
@@ -1145,22 +2309,22 @@ return {
 		en = " Add to Canvas",
 	},
 	lib_add_folder_to_canvas = {
-		en = " Add Folder to Canvas",
+		en = " Add Group to Canvas",
 	},
 
 	lib_update_to_current = {
 		en = "Update all on your Canvas (%d)",
 	},
 
-	lib_delete_menu = {
-		en = "Delete?",
-	},
 	lib_confirm_delete = {
 		en = " Delete? NO UNDO! ",
 	},
 
 	lib_edit = {
 		en = "Edit",
+	},
+	lib_edit_overlay = {
+		en = "Click to Edit",
 	},
 	lib_cancel_edit = {
 		en = "Cancel Edit",
@@ -1171,8 +2335,83 @@ return {
 	lib_edit_failed = {
 		en = "could not save",
 	},
+	lib_edit_failed_reason = {
+		en = "could not save: %s",
+	},
 	lib_edit_saved = {
 		en = "saved",
+	},
+
+	lib_preview_create = {
+		en = "Take Screenshot",
+	},
+
+	lib_preview_save_as = {
+		en = "Preview is saved as %s.png in %s",
+	},
+
+	lib_capture_hint = {
+		en = lines(
+			ic.mouse_left .. "Click + Drag to create a screenshot area around:",
+			"",
+			"%s",
+			"",
+			"Keep the box as close to the visible elements as possible."
+		),
+	},
+	lib_capture_hint_unavailable = {
+		en = lines(
+			"Your system does not support taking screenshots in-game.",
+			"",
+			"Take a screenshot manually with PrtScn, or F12 to use Steam.",
+			"",
+			"Crop your image so it contains your visible elements only.",
+			"",
+			"Press Esc when done."
+		),
+	},
+	lib_preview_saved = {
+		en = "preview saved",
+	},
+	lib_preview_failed = {
+		en = "could not save the preview",
+	},
+	lib_preview_deleted = {
+		en = "preview deleted",
+	},
+	lib_preview_delete_failed = {
+		en = "could not delete the preview",
+	},
+
+	lib_edit_offer = {
+		en = "Offer",
+	},
+	lib_edit_code = {
+		en = "Code Rebind",
+	},
+	lib_edit_auto = {
+		en = "Automatic",
+	},
+	lib_edit_spectated = {
+		en = "Spectated player",
+	},
+	lib_edit_offer_all = {
+		en = "All players",
+	},
+	lib_edit_offer_none = {
+		en = "Not offered",
+	},
+	lib_edit_code_all = {
+		en = "Bindings and script",
+	},
+	lib_edit_code_bindings = {
+		en = "Bindings only",
+	},
+	lib_edit_code_script = {
+		en = "Script only",
+	},
+	lib_edit_code_none = {
+		en = "Neither",
 	},
 
 	lib_section_title = {
@@ -1194,9 +2433,51 @@ return {
 		en = "None",
 	},
 
-	lib_search_placeholder = {
-		en = " Search...",
+	text_input_placeholder_search = {
+		en = "Search...",
 	},
+	text_input_placeholder_generic = {
+		en = "Type here...",
+	},
+
+	glyph_category_all = {
+		en = "All",
+	},
+
+	dictionary_equipped = {
+		en = ic.rank .. " Currently Equipped",
+	},
+	dictionary_search_button = {
+		en = "Search",
+	},
+	dictionary_group_other = {
+		en = "Other",
+	},
+	dictionary_kind_archetype = {
+		en = "Classes",
+	},
+	dictionary_kind_ability = {
+		en = "Abilities",
+	},
+	dictionary_kind_ability_group = {
+		en = "Ability Groups",
+	},
+	dictionary_kind_weapon_melee = {
+		en = "Melee Weapons",
+	},
+	dictionary_kind_weapon_ranged = {
+		en = "Ranged Weapons",
+	},
+	dictionary_kind_device = {
+		en = "Devices",
+	},
+	dictionary_kind_pocketable = {
+		en = "Pocketables",
+	},
+	dictionary_kind_stimm = {
+		en = "Stimms",
+	},
+
 	lib_tag_filter_all = {
 		en = "All tags",
 	},
@@ -1220,6 +2501,13 @@ return {
 	},
 	lib_bind_player = {
 		en = "Player %s",
+	},
+
+	lib_bind_player_short = {
+		en = "P%s",
+	},
+	lib_bind_spectated = {
+		en = "SP",
 	},
 
 	lib_node_count_one = {
@@ -1263,13 +2551,22 @@ return {
 	lib_status_delete_failed = {
 		en = "delete failed",
 	},
+	lib_status_reorder_failed = {
+		en = "order not saved",
+	},
 	lib_status_deleted = {
 		en = "deleted",
 	},
-
-	cb_open_tooltip = {
-		en = "Open Condition Builder",
+	lib_status_deleted_still_listed = {
+		en = "deleted, the mod's own list still names it",
 	},
+	lib_status_brought_in = {
+		en = "brought in %d",
+	},
+	lib_status_brought_in_failed = {
+		en = "brought in %d, %d failed",
+	},
+
 	cb_open_text_no_conditions = {
 		en = "No Conditions",
 	},
@@ -1281,6 +2578,61 @@ return {
 	},
 	cb_if = {
 		en = "If",
+	},
+
+	cb_info_block_eye = {
+		en = "This block is hidden by its eye toggle",
+	},
+	cb_info_block_folder = {
+		en = "This block is hidden by its group",
+	},
+	cb_info_block_gamemodes = {
+		en = "This block is hidden by its Gamemodes filter",
+	},
+	cb_info_block_classes = {
+		en = "This block is hidden by its Classes filter",
+	},
+	cb_info_block_players = {
+		en = "This block is hidden by a Quick Condition",
+	},
+	cb_info_block_requires = {
+		en = "This block is off: a mod it requires is missing",
+	},
+	cb_info_block_forced = {
+		en = "This block is forced shown: these rules are ignored",
+	},
+	cb_info_node_block = {
+		en = "This node's block is hidden",
+	},
+	cb_info_node_eye = {
+		en = "This node is hidden by its eye toggle",
+	},
+	cb_info_node_gamemodes = {
+		en = "This node is hidden by its Gamemodes filter",
+	},
+	cb_info_node_classes = {
+		en = "This node is hidden by its Classes filter",
+	},
+	cb_info_node_players = {
+		en = "This node is hidden by a Quick Condition",
+	},
+	cb_info_node_forced = {
+		en = "This node is forced shown: these rules are ignored",
+	},
+	cb_linger = {
+		en = "[seconds] Linger for",
+	},
+	cb_delay = {
+		en = "[seconds] Delay for",
+	},
+	cb_copy_code = {
+		en = "Copy as Code",
+	},
+	cb_row_name = {
+		en = "Condition",
+	},
+	cb_unless = {
+		en = "Unless",
 	},
 	cb_join_and = {
 		en = "and",
@@ -1298,35 +2650,14 @@ return {
 	cb_remove_row = {
 		en = "x",
 	},
-	cb_add_condition = {
-		en = "Add condition",
-	},
 	cb_copy = {
 		en = "Copy",
-	},
-	cb_copy_tooltip = {
-		en = "Copy every condition here, to paste onto another binding",
 	},
 	cb_paste = {
 		en = "Paste",
 	},
-	cb_paste_tooltip = {
-		en = "Replace these conditions with the copied ones",
-	},
 	cb_copied = {
 		en = "Copied %s condition(s)",
-	},
-	cb_linger = {
-		en = "[seconds] Linger for",
-	},
-	cb_linger_tooltip = {
-		en = "Seconds to keep visible after change from true to false",
-	},
-	cb_delay = {
-		en = "[seconds] Delay for",
-	},
-	cb_delay_tooltip = {
-		en = "Seconds to keep hidden after change from false to true",
 	},
 
 	cond_op_true = {
@@ -1337,6 +2668,9 @@ return {
 	},
 	cond_op_equal_to = {
 		en = "equal to",
+	},
+	cond_op_matching = {
+		en = "pattern",
 	},
 	cond_op_below = {
 		en = "below",
@@ -1368,6 +2702,9 @@ return {
 	},
 	cond_sentence_or = {
 		en = "or",
+	},
+	cond_sentence_unless = {
+		en = "unless",
 	},
 	cond_sentence_is = {
 		en = "is",

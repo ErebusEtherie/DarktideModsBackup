@@ -77,6 +77,11 @@ return {
 					decimals_number = 0,
 				},
 				{
+					setting_id = "skip_grenades_on_regen",
+					type = "checkbox",
+					default_value = false,
+				},
+				{
 					setting_id = "pickup_ammo",
 					type = "checkbox",
 					default_value = true,
@@ -95,14 +100,14 @@ return {
 					setting_id = "ammo_clip_threshold",
 					type = "numeric",
 					default_value = 85,
-					range = {1, 100},
+					range = {0, 100},
 					decimals_number = 0,
 				},
 				{
 					setting_id = "ammo_bag_threshold",
 					type = "numeric",
 					default_value = 50,
-					range = {1, 100},
+					range = {0, 100},
 					decimals_number = 0,
 				},
 			}

@@ -44,6 +44,12 @@ function mod.on_all_mods_loaded()
 
 	local BlockLibrary = rawget(mod, "hud_studio_block_library")
 	if BlockLibrary then
-		BlockLibrary.refresh()
+
+		BlockLibrary.refresh(true)
+	end
+
+	local updated = mod:core(mod.hud_studio_library_insert, "document/library_insert").keep_updated()
+	if updated > 0 then
+		mod:info("on_all_mods_loaded: kept %d block(s) up to date with their mods", updated)
 	end
 end

@@ -64,8 +64,11 @@ local get_relevant_bubble = function()
 		return bubble
 	end
 
-	if settings.prioritize_closest_shield then return closest_bubble()
-	else return latest_bubble() end
+	if settings.prioritize_closest_shield then
+		return closest_bubble()
+	else
+		return latest_bubble()
+	end
 end
 
 local update_widget_visuals = function(bubble, current_hp, widget, time)

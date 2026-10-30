@@ -22,6 +22,7 @@ mod.on_all_mods_loaded = function()
 		"reflect_status_enabled",
 		"border_pulse_enabled",
 		"voiceline_enabled",
+		"play_vline_globally",
 		"custom_colors_enabled",
 	}
 
@@ -33,9 +34,9 @@ mod.on_all_mods_loaded = function()
 	mod.bubble_count = helper.count_bubbles(mod.ACTIVE_BUBBLES)
 	mod.settings.glow_threshold  = mod:get("glow_threshold") / 100
 	mod.settings.vline_threshold = mod:get("vline_threshold") / 100
-	mod.settings.start_color = { 255, mod:get("start_color_red"), mod:get("start_color_green"), mod:get("start_color_blue") }
-	mod.settings.mid_color   = { 255, mod:get("mid_color_red"),   mod:get("mid_color_green"),   mod:get("mid_color_blue")   }
-	mod.settings.end_color   = { 255, mod:get("end_color_red"),   mod:get("end_color_green"),   mod:get("end_color_blue")   }
+	mod.settings.start_color = mod:get("start_color")
+	mod.settings.mid_color = mod:get("mid_color")
+	mod.settings.end_color = mod:get("end_color")
 end
 
 mod.on_setting_changed = function(setting)
@@ -56,14 +57,6 @@ mod.on_setting_changed = function(setting)
 		if mod:get("color_shift_enabled") == false then
 			mod:set("reflect_status_enabled", false); mod.settings.reflect_status_enabled = false; return
 		end
-	end
-
-	if setting:find("start_color") then
-		mod.settings.start_color = { 255, mod:get("start_color_red"), mod:get("start_color_green"), mod:get("start_color_blue") }
-	elseif setting:find("mid_color") then
-		mod.settings.mid_color   = { 255, mod:get("mid_color_red"),   mod:get("mid_color_green"),   mod:get("mid_color_blue")   }
-	elseif setting:find("end_color") then
-		mod.settings.end_color   = { 255, mod:get("end_color_red"),   mod:get("end_color_green"),   mod:get("end_color_blue")   }
 	end
 end
 

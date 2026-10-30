@@ -7,7 +7,19 @@ local timer_state = {}
 local SAMPLE_WINDOW = 1.5        -- seconds of HP samples used for the rate estimate
 local NEAR_COMPLETE_PCT = 85     -- % at/above which status = near_complete
 local NEAR_COMPLETE_ETA = 10     -- seconds ETA at/below which status = near_complete
-local RATE_EPS = 0.01            -- %/s deadband: |rate| below this = stalled/contested
+-- %/s deadband: a rate at or below this is a paused ritual. The slowest real fill, one ritualist at half
+-- speed against the longest total, is about 0.027 %/s, so nothing that is running reads as paused.
+local RATE_EPS = 0.01
+
+-- Full speed, read from the fill. The game adds dt * (0.1 per chanting ritualist) at full speed and a
+-- ninth of that at half speed (half_time_multiplier = 9), against a total of 21 to 39 seconds. Per
+-- chanting ritualist that is 0.26 to 0.48 %/s at full speed and 0.03 to 0.05 %/s at half, so 0.12 splits
+-- them at every difficulty (the trigger log uses the same number). Dividing by LIVING ritualists can
+-- only read low (a staggered one is not chanting), never high, provided every ritualist was found: a
+-- missing one would inflate the per-ritualist rate, so the caller only asks once all eight are known.
+-- Held for FULL_HOLD before it counts, which also covers ritualists dying mid-window at half speed.
+local FULL_PER_RITUALIST = 0.12
+local FULL_HOLD = 1.5
 
 -- Below this fill, the ritual has demonstrably started: the game drops the daemonhost to 1 HP the
 -- moment it triggers, so anything short of full health means the bar is live. Used as a one-way latch
@@ -57,7 +69,15 @@ end
 -- the same function that drops the health, so on this tick the fill can still read full, and
 -- baselining from that value would poison has_progressed for the rest of the ritual. The health latch
 -- in Timer.update decides when the ritual is live.
+--
+-- A state already running is kept. The game re-sends the encounter start for every started boss each
+-- time a HUD is built (BossExtension on event_player_hud_created), which is every death, hogtie and
+-- rescue, and replacing the state there threw away the running latch and the fill samples.
 function Timer.on_encounter_start(unit)
+	local data = timer_state[unit]
+	if data and data.running then
+		return
+	end
 	timer_state[unit] = { start_time = gameplay_time(), samples = {} }
 end
 
@@ -78,7 +98,7 @@ local function fill_rate(samples)
 	return (last.pct - first.pct) / dt
 end
 
--- Returns (eta_seconds|nil, status). status in "filling"|"contested"|"near_complete"|"idle".
+-- Returns (eta_seconds|nil, status). status in "filling"|"paused"|"near_complete"|"idle".
 function Timer.update(unit)
 	local now = gameplay_time()
 	local percent = ritual_percent(unit)
@@ -148,8 +168,11 @@ function Timer.update(unit)
 		eta = (100 - percent) / rate
 		status = "filling"
 	elseif rate then
-		-- rate known and at/below the deadband: stalled or pushed back = contested.
-		status = "contested"
+		-- Known and at/below the deadband: the ritual has stopped. The game never pushes a ritual back
+		-- (its timers only grow), and with no ritualist chanting it kills the daemonhost instead of
+		-- stalling. The one stall is the early return while any mission event runs, which pauses every
+		-- ritual on the map until the event ends. 1.4.0 and earlier called this "contested".
+		status = "paused"
 	else
 		-- not enough samples yet (first frame(s)): a fresh ritual is filling; no ETA.
 		status = "filling"
@@ -162,8 +185,36 @@ function Timer.update(unit)
 	data.last_t = now
 	data.last_eta = eta
 	data.last_status = status
+	data.last_rate = rate
 
 	return eta, status
+end
+
+-- Whether the ritual's bar is live (the running latch above). Ground truth: the game drops the
+-- daemonhost to 1 HP the moment the ritual triggers.
+function Timer.is_running(unit)
+	local data = timer_state[unit]
+	return data ~= nil and data.running == true
+end
+
+-- Whether the measured fill says full speed, held for FULL_HOLD. alive is the living ritualist count and
+-- complete says all eight were found (see FULL_PER_RITUALIST). Call once per refresh, after update.
+function Timer.full_speed(unit, alive, complete)
+	local data = timer_state[unit]
+	if not data then
+		return false
+	end
+	local rate, now = data.last_rate, data.last_t
+	if not (data.running and complete and type(alive) == "number" and alive > 0 and rate and now) then
+		data.full_since = nil
+		return false
+	end
+	if rate / alive >= FULL_PER_RITUALIST then
+		data.full_since = data.full_since or now
+		return now - data.full_since >= FULL_HOLD
+	end
+	data.full_since = nil
+	return false
 end
 
 -- Ground truth: has this ritual's fill actually advanced since we started watching it?

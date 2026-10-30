@@ -1,5 +1,15 @@
 # Healthbars Changelog
 
+## 26.10.24
+
+Improved Traditional Chinese (zh-tw) translations for DoT and debuff markers, boss health bars, display duration settings, enemy categories, and stagger information. Thanks to SyuanTsai for the translation improvements!
+Animation Events is no longer a required mod. You only need it for the estimated stagger display when you're not the host.
+
+## 26.09.29
+
+Fixed the Increased damage taken debuff indicator counting Soften Them Up as +10% instead of its new +15% since the Darktide 1.13 update.
+Fixed the Increased damage taken debuff indicator staying white at exactly 15%, such as with Soften Them Up or the Servo-Skull debuff alone.
+
 ## 26.08.25
 
 Fixed DoT and debuff indicators no longer appearing on vanilla boss health bars when the matching enemy was disabled in the `Enemies` settings, by making that display independent from the per-enemy feature toggles again. The `Show DoT/debuff markers on vanilla boss health bars` setting is once again the only master switch for it, while the individual DoT and debuff settings decide which indicators appear.

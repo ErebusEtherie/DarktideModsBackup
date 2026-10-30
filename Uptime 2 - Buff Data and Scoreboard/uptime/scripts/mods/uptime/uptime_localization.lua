@@ -52,7 +52,8 @@ return {
         -- second %s: combat time (format mm:ss)
         -- third %s: combat percentage
         en = Localize("loc_interface_setting_chat_bubbles_lifetime_multiplier") ..
-        ": " .. Localize("loc_hud_presence_mission") .. " %s - " .. Localize("loc_keybind_category_combat") .. " %s (%s)",
+            ": " ..
+            Localize("loc_hud_presence_mission") .. " %s - " .. Localize("loc_keybind_category_combat") .. " %s (%s)",
     },
     mod_name = { en = "Uptime 2" },
     mod_description = {
@@ -180,20 +181,7 @@ return {
 
     -- dropdown options
     loc_dropdown_none = { en = Localize("loc_setting_com_wheel_tap_none") },
-    loc_dropdown_time = {
-        en = "Time Only",
-        fr = "Temps uniquement",
-        it = "Solo tempo",
-        de = "Nur Zeit",
-        es = "Solo tiempo",
-        pl = "Tylko czas",
-        ["pt-br"] = "Apenas tempo",
-        ru = "Только время",
-        ["zh-cn"] = "仅时间",
-        ja = "時間のみ",
-        ko = "시간만",
-        ["zh-tw"] = "僅時間",
-    },
+    loc_dropdown_time = { en = Localize("loc_interface_setting_chat_bubbles_lifetime_multiplier") },
     loc_dropdown_percentage = {
         en = "Percentage Only",
         fr = "Pourcentage uniquement",
@@ -397,51 +385,8 @@ return {
         ko = "점수판 모드",
         ["zh-tw"] = "記分板模式",
     },
-    end_view_scoreboard_position = {
-        en = "End of Round Scoreboard Position",
-    },
-    loc_track_damage_view = {
-        en = "Saved Scoreboard",
-        fr = "Tableau des scores enregistré",
-        it = "Tabellone salvato",
-        de = "Gespeicherte Punktetafel",
-        es = "Marcador guardado",
-        pl = "Zapisana tablica wyników",
-        ["pt-br"] = "Placar salvo",
-        ru = "Сохранённая таблица счёта",
-        ["zh-cn"] = "保存的记分板",
-        ja = "保存済みスコアボード",
-        ko = "저장된 점수판",
-        ["zh-tw"] = "儲存的記分板",
-    },
-    loc_track_damage_view_and_tactical = {
-        en = "Saved Scoreboard + Tactical Overlay",
-        fr = "Tableau des scores enregistré + interface tactique",
-        it = "Tabellone salvato + sovraimpressione tattica",
-        de = "Gespeicherte Punktetafel + taktische Anzeige",
-        es = "Marcador guardado + superposición táctica",
-        pl = "Zapisana tablica wyników + nakładka taktyczna",
-        ["pt-br"] = "Placar salvo + sobreposição tática",
-        ru = "Сохранённая таблица счёта + тактический оверлей",
-        ["zh-cn"] = "保存的记分板 + 战术覆盖层",
-        ja = "保存済みスコアボード + タクティカルオーバーレイ",
-        ko = "저장된 점수판 + 전술 오버레이",
-        ["zh-tw"] = "儲存的記分板 + 戰術覆蓋層",
-    },
-    loc_track_damage_view_tactical_end = {
-        en = "Saved Scoreboard + Tactical Overlay + End of Round",
-        fr = "Tableau des scores enregistré + interface tactique + vue de fin",
-        it = "Tabellone salvato + sovraimpressione tattica + schermata finale",
-        de = "Gespeicherte Punktetafel + taktische Anzeige + Endansicht",
-        es = "Marcador guardado + superposición táctica + vista final",
-        pl = "Zapisana tablica wyników + nakładka taktyczna + widok końcowy",
-        ["pt-br"] = "Placar salvo + sobreposição tática + tela final",
-        ru = "Сохранённая таблица счёта + тактический оверлей + экран завершения",
-        ["zh-cn"] = "保存的记分板 + 战术覆盖层 + 结算界面",
-        ja = "保存済みスコアボード + タクティカルオーバーレイ + リザルト画面",
-        ko = "저장된 점수판 + 전술 오버레이 + 결과 화면",
-        ["zh-tw"] = "儲存的記分板 + 戰術覆蓋層 + 結算畫面",
-    },
+
+
     loc_damage_dot = {
         en = "DOT",
         fr = "Dégâts sur la durée",
@@ -455,34 +400,6 @@ return {
         ja = "継続ダメージ",
         ko = "지속 피해",
         ["zh-tw"] = "持續傷害",
-    },
-    loc_damage_total = {
-        en = "Total",
-        fr = "Total",
-        it = "Totale",
-        de = "Gesamt",
-        es = "Total",
-        pl = "Łącznie",
-        ["pt-br"] = "Total",
-        ru = "Всего",
-        ["zh-cn"] = "总计",
-        ja = "合計",
-        ko = "합계",
-        ["zh-tw"] = "總計",
-    },
-    loc_uptime_save = {
-        en = "Save",
-        fr = "Enregistrer",
-        it = "Salva",
-        de = "Speichern",
-        es = "Guardar",
-        pl = "Zapisz",
-        ["pt-br"] = "Salvar",
-        ru = "Сохранить",
-        ["zh-cn"] = "保存",
-        ja = "保存",
-        ko = "저장",
-        ["zh-tw"] = "儲存",
     },
     loc_uptime_command_toggle_tracking = {
         en = "Toggle uptime tracking",
@@ -583,10 +500,9 @@ return {
         ["zh-tw"] = "被協助次數",
     },
 
-
-
     -- Ingame loc keys
     loc_note_empty_placeholder = { en = "--" },
+    loc_uptime_save = { en = Localize("loc_confirm") },
     loc_note_save_failed = { en = Localize("loc_popup_header_error") },
 
     loc_track_damage_off = { en = Localize("loc_setting_nv_reflex_disabled") },
@@ -616,7 +532,14 @@ return {
     loc_damage_melee = { en = Localize("loc_setting_melee") },
     loc_damage_ranged = { en = Localize("loc_setting_ranged") },
     loc_damage_blitz = { en = Localize("loc_tactical_overlay_build_blitz") },
+    loc_damage_total = { en = Localize("loc_stat_display_damage_dealt") },
 
+    loc_track_damage_view = { en = Localize("loc_achievement_mission_scripture_recovery_name") },
+    loc_track_damage_view_and_tactical = { en = Localize("loc_achievement_mission_scripture_recovery_name") .. " + " .. Localize("loc_keyboard_input_tab") },
+    loc_track_damage_view_end = { en = Localize("loc_achievement_mission_scripture_recovery_name") .. " + " .. Localize("loc_hud_presence_end_of_round") },
+    loc_track_damage_view_tactical_end = { en = Localize("loc_achievement_mission_scripture_recovery_name") .. " + " .. Localize("loc_keyboard_input_tab") .. " + " .. Localize("loc_hud_presence_end_of_round") },
+
+    end_view_scoreboard_position = { en = Localize("loc_hud_presence_end_of_round") .. ": " .. Localize("loc_setting_com_wheel_tap_ping") },
     loc_end_view_scoreboard_position_down = { en = Localize("loc_alias_view_navigate_down") },
     loc_end_view_scoreboard_position_up = { en = Localize("loc_alias_view_navigate_up") },
 }

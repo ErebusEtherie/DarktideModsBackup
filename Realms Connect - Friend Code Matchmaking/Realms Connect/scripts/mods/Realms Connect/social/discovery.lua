@@ -38,7 +38,7 @@ local SOURCE_HUB = "hub"
 
 local DEFAULT_CAP = 8
 local DEFAULT_REFRESH_INTERVAL = 15.0
-local DEFAULT_FORCE_INTERVAL = 60.0
+local DEFAULT_FORCE_INTERVAL = 600.0
 local DEFAULT_GATED_REFRESH_INTERVAL = 120.0
 
 M.DEFAULT_FORCE_INTERVAL = DEFAULT_FORCE_INTERVAL
@@ -98,11 +98,11 @@ end
 
 local ONLINE = "online"
 
-local function player_online_status(player)
+local function player_online_status(player, use_stale)
     if type(player) ~= "table" or type(player.online_status) ~= "function" then
         return nil
     end
-    local ok, status = pcall(player.online_status, player)
+    local ok, status = pcall(player.online_status, player, use_stale)
     if not ok then
         return nil
     end
@@ -163,6 +163,7 @@ function M.new(deps)
     local gated_refresh_interval = deps.gated_refresh_interval or DEFAULT_GATED_REFRESH_INTERVAL
     local log = deps.log or noop
     local liveness = deps.liveness or { of = no_liveness }
+    local friend_count_fn = deps.friend_count or noop
 
     local function force_interval()
         if type(force_interval_dep) ~= "function" then
@@ -185,6 +186,7 @@ function M.new(deps)
     local force_next = false
     local refresh_now = false
     local last_codes_signature
+    local last_friend_count
 
     local watched = {}
     local dropped_list = {}
@@ -282,7 +284,7 @@ function M.new(deps)
         return out
     end
 
-    local function extract_players(list, trust_as_friend, assume_online, tally, want_liveness)
+    local function extract_players(list, trust_as_friend, assume_online, tally, want_liveness, use_stale)
         local out = {}
         if type(list) ~= "table" then
             return out
@@ -306,7 +308,7 @@ function M.new(deps)
                             friend_keys[platform_id] = true
                         end
                     end
-                    local status = assume_online and ONLINE or player_online_status(player)
+                    local status = assume_online and ONLINE or player_online_status(player, use_stale)
                     if tally then
                         local key = status == nil and "unknown" or tostring(status)
                         tally.status[key] = (tally.status[key] or 0) + 1
@@ -468,7 +470,17 @@ function M.new(deps)
         end
     end
 
-    function d.refresh()
+    local function friend_count_changed()
+        local ok, count = pcall(friend_count_fn)
+        if not ok or type(count) ~= "number" then
+            return false
+        end
+        local changed = last_friend_count ~= nil and count ~= last_friend_count
+        last_friend_count = count
+        return changed
+    end
+
+    function d.refresh(on_friends)
         if stopped then
             return
         end
@@ -477,6 +489,9 @@ function M.new(deps)
         local gen = generation
 
         local force = force_next
+        if friend_count_changed() then
+            force = true
+        end
         if not force and clock() >= last_force_at + force_interval() then
             force = type(force_gate) ~= "function" or force_gate() == true
         end
@@ -500,13 +515,16 @@ function M.new(deps)
                         return
                     end
                     local tally = new_tally()
-                    friend_list = extract_players(list, true, false, tally, true)
+                    friend_list = extract_players(list, true, false, tally, true, not force)
                     local text = tally_text(tally)
                     if text ~= last_tally_text then
                         last_tally_text = text
                         log(text)
                     end
                     apply()
+                    if on_friends then
+                        on_friends(#friend_list)
+                    end
                 end, function(err)
                     if stopped or gen ~= generation then
                         return
@@ -515,8 +533,15 @@ function M.new(deps)
                     log("discovery: fetch_friends failed, friends list cleared rather than kept stale - " ..
                         tostring(err))
                     apply()
+                    if on_friends then
+                        on_friends(nil, err)
+                    end
                 end)
+            elseif on_friends then
+                on_friends(nil, ok and "fetch_friends returned no promise" or promise)
             end
+        elseif on_friends then
+            on_friends(nil, "the social service is unavailable")
         end
 
         if type(social) == "table" and type(social.fetch_players_on_server) == "function" then
@@ -546,6 +571,17 @@ function M.new(deps)
     function d.force_refresh()
         force_next = true
         next_refresh_at = 0
+    end
+
+    function d.refresh_friends(on_done)
+        if stopped then
+            on_done(nil, "discovery is stopped")
+            return
+        end
+        force_next = true
+        last_refresh_at = clock()
+        next_refresh_at = clock() + refresh_interval
+        d.refresh(on_done)
     end
 
     function d.update()

@@ -86,6 +86,39 @@ function mod.migrate_history_save_mode(self)
 	self:set("history_save_mode_migrated", true)
 end
 
+function mod.migrate_include_overkill_damage(self)
+	if self:get("include_overkill_damage_migrated") then
+		return
+	end
+
+	local old_value = self:get("split_damage_dealt")
+	if old_value ~= nil then
+		self:set("include_overkill_damage", old_value == true)
+	end
+
+	self:set("include_overkill_damage_migrated", true)
+end
+
+function mod.migrate_overkill_damage_mode(self)
+	if self:get("overkill_damage_mode_migrated") then
+		return
+	end
+
+	local new_value = tonumber(self:get("overkill_damage_mode"))
+	if new_value == nil then
+		local old_value = self:get("include_overkill_damage")
+		if old_value == nil then
+			old_value = self:get("split_damage_dealt")
+		end
+		self:set("overkill_damage_mode", old_value == true and 1 or 2)
+	end
+
+	self:set("overkill_damage_mode_migrated", true)
+end
+
+mod:migrate_include_overkill_damage()
+mod:migrate_overkill_damage_mode()
+
 if CLASS.BaseView then
 	local success = pcall(function()
 		mod:hook_safe(CLASS.BaseView, "_on_view_load_complete", function(self, loaded, ...)

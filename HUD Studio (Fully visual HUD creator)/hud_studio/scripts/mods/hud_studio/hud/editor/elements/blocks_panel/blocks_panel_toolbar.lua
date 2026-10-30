@@ -1,138 +1,156 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.panel_toolbar_component then
-	return mod.panel_toolbar_component
+if mod.hud_studio_panel_toolbar_component then
+	return mod.hud_studio_panel_toolbar_component
 end
 
 local Button = mod:core(mod.hud_studio_button_component, "hud/editor/elements/button/button")
-local Icons = mod:core(mod.editor_icons, "hud/editor/elements/icon/editor_icons")
+local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/tooltip/tooltip")
+local Icons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
+local Band = mod:core(mod.hud_studio_layout_band, "hud/editor/elements/layout/band")
+local C = mod:core(mod.hud_studio_toolbar_constants, "hud/editor/elements/panel/toolbar_constants")
+local Singleton = mod:core(mod.hud_studio_layout_singleton, "hud/editor/elements/layout/singleton")
+local rect, set = Singleton.rect, Singleton.set
+local NodeTypes = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 
-local GEO = {
-	HEIGHT = 29, 
-	PAD = 6, 
-	BTN_W = 40, 
-	BTN_GAP = 4, 
-	SEP_W = 1, 
-	SEP_GAP = 6, 
-	ACTION_W = 24, 
-	ACTION_GAP = 4, 
+local ICON_STYLES = C.ICON_BUTTON_STYLES
+
+local NODE_ICONS = {
+	text = Icons.draw_add_text_node_icon,
+	rect = Icons.draw_add_rect_node_icon,
+	progress_bar = Icons.draw_add_progress_bar_node_icon,
 }
 
-local COLOR = {
-	STRIP = { 255, 83, 83, 83 }, 
-	STRIP_LINE = { 255, 60, 60, 60 }, 
-	SEP = { 255, 60, 60, 60 }, 
-	FACE = { 5, 255, 255, 255 }, 
-	ACTION_FACE = { 255, 69, 69, 69 }, 
-	TEXT = { 255, 232, 232, 232 },
-	TEXT_DISABLED = { 150, 232, 232, 232 },
-}
+local NEEDS_BLOCK = "add_node_disabled_tooltip"
+local COPY_TOOLTIP = { id = "copy_selection_tooltip", disabled_id = NEEDS_BLOCK }
+local DELETE_TOOLTIP = { id = "delete_selection_tooltip", disabled_id = NEEDS_BLOCK }
 
-local PLUS = mod.dl.str.rich_text("+", { size = 14 })
+local _add_node_tooltips = {}
 
-local NODE_BUTTONS = {
-	{ which = "text", label = PLUS .. "TXT" },
-	{ which = "rect", label = PLUS .. "RECT" },
-	{ which = "progress_bar", label = PLUS .. "PRG" },
-}
+---@param type_id string
+---@return TooltipSpec
+local function add_node_tooltip(type_id)
+	local spec = _add_node_tooltips[type_id]
+	if spec then
+		return spec
+	end
+
+	local id = "add_" .. type_id .. "_tooltip"
+	local text = mod:localize(id)
+	if type(text) ~= "string" or text:sub(1, 1) == "<" then
+		local node_type = NodeTypes.get(type_id)
+		spec = { text = (node_type and node_type.label) or type_id, disabled_id = NEEDS_BLOCK }
+	else
+		spec = { id = id, disabled_id = NEEDS_BLOCK }
+	end
+	_add_node_tooltips[type_id] = spec
+	return spec
+end
 
 local PanelToolbar = {}
 
-PanelToolbar.HEIGHT = GEO.HEIGHT
+PanelToolbar.HEIGHT = C.L.TOOLBAR_H
 
-local function draw_copy(d, x, btn_y, z, disabled, on_copy)
-	Button.draw(d, "blk_copy", x, btn_y, z + 1, GEO.ACTION_W, GEO.ACTION_W, "", {
-		color = COLOR.ACTION_FACE,
-		disabled = disabled,
-		disabled_color = COLOR.ACTION_FACE,
-		tooltip = mod:localize("copy_selection_tooltip"),
-		on_click = on_copy,
-	})
+---@class PanelToolbarLayout
+---@field add_folder Rect
+---@field add_block Rect
+---@field add_node Rect[]  one per registered node type, in registration order
+---@field copy Rect
+---@field delete Rect
 
-	Icons.draw_copy_icon(d, x, btn_y, z, disabled, nil, COLOR.ACTION_FACE)
-end
+local BAND = {}
 
-local function draw_delete(d, x, btn_y, z, disabled, on_delete)
-	Button.draw(d, "blk_delete", x, btn_y, z + 1, GEO.ACTION_W, GEO.ACTION_W, "", {
-		color = COLOR.ACTION_FACE,
-		disabled = disabled,
-		disabled_color = COLOR.ACTION_FACE,
-		tooltip = mod:localize("delete_selection_tooltip"),
-		on_click = on_delete,
-	})
+---@type PanelToolbarLayout
+local L = {
+	add_folder = rect(),
+	add_block = rect(),
+	add_node = {}, 
+	copy = rect(),
+	delete = rect(),
+}
 
-	Icons.draw_trash_icon(d, x, btn_y, z, disabled)
+---@return PanelToolbarLayout
+function PanelToolbar.layout(x, y, w)
+	local band = Band.reset(BAND, x, w, C.L.PAD, C.L.BTN_GAP)
+	local btn_y = y + C.L.PAD + C.L.TOOLBAR_Y_OFFSET
+
+	set(L.add_folder, Band.left(band, C.L.BTN_W, C.L.BTN_GROUP_GAP), btn_y, C.L.BTN_W, C.L.BTN_H)
+	set(L.add_block, Band.left(band, C.L.BTN_W, C.L.BTN_GROUP_GAP), btn_y, C.L.BTN_W, C.L.BTN_H)
+	for i = 1, #NodeTypes.ids() do
+		L.add_node[i] = set(L.add_node[i] or rect(), Band.left(band, C.L.BTN_W), btn_y, C.L.BTN_W, C.L.BTN_H)
+	end
+
+	set(L.delete, Band.right(band, C.L.BTN_W), btn_y, C.L.BTN_W, C.L.BTN_H)
+	set(L.copy, Band.right(band, C.L.BTN_W), btn_y, C.L.BTN_W, C.L.BTN_H)
+
+	return L
 end
 
 function PanelToolbar.draw(d, panel, z, toolbar_y, ctx)
-
-	d:rect(panel.x, toolbar_y, z, panel.w, GEO.HEIGHT + GEO.PAD, COLOR.STRIP)
-	d:rect(panel.x, toolbar_y, z + 10, panel.w, 1, COLOR.STRIP_LINE)
-
-	local btn_y = toolbar_y + GEO.PAD
-	local btn_h = GEO.HEIGHT - GEO.PAD
-
-	local lx = panel.x + GEO.PAD
-
-	Button.draw(d, "blk_add_folder", lx, btn_y, z + 1, GEO.ACTION_W, btn_h, "", {
-		color = COLOR.ACTION_FACE,
-		tooltip = mod:localize("add_folder_tooltip"),
-		on_click = ctx.on_add_folder,
-	})
-
-	Icons.draw_add_folder_icon(d, lx, btn_y, z, false)
-
-	lx = lx + GEO.ACTION_W + GEO.SEP_GAP
-
-	d:rect(lx, btn_y, z + 11, GEO.SEP_W, btn_h, COLOR.SEP)
-	lx = lx + GEO.SEP_W + GEO.SEP_GAP
-
-	Button.draw(d, "blk_add_block", lx, btn_y, z + 1, GEO.ACTION_W, btn_h, "", {
-		color = COLOR.ACTION_FACE,
-		tooltip = mod:localize("add_block_tooltip"),
-		on_click = ctx.on_add_block,
-	})
-
-	Icons.draw_add_block_icon(d, lx, btn_y, z, false)
-
-	lx = lx + GEO.ACTION_W + GEO.SEP_GAP
-
-	d:rect(lx, btn_y, z + 11, GEO.SEP_W, btn_h, COLOR.SEP)
-	lx = lx + GEO.SEP_W + GEO.SEP_GAP
-
 	local sel_block = ctx.selected_block
 	local node_btn_disabled = sel_block == nil
 
-	for i = 1, #NODE_BUTTONS do
-		local b = NODE_BUTTONS[i]
-		Button.draw(d, "blk_add_node_" .. b.which, lx, btn_y, z + 1, GEO.ACTION_W, btn_h, "", {
-			color = COLOR.ACTION_FACE,
+	local lay = PanelToolbar.layout(panel.x, toolbar_y, panel.w)
+
+	local r = lay.add_folder
+
+	Button.draw(d, "blocks_panel_add_folder", r.x, r.y, z + 1, r.w, r.h, "", {
+		shape = "round",
+		styles = ICON_STYLES,
+		tooltip = Tooltip.loc("add_folder_tooltip"),
+		on_click = ctx.on_add_folder,
+		icon = Icons.draw_add_group_icon,
+	})
+
+	r = lay.add_block
+	Button.draw(d, "blocks_panel_add_block", r.x, r.y, z, r.w, r.h, "", {
+		shape = "round",
+		styles = ICON_STYLES,
+		tooltip = Tooltip.loc("add_block_tooltip"),
+		on_click = ctx.on_add_block,
+		icon = Icons.draw_add_block_icon,
+	})
+
+	local type_ids = NodeTypes.ids()
+	for i = 1, #type_ids do
+		local nb = type_ids[i]
+		local node_type = NodeTypes.get(nb)
+		r = lay.add_node[i]
+
+		Button.draw(d, "blocks_panel_add_" .. nb, r.x, r.y, z + 1, r.w, r.h, "", {
+			shape = "round",
+			styles = ICON_STYLES,
 			disabled = node_btn_disabled,
-			disabled_color = COLOR.ACTION_FACE,
-			tooltip = mod:localize("add_" .. b.which .. "_tooltip"),
+			tooltip = add_node_tooltip(nb),
 			on_click = function()
-				ctx.on_add_node(sel_block, b.which)
+				ctx.on_add_node(sel_block, nb)
 			end,
+			icon = node_type.draw_add_icon or NODE_ICONS[nb] or NODE_ICONS.rect,
 		})
-
-		if b.which == "progress_bar" then
-			Icons.draw_add_progress_bar_node_icon(d, lx, btn_y, z, node_btn_disabled)
-		elseif b.which == "rect" then
-			Icons.draw_add_rect_node_icon(d, lx, btn_y, z, node_btn_disabled)
-		elseif b.which == "text" then
-			Icons.draw_add_text_node_icon(d, lx, btn_y, z, node_btn_disabled)
-		end
-
-		lx = lx + GEO.ACTION_W + GEO.BTN_GAP
 	end
 
-	local x_delete = panel.x + panel.w - GEO.PAD - GEO.ACTION_W
-	local x_copy = x_delete - GEO.ACTION_GAP - GEO.ACTION_W
-	draw_copy(d, x_copy, btn_y, z, node_btn_disabled, ctx.on_copy)
-	draw_delete(d, x_delete, btn_y, z, node_btn_disabled, ctx.on_delete)
+	r = lay.copy
+	Button.draw(d, "blocks_panel_copy", r.x, r.y, z, r.w, r.h, "", {
+		shape = "round",
+		styles = ICON_STYLES,
+		disabled = node_btn_disabled,
+		tooltip = COPY_TOOLTIP,
+		on_click = ctx.on_copy,
+		icon = Icons.draw_copy_icon,
+	})
+
+	r = lay.delete
+	Button.draw(d, "blocks_panel_delete", r.x, r.y, z + 1, r.w, r.h, "", {
+		shape = "round",
+		styles = ICON_STYLES,
+		disabled = node_btn_disabled,
+		tooltip = DELETE_TOOLTIP,
+		on_click = ctx.on_delete,
+		icon = Icons.draw_trash_icon,
+	})
 end
 
-mod.panel_toolbar_component = PanelToolbar
+mod.hud_studio_panel_toolbar_component = PanelToolbar
 
 return PanelToolbar

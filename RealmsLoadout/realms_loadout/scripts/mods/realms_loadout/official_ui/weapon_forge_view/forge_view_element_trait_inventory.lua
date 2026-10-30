@@ -572,7 +572,7 @@ function ForgeViewElementTraitInventory:_present(first_presentation)
 	}
 
 	local left_click_callback = callback(self, "cb_on_grid_entry_left_pressed")
-	local on_present_callback = not first_presentation and callback(self, "_cb_present_grid_layout")
+	local on_present_callback = callback(self, "_cb_present_grid_layout")
 
 	self:present_grid_layout(layout, ForgeViewElementTraitInventoryBlueprints, left_click_callback, callback(self, "cb_on_grid_entry_right_pressed"), nil, nil, on_present_callback)
 end

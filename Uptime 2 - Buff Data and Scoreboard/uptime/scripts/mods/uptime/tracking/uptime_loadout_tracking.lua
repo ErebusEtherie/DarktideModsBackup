@@ -1,3 +1,4 @@
+
 -- File: uptime/scripts/mods/uptime/tracking/uptime_loadout_tracking.lua
 local mod = get_mod("uptime")
 if not mod then
@@ -9,6 +10,7 @@ local CharacterSheet = mod:original_require("scripts/utilities/character_sheet")
 local MasterItems = mod:original_require("scripts/backend/master_items")
 local Archetypes = mod:original_require("scripts/settings/archetype/archetypes")
 
+local next = next
 local pairs = pairs
 local type = type
 local string_find = string.find
@@ -81,7 +83,36 @@ local function get_archetype_settings(archetype_name, profile)
     return Archetypes and Archetypes[archetype_name]
 end
 
-local function fill_class_loadout(profile, sheet_data)
+local function get_profile_talent_data(profile)
+    local selected_nodes = type(profile.selected_nodes) == "table" and profile.selected_nodes or EMPTY_TABLE
+    local selected_talents = type(profile.talents) == "table" and profile.talents or EMPTY_TABLE
+    local talents_are_selected_nodes = false
+
+    for _, selection_data in pairs(selected_talents) do
+        if type(selection_data) == "number" then
+            talents_are_selected_nodes = true
+
+            break
+        end
+    end
+
+    if talents_are_selected_nodes and next(selected_nodes) == nil then
+        selected_nodes = selected_talents
+    end
+
+    if (talents_are_selected_nodes or next(selected_talents) == nil and next(selected_nodes) ~= nil)
+        and CharacterSheet
+        and type(CharacterSheet.convert_selected_nodes_to_selected_talents) == "function"
+        and type(profile.archetype) == "table" then
+        selected_talents = CharacterSheet.convert_selected_nodes_to_selected_talents(profile.archetype, selected_nodes)
+    elseif talents_are_selected_nodes then
+        selected_talents = EMPTY_TABLE
+    end
+
+    return selected_nodes, selected_talents
+end
+
+local function fill_class_loadout(profile, sheet_data, selected_talents)
     if not CharacterSheet or type(CharacterSheet.class_loadout) ~= "function" then
         return false
     end
@@ -90,9 +121,7 @@ local function fill_class_loadout(profile, sheet_data)
         return false
     end
 
-    local selected_nodes = type(profile.selected_nodes) == "table" and profile.selected_nodes or EMPTY_TABLE
-
-    CharacterSheet.class_loadout(profile, sheet_data, false, selected_nodes)
+    CharacterSheet.class_loadout(profile, sheet_data, false, selected_talents or EMPTY_TABLE)
 
     return true
 end
@@ -146,7 +175,10 @@ local function get_weapon_data(profile, slot_name)
         end
     end
 
-    local weapon_icon = icon or "content/ui/materials/icons/weapons/hud/combat_blade_01"
+    -- Weapon passes use a UI material, not a raw UI texture.
+    local weapon_icon = type(icon) == "string"
+        and string.sub(icon, 1, 21) == "content/ui/materials/"
+        and icon or "content/ui/materials/icons/weapons/hud/combat_blade_01"
 
     if mod.packages and type(mod.packages.load_resource) == "function" then
         mod.packages.load_resource(weapon_icon)
@@ -258,12 +290,12 @@ function mod:capture_team_loadouts()
 
             if account_id and archetype_name and profile then
                 local archetype_settings = get_archetype_settings(archetype_name, profile)
-                local player_talents = type(profile.talents) == "table" and profile.talents or EMPTY_TABLE
+                local selected_nodes, selected_talents = get_profile_talent_data(profile)
                 local arch_talents = archetype_settings and archetype_settings.talents or EMPTY_TABLE
 
                 -- 1. Get base loadout as fallback
                 local sheet_data = { ability = {}, blitz = {}, aura = {} }
-                fill_class_loadout(profile, sheet_data)
+                fill_class_loadout(profile, sheet_data, selected_talents)
 
                 -- 2. Read layout tree to find explicitly selected nodes for exact icons and exact dictionary keys
                 local layout_nodes_found = {}
@@ -274,8 +306,17 @@ function mod:capture_team_loadouts()
                     for i = 1, #layout.nodes do
                         local node = layout.nodes[i]
                         local talent_id = node and node.talent
+                        local selection_data = node and selected_nodes[node.widget_name]
 
-                        if talent_id and player_talents[talent_id] then
+                        if not selection_data and talent_id then
+                            local talent_selection = selected_talents[talent_id]
+
+                            if type(talent_selection) == "table" and talent_selection.node_name == node.widget_name then
+                                selection_data = talent_selection.tier or 1
+                            end
+                        end
+
+                        if selection_data then
                             local category = category_for_node(archetype_settings, node)
 
                             if category then
@@ -367,4 +408,5 @@ function mod:capture_team_loadouts()
 
     return current_team_loadouts
 end
+
 

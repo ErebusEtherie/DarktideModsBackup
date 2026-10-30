@@ -66,22 +66,77 @@ template.create_widget_defintion = function(self, scenegraph_id)
 	}, scenegraph_id)
 end
 
-template.on_enter = function(widget, marker)
-	local data = marker.data or {}
-	widget.content.icon = data.icon or DEFAULT_ICON
-	widget.content.label = data.text or ""
-	widget.style.icon.color = data.color or DEFAULT_ICON_COLOR
-	-- Scaled from this template's own base, so the marker stays smaller than the banner.
-	widget.style.label.font_size = BASE_FONT_SIZE * (data.text_scale or 1)
+-- Marker size from data, so the slider reaches a marker already on screen. The widget is built once, from
+-- the template's size, and nothing else ever resizes it. Writes only when the value differs.
+local function apply_size(widget, size)
+	if type(size) ~= "number" then
+		return
+	end
+	local icon_style = widget.style.icon
+	local current = icon_style.size
+	if current[1] == size and current[2] == size then
+		return
+	end
+	current[1] = size
+	current[2] = size
+	local default_size = icon_style.default_size
+	if default_size then
+		default_size[1] = size
+		default_size[2] = size
+	end
+	local label_offset = widget.style.label.offset
+	if label_offset then
+		label_offset[2] = size * 0.5 + 4
+	end
 end
 
-template.update_function = function(_parent, _ui_renderer, widget, marker, _template_instance, _dt, _t)
-	local data = marker.data or {}
+-- "Marker through walls" off: fade out while the line-of-sight ray is blocked. No ray yet reads as
+-- visible, so a new marker never starts hidden.
+local FADE_PER_SECOND = 8
+
+local function line_of_sight_alpha(widget, marker, data, dt)
+	local target = 1
+	if data.through_walls == false and marker.raycast_initialized and marker.raycast_result then
+		target = 0
+	end
+	local content = widget.content
+	local alpha = content.los_alpha or 1
+	local step = FADE_PER_SECOND * (dt or 0)
+	if alpha < target then
+		alpha = math.min(target, alpha + step)
+	elseif alpha > target then
+		alpha = math.max(target, alpha - step)
+	end
+	content.los_alpha = alpha
+	widget.alpha_multiplier = alpha
+end
+
+local function apply_data(widget, data)
 	widget.content.icon = data.icon or DEFAULT_ICON
 	widget.content.label = data.text or ""
 	widget.style.icon.color = data.color or DEFAULT_ICON_COLOR
 	-- Scaled from this template's own base, so the marker stays smaller than the banner.
 	widget.style.label.font_size = BASE_FONT_SIZE * (data.text_scale or 1)
+	apply_size(widget, data.size)
+end
+
+template.on_enter = function(widget, marker)
+	widget.content.los_alpha = 1
+	apply_data(widget, marker.data or {})
+end
+
+template.update_function = function(_parent, _ui_renderer, widget, marker, _template_instance, dt, _t)
+	local data = marker.data or {}
+	apply_data(widget, data)
+	-- The HUD reads these from this marker's own template copy every frame, so they apply live.
+	local own_template = marker.template
+	if own_template then
+		if data.screen_clamp ~= nil then
+			own_template.screen_clamp = data.screen_clamp
+		end
+		own_template.check_line_of_sight = data.through_walls == false
+	end
+	line_of_sight_alpha(widget, marker, data, dt)
 	return false
 end
 

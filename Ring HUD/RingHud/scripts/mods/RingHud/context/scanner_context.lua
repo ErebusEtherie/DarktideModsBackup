@@ -4,10 +4,8 @@ if not mod then return {} end
 
 local ScannerContext = {}
 
--- State exposed to the rest of the mod (local-player oriented)
 mod.scanner_active = mod.scanner_active or false
 
--- Cross-file per-unit auspex state (teammates + local)
 mod.auspex_active_units = mod.auspex_active_units or {}
 
 local function _set_unit_active(unit, active)
@@ -18,7 +16,6 @@ local function _set_unit_active(unit, active)
 end
 
 function ScannerContext.init()
-    -- Guard against double init / rehooking
     if mod._scanner_context_inited then
         return
     end
@@ -29,10 +26,8 @@ function ScannerContext.init()
     ------------------------------------------------------------------------
     if CLASS.AuspexScanningEffects then
         mod:hook_safe(CLASS.AuspexScanningEffects, "_run_searching_sfx_loop", function(self)
-            -- Track for the owning unit (works for husks + local)
             _set_unit_active(self and self._owner_unit, true)
 
-            -- Preserve existing local-player behaviour (only local was previously tracked)
             if self and not self._is_husk then
                 mod.scanner_active = true
             end
@@ -46,7 +41,6 @@ function ScannerContext.init()
             end
         end)
 
-        -- Extra safety: if the scanner is unwielded without a clean stop, ensure false.
         mod:hook_safe(CLASS.AuspexScanningEffects, "unwield", function(self)
             _set_unit_active(self and self._owner_unit, false)
 
@@ -83,7 +77,6 @@ end
 function ScannerContext.on_game_state_changed(status, state_name)
     if state_name == "StateGameplay" and status == "enter" then
         mod.scanner_active = false
-        -- Reset per-unit table on entering gameplay (fresh mission/session)
         mod.auspex_active_units = {}
     end
 end

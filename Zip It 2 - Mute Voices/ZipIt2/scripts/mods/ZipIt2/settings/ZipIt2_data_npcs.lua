@@ -4,6 +4,14 @@ local mod = get_mod("ZipIt2"); if not mod then return end
 local DialogueBreedSettings = require("scripts/settings/dialogue/dialogue_breed_settings")
 local type, string, pairs, table = type, string, pairs, table
 
+-- Group all Brahms VO variants under one major NPC setting. The historical
+-- profile is part of the separate 'past' dialogue breed, not 'shipmistress'.
+local SHIPMISTRESS_VOICE_PROFILES = {
+    "shipmistress_a",
+    "shipmistress_s",
+    "past_shipmistress_a",
+}
+
 local function _minor_voice_match_key(s)
     return mod.strip_variant_suffix(mod.strip_past_prefix(s))
 end
@@ -236,6 +244,24 @@ mod.zipit2_build_npcs = function(D)
             end
         end
 
+        -- The automatic major-NPC heuristic can reject Brahms because her
+        -- dialogue breed mixes a mission-giver profile with an unlisted variant.
+        -- Register all three explicitly, including the voice in the 'past' breed.
+        local shipmistress_group = major_groups.shipmistress
+        if not shipmistress_group then
+            shipmistress_group = { voices = {}, voices_len = 0, source_classes = {} }
+            major_groups.shipmistress = shipmistress_group
+        end
+        major_classes_set.shipmistress = true
+        shipmistress_group.source_classes.shipmistress = true
+
+        for i = 1, #SHIPMISTRESS_VOICE_PROFILES do
+            local voice = SHIPMISTRESS_VOICE_PROFILES[i]
+            shipmistress_group.voices_len = shipmistress_group.voices_len + 1
+            shipmistress_group.voices[shipmistress_group.voices_len] = voice
+            _register_voice_mapping(major_voice_to_class, voice, "shipmistress")
+        end
+
         for key, g in pairs(major_groups) do
             local uniq = {}
             local out = {}
@@ -252,7 +278,9 @@ mod.zipit2_build_npcs = function(D)
             g.voices = out
             g.voices_len = nil
 
-            local best = _best_voice_for_group(key, out)
+            -- Keep the displayed Brahms name current rather than selecting
+            -- past_shipmistress_a, which sorts before the live profiles.
+            local best = key == "shipmistress" and "shipmistress_a" or _best_voice_for_group(key, out)
             g.label = best and mod.speaker_label(best) or key
             g.short_label = best and _speaker_short_label(best) or g.label or key
         end

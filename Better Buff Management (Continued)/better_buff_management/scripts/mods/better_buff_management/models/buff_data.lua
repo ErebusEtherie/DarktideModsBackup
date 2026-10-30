@@ -3,7 +3,7 @@ mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/utilit
 mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/utilities/table')
 
 local MOD_NAME = mod:localize('mod_name')
-local CLASS_NAME = 'BuffData'
+local CLASS_NAME = 'BBMBuffData'
 
 local ERROR_PREFIX = ('[%s][%s]'):format(MOD_NAME, CLASS_NAME)
 local ERRORS = {

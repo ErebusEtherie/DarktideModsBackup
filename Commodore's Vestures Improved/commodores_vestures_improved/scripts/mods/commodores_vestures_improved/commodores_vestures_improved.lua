@@ -15,6 +15,7 @@ local UIRenderer = require("scripts/managers/ui/ui_renderer")
 local ScriptWorld = require("scripts/foundation/utilities/script_world")
 local current_profiles = nil
 local ItemUtils = require("scripts/utilities/items")
+local ProfileUtils = require("scripts/utilities/profile_utils")
 local ScriptCamera = require("scripts/foundation/utilities/script_camera")
 local UIProfileSpawner = require("scripts/managers/ui/ui_profile_spawner")
 local CosmeticsInspectViewDefinitions =
@@ -400,11 +401,13 @@ mod.display_cosmetics = function(self, optional_remove_original_gear, optional_s
 
 		StoreItemDetailView._setup_side_panel(self)
 	elseif self.is_weapon_preview and not self._bundle_data then
-		local slot_name = item.slots[1]
-		self._mannequin_loadout[slot_name] = item
-		local gear_loadout = self._gear_loadout
-		if gear_loadout then
-			gear_loadout[slot_name] = item
+		local slot_name = item.slots and item.slots[1]
+		if slot_name then
+			self._mannequin_loadout[slot_name] = item
+			local gear_loadout = self._gear_loadout
+			if gear_loadout then
+				gear_loadout[slot_name] = item
+			end
 		end
 
 		CosmeticsInspectView._start_preview_item(self)
@@ -434,12 +437,42 @@ mod.show_on_character_by_default = function(self)
 	end
 end
 
+-- find the account profile matching an operative, by character id
+mod.find_profile_by_character_id = function(profiles, profile)
+	if not profiles or not profile or not profile.character_id then
+		return nil
+	end
+
+	for i = 1, #profiles do
+		if profiles[i].character_id == profile.character_id then
+			return profiles[i]
+		end
+	end
+
+	return nil
+end
+
+-- find the first account profile of the given archetype
+mod.find_profile_by_archetype = function(profiles, archetype_name)
+	if not profiles or not archetype_name then
+		return nil
+	end
+
+	for i = 1, #profiles do
+		if profiles[i].archetype and profiles[i].archetype.name == archetype_name then
+			return profiles[i]
+		end
+	end
+
+	return nil
+end
+
 -- override generate spawn profile to include account's other characters for previewing
 mod._generate_spawn_profile = function(self, item, optional_specific_profile)
 	if item then
 		local player = self:_player()
 		local base_profile = self._preview_profile or player:profile()
-		local profile = StoreItemDetailView._generate_mannequin_profile(self, base_profile, item)
+		local profile = ProfileUtils.create_mannequin_profile(item, base_profile)
 
 		self._preview_profile = profile
 		self._mannequin_loadout = profile.loadout
@@ -447,37 +480,81 @@ mod._generate_spawn_profile = function(self, item, optional_specific_profile)
 		self._mannequin_profile = table.clone_instance(profile)
 		self._mannequin_profile.loadout = self._mannequin_loadout
 
-		local player_profile = player:profile()
+		local player_profile = optional_specific_profile
 
-		if optional_specific_profile then
-			player_profile = optional_specific_profile
-		elseif current_profiles then
-			for i, operator in pairs(current_profiles) do
-				if operator.archetype.name == profile.archetype.name then
-					player_profile = operator
+		local played_profile = player:profile()
+
+		if not player_profile then
+			-- Always start on the operative the player currently has selected, so both the preview and the operative cycle begin on the character being played
+			player_profile = mod.find_profile_by_character_id(current_profiles, played_profile) or played_profile
+		end
+
+		-- determine allowed profile strictly
+		local allowed_profiles_list = {}
+		if item.archetypes and current_profiles then
+			for i = 1, #current_profiles do
+				local p = current_profiles[i]
+				if p.archetype and table.contains(item.archetypes, p.archetype.name) then
+					allowed_profiles_list[#allowed_profiles_list + 1] = p
 				end
 			end
 		end
 
-		if player_profile then
-			local gear_profile = table.clone_instance(player_profile)
+		local chosen_profile = nil
+		if #allowed_profiles_list > 0 then
+			-- prefer currently selected profile if allowed
+			if
+				player_profile
+				and player_profile.archetype
+				and table.contains(item.archetypes, player_profile.archetype.name)
+			then
+				chosen_profile = player_profile
+			end
+			-- prefer currently played profile if allowed and not chosen
+			if
+				not chosen_profile
+				and played_profile
+				and played_profile.archetype
+				and table.contains(item.archetypes, played_profile.archetype.name)
+			then
+				chosen_profile = played_profile
+			end
+			-- prefer one matching item's expected archetype
+			if not chosen_profile and profile.archetype then
+				for i = 1, #allowed_profiles_list do
+					local p = allowed_profiles_list[i]
+					if p.archetype and p.archetype.name == profile.archetype.name then
+						chosen_profile = p
+						break
+					end
+				end
+			end
+			-- fallback to first allowed
+			if not chosen_profile then
+				chosen_profile = allowed_profiles_list[1]
+			end
+		end
 
+		if chosen_profile then
+			local gear_profile = table.clone_instance(chosen_profile)
 			self._default_gear_loadout = table.clone_instance(gear_profile.loadout)
 			self._gear_loadout = table.clone_instance(gear_profile.loadout)
 			gear_profile.loadout = self._gear_loadout
 			gear_profile.character_id = "cosmetics_view_character"
 			self._gear_profile = gear_profile
 			self._can_preview_with_gear = true
+			self._profile = chosen_profile
+			self._presentation_profile = self._profile
+			self._preview_profile = self._profile
+			selected_profile = chosen_profile
 		else
 			self._can_preview_with_gear = false
+			self._profile = self._mannequin_profile
+			self._presentation_profile = self._profile
+			self._preview_profile = self._profile
+			selected_profile = nil
 		end
-
-		self._profile = player_profile
-		self._presentation_profile = self._profile
-		self._preview_profile = self._profile
-		-- self._presentation_profile = self._mannequin_profile
 		self._spawned_profile = nil
-		selected_profile = player_profile
 	end
 end
 
@@ -809,7 +886,7 @@ end
 -- Add buttons to swap preview characters
 StoreItemDetailView._setup_input_legend = function(self)
 	self._input_legend_element = self:_add_element(ViewElementInputLegend, "input_legend", 10)
-	dbg_s = self
+
 	local legend_inputs = Definitions.legend_inputs
 
 	for i = 1, #legend_inputs do
@@ -827,11 +904,10 @@ StoreItemDetailView._setup_input_legend = function(self)
 	end
 end
 
-local current_profile_position = 0
 mod.cycle_preview_operative = function(self)
 	local current_profile = self._presentation_profile
 	local class_name = self._presentation_profile and self._presentation_profile.archetype.name
-	local found_new_profile = false
+	local current_profile_position = 0
 	local new_profile
 
 	if not current_profiles then
@@ -935,32 +1011,30 @@ mod.cycle_preview_operative = function(self)
 		end
 
 		if allowed_profiles then
+			-- Resume the cycle from whichever operative is currently being shown, so the
+			-- first press always advances from the operative the player has selected
+			if current_profile and current_profile.archetype then
+				for i = 1, #allowed_profiles do
+					if
+						allowed_profiles[i].name == current_profile.name
+						and allowed_profiles[i].archetype.name == current_profile.archetype.name
+					then
+						current_profile_position = i
+						break
+					end
+				end
+			end
+
 			if current_profile_position >= #allowed_profiles then
 				current_profile_position = 1
 			else
 				current_profile_position = current_profile_position + 1
 			end
 
-			if allowed_profiles[current_profile_position] and current_profile then
-				if
-					allowed_profiles[current_profile_position].name == current_profile.name
-					and allowed_profiles[current_profile_position].archetype.name == current_profile.archetype.name
-				then
-					if current_profile_position >= #allowed_profiles then
-						current_profile_position = 1
-					else
-						current_profile_position = current_profile_position + 1
-					end
-				end
+			-- find profile in list
+			new_profile = allowed_profiles[current_profile_position]
 
-				-- find profile in list
-				if not found_new_profile then
-					new_profile = allowed_profiles[current_profile_position]
-					found_new_profile = true
-				end
-			end
-
-			if found_new_profile then
+			if new_profile then
 				self._preview_profile = new_profile
 				mod.display_cosmetics(self, hide_equipment, new_profile)
 				selected_profile = new_profile

@@ -261,6 +261,8 @@ function M.install(deps)
     local log = deps.log
     local on_opened = deps.on_opened or function() end
     local text_input_utils = deps.text_input_utils
+    local clock = deps.clock or function() return 0 end
+    local STATE_INTERVAL = 0.1
 
     local function notify(text)
         local event = Managers and Managers.event
@@ -441,6 +443,7 @@ function M.install(deps)
         widgets.rc_card_connect.content.text = localize("join_view_connect")
 
         widgets.rc_connect.content.hotspot.pressed_callback = function()
+            self._rc_next_state_at = nil
             local code = widgets.rc_code_input.content.input_text or ""
             local ok, reason = self._rc_panel.look_up(code)
             if not ok and reason then
@@ -449,6 +452,7 @@ function M.install(deps)
         end
 
         widgets.rc_card_connect.content.hotspot.pressed_callback = function()
+            self._rc_next_state_at = nil
             local ok, reason = self._rc_panel.join_card(card_password(self))
             if not ok and reason then
                 notify(reason)
@@ -456,6 +460,7 @@ function M.install(deps)
         end
 
         widgets.rc_card_skip.content.hotspot.pressed_callback = function()
+            self._rc_next_state_at = nil
             if self._rc_card_source == "code" then
                 self._rc_panel.clear_card()
                 widgets.rc_code_input.content.input_text = ""
@@ -466,6 +471,7 @@ function M.install(deps)
         end
 
         widgets.rc_scan.content.hotspot.pressed_callback = function()
+            self._rc_next_state_at = nil
             self._rc_panel.scan()
             clear_card_password(self)
         end
@@ -571,6 +577,12 @@ function M.install(deps)
             return
         end
 
+        local now = clock()
+        if self._rc_next_state_at and now < self._rc_next_state_at then
+            return
+        end
+        self._rc_next_state_at = now + STATE_INTERVAL
+
         local widgets = self._widgets_by_name
         local code = widgets.rc_code_input.content.input_text or ""
         local state = panel.state(code)
@@ -604,8 +616,6 @@ function M.install(deps)
             end
         end
     end
-
-    mod:hook_safe(VIEW_CLASS, "update", tick)
 
     log("join: the Realms join-view patch is installed, its section appears once that view opens")
 

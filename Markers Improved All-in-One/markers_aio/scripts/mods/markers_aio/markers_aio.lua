@@ -4,21 +4,73 @@ local HudElementWorldMarkers = require("scripts/ui/hud/elements/world_markers/hu
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local UIScenegraph = require("scripts/managers/ui/ui_scenegraph")
 local HudElementSmartTagging = require("scripts/ui/hud/elements/smart_tagging/hud_element_smart_tagging")
-
+local UISettings = require("scripts/settings/ui/ui_settings")
 local SpecialRulesSettings = require("scripts/settings/ability/special_rules_settings")
 local CompanionServoSkullSettings = require("scripts/settings/companion/companion_servo_skull_settings")
 
 mod.frame_settings = {}
-mod.build_frame_settings = function()
+mod._aio_frame = 0
+mod._settings_version = 0
+
+local VECTOR3_UP = Vector3.up()
+
+mod.get_local_player = function()
+	local frame = mod._aio_frame
+
+	if mod._local_player_frame ~= frame then
+		mod._local_player_frame = frame
+		mod._local_player_cached = Managers.player:local_player_safe(1)
+	end
+
+	return mod._local_player_cached
+end
+
+mod.get_player_units = function()
+	local frame = mod._aio_frame
+
+	if mod._player_units_frame ~= frame then
+		mod._player_units_frame = frame
+
+		local units = mod._player_units
+
+		if units then
+			table.clear(units)
+		else
+			units = {}
+			mod._player_units = units
+		end
+
+		local players = Managers.player:players()
+
+		for _, player in pairs(players) do
+			local unit = player.player_unit
+
+			if unit then
+				units[unit] = true
+			end
+		end
+	end
+
+	return mod._player_units
+end
+
+mod.update_ads_state = function()
 	local fs = mod.frame_settings
 
 	local is_ads = false
-	local player = Managers.player:local_player_safe(1)
+	local player = mod.get_local_player()
 
 	if player then
 		local unit = player.player_unit
 		if unit then
-			local ude = ScriptUnit.extension(unit, "unit_data_system")
+			local ude = mod._ads_ude
+
+			if mod._ads_unit ~= unit then
+				ude = ScriptUnit.extension(unit, "unit_data_system")
+				mod._ads_unit = unit
+				mod._ads_ude = ude
+			end
+
 			if ude then
 				local af = ude:read_component("alternate_fire")
 				is_ads = af and af.is_active or false
@@ -27,12 +79,19 @@ mod.build_frame_settings = function()
 	end
 
 	fs.is_ads = is_ads
+	fs.ads_blend = math.lerp(fs.ads_blend or 0, is_ads and 1 or 0, 0.25)
+end
 
-	-- LOS global settings
+mod.build_frame_settings = function()
+	local fs = mod.frame_settings
+
+	mod._settings_version = mod._settings_version + 1
+
+	mod.update_ads_state()
+
 	fs.los_enabled = mod:get("los_fade_enable") == true
 	fs.los_opacity = (mod:get("los_opacity")) / 100
 	fs.ads_los_opacity = (mod:get("ads_los_opacity")) / 100
-	fs.ads_blend = math.lerp(fs.ads_blend or 0, is_ads and 1 or 0, 0.25)
 
 	fs.distance_text_enable = mod:get("distance_text_enable")
 	fs.distance_text_position = mod:get("distance_text_position")
@@ -40,7 +99,6 @@ mod.build_frame_settings = function()
 
 	fs.med_station_max_distance = mod:get("med_station_max_distance")
 
-	-- Feature toggles
 	fs.enable = fs.enable or {}
 	fs.enable.tome = mod:get("tome_enable")
 	fs.enable.material = mod:get("material_enable")
@@ -49,6 +107,7 @@ mod.build_frame_settings = function()
 	fs.enable.chest = mod:get("chest_enable")
 	fs.enable.heretical_idol = mod:get("heretical_idol_enable")
 	fs.enable.event = mod:get("event_enable")
+	fs.enable.objective = mod:get("objective_enable")
 	fs.enable.luggable = mod:get("luggable_enable")
 	fs.enable.martyrs_skull = mod:get("martyrs_skull_enable")
 	fs.enable.rations = mod:get("event_enable")
@@ -58,14 +117,16 @@ mod.build_frame_settings = function()
 	fs.enable.unknown = mod:get("unknown_enable")
 	fs.enable.servo_skull_enable_assistance_module = mod:get("servo_skull_enable_assistance_module")
 	fs.enable.player_assistance = mod:get("player_assistance_enable")
+	fs.enable.spillway_path = mod:get("spillway_path_enable")
+	fs.enable.spillway_path_route = mod:get("spillway_path_route_enable")
+	fs.spillway_route_fx = mod:get("spillway_path_route_fx")
+	fs.spillway_path_route_thickness = mod:get("spillway_path_route_thickness")
 
-	-- Extra global settings
 	fs.marker_background_colour = mod:get("marker_background_colour")
 	fs.font_type = mod:get("font_type")
 	fs.recolor_stimm_compat_enable = mod:get("recolor_stimm_compat_enable")
 	fs.mod_name_pizazz_toggle = mod:get("mod_name_pizazz_toggle")
 
-	-- Flat additional settings accessed by marker files
 	fs.martyrs_skull_guide_enable = mod:get("martyrs_skull_guide_enable")
 	fs.martyrs_skull_guide_markers_enable = mod:get("martyrs_skull_guide_markers_enable")
 	fs.martyrs_skull_guide_disable_if_collected = mod:get("martyrs_skull_guide_disable_if_collected")
@@ -76,9 +137,9 @@ mod.build_frame_settings = function()
 	fs.servo_skull_border_colour = mod:get("servo_skull_border_colour")
 	fs.servo_skull_stalled_border_colour = mod:get("servo_skull_stalled_border_colour")
 	fs.servo_skull_active_border_colour = mod:get("servo_skull_active_border_colour")
-	fs.servo_skull_colour_R = mod:get("servo_skull_colour_R")
-	fs.servo_skull_colour_G = mod:get("servo_skull_colour_G")
-	fs.servo_skull_colour_B = mod:get("servo_skull_colour_B")
+	fs.servo_skull_default_colour_R = mod:get("servo_skull_default_colour_R")
+	fs.servo_skull_default_colour_G = mod:get("servo_skull_default_colour_G")
+	fs.servo_skull_default_colour_B = mod:get("servo_skull_default_colour_B")
 	fs.servo_skull_stalled_colour_R = mod:get("servo_skull_stalled_colour_R")
 	fs.servo_skull_stalled_colour_G = mod:get("servo_skull_stalled_colour_G")
 	fs.servo_skull_stalled_colour_B = mod:get("servo_skull_stalled_colour_B")
@@ -125,7 +186,6 @@ mod.build_frame_settings = function()
 	fs.icon_colour_B = mod:get("icon_colour_B")
 	fs.idol_border_colour = mod:get("idol_border_colour")
 
-	-- Per-type settings cache
 	fs.per_type = fs.per_type or {}
 	local pt = fs.per_type
 
@@ -137,12 +197,14 @@ mod.build_frame_settings = function()
 		"chest",
 		"heretical_idol",
 		"event",
+		"objective",
 		"luggable",
 		"martyrs_skull",
 		"expedition",
 		"servo_skull",
 		"unknown",
 		"player_assistance",
+		"spillway_path",
 	}
 
 	for _, t in ipairs(marker_types) do
@@ -158,7 +220,6 @@ mod.build_frame_settings = function()
 		pt[t].border_colour = mod:get(t .. "_border_colour")
 	end
 
-	-- Non-standard marker types (share event_* settings)
 	pt.stolen_rations = pt.stolen_rations or {}
 	pt.tainted_device = pt.tainted_device or {}
 	pt.tainted_skull = pt.tainted_skull or {}
@@ -187,7 +248,6 @@ mod.build_frame_settings = function()
 	pt.atonement.require_line_of_sight = mod:get("event_require_line_of_sight")
 	pt.atonement.keep_on_screen = mod:get("event_keep_on_screen")
 
-	-- Event-shared colour settings
 	for _, t in ipairs({ "stolen_rations", "tainted_device", "tainted_skull", "rations", "atonement" }) do
 		pt[t].colour_R = mod:get("event_colour_R")
 		pt[t].colour_G = mod:get("event_colour_G")
@@ -195,7 +255,6 @@ mod.build_frame_settings = function()
 		pt[t].border_colour = mod:get("event_border_colour")
 	end
 
-	-- Mirror per-type keys for files that use flat access
 	fs.chest_max_distance = pt.chest.max_distance
 	fs.chest_keep_on_screen = pt.chest.keep_on_screen
 	fs.material_max_distance = pt.material.max_distance
@@ -208,7 +267,41 @@ mod.build_frame_settings = function()
 	fs.heretical_idol_keep_on_screen = pt.heretical_idol.keep_on_screen
 	fs.heretical_idol_enable = fs.enable.heretical_idol
 
-	-- Ammo/med sub-type settings
+	fs.objective_max_distance = pt.objective.max_distance
+	fs.objective_keep_on_screen = pt.objective.keep_on_screen
+	fs.objective_require_line_of_sight = pt.objective.require_line_of_sight
+
+	fs.ammo_status_colours_enable = mod:get("ammo_status_colours_enable")
+	fs.ammo_status_dim_unwanted_enable = mod:get("ammo_status_dim_unwanted_enable") ~= false
+	fs.ammo_status_circle_enable = mod:get("ammo_status_circle_enable")
+	fs.ammo_status_numeric_enable = mod:get("ammo_status_numeric_enable")
+	fs.ammo_status_show_most_needy = mod:get("ammo_status_show_most_needy")
+	fs.ammo_status_show_gain = mod:get("ammo_status_show_gain")
+	fs.ammo_status_show_waste = mod:get("ammo_status_show_waste")
+	fs.ammo_status_margin = mod:get("ammo_status_margin") or 0
+	fs.ammo_status_green_colour_R = mod:get("ammo_status_green_colour_R")
+	fs.ammo_status_green_colour_G = mod:get("ammo_status_green_colour_G")
+	fs.ammo_status_green_colour_B = mod:get("ammo_status_green_colour_B")
+	fs.ammo_status_orange_colour_R = mod:get("ammo_status_orange_colour_R")
+	fs.ammo_status_orange_colour_G = mod:get("ammo_status_orange_colour_G")
+	fs.ammo_status_orange_colour_B = mod:get("ammo_status_orange_colour_B")
+	fs.ammo_status_red_colour_R = mod:get("ammo_status_red_colour_R")
+	fs.ammo_status_red_colour_G = mod:get("ammo_status_red_colour_G")
+	fs.ammo_status_red_colour_B = mod:get("ammo_status_red_colour_B")
+	fs.ammo_status_enable = mod:get("ammo_status_enable")
+	fs.ammo_status_marker_text_enable = mod:get("ammo_status_marker_text_enable")
+	fs.ammo_status_popup_text_enable = mod:get("ammo_status_popup_text_enable")
+	fs.ammo_status_text_font_size = mod:get("ammo_status_text_font_size")
+	fs.ammo_status_text_position = mod:get("ammo_status_text_position")
+	fs.ammo_status_text_offset = mod:get("ammo_status_text_offset")
+	fs.ammo_status_text_width = mod:get("ammo_status_text_width")
+	fs.ammo_status_gain_colour_R = mod:get("ammo_status_gain_colour_R")
+	fs.ammo_status_gain_colour_G = mod:get("ammo_status_gain_colour_G")
+	fs.ammo_status_gain_colour_B = mod:get("ammo_status_gain_colour_B")
+	fs.ammo_status_waste_colour_R = mod:get("ammo_status_waste_colour_R")
+	fs.ammo_status_waste_colour_G = mod:get("ammo_status_waste_colour_G")
+	fs.ammo_status_waste_colour_B = mod:get("ammo_status_waste_colour_B")
+
 	fs.ammo_med_max_distance = mod:get("ammo_med_max_distance")
 	fs.ammo_med_keep_on_screen = mod:get("ammo_med_keep_on_screen")
 	fs.ammo_med_require_line_of_sight = mod:get("ammo_med_require_line_of_sight")
@@ -216,6 +309,7 @@ mod.build_frame_settings = function()
 	fs.med_station_max_distance = mod:get("med_station_max_distance")
 	fs.display_med_ring = mod:get("display_med_ring")
 	fs.display_med_charges = mod:get("display_med_charges")
+	fs.display_med_crate_estimate = mod:get("display_med_crate_estimate")
 	fs.display_ammo_charges = mod:get("display_ammo_charges")
 	fs.change_colour_for_ammo_charges = mod:get("change_colour_for_ammo_charges")
 
@@ -262,7 +356,6 @@ mod.build_frame_settings = function()
 	fs.grenade_colour_B = mod:get("grenade_colour_B")
 	fs.grenade_border_colour = mod:get("grenade_border_colour")
 
-	-- Stimm colour settings
 	fs.power_stimm_icon_colour_R = mod:get("power_stimm_icon_colour_R")
 	fs.power_stimm_icon_colour_G = mod:get("power_stimm_icon_colour_G")
 	fs.power_stimm_icon_colour_B = mod:get("power_stimm_icon_colour_B")
@@ -292,7 +385,6 @@ mod.build_frame_settings = function()
 	fs.broker_stimm_require_line_of_sight = mod:get("broker_stimm_require_line_of_sight")
 	fs.toggle_background_colour = mod:get("toggle_background_colour")
 
-	-- Material settings
 	fs.plasteel_icon_colour_R = mod:get("plasteel_icon_colour_R")
 	fs.plasteel_icon_colour_G = mod:get("plasteel_icon_colour_G")
 	fs.plasteel_icon_colour_B = mod:get("plasteel_icon_colour_B")
@@ -306,7 +398,6 @@ mod.build_frame_settings = function()
 	fs.toggle_large_diamantine = mod:get("toggle_large_diamantine")
 	fs.toggle_small_diamantine = mod:get("toggle_small_diamantine")
 
-	-- Tome settings
 	fs.grim_colour_R = mod:get("grim_colour_R")
 	fs.grim_colour_G = mod:get("grim_colour_G")
 	fs.grim_colour_B = mod:get("grim_colour_B")
@@ -315,7 +406,7 @@ mod.build_frame_settings = function()
 	fs.script_colour_B = mod:get("script_colour_B")
 	fs.tome_border_colour = mod:get("tome_border_colour")
 
-	-- Expedition settings
+	fs.expedition_border_colour = mod:get("expedition_border_colour")
 	fs.expedition_border_colour_1 = mod:get("expedition_border_colour_1")
 	fs.expedition_border_colour_2 = mod:get("expedition_border_colour_2")
 	fs.expedition_border_colour_3 = mod:get("expedition_border_colour_3")
@@ -338,8 +429,8 @@ mod.build_frame_settings = function()
 	fs.expedition_colour_G = mod:get("expedition_colour_G")
 	fs.expedition_colour_B = mod:get("expedition_colour_B")
 
-	-- Check if local player has the Cryptic servo skull blitz equipped
 	fs.servo_skull_equipped = false
+	local player = mod.get_local_player()
 	if player and player.player_unit and Unit.alive(player.player_unit) then
 		local talent_ext = ScriptUnit.has_extension(player.player_unit, "talent_system")
 		if talent_ext then
@@ -350,7 +441,6 @@ mod.build_frame_settings = function()
 		end
 	end
 
-	-- Inject ally servo skull state
 	fs.inject_ally = nil
 	if player and player.player_unit and Unit.alive(player.player_unit) then
 		local talent_ext = ScriptUnit.has_extension(player.player_unit, "talent_system")
@@ -378,7 +468,6 @@ mod.build_frame_settings = function()
 		end
 	end
 
-	-- Check if the inject_ally skull is actively performing an injection
 	fs.servo_skull_injecting = false
 	if fs.inject_ally then
 		local comp_unit = fs.inject_ally.companion_unit
@@ -397,35 +486,42 @@ end
 
 mod.build_frame_settings()
 
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/ammo_med_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/chest_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/heretical_idol_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/material_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/stimm_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/tome_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/tainted_device_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/tainted_skull_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/luggable_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/martyrs_skull_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/stolen_rations_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/atonement_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/unknown_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/expedition_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/servo_skull_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/player_assistance_markers")
-mod:io_dofile("markers_aio/scripts/mods/markers_aio/icon_package_loader")
-
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/ammo_med/ammo_med_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/chest_markers/chest_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/heretical_idols/heretical_idol_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/material_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/stimm_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/tome_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/tainted_device_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/tainted_skull_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/luggable_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/martyrs_skull/martyrs_skull_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/stolen_rations_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/atonement_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/unknown_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/expedition_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/objective_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/servo_skull_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/player_assistance_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/spillway_markers/spillway_path_markers")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/spillway_markers/spillway_path_route")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/utils/icon_package_loader")
 mod:io_dofile("markers_aio/scripts/mods/markers_aio/markers_aio_localization")
+mod:io_dofile("markers_aio/scripts/mods/markers_aio/utils/utilities")
 
-local HereticalIdolTemplate = mod:io_dofile("markers_aio/scripts/mods/markers_aio/heretical_idol_markers_template")
-local MedMarkerTemplate = mod:io_dofile("markers_aio/scripts/mods/markers_aio/ammo_med_markers_template")
-local ChestMarkerTemplate = mod:io_dofile("markers_aio/scripts/mods/markers_aio/chest_markers_template")
-local MartyrsSkullMarkerTemplate = mod:io_dofile("markers_aio/scripts/mods/markers_aio/martyrs_skull_markers_template")
+local HereticalIdolTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/heretical_idols/heretical_idol_markers_template")
+local MedMarkerTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/ammo_med/ammo_med_markers_template")
+local ChestMarkerTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/chest_markers/chest_markers_template")
+local MartyrsSkullMarkerTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/martyrs_skull/martyrs_skull_markers_template")
 local MartyrsSkullMarkerGuideTemplate =
-	mod:io_dofile("markers_aio/scripts/mods/markers_aio/martyrs_skull_markers_guide_template")
-
--- Guide widget element registration
-local GUIDE_WIDGET_PATH = "markers_aio/scripts/mods/markers_aio/martyrs_skull_guide_widget"
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/martyrs_skull/martyrs_skull_markers_guide_template")
+local SpillwayPathMarkerTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/spillway_markers/spillway_path_markers_template")
+local GUIDE_WIDGET_PATH = "markers_aio/scripts/mods/markers_aio/modules/martyrs_skull/martyrs_skull_guide_widget"
 mod:add_require_path(GUIDE_WIDGET_PATH)
 
 local guide_element_def = {
@@ -479,30 +575,27 @@ mod.guide_widget_clear = function()
 end
 
 mod:hook_safe(CLASS.HudElementWorldMarkers, "init", function(self)
-	mod.build_frame_settings()
-
-	-- add new marker templates to templates table
 	self._marker_templates[HereticalIdolTemplate.name] = HereticalIdolTemplate
 	self._marker_templates["nurgle_totem"] = HereticalIdolTemplate
 	self._marker_templates[MedMarkerTemplate.name] = MedMarkerTemplate
 	self._marker_templates[ChestMarkerTemplate.name] = ChestMarkerTemplate
 	self._marker_templates[MartyrsSkullMarkerTemplate.name] = MartyrsSkullMarkerTemplate
 	self._marker_templates[MartyrsSkullMarkerGuideTemplate.name] = MartyrsSkullMarkerGuideTemplate
+	self._marker_templates[SpillwayPathMarkerTemplate.name] = SpillwayPathMarkerTemplate
 
-	-- reset runtime state on (re)init to avoid growth across missions/hot-joins
+	mod.build_frame_settings()
+
 	mod.active_chests = {}
 	mod.current_heretical_idol_markers = {}
 	mod.totem_units = {}
 	mod.medical_crate_charges = {}
 	mod.reset_martyrs_skull_guides()
-
-	-- scan for nurgle totems that already exist (covers menu→game transition after mod reload)
+	mod.reset_spillway_path_markers()
+	mod.reset_spillway_path_route()
 	mod._needs_totem_scan = true
 
-	-- Register AIO marker display names in the game's localization string cache.
-	-- This prevents "unlocalized" errors when the base game tries to re-localize
-	-- our resolved display names (e.g., "Chest") through _lookup().
 	local loc = Managers and Managers.localization
+
 	if loc and loc._string_cache then
 		local cache = loc._string_cache
 		local mod_names = {
@@ -526,8 +619,8 @@ mod:hook_safe(CLASS.HudElementWorldMarkers, "init", function(self)
 		}
 		for _, key in ipairs(mod_names) do
 			local resolved = mod:localize(key)
-			if resolved then
-				cache[resolved] = resolved
+			if resolved and resolved ~= key then
+				cache[key] = resolved
 			end
 		end
 	end
@@ -647,6 +740,11 @@ mod:hook_safe(CLASS.MissionObjectiveSystem, "hot_join_sync", function(self, send
 end)
 
 mod.get_marker_pickup_type = function(marker)
+	local cached = marker._aio_pickup_type
+	if cached ~= nil then
+		return cached
+	end
+
 	if
 		marker.type ~= "interaction"
 		or not marker.unit
@@ -657,7 +755,48 @@ mod.get_marker_pickup_type = function(marker)
 	then
 		return
 	end
-	return Unit.get_data(marker.unit, "pickup_type")
+
+	local pickup_type = Unit.get_data(marker.unit, "pickup_type")
+	if pickup_type ~= nil then
+		marker._aio_pickup_type = pickup_type
+	end
+
+	return pickup_type
+end
+
+local smart_tag_system_cache
+local smart_tag_system_manager
+
+mod.get_smart_tag_system = function()
+	local extension_manager = Managers.state.extension
+
+	if smart_tag_system_manager ~= extension_manager then
+		smart_tag_system_manager = extension_manager
+		smart_tag_system_cache = extension_manager and extension_manager:system("smart_tag_system")
+	end
+
+	return smart_tag_system_cache
+end
+
+mod.get_marker_extension = function(marker, extension_name)
+	local unit = marker.unit
+	if not unit or type(unit) ~= "userdata" then
+		return nil
+	end
+
+	local cache = marker._aio_ext
+	if not cache then
+		cache = {}
+		marker._aio_ext = cache
+	end
+
+	local extension = cache[extension_name]
+	if extension == nil then
+		extension = ScriptUnit.has_extension(unit, extension_name) or false
+		cache[extension_name] = extension
+	end
+
+	return extension or nil
 end
 
 mod.set_colour = function(dst, src)
@@ -714,7 +853,7 @@ mod.get_marker_by_id = function(id)
 	return markers_by_id[id]
 end
 
-HudElementWorldMarkers._get_scale = function(self, scale_settings, distance)
+local function compute_marker_scale(scale_settings, distance)
 	if distance and scale_settings then
 		local easing_function = scale_settings.easing_function
 
@@ -738,7 +877,11 @@ HudElementWorldMarkers._get_scale = function(self, scale_settings, distance)
 	end
 end
 
-HudElementWorldMarkers._get_fade = function(self, fade_settings, distance)
+mod:hook_origin(HudElementWorldMarkers, "_get_scale", function(self, scale_settings, distance)
+	return compute_marker_scale(scale_settings, distance)
+end)
+
+mod:hook_origin(HudElementWorldMarkers, "_get_fade", function(self, fade_settings, distance)
 	if fade_settings and distance then
 		local easing_function = fade_settings.easing_function
 		local return_value
@@ -766,76 +909,101 @@ HudElementWorldMarkers._get_fade = function(self, fade_settings, distance)
 	else
 		return 1
 	end
-end
+end)
 
 local temp_drawable_markers = {}
+
+local function sort_drawable_markers(a, b)
+	if a.type == "objective" and b.type ~= "objective" then
+		return false
+	elseif b.type == "objective" and a.type ~= "objective" then
+		return true
+	end
+
+	if a.markers_aio_type and not b.markers_aio_type then
+		return false
+	elseif not a.markers_aio_type and b.markers_aio_type then
+		return true
+	end
+
+	return (a.distance or 0) > (b.distance or 0)
+end
 
 local HudElementWorldMarkersSettings =
 	require("scripts/ui/hud/elements/world_markers/hud_element_world_markers_settings")
 
-HudElementWorldMarkers._draw_markers = function(self, dt, t, input_service, ui_renderer, render_settings)
-	local camera = self:_get_camera()
-	if not camera then
-		return
-	end
+mod:hook_origin(
+	HudElementWorldMarkers,
+	"_draw_markers",
+	function(self, dt, t, input_service, ui_renderer, render_settings)
+		local camera = self:_get_camera()
+		if not camera then
+			return
+		end
 
-	local markers_by_type = self._markers_by_type
-	local drawable_markers = temp_drawable_markers
-	table.clear(drawable_markers)
+		local markers_by_type = self._markers_by_type
+		local drawable_markers = temp_drawable_markers
+		table.clear(drawable_markers)
 
-	for _, markers in pairs(markers_by_type) do
-		for i = 1, #markers do
-			local marker = markers[i]
-			if marker.draw and marker.widget then
-				drawable_markers[#drawable_markers + 1] = marker
+		for _, markers in pairs(markers_by_type) do
+			for i = 1, #markers do
+				local marker = markers[i]
+				if marker.draw and marker.widget then
+					drawable_markers[#drawable_markers + 1] = marker
+				end
+			end
+		end
+
+		table.sort(drawable_markers, sort_drawable_markers)
+
+		local BASE_Z = 0
+		local Z_STRIDE = 4
+
+		for i = 1, #drawable_markers do
+			local marker = drawable_markers[i]
+			local widget = marker.widget
+			local offset = widget.offset
+
+			if offset then
+				offset[3] = BASE_Z + (i * Z_STRIDE)
+			end
+
+			widget.alpha_multiplier = widget.alpha_multiplier or 1
+
+			if
+				offset
+				and widget.style.marker_text
+				and widget.content.marker_text
+				and widget.content.marker_text ~= ""
+			then
+				widget.style.marker_text.offset[3] = offset[3] + 2
+			end
+
+			if marker.markers_aio_type == nil then
+				local template = marker.template
+				local alpha_multiplier = 1
+
+				if template and template.fade_settings and not marker.block_fade_settings then
+					alpha_multiplier = self:_get_fade(template.fade_settings, marker.distance) or 1
+				end
+
+				local previous_alpha_multiplier = widget.alpha_multiplier
+
+				widget.alpha_multiplier = previous_alpha_multiplier * alpha_multiplier
+
+				UIWidget.draw(widget, ui_renderer)
+
+				widget.alpha_multiplier = previous_alpha_multiplier
+			else
+				UIWidget.draw(widget, ui_renderer)
 			end
 		end
 	end
-
-	table.sort(drawable_markers, function(a, b)
-		-- Objectives always draw last (highest Z)
-		if a.type == "objective" and b.type ~= "objective" then
-			return false
-		elseif b.type == "objective" and a.type ~= "objective" then
-			return true
-		end
-
-		-- Vanilla vs AIO ordering
-		if a.markers_aio_type and not b.markers_aio_type then
-			return false
-		elseif not a.markers_aio_type and b.markers_aio_type then
-			return true
-		end
-
-		return (a.distance or 0) > (b.distance or 0)
-	end)
-
-	local BASE_Z = 0
-	local Z_STRIDE = 4
-
-	for i = 1, #drawable_markers do
-		local marker = drawable_markers[i]
-		local widget = marker.widget
-		local offset = widget.offset
-
-		if offset then
-			offset[3] = BASE_Z + (i * Z_STRIDE)
-		end
-
-		widget.alpha_multiplier = widget.alpha_multiplier or 1
-
-		if offset and widget.style.marker_text and widget.content.marker_text and widget.content.marker_text ~= "" then
-			widget.style.marker_text.offset[3] = offset[3] + 2
-		end
-		UIWidget.draw(widget, ui_renderer)
-	end
-end
+)
 
 local DEBUG_MARKER = "objective"
 local temp_array_markers_to_remove = {}
 local temp_marker_raycast_queue = {}
-local HudElementWorldMarkersSettings =
-	require("scripts/ui/hud/elements/world_markers/hud_element_world_markers_settings")
 
 local function force_text_full_alpha(marker)
 	if not marker or not marker.widget or not marker.widget.style then
@@ -855,7 +1023,6 @@ local function force_text_full_alpha(marker)
 		return
 	end
 
-	-- Counter widget + renderer alpha
 	local corrected_alpha = math.clamp(255 / widget_alpha, 0, 255)
 
 	text_style.color[1] = corrected_alpha
@@ -879,467 +1046,582 @@ local function compute_distance_alpha(marker, max_distance)
 	return 1 - t
 end
 
-HudElementWorldMarkers._calculate_markers = function(self, dt, t, input_service, ui_renderer, render_settings)
-	-- Build frame state
-	-- Throttle
-	local update_interval = 20
-	self._update_time = (self._update_time or 0) + dt
-	self._total_update_time = (self._total_update_time or 0) + dt
+mod:hook_origin(
+	HudElementWorldMarkers,
+	"_calculate_markers",
+	function(self, dt, t, input_service, ui_renderer, render_settings)
+		mod._aio_frame = mod._aio_frame + 1
 
-	if self._update_time > update_interval then
-		self._update_time = 0
-		mod.build_frame_settings()
-	end
-
-	local fs = mod.frame_settings
-
-	if mod._needs_totem_scan then
-		mod._needs_totem_scan = false
-		mod.scan_for_existing_totems()
-	end
-
-	local raycasts_allowed = self._raycast_frame_counter == 0
-
-	self._raycast_frame_counter = (self._raycast_frame_counter + 1)
-		% HudElementWorldMarkersSettings.raycasts_frame_delay
-
-	local camera = self:_get_camera()
-
-	if camera then
-		local scale = ui_renderer.scale
-		local inverse_scale = ui_renderer.inverse_scale
-		local camera_position = Camera.local_position(camera)
-		local camera_rotation = Camera.local_rotation(camera)
-		local camera_forward = Quaternion.forward(camera_rotation)
-		local camera_direction = Quaternion.forward(camera_rotation)
-		local camera_position_center = camera_position + camera_forward
-		local camera_pose = Camera.local_pose(camera)
-		local camera_position_right = Matrix4x4.right(camera_pose)
-		local camera_position_left = -camera_position_right
-		local camera_position_up = Matrix4x4.up(camera_pose)
-		local camera_position_down = -camera_position_up
-		local root_size = UIScenegraph.size_scaled(self._ui_scenegraph, "screen")
-		local markers_by_id = self._markers_by_id
-		local markers_by_type = self._markers_by_type
-		local ALIVE = ALIVE
-
-		table.clear(temp_marker_raycast_queue)
-
-		for marker_type, markers in pairs(markers_by_type) do
-			for i = 1, #markers do
-				-- DEFAULT STUFF
-				local marker = markers[i]
-				local id = marker.id
-				local template = marker.template
-				local update = markers_by_id[id] ~= nil
-				local remove = marker.remove
-				local widget = marker.widget
-
-				if widget then
-					local content = widget.content
-					local screen_clamp = template.screen_clamp and not marker.block_screen_clamp
-					local screen_margins = template.screen_margins
-
-					local max_distance = template.max_distance
-					if marker.markers_aio_type then
-						local pt = fs.per_type
-						max_distance = pt[marker.markers_aio_type] and pt[marker.markers_aio_type].max_distance
-					end
-
-					-- Never distance-cull base game objective markers
-					if marker.type == "objective" or (template and template.name == "objective") then
-						max_distance = nil
-					end
-
-					if marker.block_max_distance then
-						max_distance = math.huge
-					end
-
-					local life_time = template.life_time
-					local check_line_of_sight = template.check_line_of_sight
-					local marker_position
-
-					if update then
-						local world_position = marker.world_position
-
-						if world_position then
-							marker_position = world_position:unbox()
-						else
-							local unit = marker.unit
-
-							if ALIVE[unit] then
-								local unit_node = template.unit_node
-								local node = unit_node and Unit.has_node(unit, unit_node) and Unit.node(unit, unit_node)
-									or 1
-								marker_position = Unit.world_position(unit, node)
-							else
-								remove = true
-							end
-						end
-
-						if life_time then
-							local duration = marker.duration or 0
-							duration = math.min(duration + dt, life_time)
-
-							if life_time <= duration then
-								remove = true
-							else
-								marker.duration = duration
-							end
-						end
-					end
-
-					if remove then
-						update = false
-						temp_array_markers_to_remove[#temp_array_markers_to_remove + 1] = marker
-					end
-
-					if update then
-						local position_offset = template.position_offset
-
-						if position_offset then
-							marker_position.x = marker_position.x + position_offset[1]
-							marker_position.y = marker_position.y + position_offset[2]
-							marker_position.z = marker_position.z + position_offset[3]
-						end
-
-						-- Health station: push marker up so it's not inside the mesh
-						if marker.data and marker.data._active_interaction_type == "health_station" then
-							marker_position.z = marker_position.z
-						end
-
-						Vector3Box.store(marker.position, marker_position)
-
-						local distance = Vector3.distance(marker_position, camera_position)
-
-						content.distance = distance
-						marker.distance = distance
-
-						local out_of_reach = max_distance and max_distance < distance
-						local draw = not out_of_reach
-
-						if not out_of_reach then
-							local marker_direction = Vector3.normalize(marker_position - camera_position)
-							marker_direction = Vector3.normalize(marker_direction)
-
-							local forward_dot_dir = Vector3.dot(camera_direction, marker_direction)
-							local is_inside_frustum = Camera.inside_frustum(camera, marker_position) > 0
-							local camera_left = Vector3.cross(camera_direction, Vector3.up())
-							local left_dot_dir = Vector3.dot(camera_left, marker_direction)
-							local angle = math.atan2(left_dot_dir, forward_dot_dir)
-							local is_behind = forward_dot_dir < 0 and true or false
-							local is_under = marker_position.z < camera_position.z
-							local x, y = self:_convert_world_to_screen_position(camera, marker_position)
-							local pixel_offset = template.pixel_offset
-
-							if pixel_offset then
-								x = x + pixel_offset[1]
-								y = y + pixel_offset[2]
-							end
-
-							local screen_x, screen_y = self:_get_screen_offset(scale)
-
-							x = x - screen_x
-							y = y - screen_y
-
-							local is_clamped, is_clamped_left, is_clamped_right, is_clamped_up, is_clamped_down =
-								false, false, false, false, false
-
-							if screen_clamp then
-								local clamped_x, clamped_y
-
-								clamped_x, clamped_y, is_clamped_left, is_clamped_right, is_clamped_up, is_clamped_down =
-									self:_clamp_to_screen(
-										x,
-										y,
-										screen_margins,
-										is_behind,
-										is_under,
-										marker_position,
-										camera_position_center,
-										camera_position_left,
-										camera_position_right,
-										camera_position_up,
-										camera_position_down
-									)
-								is_clamped = is_clamped_left or is_clamped_right or is_clamped_up or is_clamped_down
-								x = clamped_x
-								y = clamped_y
-							end
-
-							if not is_clamped then
-								if is_behind then
-									draw = false
-								elseif not is_inside_frustum then
-									local vertical_pixel_overlap, horizontal_pixel_overlap
-
-									if x < 0 then
-										horizontal_pixel_overlap = math.abs(x)
-									elseif x > root_size[1] then
-										horizontal_pixel_overlap = x - root_size[1]
-									end
-
-									if y < 0 then
-										vertical_pixel_overlap = math.abs(y)
-									elseif y > root_size[2] then
-										vertical_pixel_overlap = y - root_size[2]
-									end
-
-									if vertical_pixel_overlap or horizontal_pixel_overlap then
-										draw = false
-
-										local check_widget_visible = template.check_widget_visible
-
-										if check_widget_visible then
-											draw = check_widget_visible(
-												widget,
-												vertical_pixel_overlap,
-												horizontal_pixel_overlap
-											)
-										end
-									else
-										draw = false
-									end
-								end
-							elseif is_clamped_left or is_clamped_right then
-								if is_clamped_left then
-									angle = 0
-								elseif is_clamped_right then
-									angle = math.pi
-								end
-							elseif is_clamped_up then
-								angle = math.pi * 0.5
-							elseif is_clamped_down then
-								angle = -math.pi * 0.5
-							end
-
-							content.is_inside_frustum = is_inside_frustum
-							content.is_clamped = is_clamped
-							content.is_under = is_under
-							content.distance = distance
-							content.angle = angle
-							marker.is_inside_frustum = is_inside_frustum
-							marker.is_clamped = is_clamped
-							marker.is_under = is_under
-							marker.distance = distance
-							marker.angle = angle
-
-							local offset = widget.offset
-
-							offset[1] = x * inverse_scale
-							offset[2] = y * inverse_scale
-
-							marker.raycast_frame_count = (marker.raycast_frame_count or 0) + 1
-
-							if raycasts_allowed then
-								temp_marker_raycast_queue[#temp_marker_raycast_queue + 1] = marker
-							end
-						end
-
-						marker.draw = draw
-					end
-
-					marker.update = update
-				end
-			end
+		if self._marker_templates then
+			self._marker_templates[SpillwayPathMarkerTemplate.name] = SpillwayPathMarkerTemplate
 		end
 
-		if raycasts_allowed then
-			self:_raycast_markers(temp_marker_raycast_queue)
+		local update_interval = 20
+		self._update_time = (self._update_time or 0) + dt
+		self._total_update_time = (self._total_update_time or 0) + dt
+
+		if self._update_time > update_interval or mod._frame_settings_dirty then
+			mod._frame_settings_dirty = false
+			self._update_time = 0
+			mod.build_frame_settings()
+		end
+
+		mod.update_ads_state()
+
+		local fs = mod.frame_settings
+		local enable_objective = fs.enable.objective
+
+		if mod._needs_totem_scan then
+			mod._needs_totem_scan = false
+			mod.scan_for_existing_totems()
+		end
+
+		local raycasts_allowed = self._raycast_frame_counter == 0
+
+		self._raycast_frame_counter = (self._raycast_frame_counter + 1)
+			% HudElementWorldMarkersSettings.raycasts_frame_delay
+
+		local camera = self:_get_camera()
+
+		if camera then
+			local scale = ui_renderer.scale
+			local inverse_scale = ui_renderer.inverse_scale
+			local camera_position = Camera.local_position(camera)
+			local camera_rotation = Camera.local_rotation(camera)
+			local camera_forward = Quaternion.forward(camera_rotation)
+			local camera_direction = camera_forward
+			local camera_left_direction = Vector3.cross(camera_direction, Vector3.up())
+			local camera_position_center = camera_position + camera_forward
+			local camera_pose = Camera.local_pose(camera)
+			local camera_position_right = Matrix4x4.right(camera_pose)
+			local camera_position_left = -camera_position_right
+			local camera_position_up = Matrix4x4.up(camera_pose)
+			local camera_position_down = -camera_position_up
+			local root_size = UIScenegraph.size_scaled(self._ui_scenegraph, "screen")
+			local screen_offset_x, screen_offset_y = self:_get_screen_offset(scale)
+			local markers_by_id = self._markers_by_id
+			local markers_by_type = self._markers_by_type
+			local ALIVE = ALIVE
+
 			table.clear(temp_marker_raycast_queue)
-		end
 
-		-- MARKERS AIO
-		for marker_type, markers in pairs(markers_by_type) do
-			for i = 1, #markers do
-				local marker = markers[i]
-
-				if marker and marker.update then
-					marker.markers_aio_type = nil
-
+			for marker_type, markers in pairs(markers_by_type) do
+				for i = 1, #markers do
+					-- DEFAULT STUFF
+					local marker = markers[i]
+					local id = marker.id
 					local template = marker.template
-					local update_function = template.update_function
+					local update = markers_by_id[id] ~= nil
+					local remove = marker.remove
+					local widget = marker.widget
 
-					if update_function then
-						update_function(self, ui_renderer, marker.widget, marker, template, dt, t)
-					end
+					if widget then
+						local content = widget.content
+						local screen_clamp = template.screen_clamp and not marker.block_screen_clamp
+						local screen_margins = template.screen_margins
 
-					-- Hide distance text on objective markers for decoder devices
-					if marker.type == "objective" and marker.widget then
-						local unit = marker.unit
-						if unit and type(unit) == "userdata" and Unit.alive(unit) then
-							local decoder_ext = ScriptUnit.has_extension(unit, "decoder_device_system")
-							if decoder_ext and decoder_ext:unit_is_enabled() and not decoder_ext:is_finished() then
-								marker.widget.content.text = ""
+						local max_distance = template.max_distance
+						if marker.markers_aio_type then
+							local pt = fs.per_type[marker.markers_aio_type]
+							max_distance = pt and pt.max_distance
+						end
+
+						if
+							not enable_objective
+							and (marker.type == "objective" or (template and template.name == "objective"))
+						then
+							max_distance = nil
+						end
+
+						if marker.block_max_distance then
+							max_distance = math.huge
+						end
+
+						local life_time = template.life_time
+						local check_line_of_sight = template.check_line_of_sight
+						local marker_position
+
+						if update then
+							local world_position = marker.world_position
+
+							if world_position then
+								marker_position = world_position:unbox()
+							else
+								local unit = marker.unit
+
+								if ALIVE[unit] then
+									local unit_node = template.unit_node
+									local node = unit_node
+											and Unit.has_node(unit, unit_node)
+											and Unit.node(unit, unit_node)
+										or 1
+									marker_position = Unit.world_position(unit, node)
+								else
+									remove = true
+								end
+							end
+
+							if life_time then
+								local duration = marker.duration or 0
+								duration = math.min(duration + dt, life_time)
+
+								if life_time <= duration then
+									remove = true
+								else
+									marker.duration = duration
+								end
 							end
 						end
-					end
 
-					if fs.enable.tome then
-						mod.update_tome_markers(self, marker)
-					end
-					if fs.enable.material then
-						mod.update_material_markers(self, marker)
-					end
-					if fs.enable.ammo_med then
-						mod.update_ammo_med_markers(self, marker)
-					end
-					if fs.enable.stimm then
-						mod.update_stimm_markers(self, marker)
-					end
-					if fs.enable.chest then
-						mod.update_chest_markers(self, marker)
-					end
-					if fs.enable.heretical_idol then
-						mod.update_marker_icon(self, marker)
-					end
-					if fs.enable.luggable then
-						mod.update_luggable_markers(self, marker)
-					end
-					if fs.enable.martyrs_skull then
-						mod.update_martyrs_skull_markers(self, marker)
-					end
-					if fs.enable.expedition then
-						mod.update_expedition_markers(self, marker)
-					end
-					if fs.enable.servo_skull and marker.type ~= "objective" and marker.type ~= "player_assistance" then
-						mod.update_servo_skull_markers(self, marker)
-					end
-					if
-						fs.enable.player_assistance
-						and marker.type ~= "objective"
-						and marker.type ~= "player_assistance"
-					then
-						mod.update_player_assistance_markers(self, marker)
-					end
-					if fs.enable.event then
-						mod.update_tainted_skull_markers(self, marker)
-						mod.update_TaintedDevices_markers(self, marker)
-						mod.update_stolenrations_markers(self, marker)
-						mod.update_atonement_markers(self, marker)
-					end
-					-- Unknown markers will get subtle changes so they work with distance/occlusion and have same background colour
-					if not marker.markers_aio_type and fs.enable.unknown then
-						mod.update_unknown_markers(self, marker)
-					end
+						if remove then
+							update = false
+							temp_array_markers_to_remove[#temp_array_markers_to_remove + 1] = marker
+						end
 
-					--[[
-					if marker.widget and marker.distance and not marker.markers_aio_type then
+						if update then
+							local position_offset = template.position_offset
+
+							if position_offset then
+								marker_position.x = marker_position.x + position_offset[1]
+								marker_position.y = marker_position.y + position_offset[2]
+								marker_position.z = marker_position.z + position_offset[3]
+							end
+
+							if marker.data and marker.data._active_interaction_type == "health_station" then
+								marker_position.z = marker_position.z
+							end
+
+							Vector3Box.store(marker.position, marker_position)
+
+							local distance = Vector3.distance(marker_position, camera_position)
+
+							content.distance = distance
+							marker.distance = distance
+
+							local out_of_reach = max_distance and max_distance < distance
+							local draw = not out_of_reach
+
+							if not out_of_reach then
+								local marker_delta = marker_position - camera_position
+								local forward_dot_dir = Vector3.dot(camera_direction, marker_delta)
+								local is_inside_frustum = Camera.inside_frustum(camera, marker_position) > 0
+								local left_dot_dir = Vector3.dot(camera_left_direction, marker_delta)
+								local angle = math.atan2(left_dot_dir, forward_dot_dir)
+								local is_behind = forward_dot_dir < 0 and true or false
+								local is_under = marker_position.z < camera_position.z
+								local x, y = self:_convert_world_to_screen_position(camera, marker_position)
+								local pixel_offset = template.pixel_offset
+
+								if pixel_offset then
+									x = x + pixel_offset[1]
+									y = y + pixel_offset[2]
+								end
+
+								x = x - screen_offset_x
+								y = y - screen_offset_y
+
+								local is_clamped, is_clamped_left, is_clamped_right, is_clamped_up, is_clamped_down =
+									false, false, false, false, false
+
+								if screen_clamp then
+									local clamped_x, clamped_y
+
+									clamped_x, clamped_y, is_clamped_left, is_clamped_right, is_clamped_up, is_clamped_down =
+										self:_clamp_to_screen(
+											x,
+											y,
+											screen_margins,
+											is_behind,
+											is_under,
+											marker_position,
+											camera_position_center,
+											camera_position_left,
+											camera_position_right,
+											camera_position_up,
+											camera_position_down
+										)
+									is_clamped = is_clamped_left or is_clamped_right or is_clamped_up or is_clamped_down
+									x = clamped_x
+									y = clamped_y
+								end
+
+								if not is_clamped then
+									if is_behind then
+										draw = false
+									elseif not is_inside_frustum then
+										local vertical_pixel_overlap, horizontal_pixel_overlap
+
+										if x < 0 then
+											horizontal_pixel_overlap = math.abs(x)
+										elseif x > root_size[1] then
+											horizontal_pixel_overlap = x - root_size[1]
+										end
+
+										if y < 0 then
+											vertical_pixel_overlap = math.abs(y)
+										elseif y > root_size[2] then
+											vertical_pixel_overlap = y - root_size[2]
+										end
+
+										if vertical_pixel_overlap or horizontal_pixel_overlap then
+											draw = false
+
+											local check_widget_visible = template.check_widget_visible
+
+											if check_widget_visible then
+												draw = check_widget_visible(
+													widget,
+													vertical_pixel_overlap,
+													horizontal_pixel_overlap
+												)
+											end
+										else
+											draw = false
+										end
+									end
+								elseif is_clamped_left or is_clamped_right then
+									if is_clamped_left then
+										angle = 0
+									elseif is_clamped_right then
+										angle = math.pi
+									end
+								elseif is_clamped_up then
+									angle = math.pi * 0.5
+								elseif is_clamped_down then
+									angle = -math.pi * 0.5
+								end
+
+								content.is_inside_frustum = is_inside_frustum
+								content.is_clamped = is_clamped
+								content.is_under = is_under
+								content.distance = distance
+								content.angle = angle
+								marker.is_inside_frustum = is_inside_frustum
+								marker.is_clamped = is_clamped
+								marker.is_under = is_under
+								marker.distance = distance
+								marker.angle = angle
+
+								local offset = widget.offset
+
+								offset[1] = x * inverse_scale
+								offset[2] = y * inverse_scale
+
+								if draw then
+									marker.raycast_frame_count = (marker.raycast_frame_count or 0) + 1
+
+									if raycasts_allowed then
+										temp_marker_raycast_queue[#temp_marker_raycast_queue + 1] = marker
+									end
+								end
+							end
+
+							marker.draw = draw
+						end
+
+						marker.update = update
+					end
+				end
+			end
+
+			if raycasts_allowed then
+				self:_raycast_markers(temp_marker_raycast_queue)
+				table.clear(temp_marker_raycast_queue)
+			end
+
+			if mod._spillway_route_frame ~= mod._aio_frame then
+				mod._spillway_route_frame = mod._aio_frame
+				mod.update_spillway_path_route(dt)
+			end
+
+			-- MARKERS AIO
+			local enable = fs.enable
+			local enable_objective = enable.objective
+			local enable_tome = enable.tome
+			local enable_material = enable.material
+			local enable_ammo_med = enable.ammo_med
+			local enable_stimm = enable.stimm
+			local enable_chest = enable.chest
+			local enable_heretical_idol = enable.heretical_idol
+			local enable_luggable = enable.luggable
+			local enable_martyrs_skull = enable.martyrs_skull
+			local enable_expedition = enable.expedition
+			local enable_servo_skull = enable.servo_skull
+			local enable_player_assistance = enable.player_assistance
+			local enable_event = enable.event
+			local enable_spillway_path = enable.spillway_path
+			local enable_unknown = enable.unknown
+
+			local fn_objective = mod.update_objective_markers
+			local fn_tome = mod.update_tome_markers
+			local fn_material = mod.update_material_markers
+			local fn_ammo_med = mod.update_ammo_med_markers
+			local fn_stimm = mod.update_stimm_markers
+			local fn_chest = mod.update_chest_markers
+			local fn_heretical_idol = mod.update_marker_icon
+			local fn_luggable = mod.update_luggable_markers
+			local fn_martyrs_skull = mod.update_martyrs_skull_markers
+			local fn_expedition = mod.update_expedition_markers
+			local fn_servo_skull = mod.update_servo_skull_markers
+			local fn_player_assistance = mod.update_player_assistance_markers
+			local fn_tainted_skull = mod.update_tainted_skull_markers
+			local fn_tainted_devices = mod.update_TaintedDevices_markers
+			local fn_stolen_rations = mod.update_stolenrations_markers
+			local fn_atonement = mod.update_atonement_markers
+			local fn_spillway_path = mod.update_spillway_path_markers
+			local fn_unknown = mod.update_unknown_markers
+
+			local entries = mod._aio_dispatch_entries
+			if not entries or mod._aio_dispatch_version ~= mod._settings_version then
+				entries = {
+					{ fn = fn_objective, enabled = enable_objective },
+					{ fn = fn_tome, enabled = enable_tome },
+					{ fn = fn_material, enabled = enable_material },
+					{ fn = fn_ammo_med, enabled = enable_ammo_med },
+					{ fn = fn_stimm, enabled = enable_stimm },
+					{ fn = fn_chest, enabled = enable_chest },
+					{ fn = fn_heretical_idol, enabled = enable_heretical_idol },
+					{ fn = fn_luggable, enabled = enable_luggable },
+					{ fn = fn_martyrs_skull, enabled = enable_martyrs_skull, dynamic = true },
+					{ fn = fn_expedition, enabled = enable_expedition },
+					{ fn = fn_servo_skull, enabled = enable_servo_skull, dynamic = true, type_gate = true },
+					{ fn = fn_player_assistance, enabled = enable_player_assistance, dynamic = true, type_gate = true },
+					{ fn = fn_tainted_skull, enabled = enable_event },
+					{ fn = fn_tainted_devices, enabled = enable_event },
+					{ fn = fn_stolen_rations, enabled = enable_event },
+					{ fn = fn_atonement, enabled = enable_event },
+					{ fn = fn_spillway_path, enabled = true, dynamic = true },
+					{ fn = fn_unknown, enabled = enable_unknown, require_no_type = true },
+				}
+				mod._aio_dispatch_entries = entries
+				mod._aio_dispatch_version = mod._settings_version
+			end
+			local entry_count = #entries
+			local adjust_los_requirement = mod.adjust_los_requirement
+			local adjust_distance_visibility = mod.adjust_distance_visibility
+			local fade_icon_not_in_los = mod.fade_icon_not_in_los
+			local adjust_scale = mod.adjust_scale
+
+			for marker_type, markers in pairs(markers_by_type) do
+				for i = 1, #markers do
+					local marker = markers[i]
+
+					if marker and marker.update then
+						marker.markers_aio_type = nil
+						marker.aio_suppress = nil
+
 						local template = marker.template
-						local max_distance = template and template.max_distance
-							or (marker.markers_aio_type and mod:get(marker.markers_aio_type .. "_max_distance"))
+						local update_function = template.update_function
 
-						if max_distance then
-							local dist_alpha = compute_distance_alpha(marker, max_distance)
-
-							marker.widget.alpha_multiplier = (marker.widget.alpha_multiplier or 1) * dist_alpha
-						end
-					end]]
-
-					if marker.markers_aio_type then
-						mod.adjust_los_requirement(marker)
-						mod.adjust_distance_visibility(marker)
-						mod.fade_icon_not_in_los(marker, ui_renderer)
-					end
-
-					mod.adjust_scale(self, marker, ui_renderer, t)
-
-					-- apply marker distance text if enabled
-					local widget = marker.widget
-					if
-						marker.markers_aio_type
-						and widget.style.marker_distance_text
-						and widget.content.marker_distance_text ~= nil
-						and marker.distance
-						and widget.style.background
-						and widget.style.icon
-					then
-						-- adjust based on if the setting is on or not...
-						if fs.distance_text_enable then
-							widget.content.marker_distance_text = tostring(math.floor(marker.distance) .. "m")
-						else
-							widget.content.marker_distance_text = ""
+						if update_function then
+							update_function(self, ui_renderer, marker.widget, marker, template, dt, t)
 						end
 
-						local distance_text_pos = fs.distance_text_position
-						local distance_text_scale = fs.distance_text_scale / 100
-						widget.style.marker_distance_text.font_size = (widget.style.icon.size[2] / 2)
-							* distance_text_scale
+						if marker.type == "objective" and marker.widget then
+							local unit = marker.unit
+							if unit and type(unit) == "userdata" and Unit.alive(unit) then
+								local decoder_ext = mod.get_marker_extension(marker, "decoder_device_system")
+								if decoder_ext and decoder_ext:unit_is_enabled() and not decoder_ext:is_finished() then
+									marker.widget.content.text = ""
+								end
+							end
+						end
 
-						if distance_text_pos == "Top" then
-							widget.style.marker_distance_text.offset[2] = -widget.style.background.size[2]
-								/ 2
-								* distance_text_scale
-							widget.style.marker_distance_text.offset[1] = 0
-						elseif distance_text_pos == "Left" then
-							widget.style.marker_distance_text.offset[1] = -widget.style.background.size[1]
-									/ 2
-									* distance_text_scale
-								- 8
-							widget.style.marker_distance_text.offset[2] = 0
-						elseif distance_text_pos == "Right" then
-							widget.style.marker_distance_text.offset[1] = widget.style.background.size[1]
-									/ 2
-									* distance_text_scale
-								+ 8
-							widget.style.marker_distance_text.offset[2] = 0
-						elseif distance_text_pos == "Center" then
-							widget.style.marker_distance_text.offset[2] = 0
-							widget.style.marker_distance_text.offset[1] = 0
-							widget.style.marker_distance_text.offset[3] = widget.style.ring.offset[3] + 1
-							widget.style.icon.color[1] = 150
-							widget.style.marker_distance_text.font_size = (widget.style.icon.size[2] / 2.4)
-								* distance_text_scale
+						local run_list
+						if marker._aio_dispatch_version ~= mod._settings_version then
+							marker._aio_dispatch_version = mod._settings_version
+
+							local marker_type_name = marker.type
+							local matched_static = nil
+
+							for j = 1, entry_count do
+								local entry = entries[j]
+								if entry.enabled then
+									local gate_ok = not entry.type_gate
+										or (marker_type_name ~= "objective" and marker_type_name ~= "player_assistance")
+									if gate_ok then
+										local should_run = true
+										if entry.require_no_type then
+											should_run = not marker.markers_aio_type
+										end
+										if should_run then
+											local before_type = marker.markers_aio_type
+											marker._aio_effected = nil
+											entry.fn(self, marker)
+											if
+												not entry.dynamic
+												and (marker._aio_effected or marker.markers_aio_type ~= before_type)
+											then
+												matched_static = entry.fn
+											end
+										end
+									end
+								end
+							end
+							marker._aio_effected = nil
+
+							run_list = {}
+							for j = 1, entry_count do
+								local entry = entries[j]
+								if entry.enabled then
+									local gate_ok = not entry.type_gate
+										or (marker_type_name ~= "objective" and marker_type_name ~= "player_assistance")
+									if gate_ok and (entry.dynamic or entry.fn == matched_static) then
+										run_list[#run_list + 1] = entry.fn
+									end
+								end
+							end
+							marker._aio_run_list = run_list
 						else
-							-- default to  Bottom if errors/nil
-							widget.style.marker_distance_text.offset[2] = widget.style.background.size[2]
-								/ 2
+							run_list = marker._aio_run_list
+							for j = 1, #run_list do
+								run_list[j](self, marker)
+							end
+						end
+
+						--[[
+                    if marker.widget and marker.distance and not marker.markers_aio_type then
+                    local template = marker.template
+                    local max_distance = template and template.max_distance
+                    or (marker.markers_aio_type and mod:get(marker.markers_aio_type .. "_max_distance"))
+
+                    if max_distance then
+                        local dist_alpha = compute_distance_alpha(marker, max_distance)
+
+                        marker.widget.alpha_multiplier = (marker.widget.alpha_multiplier or 1) * dist_alpha
+                    end
+                    end]]
+
+						local pt = marker.markers_aio_type and fs.per_type[marker.markers_aio_type]
+						if marker.markers_aio_type then
+							adjust_los_requirement(marker, pt)
+							adjust_distance_visibility(marker, pt)
+							fade_icon_not_in_los(marker, ui_renderer, pt)
+						end
+
+						if marker.aio_suppress then
+							marker.draw = false
+							marker.widget.alpha_multiplier = 0
+						end
+
+						if marker.draw or marker.markers_aio_type then
+							adjust_scale(self, marker, ui_renderer, t, pt)
+						end
+
+						local widget = marker.widget
+						if
+							marker.markers_aio_type
+							and widget.style.marker_distance_text
+							and widget.content.marker_distance_text ~= nil
+							and marker.distance
+							and widget.style.background
+							and widget.style.icon
+							and marker.markers_aio_type ~= "objective"
+							and marker.type ~= "objective"
+							and marker.type ~= "hub_objective"
+						then
+							if fs.distance_text_enable then
+								local meters = math.floor(marker.distance)
+
+								if marker._aio_dist_m ~= meters then
+									marker._aio_dist_m = meters
+									widget.content.marker_distance_text = meters .. "m"
+								end
+							elseif marker._aio_dist_m ~= false then
+								marker._aio_dist_m = false
+								widget.content.marker_distance_text = ""
+							end
+
+							local distance_text_pos = fs.distance_text_position
+							local distance_text_scale = fs.distance_text_scale / 100
+							widget.style.marker_distance_text.font_size = (widget.style.icon.size[2] / 2)
 								* distance_text_scale
-							widget.style.marker_distance_text.offset[1] = 0
+
+							if distance_text_pos == "Top" then
+								widget.style.marker_distance_text.offset[2] = -widget.style.background.size[2]
+									/ 2
+									* distance_text_scale
+								widget.style.marker_distance_text.offset[1] = 0
+							elseif distance_text_pos == "Left" then
+								widget.style.marker_distance_text.offset[1] = -widget.style.background.size[1]
+										/ 2
+										* distance_text_scale
+									- 8
+								widget.style.marker_distance_text.offset[2] = 0
+							elseif distance_text_pos == "Right" then
+								widget.style.marker_distance_text.offset[1] = widget.style.background.size[1]
+										/ 2
+										* distance_text_scale
+									+ 8
+								widget.style.marker_distance_text.offset[2] = 0
+							elseif distance_text_pos == "Center" then
+								widget.style.marker_distance_text.offset[2] = 0
+								widget.style.marker_distance_text.offset[1] = 0
+								widget.style.marker_distance_text.offset[3] = widget.style.ring.offset[3] + 1
+								widget.style.icon.color[1] = 150
+								widget.style.marker_distance_text.font_size = (widget.style.icon.size[2] / 2.4)
+									* distance_text_scale
+							else
+								-- default to  Bottom if errors/nil
+								widget.style.marker_distance_text.offset[2] = widget.style.background.size[2]
+									/ 2
+									* distance_text_scale
+								widget.style.marker_distance_text.offset[1] = 0
+							end
 						end
 					end
 				end
 			end
-		end
-	else
-		self._player_camera = self._parent:player_camera()
-	end
-
-	local markers_to_remove = #temp_array_markers_to_remove
-
-	if markers_to_remove > 0 then
-		for i = 1, markers_to_remove do
-			local marker = temp_array_markers_to_remove[i]
-			self:_unregister_marker(marker)
+		else
+			self._player_camera = self._parent:player_camera()
 		end
 
-		table.clear(temp_array_markers_to_remove)
+		local markers_to_remove = #temp_array_markers_to_remove
+
+		if markers_to_remove > 0 then
+			for i = 1, markers_to_remove do
+				local marker = temp_array_markers_to_remove[i]
+				self:_unregister_marker(marker)
+			end
+
+			table.clear(temp_array_markers_to_remove)
+		end
 	end
-end
+)
 
 local HudElementInteractionSettings = require("scripts/ui/hud/elements/interaction/hud_element_interaction_settings")
 local HudElementInteraction = require("scripts/ui/hud/elements/interaction/hud_element_interaction")
 
-HudElementInteraction._update_interactee_data = function(self, interactee_unit, extension)
+local DEFAULT_HUD_INTERACTION_MAX_SPAWN_DISTANCE_SQ = HudElementInteractionSettings.max_spawn_distance_sq
+
+mod:hook_origin(HudElementInteraction, "_update_interactee_data", function(self, interactee_unit, extension)
 	local parent = self._parent
 	local player = parent:player()
 	local player_unit = player.player_unit
 	local camera = parent:player_camera()
 	local camera_position = camera and Camera.local_position(camera)
 	local render_marker = extension:active() and extension:show_marker(player_unit) and interactee_unit ~= player_unit
+
+	if
+		interactee_unit ~= player_unit
+		and extension:active()
+		and not render_marker
+		and not extension._active_interaction_type
+	then
+		local health_station_extension = ScriptUnit.has_extension(interactee_unit, "health_station_system")
+
+		if health_station_extension then
+			local has_charges = health_station_extension._charge_amount and health_station_extension._charge_amount > 0
+			local battery_plugged = health_station_extension.battery_in_slot ~= nil
+				and health_station_extension:battery_in_slot()
+			render_marker = has_charges or not battery_plugged
+		end
+	end
+
 	local interaction_units = self._interaction_units
 	local marker = nil
 
-	-- MARKERS AIO OVERRIDE
-	-- Keep markers alive for decoder devices as long as the device is enabled
-	-- and not finished, even while the skull is actively hacking (show_marker
-	-- returns false when the minigame is active). Use the decoder extension
-	-- directly instead of interaction_type since the interaction may change or
-	-- deactivate during the skull's hacking cycle.
-	local decoder_ext = ScriptUnit.has_extension(interactee_unit, "decoder_device_system")
-	local is_decoder_device = decoder_ext and decoder_ext:unit_is_enabled() and not decoder_ext:is_finished()
-
-	local max_spawn_distance_sq = 10000 -- 100m
+	local max_spawn_distance_sq = 3600 -- 60m
 
 	if interactee_unit ~= player_unit and render_marker and camera_position then
 		local interactee_position = Unit.world_position(interactee_unit, 1)
@@ -1363,15 +1645,21 @@ HudElementInteraction._update_interactee_data = function(self, interactee_unit, 
 
 			Managers.event:trigger("add_world_marker_unit", marker_type, interactee_unit, marker_callback, extension)
 		end
-	elseif interaction_units[interactee_unit] and not is_decoder_device then
-		local marker_id = interaction_units[interactee_unit].marker_id
+	elseif interaction_units[interactee_unit] then
+		local decoder_ext = ScriptUnit.has_extension(interactee_unit, "decoder_device_system")
+		local is_decoder_device = decoder_ext and decoder_ext:unit_is_enabled() and not decoder_ext:is_finished()
 
-		if marker_id then
-			Managers.event:trigger("remove_world_marker", marker_id)
-			interaction_units[interactee_unit] = nil
+		if not is_decoder_device then
+			local marker_id = interaction_units[interactee_unit].marker_id
+
+			if marker_id then
+				Managers.event:trigger("remove_world_marker", marker_id)
+				interaction_units[interactee_unit] = nil
+			end
 		end
 	end
-end
+end)
+
 mod.auspex_active = false
 mod:hook_safe(CLASS.AuspexEffects, "wield", function(self)
 	if self._is_husk then
@@ -1379,6 +1667,7 @@ mod:hook_safe(CLASS.AuspexEffects, "wield", function(self)
 	end
 	mod.auspex_active = true
 end)
+
 mod:hook_safe(CLASS.AuspexEffects, "unwield", function(self)
 	if self._is_husk then
 		return
@@ -1386,8 +1675,7 @@ mod:hook_safe(CLASS.AuspexEffects, "unwield", function(self)
 	mod.auspex_active = false
 end)
 
--- Fade out markers that are behind objects, depending on the set "los_opacity"
-mod.fade_icon_not_in_los = function(marker, ui_renderer)
+mod.fade_icon_not_in_los = function(marker, ui_renderer, pt)
 	if not marker.markers_aio_type then
 		return
 	end
@@ -1398,7 +1686,7 @@ mod.fade_icon_not_in_los = function(marker, ui_renderer)
 	end
 
 	local fs = mod.frame_settings
-	local pt = fs.per_type[marker.markers_aio_type]
+	pt = pt or fs.per_type[marker.markers_aio_type]
 	local mod_alpha = pt and pt.alpha or 1
 	local mod_max_distance = pt and pt.max_distance or 30
 
@@ -1408,21 +1696,10 @@ mod.fade_icon_not_in_los = function(marker, ui_renderer)
 		mod_max_distance = 100
 	end
 
-	-- No raycast yet = assume blocked LOS
-	local has_raycast = marker.raycast_result ~= nil
-
 	local base_alpha = mod_alpha
-	local los_alpha
-
-	if fs.is_ads then
-		los_alpha = fs.ads_los_opacity or fs.los_opacity or 1
-	else
-		los_alpha = fs.los_opacity or 1
-	end
-	local ads_alpha = math.lerp(1, fs.ads_los_opacity or 1, fs.ads_blend)
 
 	------------------------------------------------
-	-- Distance-based alpha (ONLY for IN-LOS markers)
+	-- Distance-based alpha
 	------------------------------------------------
 	local distance_factor = 1
 
@@ -1443,39 +1720,30 @@ mod.fade_icon_not_in_los = function(marker, ui_renderer)
 		end
 	end
 
-	------------------------------------------------
-	-- LOS logic
-	------------------------------------------------
-	local target_alpha = base_alpha or 1
+	local target_alpha = base_alpha * distance_factor
 
-	-- Apply ADS opacity globally (both LOS and non-LOS)
-	if fs.is_ads and (marker.raycast_result == false) then
-		-- In LOS: ADS dim applies
-		--target_alpha = target_alpha * ads_alpha
-		target_alpha = (target_alpha * distance_factor) * ads_alpha
+	local has_raycast = marker.raycast_result ~= nil
+	local is_out_of_los = (not has_raycast) or marker.raycast_result == true
+
+	if fs.los_enabled and is_out_of_los then
+		target_alpha = target_alpha * (fs.los_opacity or 1)
 	end
 
-	if fs.los_enabled then
-		-- Out of LOS OR no raycast yet
-		if not has_raycast or marker.raycast_result == true then
-			--target_alpha = target_alpha * los_alpha
-			target_alpha = (target_alpha * distance_factor) * los_alpha
-		else
-			-- In LOS → distance-shaped opacity
-			target_alpha = target_alpha * distance_factor
-		end
+	if fs.is_ads then
+		target_alpha = target_alpha * (fs.ads_los_opacity or 1)
 	end
 
 	if mod.auspex_active then
 		target_alpha = 0.05
 	end
 
-	------------------------------------------------
-	-- Init + smoothing
-	------------------------------------------------
+	if marker.ammo_status_dim then
+		target_alpha = target_alpha * 0.5
+	end
 
-	local current = widget.alpha_multiplier or target_alpha
+	local current = marker.aio_fade_alpha or widget.alpha_multiplier or target_alpha
 	widget.alpha_multiplier = math.lerp(current, target_alpha, 0.8)
+	marker.aio_fade_alpha = widget.alpha_multiplier
 
 	return target_alpha
 end
@@ -1484,12 +1752,11 @@ local do_draw = function(marker)
 	marker.draw = true
 end
 
-local dont_draw = function(marker)
+local dont_draw = function(marker, pt)
 	if not marker then
 		return
 	end
-	local fs = mod.frame_settings
-	local pt = fs.per_type[marker.markers_aio_type]
+	pt = pt or mod.frame_settings.per_type[marker.markers_aio_type]
 	local mod_keep_on_screen = pt and pt.keep_on_screen
 	local is_tagged = marker.widget and marker.widget.content and marker.widget.content.tagged
 
@@ -1506,13 +1773,12 @@ local dont_draw = function(marker)
 	end
 end
 
-mod.adjust_los_requirement = function(marker)
+mod.adjust_los_requirement = function(marker, pt)
 	if not marker.markers_aio_type then
 		return
 	end
 
-	local fs = mod.frame_settings
-	local pt = fs.per_type[marker.markers_aio_type]
+	pt = pt or mod.frame_settings.per_type[marker.markers_aio_type]
 	local mod_require_los = marker.aio_check_line_of_sight
 	if mod_require_los == nil then
 		mod_require_los = pt and pt.require_line_of_sight
@@ -1526,24 +1792,23 @@ mod.adjust_los_requirement = function(marker)
 			if is_blocked or is_tagged then
 				do_draw(marker)
 			else
-				dont_draw(marker)
+				dont_draw(marker, pt)
 			end
 		elseif (is_blocked and mod_keep_on_screen) or (is_tagged and mod_keep_on_screen) then
 			do_draw(marker)
 		else
-			dont_draw(marker)
+			dont_draw(marker, pt)
 		end
 	else
 		if (marker.is_inside_frustum or mod_keep_on_screen) or (marker.is_inside_frustum and is_tagged) then
 			do_draw(marker)
 		else
-			dont_draw(marker)
+			dont_draw(marker, pt)
 		end
 	end
 end
 
--- Adjust the scale of markers, according to their percentage scale setting.
-mod.adjust_scale = function(self, marker, ui_renderer, t)
+mod.adjust_scale = function(self, marker, ui_renderer, t, pt)
 	marker.scale_original = marker.scale
 
 	local widget = marker.widget
@@ -1560,14 +1825,13 @@ mod.adjust_scale = function(self, marker, ui_renderer, t)
 	local mod_scale = scale
 
 	if marker.markers_aio_type then
-		local fs = mod.frame_settings
-		local pt = fs.per_type[marker.markers_aio_type]
+		pt = pt or mod.frame_settings.per_type[marker.markers_aio_type]
 		local mod_scale = pt and pt.scale or 100
 		mod_scale = mod_scale / 100
 		scale = mod_scale
 	end
 
-	marker.scale = self:_get_scale(scale_settings, distance)
+	marker.scale = compute_marker_scale(scale_settings, distance)
 	local new_scale = marker.ignore_scale and 1 or marker.scale * scale
 
 	if marker.servo_skull_pulse and t then
@@ -1582,33 +1846,33 @@ mod.adjust_scale = function(self, marker, ui_renderer, t)
 	self:_apply_scale(widget, new_scale)
 
 	--[[if marker.data and marker.data.type == "medical_crate_deployable" then
-		local style = widget.style
-		local lerp_multiplier = 1
+        local style = widget.style
+        local lerp_multiplier = 1
 
-		for _, pass_style in pairs(style) do
-			local current_size = pass_style.area_size or pass_style.texture_size or pass_style.size
-			if current_size then
-				local default_size = 96
+        for _, pass_style in pairs(style) do
+        local current_size = pass_style.area_size or pass_style.texture_size or pass_style.size
+        if current_size then
+            local default_size = 96
 
-				if _ == "background" or _ == "ping" or _ == "ring" then
-					default_size = 96
-				else
-					default_size = 48
-				end
+            if _ == "background" or _ == "ping" or _ == "ring" then
+            default_size = 96
+            else
+            default_size = 48
+            end
 
-				current_size[1] = math.lerp(current_size[1], default_size * new_scale, lerp_multiplier)
-				current_size[2] = math.lerp(current_size[2], default_size * new_scale, lerp_multiplier)
-			end
+            current_size[1] = math.lerp(current_size[1], default_size * new_scale, lerp_multiplier)
+            current_size[2] = math.lerp(current_size[2], default_size * new_scale, lerp_multiplier)
+        end
 
-			if pass_style.font_size then
-				local font_size = math.lerp(pass_style.font_size, 16 * new_scale, lerp_multiplier)
-				marker.widget.style.marker_text.font_size = font_size
-			end
-		end
-	end]]
+        if pass_style.font_size then
+            local font_size = math.lerp(pass_style.font_size, 16 * new_scale, lerp_multiplier)
+            marker.widget.style.marker_text.font_size = font_size
+        end
+        end
+        end]]
 end
 
-HudElementWorldMarkers._apply_scale = function(self, widget, scale)
+mod:hook_origin(HudElementWorldMarkers, "_apply_scale", function(self, widget, scale)
 	local style = widget.style
 	local lerp_multiplier = 0.2
 
@@ -1640,25 +1904,22 @@ HudElementWorldMarkers._apply_scale = function(self, widget, scale)
 			pivot[2] = math.lerp(pivot[2], default_pivot[2] * scale, lerp_multiplier)
 		end
 	end
-end
+end)
 
--- force hide the markers if the distance is greater than their max. (Helps ensure markers wont be "stuck" on the screen on rare occurances)
-mod.adjust_distance_visibility = function(marker)
+mod.adjust_distance_visibility = function(marker, pt)
 	if not marker.markers_aio_type then
 		return
 	end
 
-	local fs = mod.frame_settings
-	local pt = fs.per_type[marker.markers_aio_type]
+	pt = pt or mod.frame_settings.per_type[marker.markers_aio_type]
 	local mod_max_distance = pt and pt.max_distance
 
 	if mod_max_distance and marker.distance > mod_max_distance then
-		dont_draw(marker)
+		dont_draw(marker, pt)
 	end
 end
 
--- override to let you tag any vanilla item marker that you can see.
-HudElementSmartTagging._is_marker_valid_for_tagging = function(self, player_unit, marker, distance)
+mod:hook_origin(HudElementSmartTagging, "_is_marker_valid_for_tagging", function(self, player_unit, marker, distance)
 	local template = marker.template
 
 	if template.using_smart_tag_system and not template.get_smart_tag_id then
@@ -1681,12 +1942,10 @@ HudElementSmartTagging._is_marker_valid_for_tagging = function(self, player_unit
 	local smart_tag_extension = marker_unit and ScriptUnit.has_extension(marker_unit, "smart_tag_system")
 	local tag_id = template.get_smart_tag_id and template.get_smart_tag_id(marker)
 
-	-- Allow AIO custom markers (chest, heretical idol, ammo/med, servo skull) without smart_tag_extension or tag_id
 	if marker_unit and not smart_tag_extension and not tag_id then
 		if marker.markers_aio_type then
-			-- AIO marker without native smart tag support: allow through, tag_id stays nil
+			--
 		else
-			-- Also allow hackable terminals (servo skull targets) even before markers_aio_type is set
 			local ie = ScriptUnit.has_extension(marker_unit, "interactee_system")
 			if not (ie and ie:interaction_type() == "decoding") then
 				return false
@@ -1696,8 +1955,6 @@ HudElementSmartTagging._is_marker_valid_for_tagging = function(self, player_unit
 
 	local in_line_of_sight = not marker.raycast_result
 
-	-- For AIO markers, only require LOS if the per-marker/aio-type LOS setting says so.
-	-- Allows interaction prompts (and tagging) through walls when LOS is toggled off.
 	if not tag_id and not in_line_of_sight then
 		if marker.markers_aio_type then
 			local check_los = marker.aio_check_line_of_sight
@@ -1734,9 +1991,9 @@ HudElementSmartTagging._is_marker_valid_for_tagging = function(self, player_unit
 	end
 
 	return true
-end
+end)
 
-HudElementSmartTagging._handle_selected_marker = function(self, marker)
+mod:hook_origin(HudElementSmartTagging, "_handle_selected_marker", function(self, marker)
 	local marker_template = marker.template
 	local tag_id = marker_template.get_smart_tag_id and marker_template.get_smart_tag_id(marker)
 	if tag_id then
@@ -1747,172 +2004,266 @@ HudElementSmartTagging._handle_selected_marker = function(self, marker)
 			self:_trigger_smart_tag_unit_contextual(marker_unit)
 		end
 	end
-end
+end)
 
-HudElementSmartTagging._handle_interaction_draw = function(self, dt, t, input_service, ui_renderer, render_settings)
-	local can_present_tag_interaction = self:_can_present_tag_interaction()
+mod:hook_origin(
+	HudElementSmartTagging,
+	"_handle_interaction_draw",
+	function(self, dt, t, input_service, ui_renderer, render_settings)
+		local can_present_tag_interaction = self:_can_present_tag_interaction()
 
-	if not can_present_tag_interaction then
-		self._active_interaction_data = nil
+		if not can_present_tag_interaction then
+			self._active_interaction_data = nil
 
-		return
-	end
-
-	if self._interaction_scan_delay_duration > 0 then
-		self._interaction_scan_delay_duration = self._interaction_scan_delay_duration - dt
-	else
-		local force_update_targets = false
-		local best_marker, best_unit, _ =
-			self:_find_best_smart_tag_interaction(ui_renderer, render_settings, force_update_targets)
-		local parent = self._parent
-		local player = parent:player()
-		local player_unit = player.player_unit
-		local smart_tag_system = Managers.state.extension:system("smart_tag_system")
-		local previous_active_interaction_data = self._active_interaction_data
-
-		if not best_marker and best_unit then
-			local marker = self:_find_marker_by_unit(best_unit)
-
-			best_marker = marker
+			return
 		end
 
-		if best_marker then
-			if not previous_active_interaction_data or previous_active_interaction_data.marker ~= best_marker then
-				local marker_id = best_marker.id
-				local smart_tag_presentation_data = self._presented_smart_tags_by_marker_id[marker_id]
-				local tag_id = smart_tag_presentation_data and smart_tag_presentation_data.tag_id
-				local tag_template, display_name
+		if self._interaction_scan_delay_duration > 0 then
+			self._interaction_scan_delay_duration = self._interaction_scan_delay_duration - dt
+		else
+			local force_update_targets = false
+			local best_marker, best_unit, _ =
+				self:_find_best_smart_tag_interaction(ui_renderer, render_settings, force_update_targets)
+			local parent = self._parent
+			local player = parent:player()
+			local player_unit = player.player_unit
+			local smart_tag_system = Managers.state.extension:system("smart_tag_system")
+			local previous_active_interaction_data = self._active_interaction_data
 
-				if tag_id then
-					local tag = smart_tag_system:tag_by_id(tag_id)
+			if not best_marker and best_unit then
+				local marker = self:_find_marker_by_unit(best_unit)
 
-					if tag then
-						display_name = tag:display_name()
-						tag_template = tag:template()
+				best_marker = marker
+			end
+
+			if best_marker then
+				if not previous_active_interaction_data or previous_active_interaction_data.marker ~= best_marker then
+					local marker_id = best_marker.id
+					local smart_tag_presentation_data = self._presented_smart_tags_by_marker_id[marker_id]
+					local tag_id = smart_tag_presentation_data and smart_tag_presentation_data.tag_id
+					local tag_template, display_name
+
+					if tag_id then
+						local tag = smart_tag_system:tag_by_id(tag_id)
+
+						if tag then
+							display_name = tag:display_name()
+							tag_template = tag:template()
+						end
 					end
-				end
 
-				-- Treat "n/a" as unresolved (common for custom markers with game tags that lack proper display_name)
-				if display_name == "n/a" then
-					display_name = nil
-				end
+					if display_name == "n/a" then
+						display_name = nil
+					end
 
-				if not display_name then
-					local marker_unit = best_marker.unit
-					local smart_tag_extension = marker_unit
-						and ScriptUnit.has_extension(marker_unit, "smart_tag_system")
+					if not display_name then
+						local marker_unit = best_marker.unit
+						local smart_tag_extension = marker_unit
+							and ScriptUnit.has_extension(marker_unit, "smart_tag_system")
 
-					if smart_tag_extension then
-						tag_template = smart_tag_extension:contextual_tag_template(player_unit)
-						display_name = smart_tag_extension:display_name(player_unit)
-					elseif best_marker.markers_aio_type then
-						local aio_type = best_marker.markers_aio_type
+						if smart_tag_extension then
+							tag_template = smart_tag_extension:contextual_tag_template(player_unit)
+							display_name = smart_tag_extension:display_name(player_unit)
 
-						if aio_type == "chest" then
-							display_name = mod:localize("mod_marker_chest_name")
-						elseif aio_type == "ammo_med" then
-							if best_marker.data and best_marker.data._active_interaction_type == "health_station" then
-								display_name = mod:localize("mod_marker_medicae_station_name")
-							else
-								display_name = mod:localize("mod_marker_item_name")
+							if display_name == "n/a" then
+								display_name = nil
 							end
-						elseif aio_type == "heretical_idol" then
-							display_name = mod:localize("mod_marker_heretical_idol_name")
-						elseif aio_type == "stimm" then
-							local pickup_type = mod.get_marker_pickup_type(best_marker)
-								or (best_marker.data and best_marker.data.type)
-
-							if pickup_type == "syringe_power_boost_pocketable" then
-								display_name = mod:localize("mod_marker_power_stimm_name")
-							elseif pickup_type == "syringe_speed_boost_pocketable" then
-								display_name = mod:localize("mod_marker_speed_stimm_name")
-							elseif pickup_type == "syringe_ability_boost_pocketable" then
-								display_name = mod:localize("mod_marker_boost_stimm_name")
-							elseif pickup_type == "syringe_corruption_pocketable" then
-								display_name = mod:localize("mod_marker_medic_stimm_name")
-							elseif pickup_type == "syringe_broker_pocketable" then
-								display_name = mod:localize("mod_marker_broker_stimm_name")
-							else
-								display_name = mod:localize("mod_marker_stimm_name")
-							end
-						elseif aio_type == "martyrs_skull" then
-							display_name = best_marker.guide_step_text or mod:localize("mod_marker_item_name")
-						elseif aio_type == "tome" then
-							display_name = mod:localize("mod_marker_tome_name")
-						elseif aio_type == "material" then
-							display_name = mod:localize("mod_marker_material_name")
-						elseif aio_type == "luggable" then
-							display_name = mod:localize("mod_marker_luggable_name")
-						elseif aio_type == "expedition" then
-							display_name = mod:localize("mod_marker_expedition_name")
-						elseif aio_type == "event" then
-							display_name = mod:localize("mod_marker_event_name")
-						elseif aio_type == "servo_skull" then
-							display_name = mod:localize("mod_marker_servo_skull_name")
-						elseif aio_type == "unknown" then
-							display_name = mod:localize("mod_marker_unknown_name")
-						else
-							display_name = mod:localize("mod_marker_item_name")
 						end
 
-						tag_template = {}
+						if not display_name and best_marker.markers_aio_type then
+							local aio_type = best_marker.markers_aio_type
+
+							if aio_type == "chest" then
+								display_name = "mod_marker_chest_name"
+							elseif aio_type == "ammo_med" then
+								if
+									best_marker.data
+										and best_marker.data._active_interaction_type == "health_station"
+									or best_marker.unit
+										and ScriptUnit.has_extension(best_marker.unit, "health_station_system")
+								then
+									display_name = "mod_marker_medicae_station_name"
+								else
+									local pickup_type = mod.get_marker_pickup_type(best_marker)
+										or (best_marker.data and best_marker.data.type)
+
+									if pickup_type == "medical_crate_deployable" then
+										display_name = "loc_pickup_pocketable_medical_crate_01"
+									else
+										display_name = "mod_marker_item_name"
+									end
+								end
+							elseif aio_type == "heretical_idol" then
+								display_name = "mod_marker_heretical_idol_name"
+							elseif aio_type == "stimm" then
+								local pickup_type = mod.get_marker_pickup_type(best_marker)
+									or (best_marker.data and best_marker.data.type)
+
+								if pickup_type == "syringe_power_boost_pocketable" then
+									display_name = "mod_marker_power_stimm_name"
+								elseif pickup_type == "syringe_speed_boost_pocketable" then
+									display_name = "mod_marker_speed_stimm_name"
+								elseif pickup_type == "syringe_ability_boost_pocketable" then
+									display_name = "mod_marker_boost_stimm_name"
+								elseif pickup_type == "syringe_corruption_pocketable" then
+									display_name = "mod_marker_medic_stimm_name"
+								elseif pickup_type == "syringe_broker_pocketable" then
+									display_name = "mod_marker_broker_stimm_name"
+								else
+									display_name = "mod_marker_stimm_name"
+								end
+							elseif aio_type == "martyrs_skull" then
+								display_name = best_marker.guide_step_text or "mod_marker_item_name"
+							elseif aio_type == "tome" then
+								display_name = "mod_marker_tome_name"
+							elseif aio_type == "material" then
+								display_name = "mod_marker_material_name"
+							elseif aio_type == "luggable" then
+								display_name = "mod_marker_luggable_name"
+							elseif aio_type == "expedition" then
+								display_name = "mod_marker_expedition_name"
+							elseif aio_type == "event" then
+								display_name = "mod_marker_event_name"
+							elseif aio_type == "servo_skull" then
+								display_name = "mod_marker_servo_skull_name"
+							elseif aio_type == "unknown" then
+								display_name = "mod_marker_unknown_name"
+							elseif aio_type == "spillway_path" then
+								display_name = "mod_marker_spillway_path_name"
+							else
+								display_name = "mod_marker_item_name"
+							end
+
+							tag_template = {}
+						end
 					end
-				end
 
-				if not display_name then
-					display_name = "Item"
-				end
+					if not display_name then
+						display_name = "mod_marker_item_name"
+					end
 
-				self._active_interaction_data = {
-					display_name = display_name,
-					intro_anim_duration = 0.2,
-					intro_anim_progress = 0,
-					intro_anim_time = 0,
-					marker = best_marker,
-					marker_id = best_marker.id,
-					tag_id = tag_id,
-					tag_template = tag_template,
-					unit = best_unit or best_marker.unit,
-				}
+					self._active_interaction_data = {
+						display_name = display_name,
+						intro_anim_duration = 0.2,
+						intro_anim_progress = 0,
+						intro_anim_time = 0,
+						marker = best_marker,
+						marker_id = best_marker.id,
+						tag_id = tag_id,
+						tag_template = tag_template,
+						unit = best_unit or best_marker.unit,
+					}
+				end
+			else
+				self._active_interaction_data = nil
 			end
-		else
-			self._active_interaction_data = nil
+
+			self._interaction_scan_delay_duration = self._interaction_scan_delay
 		end
 
-		self._interaction_scan_delay_duration = self._interaction_scan_delay
+		self:_update_tags_interaction_hover_status()
+
+		local active_interaction_data = self._active_interaction_data
+		local marker = active_interaction_data and active_interaction_data.marker
+
+		if marker and marker.deleted then
+			self._active_interaction_data = nil
+		elseif marker then
+			self:_update_tag_interaction_information(active_interaction_data)
+			self:_update_tag_interaction_animation(dt, t)
+			self:_draw_active_interaction_line(dt, t, input_service, ui_renderer, render_settings)
+		end
 	end
+)
 
-	self:_update_tags_interaction_hover_status()
-
-	local active_interaction_data = self._active_interaction_data
-	local marker = active_interaction_data and active_interaction_data.marker
-
-	if marker and marker.deleted then
-		self._active_interaction_data = nil
-	elseif marker then
-		self:_update_tag_interaction_information(active_interaction_data)
-		self:_update_tag_interaction_animation(dt, t)
-		self:_draw_active_interaction_line(dt, t, input_service, ui_renderer, render_settings)
-	end
-end
-
--- Override widget text after base game's _update_tag_interaction_information to avoid
--- "unlocalized" errors. The base game re-localizes display_name through Localize(),
--- but our AIO marker names are resolved strings that aren't valid localization keys.
--- Only override when display_name is a mod-resolved string (doesn't start with "loc_");
--- game localization keys are already properly resolved by Localize() in the base function.
 mod:hook_safe(HudElementSmartTagging, "_update_tag_interaction_information", function(self, data)
 	if data and data.marker then
 		local widget = self._interaction_line_widget
 		if widget and widget.content then
+			local ammo_fs = mod.frame_settings
+			local status = data.marker.ammo_status
+			local show_ammo_info = data.marker.markers_aio_type == "ammo_med"
+				and status
+				and ammo_fs
+				and ammo_fs.ammo_status_enable
+				and ammo_fs.ammo_status_numeric_enable
+				and ammo_fs.ammo_status_popup_text_enable
+				and (ammo_fs.ammo_status_show_gain or ammo_fs.ammo_status_show_waste)
+
+			local description_style = widget.style and widget.style.description_text
+
+			if show_ammo_info and status.colour and description_style and description_style.text_color then
+				if not mod._tag_description_default_colour then
+					mod._tag_description_default_colour = table.clone(description_style.text_color)
+				end
+
+				local color = description_style.text_color
+				--color[1] = 255
+				--color[2] = status.colour[1]
+				--color[3] = status.colour[2]
+				--color[4] = status.colour[3]
+			elseif
+				not show_ammo_info
+				and mod._tag_description_default_colour
+				and description_style
+				and description_style.text_color
+			then
+				local color = description_style.text_color
+				local default_colour = mod._tag_description_default_colour
+
+				for i = 2, math.min(#color, #default_colour) do
+					--color[i] = default_colour[i]
+				end
+			end
+
 			if data.marker.guide_step_text then
 				widget.content.description_text = data.marker.guide_step_text
 			elseif data.marker.markers_aio_type and data.display_name then
-				if not string.find(data.display_name, "^loc_") then
-					widget.content.description_text = data.display_name
+				if show_ammo_info then
+					local description_text = Localize(data.display_name)
+
+					local numeric_parts = {}
+
+					if status.status == "teammate" and status.needy_player then
+						local needy = status.needy_player
+						local needy_slot = needy.player and needy.player:slot() or needy.slot
+						local needy_colour = UISettings.player_slot_colors[needy_slot]
+
+						numeric_parts[#numeric_parts + 1] = string.format(
+							"{#color(%d,%d,%d)}%s{#reset()}",
+							needy_colour and needy_colour[2] or 255,
+							needy_colour and needy_colour[3] or 255,
+							needy_colour and needy_colour[4] or 255,
+							needy.icon
+						) .. " (+" .. math.ceil((needy.percentage or 0) * 100) .. "%)"
+					end
+
+					if ammo_fs.ammo_status_show_gain and status.gain then
+						numeric_parts[#numeric_parts + 1] = mod.ammo_status_colour_markup("+" .. status.gain, "gain")
+					end
+
+					if ammo_fs.ammo_status_show_waste and status.waste then
+						numeric_parts[#numeric_parts + 1] =
+							mod.ammo_status_colour_markup("(-" .. status.waste .. ")", "waste")
+					end
+
+					if #numeric_parts > 0 then
+						description_text = description_text .. "  " .. table.concat(numeric_parts, " ")
+					end
+
+					local marker_distance = data.marker and data.marker.distance
+					local distance_text = marker_distance
+							and marker_distance > 1
+							and tostring(math.floor(marker_distance)) .. "m"
+						or ""
+
+					widget.content.description_text = Localize("loc_smart_tag_description_format_key", true, {
+						distance = distance_text,
+						description = description_text,
+					})
 				end
 			end
-			-- Set word wrap and max width on description text so long guide text wraps
+
 			local style = widget.style and widget.style.description_text
 
 			if style and not style.word_wrap then
@@ -1927,7 +2278,7 @@ mod:hook_safe(HudElementSmartTagging, "_update_tag_interaction_information", fun
 	end
 end)
 
-HudElementSmartTagging._can_present_tag_interaction = function(self)
+mod:hook_origin(HudElementSmartTagging, "_can_present_tag_interaction", function(self)
 	local parent = self._parent
 	local player = parent:player()
 
@@ -1969,7 +2320,7 @@ HudElementSmartTagging._can_present_tag_interaction = function(self)
 	end
 
 	return true
-end
+end)
 
 mod.ammo_med_toggle_los = function()
 	mod.toggle_los("ammo_med")
@@ -2011,6 +2362,10 @@ mod.servo_skull_toggle_los = function()
 	mod.toggle_los("servo_skull")
 end
 
+mod.objective_toggle_los = function()
+	mod.toggle_los("objective")
+end
+
 mod.toggle_los = function(marker_type)
 	if marker_type then
 		if mod:get(marker_type .. "_require_line_of_sight") == false then
@@ -2021,7 +2376,94 @@ mod.toggle_los = function(marker_type)
 	end
 end
 
--- UPDATE COLOURS IN SETTINGS PAGE IN REAL TIME (OH YES)
+local MOD_MARKER_TYPES = {
+	nurgle_totem = true,
+	heretical_idol = true,
+	med_marker = true,
+	chest_item_marker = true,
+	martyrs_skull = true,
+	martyrs_skull_guide = true,
+}
+
+mod.remove_mod_markers = function()
+	local ui_manager = Managers.ui
+	local hud = ui_manager and ui_manager:get_hud()
+	local world_markers = hud and hud:element("HudElementWorldMarkers")
+	local markers = world_markers and world_markers._markers
+
+	if markers then
+		for i = #markers, 1, -1 do
+			local marker = markers[i]
+
+			if marker and marker.id and (marker.markers_aio_type or MOD_MARKER_TYPES[marker.type]) then
+				Managers.event:trigger("remove_world_marker", marker.id)
+			end
+		end
+	end
+
+	mod.totem_units = {}
+	mod.current_heretical_idol_markers = {}
+	mod.active_chests = {}
+	mod.medical_crate_charges = {}
+end
+
+local MARKER_VISUAL_CACHE_FIELDS = {
+	"ui_interaction_type",
+	"ui_target_type",
+	"visual_type",
+	"_aio_pickup_type",
+}
+
+local MARKER_RESET_FIELDS = {
+	"block_screen_clamp",
+	"block_max_distance",
+	"block_fade_settings",
+	"max_distance",
+}
+
+mod.reset_marker_visuals = function()
+	local ui_manager = Managers.ui
+	local hud = ui_manager and ui_manager:get_hud()
+	local world_markers = hud and hud:element("HudElementWorldMarkers")
+	local markers = world_markers and world_markers._markers
+
+	if not markers then
+		return
+	end
+
+	local marker_templates = world_markers._marker_templates
+
+	for i = 1, #markers do
+		local marker = markers[i]
+
+		if marker then
+			for j = 1, #MARKER_VISUAL_CACHE_FIELDS do
+				marker[MARKER_VISUAL_CACHE_FIELDS[j]] = nil
+			end
+
+			for j = 1, #MARKER_RESET_FIELDS do
+				marker[MARKER_RESET_FIELDS[j]] = nil
+			end
+
+			local base_template = marker.type and marker_templates and marker_templates[marker.type]
+
+			if base_template then
+				marker.template = table.clone(base_template)
+			end
+		end
+	end
+end
+
+mod.on_disabled = function(initial_call)
+	HudElementInteractionSettings.max_spawn_distance_sq = DEFAULT_HUD_INTERACTION_MAX_SPAWN_DISTANCE_SQ
+	mod.remove_mod_markers()
+	mod.reset_marker_visuals()
+end
+
+mod.on_enabled = function(initial_call)
+	mod.remove_mod_markers()
+end
+
 mod.on_setting_changed = function(setting_id)
 	mod._frame_settings_dirty = true
 
@@ -2044,7 +2486,6 @@ mod.on_setting_changed = function(setting_id)
 		return
 	end
 
-	-- Only trigger for color settings
 	if
 		string.find(setting_id, "_colour_R")
 		or string.find(setting_id, "_colour_G")
@@ -2053,7 +2494,6 @@ mod.on_setting_changed = function(setting_id)
 		local dmf = get_mod("DMF")
 		local mod_name = mod:get_name()
 
-		-- extract base key (e.g. "marker_colour")
 		local base_key = string.gsub(setting_id, "_R$", "")
 		base_key = string.gsub(base_key, "_G$", "")
 		base_key = string.gsub(base_key, "_B$", "")
@@ -2061,10 +2501,8 @@ mod.on_setting_changed = function(setting_id)
 		local old_title = mod:localize(base_key)
 		local new_title = nil
 
-		-- Recompute localization table
 		local updated_localization = mod.apply_colours()
 
-		-- GET CURRENT UPDATED VALUE FROM UPDATED_LOCALIZATION
 		for id, data in pairs(updated_localization) do
 			if id == base_key then
 				local lang = Managers.localization:language()
@@ -2078,7 +2516,6 @@ mod.on_setting_changed = function(setting_id)
 			return
 		end
 
-		-- OVERRIDE CURRENT DISPLAYED TEXT VALUES ON THE SETTINGS PAGES IN DMF
 		for i, mod_data in ipairs(dmf.options_widgets_data) do
 			if mod_data[1] and mod_data[1].mod_name == mod_name then
 				for j = 1, #mod_data do

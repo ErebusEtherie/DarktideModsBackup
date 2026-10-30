@@ -2,6 +2,8 @@
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
+local _unit_alive        = (mod.utils and mod.utils.unit_alive) or Unit.alive
+
 local RingHudColors      = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/RingHud_colors")
 local RSBridge           = mod:io_dofile("RingHud/scripts/mods/RingHud/compat/recolor_stimms_bridge")
 local C                  = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
@@ -47,6 +49,10 @@ local CRATE_KIND_BY_NAME = {
     grimoire_pocketable      = "grimoire",
 }
 
+-- Read-only fallbacks (never mutated; callers copy channels out).
+local _EMPTY             = {}
+local _WHITE             = { 255, 255, 255, 255 }
+
 -- Build a lookup of all palette colors + any explicit { color = ... } entries.
 local ALL_COLORS         = {} -- TODO Color
 do
@@ -76,14 +82,13 @@ end
 -- Returns: icon, tint, kind, mapping_known
 --  • kind ∈ {"medical","ammo","tome","grimoire","unknown"}
 --  • mapping_known = false for seasonal/unknown variants (no known mapping)
--- NOTE: older 2-value callers keep working (icon, tint).
-function P.crate_icon_and_color(unit)
-    if not unit or not Unit.alive(unit) then
+-- vload (optional): the unit's visual_loadout extension, when the caller already has it.
+function P.crate_icon_and_color(unit, vload)
+    if not unit or not _unit_alive(unit) then
         return nil, nil, nil, false
     end
 
-    local vload = ScriptUnit.has_extension(unit, "visual_loadout_system")
-        and ScriptUnit.extension(unit, "visual_loadout_system")
+    vload = vload or ScriptUnit.has_extension(unit, "visual_loadout_system")
     if not vload or not vload.weapon_template_from_slot then
         return nil, nil, nil, false
     end
@@ -96,7 +101,7 @@ function P.crate_icon_and_color(unit)
     local name          = tmpl.name
     local icon          = tmpl.hud_icon_small
     local palette       = mod.PALETTE_ARGB255
-    local settings      = mod._settings or {}
+    local settings      = mod._settings or _EMPTY
 
     -- Kind + mapping-known
     local kind          = CRATE_KIND_BY_NAME[name] or "unknown"
@@ -118,7 +123,7 @@ function P.crate_icon_and_color(unit)
     end
 
     -- Final fallback
-    color = color or ALL_COLORS.GENERIC_WHITE or { 255, 255, 255, 255 }
+    color = color or ALL_COLORS.GENERIC_WHITE or _WHITE
 
     return icon, color, kind, mapping_known
 end
@@ -129,14 +134,13 @@ end
 -- Returns: icon, tint, kind, mapping_known
 --  • kind ∈ {"power","speed","corruption","ability","unknown"}
 --  • mapping_known = false for unknown/seasonal variants (no known mapping)
--- NOTE: extra return values are backward-compatible for existing 2-value callers.
-function P.stimm_icon_and_color(unit)
-    if not unit or not Unit.alive(unit) then
+-- vload (optional): as for crate_icon_and_color.
+function P.stimm_icon_and_color(unit, vload)
+    if not unit or not _unit_alive(unit) then
         return nil, nil, nil, false
     end
 
-    local vload = ScriptUnit.has_extension(unit, "visual_loadout_system")
-        and ScriptUnit.extension(unit, "visual_loadout_system")
+    vload = vload or ScriptUnit.has_extension(unit, "visual_loadout_system")
     if not vload or not vload.weapon_template_from_slot then
         return nil, nil, nil, false
     end
@@ -155,7 +159,7 @@ function P.stimm_icon_and_color(unit)
     local fallback      = (pocketable_colors[stimm_name] and pocketable_colors[stimm_name].color)
         or ALL_COLORS[stimm_name]
         or ALL_COLORS.GENERIC_WHITE
-        or { 255, 255, 255, 255 }
+        or _WHITE
 
     local tint          = (RSBridge and RSBridge.stimm_argb255 and RSBridge.stimm_argb255(stimm_name, fallback))
         or fallback
@@ -201,7 +205,7 @@ function P.apply_vanilla_tints(element_instance)
         or (element_instance._data and element_instance._data.player)
     local unit = player and player.player_unit
 
-    if not unit or not Unit.alive(unit) then
+    if not unit or not _unit_alive(unit) then
         return
     end
 
@@ -301,7 +305,7 @@ end
 
 -- Medical crate opacity:
 -- • `carrier_hp_frac` is the carrier’s own hp fraction (0..1) – currently unused
--- • `group_hp_frac` is the average (hp+corruption) over alive strike team members.
+-- • `group_hp_frac` is the team average (hp+corruption) from context/team_stats_context.lua.
 -- We base alpha solely on group_hp_frac, so the carrier’s crate tracks *group* need.
 -- Returns integer alpha ∈ [0,255]
 function P.opacity_for_medical_crate(carrier_hp_frac, group_hp_frac)
@@ -343,9 +347,9 @@ function P.opacity_for_ammo_cache(carrier_reserve_frac, group_ammo_need)
 end
 
 function P.stimm_cooldown_state(unit)
-    if not unit or not Unit.alive(unit) then return 0, 0 end
+    if not unit or not _unit_alive(unit) then return 0, 0 end
 
-    local ability_ext = ScriptUnit.has_extension(unit, "ability_system") and ScriptUnit.extension(unit, "ability_system")
+    local ability_ext = ScriptUnit.has_extension(unit, "ability_system")
     if not ability_ext then return 0, 0 end
 
     local ABILITY_NAME = "pocketable_ability"
@@ -353,12 +357,129 @@ function P.stimm_cooldown_state(unit)
     if ability_ext.ability_is_equipped and ability_ext:ability_is_equipped(ABILITY_NAME) then
         -- Optional: verify it is the broker group if you want to be extra safe,
         -- but usually checking the slot is enough if they are carrying the item.
-        local rem = ability_ext:remaining_ability_cooldown(ABILITY_NAME) or 0
-        local max = ability_ext:max_ability_cooldown(ABILITY_NAME) or 0
-        return rem, max
+        local rem, max_cooldown = mod.ability_cooldown_state(ability_ext, ABILITY_NAME)
+        return rem, max_cooldown
     end
 
     return 0, 0
+end
+
+-- ===================================
+-- Team tile state: pockets (crate + stimm)
+-- ===================================
+-- Per-peer pickup latches: a changed item keeps that pocket at full opacity for a short time.
+local _prev_stimm_kind_by_pid         = {}
+local _stimm_pickup_show_until_by_pid = {}
+local _prev_crate_kind_by_pid         = {}
+local _crate_pickup_show_until_by_pid = {}
+
+-- Shared context pool (read synchronously by PV.team_flags_for_peer). Icon colours are stored in
+-- tables owned by pockets_out, because RingHud_state_team now keeps one pockets table per teammate
+-- and may hand a teammate's state to a second consumer after another teammate has been built.
+local _flags_ctx_pool                 = {}
+
+-- Fills pockets_out (the pooled RingHud_state_team result.pockets table) for one teammate.
+-- Called from RingHud_state_team.build. pocketables_visibility.lua is looked up at call time
+-- because it io_dofiles this file (a load-time require here would recurse).
+function P.update_pockets(pockets_out, unit, pid, t, force_show, hp_frac, ability_secs, ability_max, reserve_frac)
+    if not pockets_out then
+        return
+    end
+
+    t                                         = t or 0
+
+    -- One visual_loadout lookup shared by both pockets (nil-safe: the helpers re-check the unit).
+    local vload                               = unit and _unit_alive(unit)
+        and ScriptUnit.has_extension(unit, "visual_loadout_system") or nil
+    local c_icon, c_tint, c_kind, c_map_known = P.crate_icon_and_color(unit, vload)
+    local s_icon, s_tint, s_kind, s_map_known = P.stimm_icon_and_color(unit, vload)
+
+    local stimm_show_until
+    local crate_show_until
+
+    if pid then
+        if s_kind ~= nil and s_kind ~= _prev_stimm_kind_by_pid[pid] then
+            _stimm_pickup_show_until_by_pid[pid] = t + (C.STIMM_PICKUP_LATCH_SEC or 10)
+        end
+        _prev_stimm_kind_by_pid[pid] = s_kind
+        stimm_show_until             = _stimm_pickup_show_until_by_pid[pid]
+
+        if c_kind ~= nil and c_kind ~= _prev_crate_kind_by_pid[pid] then
+            _crate_pickup_show_until_by_pid[pid] = t + (C.CRATE_PICKUP_LATCH_SEC or 10)
+        end
+        _prev_crate_kind_by_pid[pid] = c_kind
+        crate_show_until             = _crate_pickup_show_until_by_pid[pid]
+    end
+
+    local stimm_cd_rem, stimm_cd_max = 0, 0
+    if s_kind == "broker" then
+        stimm_cd_rem, stimm_cd_max = P.stimm_cooldown_state(unit)
+    end
+
+    -- Team-wide averages are polled every 10 s by context/team_stats_context.lua.
+    local ctx                = _flags_ctx_pool
+    ctx.t                    = t
+    ctx.hp_frac              = hp_frac
+    ctx.ability_cd_remaining = ability_secs
+    ctx.ability_cd_max       = ability_max
+    ctx.stimm_cd_remaining   = stimm_cd_rem
+    ctx.stimm_cd_max         = stimm_cd_max
+    ctx.reserve_frac         = reserve_frac
+    ctx.group_hp_avg         = math.clamp(mod.team_average_health_fraction or 1, 0, 1)
+    ctx.group_ammo_need      = 1 - math.clamp(mod.team_average_ammo_fraction or 1, 0, 1)
+    ctx.stimm_icon           = s_icon
+    ctx.crate_icon           = c_icon
+    ctx.stimm_kind           = s_kind
+    ctx.stimm_mapping_known  = s_map_known
+    ctx.crate_kind           = c_kind
+    ctx.crate_mapping_known  = c_map_known
+    ctx.stimm_show_until     = stimm_show_until
+    ctx.crate_show_until     = crate_show_until
+    ctx.force_show           = force_show
+
+    local PV                 = mod.pocketables_visibility
+    local flags              = PV and PV.team_flags_for_peer and PV.team_flags_for_peer(pid or "unknown", ctx)
+    local stimm_flags        = flags and flags.stimm
+    local crate_flags        = flags and flags.crate
+
+    local stimm_enabled      = stimm_flags and stimm_flags.enabled or false
+    local crate_enabled      = crate_flags and crate_flags.enabled or false
+
+    local stimm_color_argb
+    if s_icon and s_tint and stimm_enabled then
+        stimm_color_argb = pockets_out._stimm_color_buf
+        if not stimm_color_argb then
+            stimm_color_argb             = { 0, 0, 0, 0 }
+            pockets_out._stimm_color_buf = stimm_color_argb
+        end
+        stimm_color_argb[1] = math.clamp(stimm_flags.alpha or 0, 0, 255)
+        stimm_color_argb[2] = s_tint[2] or 0
+        stimm_color_argb[3] = s_tint[3] or 0
+        stimm_color_argb[4] = s_tint[4] or 0
+    end
+
+    local crate_color_argb
+    if c_icon and c_tint and crate_enabled then
+        crate_color_argb = pockets_out._crate_color_buf
+        if not crate_color_argb then
+            crate_color_argb             = { 0, 0, 0, 0 }
+            pockets_out._crate_color_buf = crate_color_argb
+        end
+        crate_color_argb[1] = math.clamp(crate_flags.alpha or 0, 0, 255)
+        crate_color_argb[2] = c_tint[2] or 0
+        crate_color_argb[3] = c_tint[3] or 0
+        crate_color_argb[4] = c_tint[4] or 0
+    end
+
+    pockets_out.crate_enabled      = crate_enabled
+    pockets_out.crate_full_opacity = crate_flags and crate_flags.full or false
+    pockets_out.crate_icon         = c_icon
+    pockets_out.crate_color_argb   = crate_color_argb
+
+    pockets_out.stimm_enabled      = stimm_enabled
+    pockets_out.stimm_full_opacity = stimm_flags and stimm_flags.full or false
+    pockets_out.stimm_icon         = s_icon
+    pockets_out.stimm_color_argb   = stimm_color_argb
 end
 
 return P

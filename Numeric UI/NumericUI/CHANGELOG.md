@@ -1,5 +1,53 @@
 # NumericUI Changelog
 
+## 26.10.14
+
+Fixed a crash when a player joins mid-mission and takes over a bot, or a teammate leaves, while `Show detailed team Blitz icons` is on. Reported by Runegorger.
+Fixed bots that replace a leaving player showing the peril percent and skull even when they aren't a Psyker.
+
+## 26.10.13
+
+Added `Show team's Blitz charges`, on by default: each teammate's Blitz icon shows how many charges they have left. Thanks to Omerside.
+Added `Show detailed team Blitz icons`, off by default, which replaces the small Blitz icons on the team panel with the detailed ones from the weapon HUD.
+Changed the ability, Blitz and Stimm cooldown timers to start at the full cooldown and count down faster with recharge speed bonuses such as Augmented Power-Cycle and Static Capacitor Drain, instead of starting lower. Reported by kuli.
+
+## 26.10.12
+
+Added `Show ability duration while active`, on by default: while your combat ability is active, its text counts down the seconds it has left. Suggested by QueriousKelpie.
+Added a kill counter to the Blitz cooldown text for Blinder, showing the kills left until your next grenade. Suggested by KarmasBad.
+Added a `Stimm Cooldown HUD` for the Hive Scum, with a Stimm cooldown timer, the Stimm's remaining duration, and optional icon and text colours for ready, active and on cooldown. Suggested by thelemming27.
+Changed the `Blitz Cooldown HUD` settings to no longer affect the Hive Scum's Stimm. Your current Blitz settings are copied to the new Stimm settings. Reported by Samuel23816.
+Fixed `Show peril icon` and `Show peril percent text` not showing anything for Psykers. Reported by bobrock1.
+Fixed the reserve ammo counter keeping a leftover digit when dropping below 100, for example showing 199 instead of 99. Reported by benji102491.
+Fixed dead and hogtied teammates still showing their health, toughness, ammo, peril and ability cooldown numbers, and ammo sometimes showing as `<ammo_count>`.
+Fixed `Show ammo amount from packs and tins` showing nothing at full ammo for a Zealot with Blades of Faith who can still pick up ammo to refill their knives. Reported by ryetart.
+Improved the Traditional Chinese translation. Thanks to SyuanTsai.
+
+## 26.10.05
+
+Added an `Ammo text colour` setting to change the colour and opacity of the max ammo text.
+NumericUI now requires an up-to-date Darktide Mod Framework.
+Fixed `Ability text font size` only taking effect after reloading mods or restarting the game.
+Fixed the `Ability cooldown format` and `Blitz cooldown format` timers jumping back up when a temporary recharge speed boost ends, such as Redline Capacitors or leaving a Stimm Field.
+Fixed the `Ability cooldown format` timer showing a large, rising number during the Skitarius' Precision Stance. It now stays blank while the stance is active.
+Fixed the teammate ability cooldown progress bar and counter being off when a teammate's ability cost is changed, for example by Seer's Presence.
+Changed the German names of the max ammo settings.
+
+## 26.09.29.1
+
+Fixed `Ability cooldown format` showing nothing while the second charge of Fury of the Faithful, or of any other ability with more than one charge, recharges.
+Changed the teammate ability cooldown progress bar to split into one segment per ability charge, so you can see how many charges a teammate has left and how far the next one has recharged.
+Changed the teammate ability cooldown counter to also count down to a teammate's next charge while they still have one left, shown dimmed until they have none.
+
+## 26.09.29
+
+Fixed a crash after the Darktide 1.13.0 update when your combat ability went on cooldown.
+Fixed the teammate ability cooldown counter and progress bar, the "timer" option of `Ability cooldown format`, and `Blitz cooldown format` not working after the Darktide 1.13.0 update.
+Fixed `Show amount of ammo and grenades gained` not showing picked-up grenades after the Darktide 1.13.0 update.
+Fixed an error when placing a medical crate after the Darktide 1.13.0 update, which stopped `Show medical crate radius` from drawing the radius correctly.
+Changed teammate ability cooldown timers to count down faster while something speeds up their ability recharge. They still reach zero exactly when the ability is ready.
+Changed the teammate ability cooldown bar to show empty while a teammate's cooldown is paused, as the game's own ability icon does.
+
 ## 26.08.26
 
 Cut the amount of work NumericUI does every frame. It previously re-derived your ammo, dodge count, ability cooldown, teammate ammo and boss health from scratch on every rendered frame, repeating work the game had already done. Ammo readouts now update from the game's own ammo events, the ammo pickup preview is worked out when you look at a new pickup instead of continuously, Havoc's reduced ammo pickup capacity is read once per mission instead of being re-parsed every frame, ability cooldowns come from the game's ability system rather than NumericUI's own bookkeeping, and the mission timer, dodge count and boss numbers only rebuild their text when the number on screen actually changes. Teammate ammo numbers now refresh ten times a second rather than every frame; everything else updates exactly as immediately as before. Measured over two full missions, NumericUI's own HUD work dropped from 39.4 to 14.2 microseconds per frame, a 64% reduction, with the ammo readout down 92% per call and the ammo pickup preview down 89%.

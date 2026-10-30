@@ -25,6 +25,14 @@ local support_item_visibility_active = false
 local support_item_check_timer = 0
 local fade_system_instance
 
+local function clear_fade_state()
+	fade_profiles = {}
+	rescue_visibility_active = {}
+	support_item_visibility_active = false
+	support_item_check_timer = 0
+	fade_system_instance = nil
+end
+
 local function get_local_player_unit()
 	local player_manager = Managers and Managers.player
 	local player = player_manager and player_manager:local_player_safe(1)
@@ -74,12 +82,33 @@ end
 
 local function replace_fade_registration(unit, profile)
 	local native_fade_system = fade_system_instance and fade_system_instance._fade_system
+	local registered_units = fade_system_instance and fade_system_instance._unit_to_extension_map
 
-	if not native_fade_system or not unit or (ALIVE and not ALIVE[unit]) then
+	if not native_fade_system
+		or not unit
+		or (ALIVE and not ALIVE[unit])
+		or not registered_units
+		or not registered_units[unit] then
 		return false
 	end
 
+	local profiles = fade_profiles[unit]
+	local applied = profiles and profiles.applied
+
+	if applied
+		and applied.min_distance == profile.min_distance
+		and applied.max_distance == profile.max_distance
+		and applied.max_height_difference == profile.max_height_difference
+		and applied.node_name == profile.node_name then
+		return true
+	end
+
 	Fade.unregister_unit(native_fade_system, unit)
+
+	if profiles then
+		profiles.applied = nil
+	end
+
 	Fade.register_unit(
 		native_fade_system,
 		unit,
@@ -88,6 +117,10 @@ local function replace_fade_registration(unit, profile)
 		profile.max_height_difference,
 		profile.node_name
 	)
+
+	if profiles then
+		profiles.applied = profile
+	end
 
 	return true
 end
@@ -108,6 +141,16 @@ local function apply_player_fade_profile(unit)
 	local profile = use_official_profile and profiles.official or profiles.normal
 
 	return replace_fade_registration(unit, profile)
+end
+
+mod.on_setting_changed = function(setting_id)
+	if setting_id == "prevent_own_player_fade" then
+		apply_player_fade_profile(get_local_player_unit())
+	end
+end
+
+mod.on_settings_reset = function()
+	mod.on_setting_changed("prevent_own_player_fade")
 end
 
 local function set_rescue_visibility(unit, visible)
@@ -132,8 +175,7 @@ local function set_rescue_visibility(unit, visible)
 end
 
 local function is_holding_support_item()
-	if not mod:get("keep_allies_visible_while_holding_support_items")
-		and not mod:get("prevent_own_player_fade") then
+	if not mod:get("keep_allies_visible_while_holding_support_items") then
 		return false
 	end
 
@@ -161,25 +203,36 @@ local function is_holding_support_item()
 end
 
 mod.update = function(dt)
-	support_item_check_timer = support_item_check_timer - dt
-
-	if support_item_check_timer > 0 then
+	if not fade_system_instance then
 		return
 	end
 
-	support_item_check_timer = SUPPORT_ITEM_CHECK_INTERVAL
+	support_item_check_timer = support_item_check_timer + dt
+
+	if support_item_check_timer < SUPPORT_ITEM_CHECK_INTERVAL then
+		return
+	end
+
+	support_item_check_timer = 0
 
 	local active = is_holding_support_item()
-
-	if active == support_item_visibility_active then
-		return
-	end
-
+	local support_changed = active ~= support_item_visibility_active
 	support_item_visibility_active = active
+	local rescue_enabled = mod:get("keep_rescue_targets_visible")
 
 	for unit, profiles in pairs(fade_profiles) do
-		if profiles.is_player then
-			apply_player_fade_profile(unit)
+		if profiles.is_remote_player then
+			local character_state = profiles.character_state
+			local rescue_active = rescue_enabled
+				and character_state
+				and RESCUE_STATES[character_state.state_name] == true
+				or false
+
+			if rescue_active ~= (rescue_visibility_active[unit] == true) then
+				set_rescue_visibility(unit, rescue_active)
+			elseif support_changed then
+				apply_player_fade_profile(unit)
+			end
 		end
 	end
 end
@@ -201,6 +254,7 @@ mod:hook(CLASS.FadeSystem, "on_add_extension", function(func, self, world, unit,
 	local breed_name = breed and breed.name
 	local override_fade = fade
 		and should_override_fade(owner, unit, breed_name, local_player_unit)
+	local track_fade = fade and (override_fade or is_local_player)
 	local registered_min_distance = override_fade
 		and (is_local_player and 0 or mod:get("min_distance") or fade.min_distance)
 	local registered_max_distance = override_fade
@@ -210,7 +264,7 @@ mod:hook(CLASS.FadeSystem, "on_add_extension", function(func, self, world, unit,
 		and (is_local_player and 0
 			or math.max(registered_min_distance, mod:get("max_height_difference") or fade.max_height_difference))
 	local registered_node_name = fade and fade.node_name or DEFAULT_NODE_NAME
-	local official_profile = override_fade and {
+	local official_profile = track_fade and {
 		min_distance = fade.min_distance,
 		max_distance = fade.max_distance,
 		max_height_difference = fade.max_height_difference,
@@ -249,9 +303,13 @@ mod:hook(CLASS.FadeSystem, "on_add_extension", function(func, self, world, unit,
 		extension = func(self, world, unit, extension_name)
 	end
 
+	if fade_system_instance and fade_system_instance ~= self then
+		clear_fade_state()
+	end
+
 	fade_system_instance = self
 
-	if override_fade then
+	if track_fade then
 		local is_remote_player = not is_local_player
 			and owner
 			and owner.player_unit == unit
@@ -260,9 +318,9 @@ mod:hook(CLASS.FadeSystem, "on_add_extension", function(func, self, world, unit,
 
 		fade_profiles[unit] = {
 			normal = {
-				min_distance = registered_min_distance,
-				max_distance = registered_max_distance,
-				max_height_difference = registered_max_height_difference,
+				min_distance = is_local_player and 0 or registered_min_distance,
+				max_distance = is_local_player and 0 or registered_max_distance,
+				max_height_difference = is_local_player and 0 or registered_max_height_difference,
 				node_name = registered_node_name,
 			},
 			official = official_profile,
@@ -271,12 +329,18 @@ mod:hook(CLASS.FadeSystem, "on_add_extension", function(func, self, world, unit,
 			is_remote_player = is_remote_player,
 		}
 
-		if is_player then
+		fade_profiles[unit].applied = override_fade
+			and fade_profiles[unit].normal
+			or fade_profiles[unit].official
+
+		if is_remote_player then
 			local character_state = unit_data_extension
 				and unit_data_extension.read_component
 				and unit_data_extension:read_component("character_state")
 
-			if is_remote_player and character_state and RESCUE_STATES[character_state.state_name] then
+			fade_profiles[unit].character_state = character_state
+
+			if character_state and RESCUE_STATES[character_state.state_name] then
 				set_rescue_visibility(unit, true)
 			end
 
@@ -294,6 +358,12 @@ mod:hook_safe(CLASS.FadeSystem, "on_remove_extension", function(self, unit, exte
 	rescue_visibility_active[unit] = nil
 end)
 
+mod:hook_safe(CLASS.FadeSystem, "destroy", function(self)
+	if fade_system_instance == self then
+		clear_fade_state()
+	end
+end)
+
 mod.on_unload = function(exit_game)
 	if not exit_game then
 		for unit, profiles in pairs(fade_profiles) do
@@ -301,29 +371,5 @@ mod.on_unload = function(exit_game)
 		end
 	end
 
-	fade_profiles = {}
-	rescue_visibility_active = {}
-	support_item_visibility_active = false
-	support_item_check_timer = 0
-	fade_system_instance = nil
-end
-
-local function on_rescue_state_enter(self, unit)
-	set_rescue_visibility(unit, true)
-end
-
-local function on_rescue_state_exit(self, unit, t, next_state)
-	if not RESCUE_STATES[next_state] then
-		set_rescue_visibility(unit, false)
-	end
-end
-
-for _, state_class in ipairs({
-	CLASS.PlayerCharacterStateKnockedDown,
-	CLASS.PlayerCharacterStateNetted,
-	CLASS.PlayerCharacterStateLedgeHanging,
-	CLASS.PlayerCharacterStateHogtied,
-}) do
-	mod:hook_safe(state_class, "on_enter", on_rescue_state_enter)
-	mod:hook_safe(state_class, "on_exit", on_rescue_state_exit)
+	clear_fade_state()
 end

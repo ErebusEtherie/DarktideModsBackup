@@ -12,12 +12,16 @@ local md_to_rt = mod.dl.md.to_rich_text
 
 local THEME = "dark"
 
+local ic = mod.dl.icons.icons
+
+local cleft, cright, arrow = ic.caret_left, ic.caret_right, "→"
+
 local format_lines = function(lines)
 	if not lines or #lines == 0 then
 		return
 	end
 	for i = 1, #lines do
-		lines[i] = md_to_rt(THEME, lines[i]:gsub("->", "→"):gsub(">", ""))
+		lines[i] = md_to_rt(THEME, lines[i]:gsub("->", arrow):gsub(">", cright):gsub("<", cleft))
 	end
 end
 

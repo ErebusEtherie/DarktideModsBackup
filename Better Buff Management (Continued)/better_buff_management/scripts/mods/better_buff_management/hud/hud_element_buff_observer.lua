@@ -6,7 +6,7 @@ local VanillaDefinitions = require(
     'scripts/ui/hud/elements/player_buffs/hud_element_player_buffs_definitions'
 )
 
-local HudElementBuffObserver = class('HudElementBuffObserver', 'HudElementPlayerBuffs')
+local HudElementBuffObserver = class('HudElementBBMBuffObserver', 'HudElementPlayerBuffs')
 
 local function _resolve_recent_buff_name(buff_instance, buff_data)
     local buff_name = buff_data and buff_data.buff_name or nil

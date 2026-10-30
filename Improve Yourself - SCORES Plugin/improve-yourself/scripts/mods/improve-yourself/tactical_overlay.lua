@@ -1250,7 +1250,10 @@ local function populate_team(widget,match)
         widget.style["row_name_"..i].offset[1]=x; widget.style["row_name_"..i].size[1]=slot_w
         widget.style["row_raw_"..i].offset[1]=x; widget.style["row_raw_"..i].size[1]=slot_w
         local raw,total,share=metric_data(match,me,metric); local best=is_best_player(match,metric,me,"higher"); local c=state_color("higher",share,target(metric),total,best,player_rank(match,metric,me,"higher"))
-        if metric=="coherency_efficiency" and share~=nil then raw=math.floor(share*4+0.5) end
+        if metric=="coherency_efficiency" and share~=nil then
+            local mode=match.metric_modes and match.metric_modes.coherency_efficiency
+            raw=mode=="absolute_percent" and math.floor((raw or 0)+0.5) or math.floor(share*4+0.5)
+        end
         if item.context then c=close end
         widget.content["row_raw_"..i]=(total and total>0) and raw_text(raw) or "--"
         for _,id in ipairs({"row_raw_","row_name_"}) do local st=widget.style[id..i]; if st then st.text_color=c end end

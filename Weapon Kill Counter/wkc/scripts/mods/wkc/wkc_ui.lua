@@ -62,22 +62,22 @@ end
 
 local function template_name_for_item(item)
 	if not item then return nil end
-	local ok, template = pcall(WeaponTemplate.weapon_template_from_item, item)
-	if not ok or not template then return nil end
+	local template = WeaponTemplate.weapon_template_from_item(item)
+	if not template then return nil end
 	return template.name
 end
 
 local function display_title_for_item(item)
 	if not item then return mod:localize("wkc_weapon_fallback") end
-	local ok_f, family  = pcall(Items.weapon_lore_family_name, item)
-	local ok_p, pattern = pcall(Items.weapon_lore_pattern_name, item)
-	local ok_m, mark    = pcall(Items.weapon_lore_mark_name, item)
-	family  = (ok_f and family  and family  ~= "n/a") and family  or nil
-	pattern = (ok_p and pattern and pattern ~= "n/a") and pattern or nil
-	mark    = (ok_m and mark    and mark    ~= "n/a") and mark    or nil
+	local family  = Items.weapon_lore_family_name(item)
+	local pattern = Items.weapon_lore_pattern_name(item)
+	local mark    = Items.weapon_lore_mark_name(item)
+	family  = (family  and family  ~= "n/a") and family  or nil
+	pattern = (pattern and pattern ~= "n/a") and pattern or nil
+	mark    = (mark    and mark    ~= "n/a") and mark    or nil
 	if not family then
-		local ok, full = pcall(Items.display_name, item)
-		if ok and full and full ~= "n/a" and full ~= "-" then return full end
+		local full = Items.display_name(item)
+		if full and full ~= "n/a" and full ~= "-" then return full end
 		return mod:localize("wkc_weapon_fallback")
 	end
 	if pattern and mark then return string.format("%s  -  %s %s", family, pattern, mark) end
@@ -119,6 +119,10 @@ local PER_TEMPLATE_SPECIAL_CONFIG = {
 	shotgun_p1_m2 = { label = mod:localize("wkc_sp_slug") },
 	shotgun_p1_m3 = { skip_row = true },
 	shotgun_p2_m1 = { label = mod:localize("wkc_sp_spreadshot") },
+	ogryn_hammer_2h_p1_m1 = {
+		label = mod:localize("wkc_sp_full_charge_overhead"),
+		from_field = "full_charge_special_kills",
+	},
 	shotgun_p4_m1 = {
 		label = mod:localize("wkc_sp_shock_hits"),
 		counts = "hits",
@@ -141,10 +145,29 @@ local PER_TEMPLATE_SPECIAL_CONFIG = {
 	},
 }
 
+local _flashlight_special = {}
+
+function mod._special_is_flashlight(template_name)
+	local cached = _flashlight_special[template_name]
+	if cached ~= nil then return cached end
+	local templates = require("scripts/settings/equipment/weapon_templates/weapon_templates")
+	local template = rawget(templates, template_name)
+	local actions = type(template) == "table" and rawget(template, "actions")
+	local result = type(actions) == "table" and rawget(actions, "action_toggle_flashlight") ~= nil
+	_flashlight_special[template_name] = result
+	return result
+end
+
 local function special_active_config_for(template_name)
 	local cfg = PER_TEMPLATE_SPECIAL_CONFIG[template_name]
 	if cfg then return cfg end
 
+	if template_name:find("^laspistol") then
+		return { skip_row = true }
+	end
+	if mod._special_is_flashlight(template_name) then
+		return { skip_row = true }
+	end
 	if template_name:find("^forcesword_2h") then
 		return { label = mod:localize("wkc_row_warpshock"), skip_row = true }
 	end
@@ -218,7 +241,9 @@ local function build_stat_rows(template_name, source, ns, item)
 
 	if not cfg.skip_row and cfg.counts ~= "hits" then
 		local count
-		if cfg.from_damage_type then
+		if cfg.from_field then
+			count = s[cfg.from_field] or 0
+		elseif cfg.from_damage_type then
 			count = dt_kills[cfg.from_damage_type] or 0
 		else
 			count = s.special_active_kills or 0
@@ -750,25 +775,19 @@ local _preview_class
 
 local function preview_class()
 	if _preview_class == nil then
-		local ok, cls = pcall(require, PREVIEW_CLASS_PATH)
-		_preview_class = (ok and cls) or false
+		_preview_class = require(PREVIEW_CLASS_PATH)
 	end
-	return _preview_class or nil
+	return _preview_class
 end
 
 local function preview_package_ready()
 	local pm = Managers and Managers.package
 	if not pm then return false end
 
-	local ok, loaded = pcall(pm.has_loaded, pm, PREVIEW_PACKAGE)
-	if ok and loaded then return true end
+	if pm:has_loaded(PREVIEW_PACKAGE) then return true end
 
-	if not mod._preview_package_id then
-		local known_ok, known = pcall(pm.package_is_known, pm, PREVIEW_PACKAGE)
-		if known_ok and known then
-			local load_ok, id = pcall(pm.load, pm, PREVIEW_PACKAGE, "wkc", nil, true)
-			if load_ok then mod._preview_package_id = id end
-		end
+	if not mod._preview_package_id and pm:package_is_known(PREVIEW_PACKAGE) then
+		mod._preview_package_id = pm:load(PREVIEW_PACKAGE, "wkc", nil, true)
 	end
 	return false
 end
@@ -782,12 +801,11 @@ local function apply_preview_layout(view)
 	if not element then return end
 	local P = mod._layout_geom().preview
 
-	pcall(element.set_viewport_position_normalized, element, P.vx, P.vy)
-	pcall(element.set_viewport_size_normalized, element, P.vw, P.vh)
-	pcall(element.set_weapon_position_normalized, element, P.wx, P.wy)
-	pcall(element.set_weapon_zoom, element, P.zoom, true, "p_zoom", nil,
-		mod._PREVIEW_ZOOM_MIN, mod._PREVIEW_ZOOM_MAX)
-	pcall(element.set_force_allow_rotation, element, P.rotate)
+	element:set_viewport_position_normalized(P.vx, P.vy)
+	element:set_viewport_size_normalized(P.vw, P.vh)
+	element:set_weapon_position_normalized(P.wx, P.wy)
+	element:set_weapon_zoom(P.zoom)
+	element:set_force_allow_rotation(P.rotate)
 end
 
 local function show_preview(view, item)
@@ -797,17 +815,13 @@ local function show_preview(view, item)
 
 	local element = preview_element(view)
 	if not element then
-		local cls = preview_class()
-		if not cls or type(view._add_element) ~= "function" then return end
-		local ok, created = pcall(view._add_element, view, cls, PREVIEW_REF, P.layer,
+		element = view:_add_element(preview_class(), PREVIEW_REF, P.layer,
 			{ draw_background = false, ignore_blur = false })
-		if not (ok and created) then return end
-		element = created
 	end
 
-	pcall(element.set_visibility, element, true)
-	if type(element.show) == "function" then pcall(element.show, element) end
-	pcall(element.present_item, element, item)
+	element:set_visibility(true)
+	element:show()
+	element:present_item(item)
 	apply_preview_layout(view)
 	mod._preview_settle[view] = PREVIEW_SETTLE
 end
@@ -815,9 +829,9 @@ end
 local function hide_preview(view)
 	local element = preview_element(view)
 	if not element then return end
-	pcall(element.stop_presenting, element)
-	if type(element.hide) == "function" then pcall(element.hide, element) end
-	pcall(element.set_visibility, element, false)
+	element:stop_presenting()
+	element:hide()
+	element:set_visibility(false)
 end
 
 
@@ -834,7 +848,7 @@ local function hide_view_chrome(view)
 		for ref_name, element in pairs(view._elements) do
 			if ref_name ~= PREVIEW_REF
 			   and element and type(element.set_visibility) == "function" then
-				pcall(element.set_visibility, element, false)
+				element:set_visibility(false)
 			end
 		end
 	end
@@ -1408,6 +1422,7 @@ local function blank_bucket(w, template_name)
 		damage_type_kills = {},
 		special_active_kills = 0,
 		special_active_hits  = 0,
+		full_charge_special_kills = 0,
 		parry_kills = 0,
 		last_honorific_threshold = 0,
 		display_family  = w.display_family,
@@ -1549,17 +1564,9 @@ end
 mod._build_panel_rows = build_panel_rows
 
 local function text_width_fn(view, font_type, font_size)
-	local scale = 1
-	pcall(function()
-		local r = view._ui_renderer
-		local s = (r and r.scale) or (RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.scale)
-		if type(s) == "number" and s > 0 then scale = s end
-	end)
-
+	local style = { font_type = font_type, font_size = font_size }
 	return function(s)
-		local ok, w = pcall(view._text_size, view, s, font_type, font_size)
-		if ok and type(w) == "number" then return w / scale end
-		return nil
+		return view:_text_size(s, style)
 	end
 end
 
@@ -1568,19 +1575,12 @@ local function fit_title_text(view, text, max_w, font_type, font_size)
 
 	local width_of = text_width_fn(view, font_type, font_size)
 
-	local full = width_of(text)
-	if not full then
-		local budget = math.max(math.floor(max_w / (font_size * 0.52)), 8)
-		if #text <= budget then return text end
-		return text:sub(1, budget - 3) .. "..."
-	end
-	if full <= max_w then return text end
+	if width_of(text) <= max_w then return text end
 
 	local lo, hi = 0, #text
 	while lo < hi do
 		local mid = math.floor((lo + hi + 1) * 0.5)
-		local w = width_of(text:sub(1, mid) .. "...")
-		if w and w <= max_w then lo = mid else hi = mid - 1 end
+		if width_of(text:sub(1, mid) .. "...") <= max_w then lo = mid else hi = mid - 1 end
 	end
 
 	while lo > 0 and text:byte(lo + 1)
@@ -1848,8 +1848,7 @@ local function honorific_prefix_for_item(item)
 	if not mod:get("wkc_inventory_prefix") then return nil end
 	if not item or not item.item_type then return nil end
 
-	local ok_w, is_weapon = pcall(Items.is_weapon, item.item_type)
-	if not (ok_w and is_weapon) then return nil end
+	if not Items.is_weapon(item.item_type) then return nil end
 
 	local template_name = template_name_for_item(item)
 	if not template_name then return nil end
@@ -1883,8 +1882,8 @@ function mod.on_all_mods_loaded()
 		local base = orig(item)
 		if type(base) ~= "string" or base == "" then return base end
 
-		local ok, prefix = pcall(honorific_prefix_for_item, item)
-		if not (ok and prefix) then return base end
+		local prefix = honorific_prefix_for_item(item)
+		if not prefix then return base end
 
 		return prefix .. " " .. base
 	end
@@ -1902,8 +1901,8 @@ local function scrub_name_it_prefill(item)
 	local ni = get_mod("name_it")
 	if not (ni and type(ni._current_name) == "string") then return end
 
-	local ok, prefix = pcall(honorific_prefix_for_item, item)
-	if not (ok and prefix) then return end
+	local prefix = honorific_prefix_for_item(item)
+	if not prefix then return end
 
 	local p = prefix .. " "
 	if ni._current_name:sub(1, #p) == p then
@@ -1923,35 +1922,32 @@ local _all_view_registered = false
 
 local function register_all_view()
 	if _all_view_registered then return true end
-	local ok = pcall(function()
-		mod:add_require_path("wkc/scripts/mods/wkc/wkc_allview")
-		mod:register_view({
-			view_name = "wkc_all_view",
-			view_settings = {
-				init_view_function = function() return true end,
-				class = "WeaponKillCounterAllView",
-				disable_game_world = false,
-				display_name = "wkc",
-				game_world_blur = 1.1,
-				load_always = true,
-				load_in_hub = true,
-				package = "packages/ui/views/options_view/options_view",
-				path = "wkc/scripts/mods/wkc/wkc_allview",
-				state_bound = true,
-				use_transition_ui = false,
-				wwise_states = { options = "ingame_menu" },
-			},
-			view_transitions = {},
-			view_options = {
-				close_all = false,
-				close_previous = false,
-				close_transition_time = nil,
-				transition_time = nil,
-			},
-		})
-	end)
-	_all_view_registered = ok
-	return ok
+	mod:add_require_path("wkc/scripts/mods/wkc/wkc_allview")
+	_all_view_registered = mod:register_view({
+		view_name = "wkc_all_view",
+		view_settings = {
+			init_view_function = function() return true end,
+			class = "WeaponKillCounterAllView",
+			disable_game_world = false,
+			display_name = "wkc",
+			game_world_blur = 1.1,
+			load_always = true,
+			load_in_hub = true,
+			package = "packages/ui/views/options_view/options_view",
+			path = "wkc/scripts/mods/wkc/wkc_allview",
+			state_bound = true,
+			use_transition_ui = false,
+			wwise_states = { options = "ingame_menu" },
+		},
+		view_transitions = {},
+		view_options = {
+			close_all = false,
+			close_previous = false,
+			close_transition_time = nil,
+			transition_time = nil,
+		},
+	}) == true
+	return _all_view_registered
 end
 
 local function weapon_list_label(w, template_name)

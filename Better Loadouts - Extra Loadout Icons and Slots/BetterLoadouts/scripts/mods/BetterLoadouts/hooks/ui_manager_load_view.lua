@@ -52,5 +52,3 @@ mod:hook_safe("UIManager", "load_view", function(self, view_name, reference_name
         ensure_package_loaded(package_manager, REQUIRED_PACKAGES[i], load_reference)
     end
 end)
-
-

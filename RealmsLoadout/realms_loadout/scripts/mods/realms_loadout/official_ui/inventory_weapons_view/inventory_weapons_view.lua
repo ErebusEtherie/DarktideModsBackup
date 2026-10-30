@@ -7,7 +7,8 @@ end
 
 require("scripts/ui/views/item_grid_view_base/item_grid_view_base")
 
-local Definitions = require("scripts/ui/views/inventory_weapons_view/inventory_weapons_view_definitions")
+local Definitions = table.clone_instance(require("scripts/ui/views/inventory_weapons_view/inventory_weapons_view_definitions"))
+local ButtonPassTemplates = require("scripts/ui/pass_templates/button_pass_templates")
 local InventoryWeaponsViewSettings = require("scripts/ui/views/inventory_weapons_view/inventory_weapons_view_settings")
 local Items = require("scripts/utilities/items")
 local ItemSlotSettings = require("scripts/settings/item/item_slot_settings")
@@ -26,6 +27,28 @@ local ViewElementInputLegend = require("scripts/ui/view_elements/view_element_in
 local ViewElementWeaponActions = require("scripts/ui/view_elements/view_element_weapon_actions/view_element_weapon_actions")
 local InventoryWeaponStatsViewElement = require("realms_loadout/scripts/mods/realms_loadout/official_ui/inventory_weapons_view/inventory_weapon_stats_view_element")
 local RealmsInventoryWeaponsView = class("RealmsInventoryWeaponsView", "ItemGridViewBase")
+
+Definitions.scenegraph_definition.grid_tab_panel = {
+	parent = "item_grid_pivot",
+	horizontal_alignment = "left",
+	vertical_alignment = "top",
+	size = { 0, 0 },
+	position = { 320, 126, 1 },
+}
+Definitions.tab_menu_settings = {
+	layer = 30,
+	button_spacing = 10,
+	fixed_button_size = true,
+	horizontal_alignment = "center",
+	button_size = { 132, 38 },
+	input_label_offset = { 10, 5 },
+	button_template = table.clone_instance(ButtonPassTemplates.item_category_tab_menu_button),
+}
+
+local WEAPON_CATEGORY_TABS = {
+	{ icon = "content/ui/materials/icons/categories/melee", item_types = { "WEAPON_MELEE" }, hide_display_name = true },
+	{ icon = "content/ui/materials/icons/categories/ranged", item_types = { "WEAPON_RANGED" }, hide_display_name = true },
+}
 
 local ATTACHMENT_SLOTS = {
 	slot_attachment_1 = true,
@@ -83,10 +106,24 @@ function RealmsInventoryWeaponsView:init(settings, context)
 	self._pass_draw = false
 end
 
+function RealmsInventoryWeaponsView:_setup_item_grid(optional_grid_settings)
+	RealmsInventoryWeaponsView.super._setup_item_grid(self, optional_grid_settings)
+
+	if is_local_weapon_slot(self._selected_slot.name) and self:_uses_local_weapon_catalog() and mod:get("allow_same_type_weapons") then
+		-- Move the common parent: entries, mask, input, scrollbar and footer move together.
+		self._item_grid:_set_scenegraph_position("grid_background_pivot", nil, 85)
+	end
+end
+
 function RealmsInventoryWeaponsView:on_enter()
 	RealmsInventoryWeaponsView.super.on_enter(self)
 
 	local selected_slot = self._selected_slot
+
+	if selected_slot and is_local_weapon_slot(selected_slot.name) and self:_uses_local_weapon_catalog() and mod:get("allow_same_type_weapons") then
+		self:_setup_menu_tabs(WEAPON_CATEGORY_TABS)
+		self._tab_menu_element:set_selected_index(selected_slot.name == "slot_secondary" and 2 or 1)
+	end
 
 	if selected_slot then
 		self:_fetch_inventory_items(selected_slot)
@@ -104,6 +141,51 @@ function RealmsInventoryWeaponsView:on_enter()
 	local profile = self._preview_player:profile()
 
 	self:_setup_background_frames_by_archetype(profile)
+end
+
+function RealmsInventoryWeaponsView:_setup_menu_tabs(content)
+	RealmsInventoryWeaponsView.super._setup_menu_tabs(self, content)
+
+	-- The list frame owns a separate renderer; draw its tabs in the same GUI.
+	local tab_menu = self._tab_menu_element
+	local draw = tab_menu.draw
+
+	tab_menu.draw = function(element, dt, t, ui_renderer, render_settings, input_service)
+		return draw(element, dt, t, self._item_grid._ui_grid_renderer, render_settings, input_service)
+	end
+end
+
+function RealmsInventoryWeaponsView:_present_layout_by_slot_filter(slot_filter, item_type_filter, optional_display_name)
+	if self._tab_menu_element then
+		local category = WEAPON_CATEGORY_TABS[self._tab_menu_element:selected_index()]
+
+		slot_filter = nil
+		item_type_filter = category.item_types
+		optional_display_name = self._selected_slot.display_name
+	end
+
+	return RealmsInventoryWeaponsView.super._present_layout_by_slot_filter(self, slot_filter, item_type_filter, optional_display_name)
+end
+
+function RealmsInventoryWeaponsView:present_grid_layout(layout, on_present_callback)
+	if self._tab_menu_element then
+		local category_type = WEAPON_CATEGORY_TABS[self._tab_menu_element:selected_index()].item_types[1]
+		local filtered_layout = {}
+
+		-- Discard and item-refresh callbacks can present the full catalog directly.
+		for i = 1, #layout do
+			local entry = layout[i]
+
+			if not entry.item or entry.item.item_type == category_type then
+				filtered_layout[#filtered_layout + 1] = entry
+			end
+		end
+
+		layout = filtered_layout
+		self._grid_display_name = self._selected_slot.display_name
+	end
+
+	return RealmsInventoryWeaponsView.super.present_grid_layout(self, layout, on_present_callback)
 end
 
 function RealmsInventoryWeaponsView:event_switch_mark_complete(item)
@@ -172,6 +254,15 @@ function RealmsInventoryWeaponsView:_setup_item_grid_materials()
 	local grid_title_background = self:_grid_widget_by_name("grid_title_background")
 
 	grid_title_background.alpha_multiplier = 0
+
+	if self._tab_menu_element then
+		local background = self:_grid_widget_by_name("grid_background")
+		local style = background.style[background.passes[1].style_id]
+
+		-- Keep the original upper edge while the scroll region is 72 units lower.
+		style.size_addition[2] = style.size_addition[2] + 72
+		style.offset[2] = style.offset[2] - 36
+	end
 
 	local title_text = self:_grid_widget_by_name("title_text")
 
@@ -257,6 +348,15 @@ function RealmsInventoryWeaponsView:_register_button_callbacks()
 end
 
 function RealmsInventoryWeaponsView:cb_switch_tab(index)
+	if index == self._tab_menu_element:selected_index() then
+		return
+	end
+
+	self._update_callback_on_grid_entry_left_pressed = nil
+	self._update_callback_on_grid_entry_left_double_click = nil
+	self:_stop_previewing()
+	self._equip_button_disabled = true
+	self._widgets_by_name.equip_button.content.hotspot.disabled = true
 	RealmsInventoryWeaponsView.super.cb_switch_tab(self, index)
 end
 
@@ -862,7 +962,7 @@ function RealmsInventoryWeaponsView:cb_on_sync_official_weapon_pressed()
 	self._sync_official_weapon_pending = true
 
 	local ok, promise = pcall(function ()
-		return gear_service:fetch_inventory(player:character_id(), { slot_name })
+		return gear_service:fetch_inventory(player:character_id(), catalog_entry.slots)
 	end)
 
 	if not ok or not promise or type(promise.next) ~= "function" then
@@ -1180,14 +1280,25 @@ function RealmsInventoryWeaponsView:_fetch_local_weapon_items(selected_slot)
 	local profile = player and player:profile()
 	local slot_name = selected_slot.name
 	local local_items = {}
+	local selected_slot_empty = true
 
 	if profile and is_local_weapon_slot(slot_name) then
 		local_items = WeaponCatalog.local_instances(profile, slot_name)
+		selected_slot_empty = #local_items == 0
+
+		if self._tab_menu_element then
+			local other_slot = slot_name == "slot_primary" and "slot_secondary" or "slot_primary"
+			local other_items = WeaponCatalog.local_instances(profile, other_slot)
+
+			for i = 1, #other_items do
+				local_items[#local_items + 1] = WeaponCatalog.make_local_weapon_instance(other_items[i].__weapon_catalog_entry, slot_name)
+			end
+		end
 	elseif profile and is_attachment_slot(slot_name) then
 		local_items = AttachmentCatalog.local_instances(profile, slot_name)
 	end
 
-	if (is_attachment_slot(slot_name) or #local_items == 0 and is_local_weapon_slot(slot_name)) and not self._local_weapon_catalog_refresh_pending and player then
+	if (is_attachment_slot(slot_name) or selected_slot_empty and is_local_weapon_slot(slot_name)) and not self._local_weapon_catalog_refresh_pending and player then
 		local gear_service = Managers.data_service and Managers.data_service.gear
 
 		if gear_service and type(gear_service.fetch_inventory) == "function" then
@@ -1246,6 +1357,8 @@ function RealmsInventoryWeaponsView:_fetch_local_weapon_items(selected_slot)
 							slot = selected_slot,
 							widget_type = widget_type
 						}
+
+						break
 					end
 				end
 			end
@@ -1650,6 +1763,11 @@ end
 
 function RealmsInventoryWeaponsView:_preview_item(item)
 	RealmsInventoryWeaponsView.super._preview_item(self, item)
+
+	if self._tab_menu_element and item then
+		self._equip_button_disabled = nil
+		self:_update_equip_button_status()
+	end
 
 	local slots = item and item.slots
 

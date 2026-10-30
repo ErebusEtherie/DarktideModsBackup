@@ -5,13 +5,22 @@ local RingHudUtils           = mod:io_dofile("RingHud/scripts/mods/RingHud/syste
 local U                      = RingHudUtils
 local AmmoReserveFeature     = {}
 
--- NOTE: 1.10+ path (correct): "scripts/network_lookup/network_constants"
-local NetworkConstants       = require("scripts/network_lookup/network_constants")
+-- network_constants is resolved on first use in a mission, not at load time: loading it before the
+-- network is set up (e.g. at game start) fails. See ammo_clip_feature.lua.
+local MAX_AMMO_RESERVE_SIZE  = nil
+local _reserve_size_resolved = false
 
-local MAX_AMMO_RESERVE_SIZE  = NetworkConstants
-    and NetworkConstants.ammunition_reserve_array
-    and NetworkConstants.ammunition_reserve_array.max_size
-    or nil
+local function _max_reserve_size()
+    if not _reserve_size_resolved then
+        local NetworkConstants = require("scripts/network_lookup/network_constants")
+        local reserve_array    = NetworkConstants and NetworkConstants.ammunition_reserve_array
+        MAX_AMMO_RESERVE_SIZE  = reserve_array and reserve_array.max_size or nil
+        _reserve_size_resolved = true
+    end
+    return MAX_AMMO_RESERVE_SIZE
+end
+
+local _EMPTY                 = {} -- read-only fallback (no per-frame `or {}`)
 
 local COLOR_DEFAULT_CRITICAL = { 255, 255, 0, 0 }
 local COLOR_FORECAST_DIM     = { 180, 100, 100, 100 }
@@ -71,22 +80,26 @@ end
 function AmmoReserveFeature.update_state(secondary_comp, ammo_data)
     if not ammo_data then return end
 
-    local current_reserve      = 0
-    local max_reserve          = 0
-    local has_infinite_reserve = false
+    local current_reserve          = 0
+    local max_reserve              = 0
+    local has_infinite_reserve     = false
+    local free_ammunition_transfer = false
 
     if secondary_comp then
-        local raw_current    = secondary_comp.current_ammunition_reserve
-        local raw_max        = secondary_comp.max_ammunition_reserve
+        local raw_current        = secondary_comp.current_ammunition_reserve
+        local raw_max            = secondary_comp.max_ammunition_reserve
 
-        current_reserve      = U.sum_ammo_field(raw_current, MAX_AMMO_RESERVE_SIZE)
-        max_reserve          = U.sum_ammo_field(raw_max, MAX_AMMO_RESERVE_SIZE)
-        has_infinite_reserve = max_reserve == 0
+        local reserve_size       = _max_reserve_size()
+        current_reserve          = U.sum_ammo_field(raw_current, reserve_size)
+        max_reserve              = U.sum_ammo_field(raw_max, reserve_size)
+        has_infinite_reserve     = max_reserve == 0
+        free_ammunition_transfer = secondary_comp.free_ammunition_transfer == true
     end
 
-    ammo_data.current_reserve      = current_reserve
-    ammo_data.max_reserve          = max_reserve
-    ammo_data.has_infinite_reserve = has_infinite_reserve
+    ammo_data.current_reserve          = current_reserve
+    ammo_data.max_reserve              = max_reserve
+    ammo_data.has_infinite_reserve     = has_infinite_reserve
+    ammo_data.free_ammunition_transfer = free_ammunition_transfer
 end
 
 mod.ammo_reserve_update_state = AmmoReserveFeature.update_state
@@ -115,7 +128,8 @@ function AmmoReserveFeature.wastage_string_for_offer(
     dropdown,
     offer_fraction,
     cur_clip,
-    max_clip
+    max_clip,
+    free_ammunition_transfer
 )
     local mode = _wastage_mode_from_dropdown(dropdown)
 
@@ -123,36 +137,41 @@ function AmmoReserveFeature.wastage_string_for_offer(
         return nil
     end
 
-    cur_reserve     = tonumber(cur_reserve) or 0
-    max_reserve     = tonumber(max_reserve) or 0
-    cur_clip        = tonumber(cur_clip) or 0
-    max_clip        = tonumber(max_clip) or 0
-    offer_bullets   = tonumber(offer_bullets) or 0
+    cur_reserve              = tonumber(cur_reserve) or 0
+    max_reserve              = tonumber(max_reserve) or 0
+    cur_clip                 = tonumber(cur_clip) or 0
+    max_clip                 = tonumber(max_clip) or 0
+    offer_bullets            = tonumber(offer_bullets) or 0
+    free_ammunition_transfer = free_ammunition_transfer == true
 
-    local cur_total = cur_reserve + cur_clip
-    local max_total = max_reserve + max_clip
+    local max_total          = max_reserve + max_clip
 
     -- Infinite ammo
     if max_total <= 0 then
         return nil
     end
 
-    -- Full ammo
-    if cur_total >= max_total then
-        return nil
-    end
+    -- The interaction HUD already filters blocked pickups. Do not suppress
+    -- valid pickups at full conventional ammo (e.g. Blades of Faith refills).
 
     -- Nothing offered means nothing can be wasted.
     if offer_bullets <= 0 then
         return nil
     end
 
-    local color         = _wastage_color_for_mode(mode)
-    local waste_bullets = cur_total + offer_bullets - max_total
+    -- Match Ammo.add_ammo_using_pickup_data: pickups add to reserve and can use
+    -- missing magazine capacity as overflow room. This also handles Broker Focus,
+    -- where the temporary free magazine must not be counted as owned ammunition.
+    local missing_clip = math.max(max_clip - cur_clip, 0)
+    local reserve_cap_after_pickup = max_reserve + missing_clip
+    local reserve_after_pickup = math.min(cur_reserve + offer_bullets, reserve_cap_after_pickup)
+    local waste_bullets = math.max((cur_reserve + offer_bullets) - reserve_after_pickup, 0)
 
     if waste_bullets <= 0 then
         return nil
     end
+
+    local color = _wastage_color_for_mode(mode)
 
     if mode == "percent" then
         local waste_pct = U.round_int((waste_bullets / max_total) * 100)
@@ -207,7 +226,8 @@ mod.ammo_reserve_wastage_string_for_offer = function(
     dropdown,
     offer_fraction,
     cur_clip,
-    max_clip
+    max_clip,
+    free_ammunition_transfer
 )
     return AmmoReserveFeature.wastage_string_for_offer(
         cur_reserve,
@@ -216,7 +236,8 @@ mod.ammo_reserve_wastage_string_for_offer = function(
         dropdown,
         offer_fraction,
         cur_clip,
-        max_clip
+        max_clip,
+        free_ammunition_transfer
     )
 end
 
@@ -262,17 +283,18 @@ function AmmoReserveFeature.update_text(
     hud_state,
     _hotkey_override_unused
 )
-    if not widget or not widget.style then return end
+    if not (widget and widget.style and widget.content and hud_state) then return end
 
     local content               = widget.content
     local text_style            = widget.style.reserve_text_style
     local changed               = false
 
-    local ammo_reserve_dropdown = mod._settings.ammo_reserve_dropdown
+    local ammo_reserve_dropdown = mod._settings and mod._settings.ammo_reserve_dropdown
 
-    local data                  = hud_state and hud_state.ammo_data or {}
+    local data                  = hud_state.ammo_data or _EMPTY
     local max_reserve           = data.max_reserve or 0
     local cur_reserve           = data.current_reserve or 0
+    local free_transfer         = data.free_ammunition_transfer == true
     local has_finite            = max_reserve > 0
 
     local mode_type             = WASTAGE_MODES[ammo_reserve_dropdown]
@@ -303,16 +325,24 @@ function AmmoReserveFeature.update_text(
         hud_element._ammo_prev_reserve = cur_reserve
     end
 
-    local reserve_frac   =
-        has_finite
-        and math.clamp(cur_reserve / max_reserve, 0, 1)
+    local reserve_fraction_max = max_reserve
+
+    if free_transfer then
+        reserve_fraction_max = max_reserve + (data.max_clip or 0)
+    end
+
+    local reserve_frac =
+        has_finite and reserve_fraction_max > 0
+        and math.clamp(cur_reserve / reserve_fraction_max, 0, 1)
         or nil
 
     local reserve_actual = cur_reserve
 
-    -- In Total Percent mode, use the combined live clip and reserve values.
+    -- In Total Percent mode, do not count a temporary free magazine as owned ammo.
     if is_total_percent_mode and has_finite then
-        local cur_total = cur_reserve + (data.current_clip or 0)
+        local cur_total = free_transfer
+            and cur_reserve
+            or cur_reserve + (data.current_clip or 0)
         local max_total = max_reserve + (data.max_clip or 0)
 
         if max_total > 0 then
@@ -343,19 +373,28 @@ function AmmoReserveFeature.update_text(
         return
     end
 
-    local text_val_final
+    -- Numeric value the text is formatted from (1 = forecast shots, 2 = actual, 3 = percent).
+    local text_kind, text_num
 
     if is_forecast_mode then
-        local shots_remaining = reserve_actual / shot_cost
-        text_val_final = string.format("%d", math.ceil(shots_remaining))
+        text_kind, text_num = 1, math.ceil(reserve_actual / shot_cost)
     elseif mode_type == "actual" then
-        text_val_final = string.format("%d", reserve_actual)
+        text_kind, text_num = 2, reserve_actual
     else
-        local percentage = (reserve_frac or 0) * 100
-        text_val_final = string.format(
-            RingHudUtils.percent_num_format,
-            percentage
-        )
+        text_kind, text_num = 3, (reserve_frac or 0) * 100
+    end
+
+    if content._rh_rs_kind ~= text_kind or content._rh_rs_num ~= text_num or content.reserve_text_value == "" then
+        content._rh_rs_kind, content._rh_rs_num = text_kind, text_num
+
+        local text_val_final = (text_kind == 3)
+            and string.format(RingHudUtils.percent_num_format, text_num)
+            or string.format("%d", text_num)
+
+        if content.reserve_text_value ~= text_val_final then
+            content.reserve_text_value = text_val_final
+            changed = true
+        end
     end
 
     if text_style then
@@ -381,11 +420,6 @@ function AmmoReserveFeature.update_text(
         if U.set_style_text_color(text_style, new_color) then
             changed = true
         end
-    end
-
-    if content.reserve_text_value ~= text_val_final then
-        content.reserve_text_value = text_val_final
-        changed = true
     end
 
     if changed then

@@ -11,8 +11,8 @@ function mod._game_loc(key, fallback)
 	local cached = _name_cache[key]
 	if cached then return cached end
 	local name = fallback
-	local ok, val = pcall(Localize, key)
-	if ok and type(val) == "string" and val ~= "" and val ~= key
+	local val = Localize(key)
+	if type(val) == "string" and val ~= "" and val ~= key
 	   and string.sub(val, 1, 1) ~= "<" then
 		name = val
 	end
@@ -21,6 +21,7 @@ function mod._game_loc(key, fallback)
 end
 
 function mod._breed_row_name(row)
+	if row.loc_key then return mod._game_loc(row.loc_key, row.name) end
 	if not row.loc then return row.name end
 	return mod._game_loc(LOC_PREFIX .. row.loc, row.name)
 end
@@ -70,11 +71,13 @@ mod._BREED_GROUPS = {
 			{ loc = "chaos_beast_of_nurgle",   name = "Beast of Nurgle",   breeds = { "chaos_beast_of_nurgle" } },
 			{ loc = "chaos_daemonhost",        name = "Daemonhost",        breeds = { "chaos_daemonhost", "chaos_mutator_daemonhost" },
 				sub = { stat = "crowns", name = mod:localize("wkc_row_crowns") } },
+			{ loc_key = "loc_torment_daemonhost_name", name = "Arch Daemonhost", breeds = { "chaos_daemonhost_torment" } },
 			{ loc = "chaos_ogryn_houndmaster", name = "Ogryn Pack Master", breeds = { "chaos_ogryn_houndmaster" } },
 			{ loc = "renegade_captain",        name = "Scab Captain",      breeds = { "renegade_captain" } },
 			{ loc = "cultist_captain",         name = "Dreg Captain",      breeds = { "cultist_captain" } },
 			{ loc = "renegade_twin_captain",     name = "Rodin Karnak",    breeds = { "renegade_twin_captain" } },
 			{ loc = "renegade_twin_captain_two", name = "Rinda Karnak",    breeds = { "renegade_twin_captain_two" } },
+			{ loc = "renegade_wizard_spillway",  name = "Prophet of Decay", breeds = { "renegade_wizard" } },
 		},
 	},
 	{

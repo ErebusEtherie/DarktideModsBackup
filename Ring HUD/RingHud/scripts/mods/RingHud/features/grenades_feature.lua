@@ -6,112 +6,80 @@ if mod.grenades_feature then
     return mod.grenades_feature
 end
 
-mod.grenades_feature              = {}
-local GrenadesFeature             = mod.grenades_feature
+mod.grenades_feature                  = {}
+local GrenadesFeature                 = mod.grenades_feature
 
-local Notch                       = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
-local U                           = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+local Notch                           = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
+local U                               = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
 
--- ─────────────────────────────────────────────────────────────────────────────
--- Broker flash-grenade (blitz) settings – used for kill-based charge regen progress
--- Prefer TalentSettings.broker.blitz.flash_grenade.num_kills (matches broker buff template),
--- fall back to broker_passive_blitz_charge_on_kill.num_kills if needed.
--- ─────────────────────────────────────────────────────────────────────────────
-local TalentSettings              = require("scripts/settings/talent/talent_settings")
-local BrokerTalentSettings        = TalentSettings and TalentSettings.broker
-local BROKER_BLITZ_KILLS_REQUIRED = 0
+-- Broker Blinder/Blackout: client-observable close kills estimate the next charge.
+-- The server-side proc-buff's template_data.tracked_kills is not replicated in
+-- ordinary multiplayer missions. Never hook/mirror that server-only state.
+-- Needle-pistol toxin deaths credited by on_minion_death may not produce an
+-- observable local hit report, so the fill is explicitly an estimate.
+local TalentSettings                  = require("scripts/settings/talent/talent_settings")
+local DamageSettings                  = require("scripts/settings/damage/damage_settings")
+local AttackSettings                  = require("scripts/settings/damage/attack_settings")
+local broker_flash_settings           = TalentSettings.broker and TalentSettings.broker.blitz
+    and TalentSettings.broker.blitz.flash_grenade
+local BROKER_BLITZ_KILLS_REQUIRED     = broker_flash_settings and broker_flash_settings.num_kills or 0
+local BROKER_CLOSE_RANGE_SQUARED      = DamageSettings.ranged_close_squared
+local ATTACK_RESULT_DIED              = AttackSettings.attack_results.died
 
-do
-    local broker_blitz_cfg      = BrokerTalentSettings and BrokerTalentSettings.blitz and
-        BrokerTalentSettings.blitz.flash_grenade
-    local passive_cfg           = BrokerTalentSettings and BrokerTalentSettings.broker_passive_blitz_charge_on_kill
+local REPLENISHMENT_BUFFS             = {
+    veteran_grenade_replenishment      = true,
+    adamant_grenade_replenishment      = true,
+    adamant_whistle_replenishment      = true,
+    ogryn_friend_grenade_replenishment = true,
+    psyker_knife_replenishment         = true,
+}
 
-    BROKER_BLITZ_KILLS_REQUIRED =
-        (broker_blitz_cfg and broker_blitz_cfg.num_kills)
-        or (passive_cfg and passive_cfg.num_kills)
-        or 0
+local FixedFrame                      = require("scripts/utilities/fixed_frame")
+
+-- Cached finder for the replenishment buffs (see mod.make_buff_finder in systems/utils_buffs.lua).
+local _find_replenishment_buffs       = mod.make_buff_finder(REPLENISHMENT_BUFFS, 0.1)
+
+mod._broker_blitz_tracked_kills       = 0
+mod._broker_blitz_prev_grenade_cur    = nil
+mod._broker_blitz_tracking_unit       = nil
+mod._broker_blitz_tracking_ability    = nil
+mod._broker_blitz_is_tracking         = false
+mod._broker_blitz_listener_registered = false
+
+-- Only subscribe while Blinder is equipped and at least one charge is missing.
+-- A mission-transition/mod-disable caller can explicitly turn this off.
+function mod.set_broker_blitz_tracking_enabled(enabled)
+    if enabled == mod._broker_blitz_listener_registered then return end
+
+    local event_manager = Managers.event
+    if not event_manager then return end
+
+    if enabled then
+        event_manager:register(mod, "event_on_player_hit", "broker_blitz_on_player_hit")
+    else
+        event_manager:unregister(mod, "event_on_player_hit")
+    end
+    mod._broker_blitz_listener_registered = enabled
 end
 
--- Option D: mirror template_data.tracked_kills into mod state (best-effort)
-mod._broker_blitz_tracked_kills    = mod._broker_blitz_tracked_kills or 0
-mod._broker_blitz_prev_grenade_cur = mod._broker_blitz_prev_grenade_cur or 0
-mod._broker_blitz_template_patched = mod._broker_blitz_template_patched or false
+function mod:broker_blitz_on_player_hit(attacking_unit, attack_result, _, _, hit_world_position)
+    if not mod._broker_blitz_is_tracking
+        or not mod:is_enabled()
+        or attack_result ~= ATTACK_RESULT_DIED
+        or attacking_unit ~= mod._broker_blitz_tracking_unit
+        or not hit_world_position
+    then
+        return
+    end
 
-do
-    if not mod._broker_blitz_template_patched and mod.hook_require then
-        mod._broker_blitz_template_patched = true
+    -- Same close-kill distance criterion as CheckProcFunctions.on_close_kill.
+    local attacking_position = POSITION_LOOKUP[attacking_unit]
+        or (ALIVE[attacking_unit] and Unit.world_position(attacking_unit, 1))
 
-        mod:hook_require("scripts/settings/buff/archetype_buff_templates/broker_buff_templates", function(templates)
-            local tpl = templates and templates.broker_passive_blitz_charge_on_kill
-            if type(tpl) ~= "table" then
-                return
-            end
-
-            if tpl._ringhud_broker_blitz_patched then
-                return
-            end
-            tpl._ringhud_broker_blitz_patched = true
-
-            local BuffSettings                = require("scripts/settings/buff/buff_settings")
-            local proc_events                 = BuffSettings and BuffSettings.proc_events
-
-            local function _mirror_if_local_player(template_data, template_context)
-                if type(template_data) ~= "table" then
-                    return
-                end
-                local kills = template_data.tracked_kills
-                if type(kills) ~= "number" then
-                    return
-                end
-
-                local player      = Managers.player:local_player_safe(1)
-                local player_unit = player and player.player_unit
-                local unit        = template_context and template_context.unit
-
-                if player_unit and unit == player_unit then
-                    mod._broker_blitz_tracked_kills = math.max(kills, 0)
-                end
-            end
-
-            -- start_func: initialize mirror when buff is applied clientside
-            if type(tpl.start_func) == "function" then
-                local orig_start = tpl.start_func
-                tpl.start_func = function(template_data, template_context, ...)
-                    orig_start(template_data, template_context, ...)
-                    _mirror_if_local_player(template_data, template_context)
-                end
-            end
-
-            -- specific_proc_func: mirror after tracked_kills increments/resets
-            local sp = tpl.specific_proc_func
-            if proc_events and type(sp) == "table" then
-                local function _wrap_proc(key)
-                    local fn = sp[key]
-                    if type(fn) ~= "function" then
-                        return
-                    end
-
-                    sp[key] = function(params, template_data, template_context, t, ...)
-                        local ret = fn(params, template_data, template_context, t, ...)
-                        _mirror_if_local_player(template_data, template_context)
-                        return ret
-                    end
-                end
-
-                _wrap_proc(proc_events.on_kill)
-                _wrap_proc(proc_events.on_minion_death)
-            end
-
-            -- visual_stack_count: extra mirror point (harmless, helps if UI calls it clientside)
-            if type(tpl.visual_stack_count) == "function" then
-                local orig_vsc = tpl.visual_stack_count
-                tpl.visual_stack_count = function(template_data, template_context, ...)
-                    local ret = orig_vsc(template_data, template_context, ...)
-                    _mirror_if_local_player(template_data, template_context)
-                    return ret
-                end
-            end
-        end)
+    if attacking_position
+        and Vector3.distance_squared(hit_world_position, attacking_position) <= BROKER_CLOSE_RANGE_SQUARED
+    then
+        mod._broker_blitz_tracked_kills = mod._broker_blitz_tracked_kills + 1
     end
 end
 
@@ -132,35 +100,16 @@ for i = 1, MAX do
     _style_keys_edge[i] = "grenade_segment_edge_" .. i
 end
 
+-- Segment arcs come from the shared U.get_segment_arcs (memoized per segment count).
 local _cached_arcs = {}
 
-local function _get_arcs_for_count(num_segments)
-    if num_segments <= 0 then return nil end
-
-    if _cached_arcs[num_segments] then
-        return _cached_arcs[num_segments]
-    end
-
-    local arcs           = {}
-    local total_arc      = GRENADE_ARC_MAX - GRENADE_ARC_MIN
-    local num_gaps       = math.max(0, num_segments - 1)
-    local gap_space      = num_gaps * GRENADE_SEGMENT_GAP
-    local visual_space   = math.max(0, total_arc - gap_space)
-    local seg_arc        = (visual_space / num_segments)
-    local current_bottom = GRENADE_ARC_MIN
-
-    for i = 1, num_segments do
-        local top = math.min(GRENADE_ARC_MAX, current_bottom + seg_arc)
-        if i == num_segments then top = GRENADE_ARC_MAX end
-        arcs[i] = { top, current_bottom }
-        current_bottom = top + GRENADE_SEGMENT_GAP
-    end
-
-    _cached_arcs[num_segments] = arcs
-    return arcs
-end
+-- Read-only arc for hidden segments (was allocated on every update).
+local _FALLBACK_ARC = { 0, 0 }
 
 local function _fast_hide_all(widget, style)
+    -- Already fully hidden on an earlier frame: nothing to do (see U.latch_widget_hidden).
+    if U.widget_latched_hidden(widget) then return end
+
     local changed = false
     for i = 1, MAX do
         local seg = style[_style_keys_seg[i]]
@@ -183,6 +132,7 @@ local function _fast_hide_all(widget, style)
         end
     end
     if changed then widget.dirty = true end
+    U.latch_widget_hidden(widget)
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -331,10 +281,13 @@ function GrenadesFeature.update(hud_element, widget, hud_state, hotkey_override)
         return
     end
 
+    U.unlatch_widget(widget)
+
     local changed      = false
     local num_seg_calc = math.min(live_max, MAX)
-    local arcs         = _get_arcs_for_count(num_seg_calc)
-    local fallback_arc = { 0, 0 }
+    local arcs         = U.get_segment_arcs(_cached_arcs, num_seg_calc, GRENADE_ARC_MIN, GRENADE_ARC_MAX,
+        GRENADE_SEGMENT_GAP)
+    local fallback_arc = _FALLBACK_ARC
 
     for i = 1, MAX do
         local seg_style  = style[_style_keys_seg[i]]
@@ -464,7 +417,9 @@ end
 --   current, current_charges, max, max_charges, live_max,
 --   is_regenerating, max_cooldown, regen_progress, replenish_buff_name
 -- ─────────────────────────────────────────────────────────────────────────────
-function mod.grenades_update_state(unit_data_comp, ability_ext, player_unit, grenade_data)
+-- buff_ext and t are optional: the caller passes the player's buff extension and gameplay time
+-- (falls back to a ScriptUnit lookup and the fixed-frame clock when absent).
+function mod.grenades_update_state(unit_data_comp, ability_ext, player_unit, grenade_data, buff_ext, t)
     if not grenade_data then return end
 
     local ability_key  = "grenade_ability"
@@ -517,125 +472,86 @@ function mod.grenades_update_state(unit_data_comp, ability_ext, player_unit, gre
     local live_max_val               = grenade_data.live_max or 0
     local used_any                   = false
 
-    -- Keep the broker mirror from going stale across any charge change / full state
-    do
-        local prev = mod._broker_blitz_prev_grenade_cur
-        if prev == nil then
-            prev = cur
-        end
+    -- The buff only awards credit for close kills while Blinder is missing a
+    -- charge. A throw must NOT erase previous qualifying kills. Only an
+    -- observed replenishment (charge increase) or full charges resets progress.
+    local grenade_ability_name       = ability_ext and ability_ext.get_current_grenade_ability_name
+        and ability_ext:get_current_grenade_ability_name()
+    local is_broker_blinder          = BROKER_BLITZ_KILLS_REQUIRED > 0
+        and (grenade_ability_name == "broker_flash_grenade"
+            or grenade_ability_name == "broker_flash_grenade_improved")
 
-        if cur ~= prev then
-            mod._broker_blitz_tracked_kills = 0
-            mod._broker_blitz_prev_grenade_cur = cur
-        end
-
-        if cur >= live_max_val then
-            mod._broker_blitz_tracked_kills = 0
-        end
+    if mod._broker_blitz_tracking_unit ~= player_unit
+        or mod._broker_blitz_tracking_ability ~= grenade_ability_name
+    then
+        mod._broker_blitz_tracked_kills = 0
+        mod._broker_blitz_prev_grenade_cur = nil
+        mod._broker_blitz_tracking_unit = player_unit
+        mod._broker_blitz_tracking_ability = grenade_ability_name
     end
 
-    -- Cooldown-based regeneration (e.g. Ogryn box, some talents)
+    if is_broker_blinder then
+        local prev = mod._broker_blitz_prev_grenade_cur
+        if (prev ~= nil and cur > prev) or (live_max_val > 0 and cur >= live_max_val) then
+            mod._broker_blitz_tracked_kills = 0
+        end
+        mod._broker_blitz_prev_grenade_cur = cur
+    else
+        mod._broker_blitz_tracked_kills = 0
+        mod._broker_blitz_prev_grenade_cur = nil
+    end
+
+    mod._broker_blitz_is_tracking = is_broker_blinder and player_unit ~= nil
+        and live_max_val > 0 and cur < live_max_val
+    mod.set_broker_blitz_tracking_enabled(mod._broker_blitz_is_tracking)
+
+    -- Resource-based regeneration (Darktide 1.9x+).
     if ability_ext and ability_ext.ability_is_equipped and ability_ext:ability_is_equipped(ability_key) then
-        local rem_cd = ability_ext:remaining_ability_cooldown(ability_key) or 0
-        local max_cd = ability_ext:max_ability_cooldown(ability_key) or 0
-        local paused = ability_ext.is_cooldown_paused and ability_ext:is_cooldown_paused(ability_key)
+        local rem_cd, max_cd, paused, regen_progress =
+            mod.ability_cooldown_state(ability_ext, ability_key)
 
         if max_cd > 0 and rem_cd > 0 and cur < live_max_val and not paused then
             grenade_data.is_regenerating = true
             grenade_data.max_cooldown    = max_cd
-            grenade_data.regen_progress  = math.clamp(1 - (rem_cd / max_cd), 0, 1)
+            grenade_data.regen_progress  = regen_progress
             used_any                     = true
         end
     end
 
-    local function _buff_template_name(buff)
-        if not buff then return nil end
+    -- Time-based buff regeneration for other Blitz types still takes priority.
+    if (not used_any) and player_unit and cur < live_max_val then
+        buff_ext = buff_ext or ScriptUnit.has_extension(player_unit, "buff_system")
+        local found, count = _find_replenishment_buffs(buff_ext, t or FixedFrame.get_latest_fixed_time())
+        for i = 1, count do
+            local buff = found[i]
+            local name = mod.buff_template_name(buff)
+            local dur = type(buff.duration) == "function" and buff:duration() or nil
+            local prog = type(buff.duration_progress) == "function" and buff:duration_progress() or nil
+            if prog and prog > 0 then
+                local fill = (name == "veteran_grenade_replenishment"
+                        or name == "adamant_grenade_replenishment")
+                    and math.clamp(prog, 0, 1)
+                    or math.clamp(1 - prog, 0, 1)
 
-        if buff.template and type(buff.template) == "function" then
-            local tmpl = buff:template()
-            local name = tmpl and tmpl.name
-            if name then
-                return name
+                grenade_data.is_regenerating = true
+                grenade_data.replenish_buff_name = name
+                if dur and dur > 0 then grenade_data.max_cooldown = dur end
+                grenade_data.regen_progress = fill
+                used_any = true
+                break
             end
         end
-
-        if buff.template_name and type(buff.template_name) == "function" then
-            return buff:template_name()
-        end
-
-        -- Fallbacks (string fields)
-        return buff._template_name or buff.template_name
     end
 
-    -- Buff-based regeneration (Veteran/Zealot/Ogryn/Psyker) + Broker blitz-on-kill
-    if (not used_any) and player_unit then
-        local buff_ext = ScriptUnit.has_extension(player_unit, "buff_system") and
-            ScriptUnit.extension(player_unit, "buff_system")
-        local buffs    = buff_ext and buff_ext._buffs_by_index
-        if buffs and cur < live_max_val then
-            local names = {
-                veteran_grenade_replenishment      = true,
-                adamant_grenade_replenishment      = true,
-                adamant_whistle_replenishment      = true,
-                ogryn_friend_grenade_replenishment = true,
-                psyker_knife_replenishment         = true,
-            }
-
-            local broker_kill_buff = nil
-
-            for _, b in pairs(buffs) do
-                local name = _buff_template_name(b)
-
-                if name and names[name] then
-                    local dur  = (b.duration and type(b.duration) == "function") and b:duration() or nil
-                    local prog = (b.duration_progress and type(b.duration_progress) == "function") and
-                        b:duration_progress() or nil
-                    if prog and prog > 0 then
-                        local fill                       = (name == "veteran_grenade_replenishment" or name == "adamant_grenade_replenishment")
-                            and math.clamp(prog, 0, 1)    -- 0→1 elapsed
-                            or math.clamp(1 - prog, 0, 1) -- 1→0 remaining
-
-                        grenade_data.is_regenerating     = true
-                        grenade_data.replenish_buff_name = name
-                        if dur and dur > 0 then grenade_data.max_cooldown = dur end
-                        grenade_data.regen_progress = fill
-                        break
-                    end
-                elseif name == "broker_passive_blitz_charge_on_kill" then
-                    broker_kill_buff = b
-                end
-            end
-
-            -- Broker kill-based blitz charge: show kills-to-next-charge as a partial segment.
-            -- Option A: read from buff object if present.
-            -- Option D: if the buff isn't discoverable here (or returns 0), fall back to mirrored tracked_kills.
-            if (not grenade_data.is_regenerating) and BROKER_BLITZ_KILLS_REQUIRED > 0 then
-                local kills = 0
-
-                if broker_kill_buff then
-                    if broker_kill_buff.visual_stack_count and type(broker_kill_buff.visual_stack_count) == "function" then
-                        kills = broker_kill_buff:visual_stack_count() or 0
-                    elseif broker_kill_buff.stack_count and type(broker_kill_buff.stack_count) == "function" then
-                        kills = broker_kill_buff:stack_count() or 0
-                    end
-                end
-
-                if (kills or 0) <= 0 then
-                    kills = mod._broker_blitz_tracked_kills or 0
-                end
-
-                kills = math.max(kills or 0, 0)
-
-                if kills > 0 then
-                    local prog = math.clamp(kills / BROKER_BLITZ_KILLS_REQUIRED, 0, 1)
-                    if prog > 0 then
-                        grenade_data.is_regenerating     = true
-                        grenade_data.replenish_buff_name = "broker_passive_blitz_charge_on_kill"
-                        grenade_data.regen_progress      = prog
-                        -- max_cooldown remains 0 here: this is kill-based, not time-based.
-                    end
-                end
-            end
+    -- Kill-based regeneration estimate: no extra widget or periodic enemy scan.
+    -- Do not synthesize a charge when the estimate reaches the kill requirement;
+    -- wait for the game's authoritative charge increase before resetting.
+    if not used_any and mod._broker_blitz_is_tracking then
+        local kills = mod._broker_blitz_tracked_kills
+        if kills > 0 then
+            grenade_data.is_regenerating = true
+            grenade_data.replenish_buff_name = "broker_passive_blitz_charge_on_kill"
+            grenade_data.regen_progress = math.clamp(kills / BROKER_BLITZ_KILLS_REQUIRED, 0, 1)
         end
     end
 end

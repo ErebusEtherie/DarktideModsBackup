@@ -11,7 +11,11 @@ local LiquidAreaTemplates = require("scripts/settings/liquid_area/liquid_area_te
 -- ============================================================================
 -- Circle Indicator System (shamelessly stolen from danger_zone)
 -- ============================================================================
-local decal_path = "content/levels/training_grounds/fx/decal_aoe_indicator"
+local decal_path 
+local decal_dz = "content/levels/training_grounds/fx/decal_aoe_indicator"
+local decal_nurgle = "content/fx/units/enemies/renegade_wizard/decal_wizard_nurgle_ring_01"
+local decal_cr = "content/fx/particles/enemies/renegade_wizard/renegade_wizard_ring_damage_center"
+
 -- local decal_path = "content/fx/particles/abilities/ability_radius_aoe"
 local impact_decal_unit_name = "content/fx/units/environment/expeditions/wastes/decal_lightning_strike_charge"
 local package_path = "content/levels/training_grounds/missions/mission_tg_basic_combat_01"
@@ -49,12 +53,11 @@ local CIRCLE_ONLY_TEMPLATES = {
     broker_tox_grenade = true,
     rotten_armor = true,
     havoc_enemy_corruption_liquid = true,
-    -- cultist_grenadier_gas = true,
+    cultist_grenadier_gas = true,
     fire_grenade = true,
 }
 
-
-local _replace_gas_vfx = nil
+local _replace_cultist_grenadier_gas_vfx = nil
 local _replace_renegade_grenade_vfx = nil
 local _replace_renegade_flamer_vfx = nil
 local _replace_cultist_flamer_vfx = nil
@@ -64,8 +67,10 @@ local _replace_havoc_enemy_corruption_liquid = nil
 local _replace_broker_tox_grenade = nil
 local _replace_fire_barrel_vfx = nil
 
+local template_to_decal_setting = {}
+
 local function refresh_replace_vfx()
-    _replace_gas_vfx = mod:get("replace_gas_vfx")
+    _replace_cultist_grenadier_gas_vfx = mod:get("replace_cultist_grenadier_gas")
     _replace_renegade_grenade_vfx = mod:get("replace_renegade_grenade_vfx")
     _replace_renegade_flamer_vfx = mod:get("replace_renegade_flamer_vfx")
     _replace_cultist_flamer_vfx = mod:get("replace_cultist_flamer_vfx")
@@ -74,10 +79,25 @@ local function refresh_replace_vfx()
     _replace_havoc_enemy_corruption_liquid = mod:get("replace_havoc_enemy_corruption_liquid")
     _replace_broker_tox_grenade = mod:get("replace_broker_tox_grenade")
     _replace_fire_barrel_vfx = mod:get("replace_fire_barrel_vfx")
+    _circle_count = mod:get("circle_count")
+    template_to_decal_setting = {
+        cultist_grenadier_gas = mod:get("cultist_grenadier_gas_alt_decal") and _replace_cultist_grenadier_gas_vfx == "CIRCLE_ONLY",
+        fire_grenade = mod:get("fire_grenade_alt_decal") and _replace_fire_grenade == "CIRCLE_ONLY",
+        rotten_armor = mod:get("rotten_armor_alt_decal") and _replace_rotten_armor == "CIRCLE_ONLY",
+        havoc_enemy_corruption_liquid = mod:get("havoc_enemy_corruption_liquid_alt_decal") and _replace_havoc_enemy_corruption_liquid == "CIRCLE_ONLY",
+        broker_tox_grenade = mod:get("broker_tox_grenade_alt_decal") and _replace_broker_tox_grenade == "CIRCLE_ONLY",
+    }
 end
 
 refresh_replace_vfx()
 
+local function get_setting(setting_id)
+    return mod:get(setting_id)
+end
+
+local function get_decal_type(decal_type)
+    return get_setting("_nurgle_"..decal_type)
+end
 local function get_gameplay_time()
     if Managers.time and Managers.time:has_timer("gameplay") then
         return Managers.time:time("gameplay")
@@ -85,27 +105,27 @@ local function get_gameplay_time()
     return nil
 end
 
-local function get_circle_setting(setting_id)
-    return mod:get(setting_id)
-end
-
 local function get_circle_rgba(circle_type)
-    return get_circle_setting(circle_type .. "_red") / 100,
-           get_circle_setting(circle_type .. "_green") / 100,
-           get_circle_setting(circle_type .. "_blue") / 100,
-           get_circle_setting(circle_type .. "_alpha") / 100
+    if mod:get(circle_type .. "_colors") then
+        local colors = mod:get(circle_type .. "_colors")
+        return colors[2] / 255, colors[3] / 255, colors[4] / 255, colors[1] / 255
+    end
 end
 
 local function is_circle_enabled(template_name)
     local circle_type = CIRCLE_TEMPLATES[template_name]
+   
     if not circle_type then return false end
-    return get_circle_setting(circle_type .. "_enabled")
+    return get_setting(circle_type .. "_enabled")
 end
 
 -- Check if circle-only mode is enabled
-local function is_circle_only_mode(template_name)
+local function is_alt_decal(template_name)
     if CIRCLE_ONLY_TEMPLATES[template_name] then
-        return mod:get("replace_" .. template_name) == "CIRCLE_ONLY"
+        local setting = template_to_decal_setting[template_name]
+        if not setting then return false end
+        
+        return setting
     end
     return false
 end
@@ -113,37 +133,39 @@ end
 local function should_use_chargeup(template_name)
     local circle_type = CIRCLE_TEMPLATES[template_name]
     if not circle_type then return false end
-    return get_circle_setting(circle_type .. "_charge_enabled")    
+    return get_setting(circle_type .. "_charge_enabled")    
 end
 
 local function should_use_staff_circle(template_name)
     local circle_type = CIRCLE_TEMPLATES[template_name]
     if not circle_type then return false end
-    return get_circle_setting(circle_type .. "_staff_circle_enabled")
+    return get_setting(circle_type .. "_staff_circle_enabled")
 end
 
 -- Create a decal
 local function create_decal(unit, world, radius, template_name)
     if not is_circle_enabled(template_name) then return nil end
-    
-    -- if not Managers.package:has_loaded(package_path) then
-    --     Managers.package:load(package_path, "vfx_swapper", function()
-    --     end)
-    --     return nil
-    -- end
-    
     -- Check if decal already exists
     if mod._decals[unit] then return mod._decals[unit] end
     
     local unit_position = POSITION_LOOKUP[unit]
     if not unit_position then return nil end
     -- mod:echo("position: " .. tostring(unit_position))
-    local circle_only = is_circle_only_mode(template_name)
+    local alt_decal = is_alt_decal(template_name)
+    if alt_decal and get_setting(template_name .. "_alt_decal") then
+        decal_path = decal_nurgle
+    else
+        decal_path = decal_dz
+    end
     local decal_units = {}
     local diameter = radius * 2
     
 
     local decal_unit = World.spawn_unit_ex(world, decal_path, nil, unit_position)
+    if decal_path == "content/fx/units/enemies/renegade_wizard/decal_wizard_nurgle_ring_01" then
+        Unit.set_scalar_for_materials(decal_unit, "ring_erode", -1, true)
+        -- World.create_particles(world, decal_cr, unit_position)
+    end
     World.link_unit(world, decal_unit, 1, unit, 1)
     table.insert(decal_units, decal_unit)
     Unit.set_local_scale(decal_unit, 1, Vector3(diameter, diameter, 1))
@@ -170,10 +192,19 @@ local function create_decal(unit, world, radius, template_name)
     
 
     if circle_only then
-        for i = 1, mod:get("circle_count") do
-            local mid_decal = World.spawn_unit_ex(world, decal_path, nil, unit_position)
-            World.link_unit(world, mid_decal, 1, unit, 1)
-            table.insert(decal_units, mid_decal)
+        if not get_setting(template_name .. "_alt_decal") then
+            for i = 1, _circle_count do
+                local mid_decal = World.spawn_unit_ex(world, decal_path, nil, unit_position)
+                World.link_unit(world, mid_decal, 1, unit, 1)
+                table.insert(decal_units, mid_decal)
+            end
+        elseif get_setting(template_name .. "_alt_decal") then
+            -- for i = 1, 2 do
+                local mid_decal = World.spawn_unit_ex(world, decal_path, nil, unit_position)
+                Unit.set_scalar_for_materials(mid_decal, "ring_erode", -1, true)
+                World.link_unit(world, mid_decal, 1, unit, 1)
+                table.insert(decal_units, mid_decal)
+            -- end
         end
     end
     
@@ -187,13 +218,13 @@ local function create_decal(unit, world, radius, template_name)
     local red, green, blue, alpha = get_circle_rgba(circle_type)
     
     mod._decals[unit] = {
-        unit = decal_unit,        -- Outer colored circle (decal_aoe_indicator)
-        charge_unit = charge_unit, -- Inner shrinking circle (decal_lightning_strike_charge)
-        staff_decal = staff_decal,              -- Force staff scaling decal
-        staff_particle_id = staff_particle_id,  -- Force staff scaling particle
+        unit = decal_unit,        
+        charge_unit = charge_unit,
+        staff_decal = staff_decal,              
+        staff_particle_id = staff_particle_id,
         staff_scale_var_index = staff_scale_var_index,
         units = decal_units,
-        radius = 0,               -- Start at 0 so first update_decal always applies
+        radius = 0,
         template_name = template_name,
         circle_only = circle_only,
         decal_world = world,
@@ -213,10 +244,11 @@ local function apply_decal_color(decal)
     local colour = Quaternion.identity()
     Quaternion.set_xyzw(colour, decal.cached_red, decal.cached_green, decal.cached_blue, 0)
     local units = decal.units or {decal.unit}
-    for _, decal_unit in ipairs(units) do
-        if decal_unit and Unit.is_valid(decal_unit) then
-            Unit.set_vector4_for_material(decal_unit, "projector", "particle_color", colour, true)
-            Unit.set_scalar_for_material(decal_unit, "projector", "color_multiplier", decal.cached_alpha)
+    
+    for i = 1, #units do
+        if units[i] and Unit.is_valid(units[i]) then
+            Unit.set_vector4_for_material(units[i], "projector", "particle_color", colour, true)
+            Unit.set_scalar_for_material(units[i], "projector", "color_multiplier", decal.cached_alpha)
         end
     end
 end
@@ -227,19 +259,19 @@ local function update_decal(decal, radius, template_name)
     local units = decal.units or {decal.unit}
     local num_circles = #units
     
-    for i, decal_unit in ipairs(units) do
-        if decal_unit and Unit.is_valid(decal_unit) then
+    for i = 1, num_circles do
+        if units[i] and Unit.is_valid(units[i]) then
             -- Scale each circle
             local scale_factor = 1 - ((i - 1) / num_circles)
             if template_name == "broker_tox_grenade" then
                 local diameter = radius * 1.8 * scale_factor
-                Unit.set_local_scale(decal_unit, 1, Vector3(diameter, diameter, 1))
+                Unit.set_local_scale(units[i], 1, Vector3(diameter, diameter, 1))
             elseif template_name == "cultist_grenadier_gas" then
                 local diameter = radius * 1.9* scale_factor
-                Unit.set_local_scale(decal_unit, 1, Vector3(diameter, diameter, 1))
+                Unit.set_local_scale(units[i], 1, Vector3(diameter, diameter, 1))
             else
                 local diameter = radius * 2 * scale_factor
-                Unit.set_local_scale(decal_unit, 1, Vector3(diameter, diameter, 1))
+                Unit.set_local_scale(units[i], 1, Vector3(diameter, diameter, 1))
             end
         end
     end
@@ -260,9 +292,9 @@ local function destroy_decal(unit)
             World.destroy_particles(decal.decal_world, decal.staff_particle_id)
         end
         local units = decal.units or {decal.unit}
-        for _, decal_unit in ipairs(units) do
-            if decal_unit and Unit.is_valid(decal_unit) then
-                World.destroy_unit(Unit.world(decal_unit), decal_unit)
+        for i = 1, #units do
+            if units[i] and Unit.is_valid(units[i]) then
+                World.destroy_unit(Unit.world(units[i]), units[i])
             end
         end
         mod._decals[unit] = nil
@@ -279,7 +311,6 @@ local function destroy_all_decals()
     end
 end
 
--- Debug logging helper
 local function debug_log(message)
     if DEBUG_LOGGING then
         mod:echo("[VFX Swapper] " .. message)
@@ -312,7 +343,11 @@ local function apply_vfx_swap(self)
 		    self._vfx_name_filled = _replace_rotten_armor
         end
 	elseif self._area_template_name == "cultist_grenadier_gas" then
-		self._vfx_name_filled = _replace_gas_vfx
+        if _replace_cultist_grenadier_gas_vfx == "CIRCLE_ONLY" then
+            self._vfx_name_filled = nil
+        else
+		    self._vfx_name_filled = _replace_cultist_grenadier_gas_vfx
+        end
 	elseif self._area_template_name == "fire_grenade" then
         if _replace_fire_grenade == "CIRCLE_ONLY" then
             self._vfx_name_filled = nil
@@ -481,6 +516,8 @@ mod.on_all_mods_loaded = function()
         mod:echo("WARNING: vfx_limiter no longer compatible with VFX Swapper and limiter options are now a part of VFX Swapper. Please disable vfx_limiter")
     end
     mod.havoc_enemy_vfx()
+    Managers.package:load("content/fx/particles/abilities/chainlightning/protectorate_chainlightning_attack_looping_no_target")
+    Managers.package:load("content/fx/particles/enemies/renegade_wizard/renegade_wizard_ring_damage_center")
     if not Managers.package:has_loaded(package_path) then
         Managers.package:load(package_path, "vfx_swapper")
     end
@@ -527,6 +564,32 @@ mod.on_all_mods_loaded = function()
     mod._refresh_additionalvfx_cache()
     refresh_replace_vfx()
     mod._refresh_toxicgas_cache()
+--     local resource_loader = get_mod("ResourceLoader")
+--     if not resource_loader
+--     or not resource_loader.is_api_compatible(1) then
+--         return
+--     end
+--     local resource, err = resource_loader.resolve(
+--         "particles",
+--         "content/fx/particles/enemies/renegade_wizard/renegade_wizard_staff_anticipation_nurgle_01" -- EXAMPLE PATH
+--     )
+--     mod:echo(tostring(resource))
+--     for k, v in pairs(resource) do
+--         mod:echo(tostring(k) .. " " .. tostring(v))
+--     end
+--     local ticket, err = resource_loader.acquire(
+--     mod,
+--     "particles",
+--     "content/fx/particles/enemies/renegade_wizard/renegade_wizard_staff_anticipation_nurgle_01",
+--     function(ticket, resource, err)
+--         if err then
+--             mod:error(err)
+--             return
+--         end
+
+--         -- Package is ready here.
+--     end
+-- )
 end
 
 mod.on_enabled = function()
@@ -538,7 +601,10 @@ end
 mod.on_disabled = function()
     destroy_all_decals()
 end
-
+local duped_settigs = {
+    ["arc_grenade_vfx"] = "arc_grenade_vfx_dupe",
+    ["arc_grenade_vfx_dupe"] = "arc_grenade_vfx",
+}
 mod.on_setting_changed = function(setting_id)
     for unit, decal in pairs(mod._decals) do
         if Unit.is_valid(unit) then
@@ -551,6 +617,13 @@ mod.on_setting_changed = function(setting_id)
                 decal.cached_alpha = alpha
                 apply_decal_color(decal)
             end
+        end
+    end
+    local duped_setting = duped_settigs[setting_id]
+    if duped_setting then
+        local current_val = mod:get(setting_id)
+        if mod:get(duped_setting) ~= current_val then
+            mod:set(duped_setting, current_val)
         end
     end
     mod._refresh_vfx_limiter_cache()

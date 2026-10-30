@@ -7,35 +7,25 @@ return {
 	options = {
 		widgets = {
 			{
-				setting_id = "min_distance",
-				type = "numeric",
-				default_value = 1,
-				range = { 0, 20 },
-				decimals_number = 1,
-			},
-			{
 				setting_id = "max_distance",
 				type = "numeric",
 				default_value = 5,
-				range = { 0, 20 },
+				range = { 0, 30 },
 				decimals_number = 1,
 			},
 			{
 				setting_id = "max_height_difference",
 				type = "numeric",
 				default_value = 5,
-				range = { 0, 20 },
+				range = { 0, 30 },
 				decimals_number = 1,
 			},
 			{
-				setting_id = "apply_to_my_cyber_mastiff",
-				type = "checkbox",
-				default_value = true,
-			},
-			{
-				setting_id = "apply_to_my_servo_skull",
-				type = "checkbox",
-				default_value = true,
+				setting_id = "min_distance",
+				type = "numeric",
+				default_value = 1,
+				range = { 0, 30 },
+				decimals_number = 1,
 			},
 			{
 				setting_id = "only_ogryn",
@@ -49,6 +39,16 @@ return {
 			},
 			{
 				setting_id = "apply_to_servo_skull",
+				type = "checkbox",
+				default_value = true,
+			},
+			{
+				setting_id = "apply_to_my_cyber_mastiff",
+				type = "checkbox",
+				default_value = true,
+			},
+			{
+				setting_id = "apply_to_my_servo_skull",
 				type = "checkbox",
 				default_value = true,
 			},

@@ -1,46 +1,41 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.close_button_component then
-	return mod.close_button_component
+if mod.hud_studio_close_button_component then
+	return mod.hud_studio_close_button_component
 end
 
-local CursorState = mod:core(mod.cursor_state, "hud/editor/input/cursor_state")
+local Button = mod:core(mod.hud_studio_button_component, "hud/editor/elements/button/button")
 
 local COLOR = {
-	BG = { 180, 223, 48, 48 }, 
+	BG = { 180, 223, 48, 48 },
 	BG_HOVER = { 255, 175, 30, 30 },
-	TEXT = { 255, 255, 255, 255 },
+	BG_ACTIVE = { 255, 150, 27, 27 },
 }
 
-local FONT = {
-	X = mod.dl.fonts.validated("proxima_nova_bold"),
+---@type ButtonStyles
+local STYLES = {
+	backing = {
+		neutral = { color = COLOR.BG },
+		hover = { color = COLOR.BG_HOVER },
+		active = { color = COLOR.BG_ACTIVE },
+	},
 }
 
-local GLYPH_SIZE = 13
+local CLOSE_TOOLTIP = { id = "close_button_tooltip" }
 
 local CloseButton = {}
 
 function CloseButton.draw(d, rect, z, opts)
 	opts = opts or {}
 
-	local hover, clicked
-	if opts.id then
-		hover, clicked = CursorState.test(d, opts.id, rect.x, rect.y, rect.w, rect.h, z)
-	else
-		hover = opts.hover
-	end
-
-	d:rect(rect.x, rect.y, z + 1, rect.w, rect.h, hover and COLOR.BG_HOVER or COLOR.BG)
-	d:text_center("X", GLYPH_SIZE, rect.x, rect.y, z + 2, rect.w, rect.h, COLOR.TEXT, FONT.X)
-
-	if clicked and opts.on_click then
-		opts.on_click()
-	end
-
-	return clicked or false
+	Button.draw(d, "close_button_" .. (opts.id or "?"), rect.x, rect.y, z, rect.w, rect.h, "X", {
+		styles = opts.styles or STYLES,
+		tooltip = opts.tooltip or CLOSE_TOOLTIP,
+		on_click = opts.on_click,
+	})
 end
 
-mod.close_button_component = CloseButton
+mod.hud_studio_close_button_component = CloseButton
 
 return CloseButton

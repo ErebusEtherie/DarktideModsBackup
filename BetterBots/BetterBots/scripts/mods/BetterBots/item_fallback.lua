@@ -15,9 +15,15 @@ local _ITEM_DEFAULT_START_DELAY_S
 local _event_log
 local _bot_slot_for_unit
 local _query_weapon_switch_lock
+local _is_grenade_sequence_active
 local _item_profiles
 
 local ABILITY_STATE_FAIL_RETRY_S = 0.35
+-- Since 1.13.0 weapon templates switch slots through the shared `wield` action input
+-- with the slot's pressed input as raw input (PlayerCharacterConstants
+-- slot_configuration.slot_combat_ability.wield_inputs.pressed[1]), the same request
+-- BtBotInventorySwitchAction queues. The per-template `combat_ability` input is gone.
+local COMBAT_ABILITY_WIELD_RAW_INPUT = "combat_ability_pressed"
 
 -- Late-bound cross-module refs, set via wire()
 local _build_context
@@ -115,8 +121,8 @@ end
 
 local function on_state_change_finish(func, self, reason, data, t, time_in_action)
 	local action_settings = self._action_settings
-	local ability_type = action_settings and action_settings.ability_type
-	local use_ability_charge = action_settings and action_settings.use_ability_charge
+	local ability_type = self._ability_type
+	local consumes_usage_cost = action_settings and action_settings.consume_ability_usage_cost
 	local player = self._player
 	local unit = self._player_unit
 	local wanted_state_name = self._wanted_state_name
@@ -131,7 +137,7 @@ local function on_state_change_finish(func, self, reason, data, t, time_in_actio
 		not is_bot
 		or not unit
 		or ability_type ~= "combat_ability"
-		or not use_ability_charge
+		or not consumes_usage_cost
 		or not failed_state_transition
 	then
 		return
@@ -209,6 +215,24 @@ local function _block_item_for_slot_lock(unit, state, ability_name, fixed_t, blo
 	_schedule_item_fast_retry(state, fixed_t)
 end
 
+local function _item_attempt_charge_confirmed(unit, state, ability_name)
+	local attempt_t = state.item_attempt_t
+	if not attempt_t then
+		return false
+	end
+
+	local charge_event = _last_charge_event_by_unit[unit]
+	if not charge_event then
+		return false
+	end
+
+	if charge_event.fixed_t < attempt_t then
+		return false
+	end
+
+	return charge_event.ability_name == ability_name
+end
+
 local function should_lock_weapon_switch(unit)
 	local unit_data_extension = ScriptUnit.has_extension(unit, "unit_data_system")
 	if not unit_data_extension then
@@ -240,37 +264,31 @@ local function should_lock_weapon_switch(unit)
 		and staged_ability_name
 		and _item_profiles.should_lock_sequence(staged_ability_name)
 	then
+		-- Profiles without an unwield input (relic channel) leave the exit to the engine's
+		-- action_end -> wield_previous. Once the charge is spent the "active" lock above covers
+		-- the channel; holding the sequence lock longer redirects that exit back into the relic,
+		-- which re-channels on a remaining charge (Darktide 1.13 shortened the channel to 3.67 s).
+		if
+			state.item_stage == "waiting_unwield"
+			and not state.item_unwield_input
+			and _item_attempt_charge_confirmed(unit, state, staged_ability_name)
+		then
+			return false
+		end
+
 		return true, staged_ability_name, "sequence", "slot_combat_ability"
 	end
 
 	return false
 end
 
-local function _item_attempt_charge_confirmed(unit, state, ability_name)
-	local attempt_t = state.item_attempt_t
-	if not attempt_t then
-		return false
-	end
-
-	local charge_event = _last_charge_event_by_unit[unit]
-	if not charge_event then
-		return false
-	end
-
-	if charge_event.fixed_t < attempt_t then
-		return false
-	end
-
-	return charge_event.ability_name == ability_name
-end
-
-local function _queue_weapon_action_input(state, input_name)
+local function _queue_weapon_action_input(state, input_name, raw_input)
 	local action_input_extension = state.action_input_extension
 	if not action_input_extension then
 		return
 	end
 
-	action_input_extension:bot_queue_action_input("weapon_action", input_name, nil)
+	action_input_extension:bot_queue_action_input("weapon_action", input_name, raw_input)
 end
 
 local function _sanitize_dump_name_fragment(value)
@@ -404,6 +422,27 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 	end
 
 	if not state.item_stage then
+		-- A wield queued now would be swallowed by the grenade's weapon-switch block and the
+		-- attempt would sit in waiting_wield until it timed out.
+		local grenade_active, grenade_name
+		if _is_grenade_sequence_active then
+			grenade_active, grenade_name = _is_grenade_sequence_active(unit)
+		end
+		if grenade_active then
+			if _debug_enabled() then
+				_debug_log(
+					"fallback_item_grenade_active:" .. ability_name .. ":" .. tostring(unit),
+					fixed_t,
+					"fallback item blocked "
+						.. ability_name
+						.. " (grenade sequence active for "
+						.. tostring(grenade_name)
+						.. ")"
+				)
+			end
+			return
+		end
+
 		local can_use, rule = can_use_item_fallback(unit, ability_extension, ability_name, blackboard)
 		if not can_use then
 			return
@@ -746,7 +785,7 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 	if wielded_slot == "slot_combat_ability" then
 		state.item_stage = "waiting_wield"
 		state.item_wield_deadline_t = fixed_t + _ITEM_WIELD_TIMEOUT_S
-		_emit_item_event("item_stage", unit, ability_name, state, fixed_t, { input = "combat_ability" })
+		_emit_item_event("item_stage", unit, ability_name, state, fixed_t, { input = "wield" })
 		return
 	end
 
@@ -755,7 +794,7 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 		not (
 			current_weapon_template
 			and current_weapon_template.action_inputs
-			and current_weapon_template.action_inputs.combat_ability
+			and current_weapon_template.action_inputs.wield
 		)
 	then
 		if _debug_enabled() then
@@ -764,7 +803,7 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 				fixed_t,
 				"fallback item blocked "
 					.. ability_name
-					.. " (weapon template lacks combat_ability input: "
+					.. " (weapon template lacks wield input: "
 					.. tostring(weapon_template_name)
 					.. ")"
 			)
@@ -779,16 +818,20 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 		return
 	end
 
-	_queue_weapon_action_input(state, "combat_ability")
+	_queue_weapon_action_input(state, "wield", COMBAT_ABILITY_WIELD_RAW_INPUT)
 	state.item_stage = "waiting_wield"
 	state.item_wield_deadline_t = fixed_t + _ITEM_WIELD_TIMEOUT_S
-	_emit_item_event("item_stage", unit, ability_name, state, fixed_t, { input = "combat_ability" })
+	_emit_item_event("item_stage", unit, ability_name, state, fixed_t, { input = "wield" })
 
 	if _debug_enabled() then
 		_debug_log(
 			"fallback_item_wield:" .. ability_name,
 			fixed_t,
-			"fallback item queued " .. ability_name .. " input=combat_ability (wield slot_combat_ability)"
+			"fallback item queued "
+				.. ability_name
+				.. " input=wield raw_input="
+				.. COMBAT_ABILITY_WIELD_RAW_INPUT
+				.. " (wield slot_combat_ability)"
 		)
 	end
 end
@@ -819,6 +862,7 @@ M.wire = function(refs)
 	_evaluate_item_heuristic = refs.evaluate_item_heuristic
 	_is_item_ability_enabled = refs.is_item_ability_enabled
 	_query_weapon_switch_lock = refs.query_weapon_switch_lock
+	_is_grenade_sequence_active = refs.is_grenade_sequence_active
 end
 
 M.try_queue_item = try_queue_item

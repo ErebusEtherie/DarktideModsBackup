@@ -305,12 +305,39 @@ mod.options_view_opened = function(self)
 	return active or closing
 end
 
+local blocking_history_hotkey_views = {
+	dmf_options_view = true,
+	options_view = true,
+	system_view = true,
+	main_menu_view = true,
+}
+
+mod.blocking_history_hotkey_view_opened = function(self)
+	if self.refresh_managers then
+		self:refresh_managers()
+	end
+
+	if not self.ui_manager then
+		return false
+	end
+
+	for view_name, _ in pairs(blocking_history_hotkey_views) do
+		local active = self.ui_manager:view_active(view_name)
+		local closing = self.ui_manager:is_view_closing(view_name)
+		if active or closing then
+			return true
+		end
+	end
+
+	return false
+end
+
 function mod.open_scoreboard_history()
 	if mod.refresh_managers then
 		mod:refresh_managers()
 	end
 
-	if not mod.ui_manager or mod:options_view_opened() then
+	if not mod.ui_manager or mod:blocking_history_hotkey_view_opened() then
 		return
 	end
 

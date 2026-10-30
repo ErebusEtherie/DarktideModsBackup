@@ -13,10 +13,7 @@ local Field = {
 	fields = {
 		status = {
 			peril_percent = DataTypes.field("%", "% of current peril amount"),
-			peril_quell_lockout = DataTypes.field(
-				"boolean",
-				"(local player only) whether peril is locked out from being quelled"
-			),
+			peril_quell_lockout = DataTypes.local_field("boolean", "whether peril is locked out from being quelled"),
 		},
 	},
 }

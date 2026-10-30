@@ -16,6 +16,9 @@ local env_caches = setmetatable({}, { __mode = "k" })
 ---@type table<string, function>
 local unbound_cache = {}
 
+---@type table<table, table<string, function>>
+local previous_caches = setmetatable({}, { __mode = "k" })
+
 local function cache_for(env)
 	if not env then
 		return unbound_cache
@@ -39,6 +42,12 @@ function Compiler.compile(source, chunk_name, env)
 	if cached then
 		return cached
 	end
+	local previous = env and previous_caches[env]
+	cached = previous and previous[source]
+	if cached then
+		cache[source] = cached
+		return cached
+	end
 
 	local fn, err = _loadstring(source, chunk_name or "hud_studio_expression")
 	if not fn then
@@ -56,8 +65,20 @@ function Compiler.bind(fn, env)
 	return setfenv(fn, env)
 end
 
+---@param env table
+function Compiler.begin(env)
+	previous_caches[env] = env_caches[env]
+	env_caches[env] = nil
+end
+
+---@param env table
+function Compiler.sweep(env)
+	previous_caches[env] = nil
+end
+
 function Compiler.clear()
 	env_caches = setmetatable({}, { __mode = "k" })
+	previous_caches = setmetatable({}, { __mode = "k" })
 	unbound_cache = {}
 end
 

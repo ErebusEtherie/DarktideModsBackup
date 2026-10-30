@@ -1,6 +1,6 @@
 local mod = get_mod("realms_loadout")
 if mod._talent_workspace_class then return mod._talent_workspace_class end
-local Native = require("scripts/ui/views/talent_builder_view/talent_builder_view")
+require("scripts/ui/views/talent_builder_view/talent_builder_view")
 local NodeBase = require("scripts/ui/views/node_builder_view_base/node_builder_view_base")
 local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 -- Take one private template snapshot. NodeBase.init deep-merges this into a
@@ -38,7 +38,9 @@ function View:on_exit()
   local parent = self._context and self._context.parent
   if parent and mod.workspace_commit then mod.workspace_commit(parent) end
   if mod._workspace_talent_adapter then mod._workspace_talent_adapter.on_exit(parent or self) end
-  return Native.on_exit(self)
+  -- 1.13 Native.on_exit validates and publishes to the official preset editor.
+  -- RL already saved its private draft above; only release the base UI here.
+  return NodeBase.on_exit(self)
 end
 
 -- Native presentation with private selection events and no official preset writes.
@@ -124,6 +126,7 @@ function View:replace_selected_nodes(nodes)
   -- NodeBase allocates an empty widget table before loading the layout. Preset
   -- events may arrive in that interval; on_enter consumes the latest context.
   if self._loading or not self._active_layout or not self._node_widgets then return end
+  self._tamm_loading_saved_build = true
   self._node_widget_tiers = table.clone_instance(nodes or {})
   self._tamm_user_edited, self._save_talent_changes = false, false
   for _, widget in ipairs(self._node_widgets) do
@@ -139,10 +142,11 @@ function View:replace_selected_nodes(nodes)
   self:_set_selected_node(nil)
   self:_refresh_all_nodes()
   self:_update_base_talent_loadout_presentation()
+  self._tamm_loading_saved_build = nil
 end
 
-View._add_node_point_on_widget = function (self, widget, amount_to_add)
-	local success = NodeBase._add_node_point_on_widget(self, widget, amount_to_add)
+View._add_node_point_on_widget = function (self, widget, amount_to_add, optional_choice)
+	local success = NodeBase._add_node_point_on_widget(self, widget, amount_to_add, optional_choice)
 
 	if success then
 		self._save_talent_changes = true
@@ -175,6 +179,17 @@ View._add_node_point_on_widget = function (self, widget, amount_to_add)
 
 		if self:_points_available() == 0 then
 			self:_play_sound(UISoundEvents.talent_last_point_spent)
+		end
+
+		-- Native 1.13 ability choices share target slots. Keep the native choice
+		-- rule, but never broadcast its official-editor selection event.
+		if self:_target_slot_by_widget(widget) then
+			for other_name in pairs(self._node_widget_tiers) do
+				local other = self._widgets_by_name[other_name]
+				if other_name ~= widget.name and self:_has_conflicting_abilities(widget, other) then
+					NodeBase._remove_node_point_on_widget(self, other, true)
+				end
+			end
 		end
 
 		self:_update_base_talent_loadout_presentation()

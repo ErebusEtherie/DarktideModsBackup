@@ -1,0 +1,761 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_bones"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_bones.bones",
+      "size": 129
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_bc"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_0_bc.texture",
+      "size": 27581
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/b47c03e85614880a.stream",
+      "size": 273122
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_nm"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/69594a3f4392e1f3.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_orm"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/1781f866fb0be2a5.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/2d35639e4f2979d3",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_bc"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_1_bc.texture",
+      "size": 27581
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/c9147a88665ecda4.stream",
+      "size": 273122
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_nm"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/a4dce984fe7b5e8e.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_orm"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/4d09817b370dbfbb.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/41952d35596b9907",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_bc"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_2_bc.texture",
+      "size": 27581
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/e41e7492c43a5708.stream",
+      "size": 273122
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_nm"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/08917a85f6cc3846.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_orm"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/112bdc0584d76f22.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2"
+      },
+      "role": "primary",
+      "path": "left_upper_leg_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/b361adfd9577e4f2",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg"
+      },
+      "role": "primary",
+      "path": "left_upper_leg.unit",
+      "size": 5981
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_bones"
+      },
+      "name_hash": "2af580c65025e183",
+      "file": {
+        "path": "left_upper_leg_bones.bones",
+        "size": 129,
+        "crc32": "9f09da10"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_bc"
+      },
+      "name_hash": "b33bae842b7ac01d",
+      "file": {
+        "path": "left_upper_leg_material_0_bc.texture",
+        "size": 27581,
+        "crc32": "5685b034"
+      },
+      "stream": {
+        "name": "data/am/b47c03e85614880a.stream",
+        "file": {
+          "path": "data/am/b47c03e85614880a.stream",
+          "size": 273122,
+          "crc32": "78fe78af"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_nm"
+      },
+      "name_hash": "e4b7c09b75e24f23",
+      "file": {
+        "path": "left_upper_leg_material_0_nm.texture",
+        "size": 357,
+        "crc32": "5516fa86"
+      },
+      "stream": {
+        "name": "data/am/69594a3f4392e1f3.stream",
+        "file": {
+          "path": "data/am/69594a3f4392e1f3.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_orm"
+      },
+      "name_hash": "dfe7d96f9c671c4e",
+      "file": {
+        "path": "left_upper_leg_material_0_orm.texture",
+        "size": 349,
+        "crc32": "f5da9eea"
+      },
+      "stream": {
+        "name": "data/am/1781f866fb0be2a5.stream",
+        "file": {
+          "path": "data/am/1781f866fb0be2a5.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0"
+      },
+      "name_hash": "e89eba57b85b4823",
+      "file": {
+        "path": "left_upper_leg_material_0.material",
+        "size": 68,
+        "crc32": "a201dcb6"
+      },
+      "stream": {
+        "name": "data/am/2d35639e4f2979d3",
+        "file": {
+          "path": "data/am/2d35639e4f2979d3",
+          "size": 760,
+          "crc32": "b6225c38"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_bc"
+      },
+      "name_hash": "84b62b93fd49d95c",
+      "file": {
+        "path": "left_upper_leg_material_1_bc.texture",
+        "size": 27581,
+        "crc32": "07d11898"
+      },
+      "stream": {
+        "name": "data/am/c9147a88665ecda4.stream",
+        "file": {
+          "path": "data/am/c9147a88665ecda4.stream",
+          "size": 273122,
+          "crc32": "78fe78af"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_nm"
+      },
+      "name_hash": "43c249907f2da775",
+      "file": {
+        "path": "left_upper_leg_material_1_nm.texture",
+        "size": 357,
+        "crc32": "9cb360ae"
+      },
+      "stream": {
+        "name": "data/am/a4dce984fe7b5e8e.stream",
+        "file": {
+          "path": "data/am/a4dce984fe7b5e8e.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_orm"
+      },
+      "name_hash": "8cfb1a9f1a584992",
+      "file": {
+        "path": "left_upper_leg_material_1_orm.texture",
+        "size": 349,
+        "crc32": "45d10ba1"
+      },
+      "stream": {
+        "name": "data/am/4d09817b370dbfbb.stream",
+        "file": {
+          "path": "data/am/4d09817b370dbfbb.stream",
+          "size": 86,
+          "crc32": "cda6fca4"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1"
+      },
+      "name_hash": "0b985b5130943615",
+      "file": {
+        "path": "left_upper_leg_material_1.material",
+        "size": 68,
+        "crc32": "f61dc8cb"
+      },
+      "stream": {
+        "name": "data/am/41952d35596b9907",
+        "file": {
+          "path": "data/am/41952d35596b9907",
+          "size": 760,
+          "crc32": "9c62c535"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_bc"
+      },
+      "name_hash": "b6d52a8d2f8381d3",
+      "file": {
+        "path": "left_upper_leg_material_2_bc.texture",
+        "size": 27581,
+        "crc32": "fff3c1a0"
+      },
+      "stream": {
+        "name": "data/am/e41e7492c43a5708.stream",
+        "file": {
+          "path": "data/am/e41e7492c43a5708.stream",
+          "size": 273122,
+          "crc32": "78fe78af"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_nm"
+      },
+      "name_hash": "33b1c10825211e01",
+      "file": {
+        "path": "left_upper_leg_material_2_nm.texture",
+        "size": 357,
+        "crc32": "232e162e"
+      },
+      "stream": {
+        "name": "data/am/08917a85f6cc3846.stream",
+        "file": {
+          "path": "data/am/08917a85f6cc3846.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_orm"
+      },
+      "name_hash": "a8d7a8f151cf8ce0",
+      "file": {
+        "path": "left_upper_leg_material_2_orm.texture",
+        "size": 349,
+        "crc32": "84c2e15f"
+      },
+      "stream": {
+        "name": "data/am/112bdc0584d76f22.stream",
+        "file": {
+          "path": "data/am/112bdc0584d76f22.stream",
+          "size": 86,
+          "crc32": "cda6fca4"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2"
+      },
+      "name_hash": "81de59f09faeb2d4",
+      "file": {
+        "path": "left_upper_leg_material_2.material",
+        "size": 68,
+        "crc32": "a8dbaccb"
+      },
+      "stream": {
+        "name": "data/am/b361adfd9577e4f2",
+        "file": {
+          "path": "data/am/b361adfd9577e4f2",
+          "size": 760,
+          "crc32": "8ae549fb"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg"
+      },
+      "name_hash": "f270472ceaf3b447",
+      "file": {
+        "path": "left_upper_leg.unit",
+        "size": 5981,
+        "crc32": "fa28fef7"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/laalaa/left_upper_leg_material_2"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ]
+}

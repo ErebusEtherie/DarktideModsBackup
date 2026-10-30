@@ -1,0 +1,11 @@
+{
+  "name": "Solo Warrior",
+  "description": "Solo Warrior custom missions, campaign, and Chaos Wastes Outside Expedition mode. Requires Solo Play and Darktide Mod Framework.",
+  "homepage": "",
+  "source": "",
+  "version": "0.5.272",
+  "author": "MuinMoordenaar",
+  "dependencies": [
+    "SoloPlay"
+  ]
+}

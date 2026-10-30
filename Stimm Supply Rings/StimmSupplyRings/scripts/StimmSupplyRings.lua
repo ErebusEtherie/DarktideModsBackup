@@ -2,7 +2,6 @@ local mod = get_mod("StimmSupplyRings")
 local decals = mod:persistent_table("stimm_supply_decals")
 local stimm_supply_config = require("scripts/settings/deployables/templates/broker_stimm_field_crate")
 local decal_unit_name = "content/levels/training_grounds/fx/decal_aoe_indicator"
-local package_name = "content/levels/training_grounds/missions/mission_tg_basic_combat_01"
 
 local MAX_W = 0.5
 local MAX_INVESTMENT = 5
@@ -90,7 +89,7 @@ local function is_stimm_ready(player)
 	local has_broker_syringe = pocketable_ability and pocketable_ability.ability_group == "broker_syringe"
 
 	local visual_loadout_extension = ScriptUnit.has_extension(player_unit, "visual_loadout_system")
-	local weapon_template = visual_loadout_extension:weapon_template_from_slot("slot_pocketable_small")
+	local weapon_template = visual_loadout_extension and visual_loadout_extension:weapon_template_from_slot("slot_pocketable_small")
 	local keywords = weapon_template and weapon_template.keywords
 	local has_syringe = keywords and table.contains(keywords, "syringe")
 
@@ -105,11 +104,10 @@ local function is_stimm_ready(player)
 		return false
 	end
 
-	local remaining_cooldown = ability_extension:remaining_ability_cooldown("pocketable_ability")
-	local has_cooldown = remaining_cooldown and remaining_cooldown >= 0.05
-
-	if has_cooldown then
-		maybe_echo("stimm_on_cooldown", player_name, remaining_cooldown)
+	-- Patch 1.13 replaced cooldown timestamps with ability resources/charges.
+	-- This read-only query also works for other players' husk extensions.
+	if ability_extension:remaining_ability_charges("pocketable_ability") < 1 then
+		maybe_echo("stimm_on_cooldown", player_name)
 		return false
 	end
 
@@ -159,14 +157,7 @@ local function update_talent_category_counts(talent_name, talent_category_counts
 	end
 end
 
-local function unit_spawned(unit, dont_load_package)
-	if not Managers.package:has_loaded(package_name) and not dont_load_package then
-		Managers.package:load(package_name, "StimmSupplyRings", function()
-			unit_spawned(unit, true)
-		end)
-		return
-	end
-
+local function unit_spawned(unit)
 	if not unit then
 		return
 	end
@@ -233,7 +224,7 @@ local function unit_spawned(unit, dont_load_package)
 		local decal_unit = World.spawn_unit_ex(world, decal_unit_name, nil, position + Vector3(0, 0, 0.1))
 
 		-- Set size of unit
-		local diameter = stimm_supply_config.proximity_radius * 2 + 1.5 - 1 * (idx - 1)
+		local diameter = stimm_supply_config.proximity_check_params.proximity_radius * 2 + 1.5 - 1 * (idx - 1)
 		Unit.set_local_scale(decal_unit, 1, Vector3(diameter, diameter, 1))
 
 		-- Set color of unit
@@ -267,14 +258,14 @@ mod.on_all_mods_loaded = function()
 		if is_mod_loading then
 			-- As a client
 			mod:hook_safe(instance.broker_stimm_field_crate_deployable, "husk_init", function(unit)
-				unit_spawned(unit, false)
+				unit_spawned(unit)
 			end)
 
 			-- As a server
 			mod:hook_safe(instance.broker_stimm_field_crate_deployable, "local_init", function(unit, _config, template_context)
 				local is_server = template_context.is_server
 				if is_server then
-					unit_spawned(unit, false)
+					unit_spawned(unit)
 				end
 			end)
 
@@ -287,9 +278,6 @@ mod.on_all_mods_loaded = function()
 			-- Set up color map based on mod settings
 			migrate_legacy_color_settings()
 			update_color_map()
-
-			-- Preload assets
-			Managers.package:load(package_name, "StimmSupplyRings")
 		end
 		is_mod_loading = false
 	end)

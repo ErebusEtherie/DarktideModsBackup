@@ -7,6 +7,19 @@ local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 local star_icon = "content/ui/materials/icons/presets/preset_15"
 local item_cache = mod:persistent_table("item_cache")
 
+local function migrate_colors()
+	for index = 1, 5 do
+		local old_setting_id = "color_definition_" .. tostring(index)
+		local color_name = mod:get(old_setting_id)
+
+		if type(color_name) == "string" then
+			local new_setting_id = "favorite_color_" .. tostring(index)
+			mod:set(new_setting_id, Color[color_name](255, true))
+			mod:set(old_setting_id, nil)
+		end
+	end
+end
+
 local function get_item_cache()
 	if item_cache.favorites == nil then
 		item_cache.favorites = mod:get("favorite_item_list") or {}
@@ -20,25 +33,26 @@ local function set_item_cache(item_list)
 	mod:set("favorite_item_list", item_cache.favorites)
 end
 
-mod.on_enabled = function()
+mod.on_enabled = function ()
 	local favorite_item_list = mod:get("favorite_item_list") or {}
 	set_item_cache(favorite_item_list)
 end
 
-mod.on_setting_changed = function(setting_id)
+mod.on_setting_changed = function (setting_id)
 	if setting_id == "favorite_item_list" then
 		local favorite_item_list = mod:get("favorite_item_list") or {}
 		set_item_cache(favorite_item_list)
 	end
 end
 
-mod.load_package = function(package_name)
+mod.load_package = function (package_name)
 	if not Managers.package:is_loading(package_name) and not Managers.package:has_loaded(package_name) then
 		Managers.package:load(package_name, "my_favorites", nil, true)
 	end
 end
 
-mod.on_all_mods_loaded = function()
+mod.on_all_mods_loaded = function ()
+	migrate_colors()
 	mod.load_package("packages/ui/views/inventory_background_view/inventory_background_view")
 end
 
@@ -103,9 +117,9 @@ local function switch_to_official()
 	if mod:get("switch_to_official_done_fix") then
 		return
 	end
-	Promise.until_true(function()
+	Promise.until_true(function ()
 		return (not not get_save_data()) and Managers.save:state() == "idle"
-	end):next(function()
+	end):next(function ()
 		local favorite_item_list = get_item_cache()
 		local account_data = get_save_data()
 		if not account_data then
@@ -143,7 +157,7 @@ local function switch_to_official()
 	end)
 end
 
-mod.on_game_state_changed = function(status, state_name)
+mod.on_game_state_changed = function (status, state_name)
 	if state_name ~= "StateMainMenu" then
 		return
 	end
@@ -153,7 +167,7 @@ mod.on_game_state_changed = function(status, state_name)
 	switch_to_official()
 end
 
-mod:hook_safe(Items, "set_item_id_as_favorite", function(item_gear_id, state)
+mod:hook_safe(Items, "set_item_id_as_favorite", function (item_gear_id, state)
 	if not state then
 		clear_item_group(item_gear_id)
 	end
@@ -207,7 +221,7 @@ local item_definitions = {
 			default_color = Color.white(255, true),
 			size = { 32, 32 },
 		},
-		visibility_function = function(content, style)
+		visibility_function = function (content, style)
 			if not content.favorite then
 				return false
 			end
@@ -226,10 +240,10 @@ local item_definitions = {
 			end
 
 			local current = get_item_group(item.gear_id)
-			local color_name = mod:get("color_definition_" .. tostring(current))
+			local color = mod:get("favorite_color_" .. tostring(current))
 			if current > 0 then
-				style.color = Color[color_name](255, true)
-				style.default_color = Color[color_name](255, true)
+				style.color = color
+				style.default_color = color
 				return true
 			end
 			return false
@@ -237,7 +251,7 @@ local item_definitions = {
 	},
 }
 
-mod:hook_require("scripts/ui/pass_templates/item_pass_templates", function(instance)
+mod:hook_require("scripts/ui/pass_templates/item_pass_templates", function (instance)
 	local ui_renderer_instance = Managers.ui:ui_constant_elements():ui_renderer()
 	local fav_w, fav_h = UIRenderer.text_size(ui_renderer_instance, string.format("%s %s", "", Localize("loc_inventory_menu_favorite_item")), "proxima_nova_bold", 18)
 	for name, def in pairs(item_definitions) do
@@ -261,7 +275,7 @@ mod:hook_require("scripts/ui/pass_templates/item_pass_templates", function(insta
 	for _, v in ipairs(instance.item) do
 		if v.style_id == "favorite_icon" then
 			v.value_id = "favorite_icon"
-			v.visibility_function = function(content, style)
+			v.visibility_function = function (content, style)
 				if not content.favorite then
 					return false
 				end
@@ -284,8 +298,8 @@ mod:hook_require("scripts/ui/pass_templates/item_pass_templates", function(insta
 				local hotspot = content.myfav_hotspot
 				local hotspot_extra = content.myfav_extra_icon_hotspot
 				local current = get_item_group(item.gear_id)
-				local color_name = mod:get("color_definition_" .. tostring(current))
-				style.text_color = Color[color_name](255, true)
+				local color = mod:get("favorite_color_" .. tostring(current))
+				style.text_color = color
 				local is_hover = hotspot.is_hover or (show_extra_icon and hotspot_extra.is_hover)
 				if is_hover then
 					content.favorite_icon = string.format("%s %s", "", mod:localize("color_definition") .. " " .. tostring(current))
@@ -300,8 +314,8 @@ mod:hook_require("scripts/ui/pass_templates/item_pass_templates", function(insta
 	end
 end)
 
-mod:hook_safe("ViewElementGrid", "init", function(self)
-	self.__myfav_cb_main_pressed = function(self, widget)
+mod:hook_safe("ViewElementGrid", "init", function (self)
+	self.__myfav_cb_main_pressed = function (self, widget)
 		local content = widget.content
 		if not content then
 			return
@@ -317,14 +331,14 @@ mod:hook_safe("ViewElementGrid", "init", function(self)
 		end
 		switch_item_group(item_id)
 	end
-	self.__myfav_cb_extra_pressed = function(self, widget)
+	self.__myfav_cb_extra_pressed = function (self, widget)
 		if mod:get("show_extra_icon") then
 			self.__myfav_cb_main_pressed(self, widget)
 		end
 	end
 end)
 
-mod:hook("ViewElementGrid", "_create_entry_widget_from_config", function(func, self, config, suffix, callback_name, secondary_callback_name, double_click_callback_name)
+mod:hook("ViewElementGrid", "_create_entry_widget_from_config", function (func, self, config, suffix, callback_name, secondary_callback_name, double_click_callback_name)
 	local widget, alignment_widget = func(
 		self, config, suffix, callback_name, secondary_callback_name, double_click_callback_name
 	)

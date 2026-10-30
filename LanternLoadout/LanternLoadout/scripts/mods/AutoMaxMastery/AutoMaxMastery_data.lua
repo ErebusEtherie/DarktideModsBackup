@@ -1,0 +1,30 @@
+local mod = get_mod("AutoMaxMastery")
+return {
+    name = mod:localize("mod_name"),
+    description = mod:localize("mod_description"),
+    is_togglable = true,
+    options = { widgets = {
+        { setting_id = "show_progress_panel", type = "checkbox", default_value = true },
+        { setting_id = "detailed_notifications", type = "checkbox", default_value = false },
+        { setting_id = "fast_processing", type = "checkbox", default_value = true },
+        { setting_id = "compact_panel", type = "checkbox", default_value = false },
+        { setting_id = "panel_x", type = "numeric", default_value = 1280, range = { 10, 1900 }, decimals_number = 0 },
+        { setting_id = "panel_y", type = "numeric", default_value = 100, range = { 10, 1000 }, decimals_number = 0 },
+        { setting_id = "panel_scale", type = "numeric", default_value = 1, range = { 0.8, 1.2 }, decimals_number = 2 },
+        { setting_id = "panel_focus", type = "keybind", default_value = { "f7" }, keybind_global = true,
+          keybind_trigger = "pressed", keybind_type = "function_call", function_name = "focus_panel" },
+        {
+            setting_id = "toggle_run", type = "keybind", default_value = { "f8" },
+            keybind_global = true, keybind_trigger = "pressed",
+            keybind_type = "function_call", function_name = "toggle_run",
+        },
+        { setting_id = "docket_cap", type = "numeric", default_value = 500000,
+          range = { 0, 5000000 }, decimals_number = 0 },
+        { setting_id = "plasteel_cap", type = "numeric", default_value = 10000,
+          range = { 0, 100000 }, decimals_number = 0 },
+        { setting_id = "weapon_cap", type = "numeric", default_value = 60,
+          range = { 1, 200 }, decimals_number = 0 },
+        { setting_id = "request_delay", type = "numeric", default_value = 0.1,
+          range = { 0, 3 }, decimals_number = 2 },
+    } },
+}

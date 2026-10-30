@@ -17,29 +17,29 @@ local peer_rev = -1
 local peer_cache = nil
 local gear_map = nil
 local announced = {}
+local readers = {}
+local requested = {}
 
 mod._share_rev = 0
 
 local function local_player()
 	local pm = Managers and Managers.player
 	if not (pm and pm.local_player_safe) then return nil end
-	local ok, player = pcall(pm.local_player_safe, pm, 1)
-	if not ok or type(player) ~= "table" then return nil end
-	return player
+	return pm:local_player_safe(1)
 end
 
 local function account_id_of(obj)
 	if type(obj) ~= "table" or type(obj.account_id) ~= "function" then return nil end
-	local ok, id = pcall(obj.account_id, obj)
-	if not ok or type(id) ~= "string" or id == "" then return nil end
+	local id = obj:account_id()
+	if type(id) ~= "string" or id == "" then return nil end
 	return id
 end
 
 local function display_name_of(obj)
 	if type(obj) ~= "table" then return nil end
 	if type(obj.name) == "function" then
-		local ok, n = pcall(obj.name, obj)
-		if ok and type(n) == "string" and n ~= "" then return n end
+		local n = obj:name()
+		if type(n) == "string" and n ~= "" then return n end
 	elseif type(obj.name) == "string" and obj.name ~= "" then
 		return obj.name
 	end
@@ -47,8 +47,8 @@ local function display_name_of(obj)
 end
 
 local function loadout_of(player)
-	local ok, profile = pcall(player.profile, player)
-	if not (ok and type(profile) == "table") then return nil end
+	local profile = player:profile()
+	if type(profile) ~= "table" then return nil end
 	local loadout = profile.loadout
 	if type(loadout) ~= "table" then return nil end
 	return loadout
@@ -59,8 +59,8 @@ local function item_in_slot(player, slot_name)
 	if player_unit and ALIVE[player_unit] then
 		local visual = ScriptUnit.has_extension(player_unit, "visual_loadout_system")
 		if visual and visual.item_in_slot then
-			local ok, live = pcall(visual.item_in_slot, visual, slot_name)
-			if ok and type(live) == "table" then return live end
+			local live = visual:item_in_slot(slot_name)
+			if type(live) == "table" then return live end
 		end
 	end
 
@@ -72,8 +72,8 @@ local function item_in_slot(player, slot_name)
 end
 
 local function template_of(item)
-	local ok, template = pcall(WeaponTemplate.weapon_template_from_item, item)
-	if not (ok and type(template) == "table") then return nil end
+	local template = WeaponTemplate.weapon_template_from_item(item)
+	if type(template) ~= "table" then return nil end
 	local name = template.name
 	if type(name) ~= "string" or name == "" or name == "unarmed" then return nil end
 	return name
@@ -113,10 +113,8 @@ end
 local function in_mission()
 	local gm = Managers and Managers.state and Managers.state.game_mode
 	if not (gm and gm.game_mode_name) then return false end
-	local ok, name = pcall(gm.game_mode_name, gm)
-	if not ok then return false end
 	local modes = mod._MISSION_GAME_MODES
-	return (modes and modes[name]) == true
+	return (modes and modes[gm:game_mode_name()]) == true
 end
 
 function mod._share_bump()
@@ -138,8 +136,7 @@ local function other_players()
 	local out = {}
 	local pm = Managers and Managers.player
 	if not (pm and pm.players) then return out end
-	local ok, players = pcall(pm.players, pm)
-	if not (ok and type(players) == "table") then return out end
+	local players = pm:players()
 
 	local me = local_player()
 	local my_account = account_id_of(me)
@@ -174,21 +171,50 @@ function mod._share_rebuild_gear_map()
 end
 
 local function party_member_for(account_id)
-	local ok, members = pcall(manifold.members)
-	if not (ok and type(members) == "table") then return nil end
+	local members = manifold.members()
 	for i = 1, #members do
 		if account_id_of(members[i]) == account_id then return members[i] end
 	end
 	return nil
 end
 
-local function social_info_for(account_id)
-	local social = Managers and Managers.data_service and Managers.data_service.social
-	if not (social and social.get_player_info_by_account_id) then return nil end
-	local ok, info = pcall(social.get_player_info_by_account_id, social, account_id)
-	if not (ok and type(info) == "table") then return nil end
-	if type(info.presence) ~= "function" then return nil end
-	return info
+local function reader_for(account_id)
+	local reader = readers[account_id]
+	if reader then return reader end
+	if not (Managers and Managers.presence) then return nil end
+
+	local entry = nil
+	local function presence()
+		if not (entry and entry:is_alive()) then
+			entry = Managers.presence:get_presence(account_id)
+		end
+		return entry
+	end
+	reader = {
+		account_id = function() return account_id end,
+		presence = presence,
+		name = function()
+			local current = presence()
+			return current and current:character_name() or nil
+		end,
+	}
+	readers[account_id] = reader
+	return reader
+end
+
+local function finder_accounts()
+	local out = {}
+	for account_id in pairs(requested) do
+		out[#out + 1] = account_id
+	end
+	local party = Managers and Managers.party_immaterium
+	local incoming = party and party:advertisement_request_to_join_list()
+	if type(incoming) == "table" then
+		for account_id in pairs(incoming) do
+			out[#out + 1] = account_id
+		end
+	end
+	return out
 end
 
 local function readable_for(player)
@@ -205,11 +231,35 @@ local function readable_for(player)
 	end
 
 	if account_id then
-		local info = social_info_for(account_id)
-		if info then return info, "social" end
+		local reader = reader_for(account_id)
+		if reader then return reader, "account" end
 	end
 
 	return nil, "unresolved"
+end
+
+local function keep_readers(players, finder)
+	local kept = {}
+	local inspected = account_id_of(mod._inspected_player)
+	if inspected and readers[inspected] then
+		kept[inspected] = readers[inspected]
+	end
+	for i = 1, #players do
+		local account_id = account_id_of(players[i])
+		if account_id and readers[account_id] then
+			kept[account_id] = readers[account_id]
+		end
+	end
+	for i = 1, #finder do
+		local account_id = finder[i]
+		if readers[account_id] then
+			kept[account_id] = readers[account_id]
+		end
+	end
+	for _, reader in pairs(kept) do
+		reader.presence()
+	end
+	readers = kept
 end
 
 function mod._share_inspected_from_view(view)
@@ -244,8 +294,8 @@ local function payload_of(owner)
 	local found = false
 	local readable = readable_for(owner)
 	if readable then
-		local ok, data = pcall(manifold.get, readable, MOD_ID)
-		if ok and type(data) == "table" and type(data.w) == "table" then
+		local data = manifold.get(readable, MOD_ID)
+		if type(data) == "table" and type(data.w) == "table" then
 			found = data
 		end
 	end
@@ -280,22 +330,23 @@ function mod._share_per_instance_for_item(item)
 	return (data and data.i) and true or false, true
 end
 
-local function announce_pass()
-	if not manifold then return end
-
+local function announce_pass(players, finder)
 	local candidates = {}
-	local ok, members = pcall(manifold.members)
-	if ok and type(members) == "table" then
-		for i = 1, #members do
-			local m = members[i]
-			local ok_self, mine = pcall(manifold.is_myself, m)
-			if not (ok_self and mine) then candidates[#candidates + 1] = m end
-		end
+	local members = manifold.members()
+	for i = 1, #members do
+		local m = members[i]
+		if not manifold.is_myself(m) then candidates[#candidates + 1] = m end
 	end
 
-	local players = other_players()
 	for i = 1, #players do
 		candidates[#candidates + 1] = players[i]
+	end
+	if mod._inspected_player then
+		candidates[#candidates + 1] = mod._inspected_player
+	end
+	for i = 1, #finder do
+		local reader = reader_for(finder[i])
+		if reader then candidates[#candidates + 1] = reader end
 	end
 
 	local by_account = {}
@@ -317,11 +368,17 @@ local function announce_pass()
 
 	for account_id, entry in pairs(by_account) do
 		if entry.readable and entry.name then
-			local ok_v, version = pcall(manifold.has_mod, entry.readable, MOD_ID)
-			if ok_v and type(version) == "string" then
+			if type(manifold.has_mod(entry.readable, MOD_ID)) == "string" then
 				announced[account_id] = true
 				mod:echo(mod:localize("wkc_share_also_using", entry.name))
 			end
+		end
+	end
+
+	for account_id in pairs(requested) do
+		local entry = by_account[account_id]
+		if announced[account_id] or (entry and entry.readable and entry.name) then
+			requested[account_id] = nil
 		end
 	end
 end
@@ -335,7 +392,10 @@ function mod._share_update(dt)
 
 	if not manifold then return end
 
-	announce_pass()
+	local players = other_players()
+	local finder = finder_accounts()
+	announce_pass(players, finder)
+	keep_readers(players, finder)
 
 	if in_mission() then return end
 	mod._share_refresh()
@@ -385,17 +445,27 @@ end
 
 function mod._share_shutdown()
 	if unsubscribe then
-		pcall(unsubscribe)
+		unsubscribe()
 		unsubscribe = nil
 	end
 	if manifold and manifold.unregister then
-		pcall(manifold.unregister, MOD_ID)
+		manifold.unregister(MOD_ID)
 	end
 	manifold = nil
 	payload = nil
 	signature = nil
+	readers = {}
+	requested = {}
 	mod._share_bump()
 end
+
+mod:hook_safe("PartyImmateriumManager", "send_request_to_join_party", function(_, group)
+	local members = group.members
+	if not members then return end
+	for i = 1, #members do
+		requested[members[i].account_id] = true
+	end
+end)
 
 mod.on_enabled = function()
 	mod._share_init()

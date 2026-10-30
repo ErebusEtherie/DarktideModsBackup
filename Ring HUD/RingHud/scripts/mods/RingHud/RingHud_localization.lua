@@ -34,23 +34,13 @@ local localizations = {
     -- loc_event_objectives "Objectives"
     -- loc_lobby_legend_tooltip_visibility_on "Show tooltip"
 
-    text_settings                    = { en = " Text" },
+    text_settings                    = { en = " Text" },
     player_hud_font                  = { en = "Player HUD Font" },
 
     ads_visibility_dropdown          = {
         en = "ADS Visibility", -- [ ] Localize
         ["zh-cn"] = "瞄准HUD 可见性",
         ["zh-tw"] = "瞄準HUD 可見性",
-    },
-    ads_vis_hide_in_ads              = {
-        en = "Hide in ADS", -- [ ] Localize
-        ["zh-cn"] = "瞄准隐藏",
-        ["zh-tw"] = "瞄準隱藏",
-    },
-    ads_vis_hide_outside_ads         = {
-        en = "Show in ADS Only", -- [ ] Localize
-        ["zh-cn"] = "瞄准启用",
-        ["zh-tw"] = "瞄準啟用",
     },
     ads_vis_hotkey                   = {
         en = "Treat ADS as Force Show",
@@ -96,7 +86,7 @@ local localizations = {
     },
 
     stamina_viz_threshold            = {
-        en = "Stamina Threshold",
+        en = Localize("loc_player_stats_element_stat_title_stamina") .. " Threshold",
         ["zh-cn"] = "耐力环 可见度",
         ["zh-tw"] = "耐力環 可見度",
     },
@@ -107,7 +97,7 @@ local localizations = {
         ["zh-tw"] = "體力在設定值以下顯示，之後直到恢復到滿體力\n設為0始終顯示，-0.01始終隱藏設置",
     },
     dodge_viz_threshold              = {
-        en = "Dodge Threshold",
+        en = Localize("loc_player_stats_element_stat_title_dodges") .. " Threshold",
         ["zh-cn"] = "闪避可见度",
         ["zh-tw"] = "閃避可見度",
     },
@@ -150,7 +140,7 @@ local localizations = {
 
     ammo_clip_dropdown_tooltip       = {
         en =
-        "Controls display of ammo in the current magazine.\n\n• Normal: Hides when not in use.\n• Always: Always visible.\n• Forecast: Shows shots remaining based on ammo consumption.",
+        "Controls display of ammo in the current magazine.\n\n• Normal: Hides when not in use.\n• Always: Always visible.\n• Forecast: Shows shots remaining based on ammo consumption.\n\nOgryn Lucky Bullet: with the base 15 percent Leadbelcher talent and a single-round secondary weapon, even when its magazine is empty, grey means no free shot predicted, needle-pistol cyan means predicted or confirmed, and needle-pistol yellow means guaranteed. On an empty magazine, the background ring takes the Lucky Bullet border colour. A predicted free shot reveals the ammo ring even when the primary weapon is wielded, provided the talent bar or any ammo-clip display is enabled.",
         ["zh-cn"] = "当前武器弹夹中已装载弹药的显示方式\n'能量条'选项显示一个视觉弧线。\n'数字'选项显示一个数字计数。",
         ["zh-tw"] = "當前武器彈匣中已裝載彈藥的顯示方式\n'能量條'選項顯示一個視覺弧線。\n'數字'選項顯示一個數字計數。",
     },
@@ -198,20 +188,10 @@ local localizations = {
         ["zh-cn"] = "百分比（自动）",
         ["zh-tw"] = "百分比（自動）",
     },
-    ammo_reserve_actual_auto         = {
-        en = "Count (" .. Localize("loc_setting_dodge_stamina_hud_both_dynamic") .. ")",
-        ["zh-cn"] = "实际计数（自动）",
-        ["zh-tw"] = "實際計數（自動）",
-    },
     ammo_reserve_percent_always      = {
         en = "Percent", -- [ ] Localize
         ["zh-cn"] = "百分比（始终）",
         ["zh-tw"] = "百分比（始終）",
-    },
-    ammo_reserve_actual_always       = {
-        en = "Count",
-        ["zh-cn"] = "实际计数（始终）",
-        ["zh-tw"] = "實際計數（始終）",
     },
     ammo_reserve_forecast_auto       = { en = "Forecast (" .. Localize("loc_setting_dodge_stamina_hud_both_dynamic") .. ")" },
     ammo_total_percent_auto          = {
@@ -234,49 +214,36 @@ local localizations = {
         ["zh-tw"] = "手雷顯示方式\n全滿隱藏：手雷已滿進度條消失，除非再生雷\n空時隱藏：手雷為空進度條消失\n緊湊模式：僅顯示裝備和再生手雷\n如果需要更多選項，請考慮 Tomohawk5 的 Blitz Bar。"
     },
     grenade_hide_full_compact        = {
-        en = "Hide if Max (Compact)",
+        en = Localize("loc_player_stats_element_interaction_hide") ..
+            ": " .. Localize("loc_expertise_crafting_modifiers_max") .. " (Compact)",
         ["zh-cn"] = "全满隐藏（紧凑）",
         ["zh-tw"] = "全滿隱藏（緊湊）",
     },
-    grenade_hide_full                = {
-        en = "Hide if Max",
-        ["zh-cn"] = "全满隐藏",
-        ["zh-tw"] = "全滿隱藏",
-    },
     grenade_hide_empty_compact       = {
-        en = "Hide if Empty (Compact)",
+        en = Localize("loc_player_stats_element_interaction_hide") ..
+            ": " .. Localize("loc_item_slot_empty") .. " (Compact)",
         ["zh-cn"] = "空时隐藏（紧凑）",
         ["zh-tw"] = "空時隱藏（緊湊）",
-    },
-    grenade_hide_empty               = {
-        en = "Hide if Empty",
-        ["zh-cn"] = "空时隐藏",
-        ["zh-tw"] = "空時隱藏",
     },
 
     timer_cd_dropdown_tooltip        = {
         en =
-        "Controls how ability cooldowns are shown.\n\n• Single Timer: Shows when no charges remain.\n• Charge Icons: Adds charge pips () per remaining charge.\n• Count and Timer: Shows charge number and timer.",
-        ["zh-cn"] = "技能冷却显示方式\n\n• 计时：技能冷却时间\n• 图标：双技能时，显示图标()。\n• 计数+计时：双技能时，显示技能剩余次数，技能和冷却时间",
-        ["zh-tw"] = "技能冷卻顯示方式\n\n• 計時：技能冷卻時間\n• 圖標：雙技能時，顯示圖標()。\n• 計數+計時：雙技能時，顯示技能剩餘次數，技能和冷卻時間",
-    },
-    timer_cd_single                  = {
-        en = "Single Timer", -- [ ] Localize
-        ["zh-cn"] = "计时",
-        ["zh-tw"] = "計時",
+        "Controls how ability cooldowns are shown.\n\n• Single Timer: Shows when no charges remain.\n• Charge Icons: Adds charge pips () per remaining charge.\n• Count and Timer: Shows charge number and timer.",
+        ["zh-cn"] = "技能冷却显示方式\n\n• 计时：技能冷却时间\n• 图标：双技能时，显示图标()。\n• 计数+计时：双技能时，显示技能剩余次数，技能和冷却时间",
+        ["zh-tw"] = "技能冷卻顯示方式\n\n• 計時：技能冷卻時間\n• 圖標：雙技能時，顯示圖標()。\n• 計數+計時：雙技能時，顯示技能剩餘次數，技能和冷卻時間",
     },
     timer_cd_pips_single             = {
-        en = "Icons and Timer", -- [ ] Localize
+        en = "Icons and " .. Localize("loc_game_mode_expedition_objective_header_time"), -- [ ] Localize
         ["zh-cn"] = "计时 + 图标",
         ["zh-tw"] = "圖標 + 計時",
     },
     timer_cd_count_single            = {
-        en = "Count and Timer",
+        en = "Count and " .. Localize("loc_game_mode_expedition_objective_header_time"),
         ["zh-cn"] = "技能数 + 计时",
         ["zh-tw"] = "技能数 + 計時",
     },
     timer_cd_single_colored          = {
-        en = "Single Timer (Coloured)",
+        en = Localize("loc_game_mode_expedition_objective_header_time") .. " (Coloured)",
         ["zh-cn"] = "计时 彩色",
         ["zh-tw"] = "計時 彩色",
     },
@@ -289,7 +256,6 @@ local localizations = {
             "  - %s\n" ..
             "  - %s\n" ..
             "  - %s\n" ..
-            "  - %s\n" ..
             "  - %s",
             Localize("loc_talent_ogryn_combat_ability_special_ammo"),
             Localize("loc_talent_veteran_2_combat_ability"),
@@ -297,8 +263,7 @@ local localizations = {
             Localize("loc_talent_zealot_resist_death"),
             Localize("loc_talent_broker_passive_stun_immunity_on_toughness_broken"),
             Localize("loc_talent_adamant_bullet_rain"),
-            Localize("loc_talent_psyker_empowered_ability"),
-            Localize("loc_talent_ogryn_blo_melee")
+            Localize("loc_talent_psyker_empowered_ability")
         ),
     },
 
@@ -361,11 +326,6 @@ local localizations = {
         ["zh-tw"] = "停靠方向", -- AI
     },
 
-    team_hp_bar                      = {
-        en = "Health Bars",
-        ["zh-cn"] = "队友血条",
-        ["zh-tw"] = "隊友血條",
-    },
     team_hp_bar_always_text_off      = {
         en = "Bar Always",
         ["zh-cn"] = "始终显示 血条",
@@ -414,14 +374,17 @@ local localizations = {
     glossary_dynamic                        = { en = Localize("loc_setting_dodge_stamina_hud_both_dynamic") },
 
     top_supergroup                          = { en = TextUtils.localize_to_upper("loc_settings_menu_category_interface") },
-    top_group                               = { en = " " .. Localize("loc_settings_menu_group_gameplay_settings") },
+    top_group                               = { en = " " .. Localize("loc_settings_menu_group_gameplay_settings") },
     show_all_hud_hotkey                     = { en = Localize("loc_mission_voting_view_show_details") .. " (" .. Localize("loc_input_hold") .. ")" },
     trigger_detection_range                 = { en = Localize("loc_setting_speaker_auto_detect") .. " (" .. Localize("loc_stats_display_range_stat") .. ")" },
 
-    default_hud_visibility_settings         = { en = " " .. Localize("loc_setting_mix_preset_flat") },
+    default_hud_visibility_settings         = { en = " " .. Localize("loc_setting_mix_preset_flat") },
+
+    ads_vis_hide_in_ads                     = { en = Localize("loc_player_stats_element_interaction_hide") .. " (" .. Localize("loc_weapon_stats_display_ads") .. ")" },
+    ads_vis_hide_outside_ads                = { en = Localize("loc_action_interaction_show") .. " (" .. Localize("loc_weapon_stats_display_ads") .. ")" },
 
     layout_supergroup                       = { en = TextUtils.localize_to_upper("loc_character_create_title_appearance") },
-    position_settings                       = { en = " " .. Localize("loc_setting_com_wheel_tap_ping") },
+    position_settings                       = { en = " " .. Localize("loc_setting_com_wheel_tap_ping") },
     crosshair_shake_dropdown                = { en = Localize("loc_weapon_stats_display_sway_number") },
     crosshair_shake_ads                     = { en = Localize("loc_ranged_attack_secondary_ads") },
 
@@ -429,35 +392,39 @@ local localizations = {
     player_hud_text_offset                  = { en = Localize("loc_weapon_stats_display_spread") },
 
     size_supergroup                         = { en = TextUtils.localize_to_upper("loc_interface_setting_hud_scale") },
-    layout_settings                         = { en = " " .. Localize("loc_expeditions_onboarding_01_title") },
+    layout_settings                         = { en = " " .. Localize("loc_expeditions_onboarding_01_title") },
     ring_offset_bias                        = { en = Localize("loc_weapon_stats_display_spread") .. " (" .. Localize("loc_setting_mix_preset_flat") .. ")" },
     scanner_offset_bias_override            = {
         en = Localize("loc_weapon_stats_display_spread") ..
             " (" .. Localize("loc_auspex_input_description_scan_wield_scanner") .. ")"
     },
 
-    ads_settings                            = { en = " " .. Localize("loc_ranged_attack_secondary_ads") },
+    ads_settings                            = { en = " " .. Localize("loc_ranged_attack_secondary_ads") },
     ads_offset_bias_override                = {
         en = Localize("loc_weapon_stats_display_spread") .. " (" .. Localize("loc_ranged_attack_secondary_ads") .. ")"
     },
 
     combat_supergroup                       = { en = TextUtils.localize_to_upper("loc_keybind_category_combat") },
-    survival_settings                       = { en = " " .. Localize("loc_stats_display_defense_stat") },
-    toughness_bar_dropdown                  = { en = Localize("loc_toughness_damage_tutorial") .. " / " .. Localize("loc_corruption_tutorial") },
-    peril_settings                          = { en = " " .. Localize("loc_weapon_stats_display_peril_cost") .. " / " .. Localize("loc_weapon_stats_display_heat_generation") },
+    survival_settings                       = { en = " " .. Localize("loc_stats_display_defense_stat") },
+    toughness_bar_dropdown                  = { en = Localize("loc_toughness_damage_tutorial") .. " / " .. Localize("loc_player_stats_element_stat_title_health") },
+    peril_settings                          = { en = " " .. Localize("loc_weapon_stats_display_peril_cost") .. " / " .. Localize("loc_weapon_stats_display_heat_generation") },
     peril_bar_dropdown                      = { en = Localize("loc_character_create_title_appearance") },
     peril_crosshair_enabled                 = { en = "MeowBeep " .. Localize("loc_setting_crosshair_type_override") },
 
-    munitions_settings                      = { en = " " .. Localize("loc_glossary_term_ammunition") .. " / " .. Localize("loc_talents_category_tactical") },
+    munitions_settings                      = { en = " " .. Localize("loc_glossary_term_ammunition") .. " / " .. Localize("loc_talents_category_tactical") },
 
     ammo_clip_dropdown                      = { en = Localize("loc_weapon_stats_display_clip_size") },
 
     ammo_reserve_dropdown                   = { en = Localize("loc_weapon_stats_display_reserve_ammo") },
+    ammo_reserve_actual_always              = { en = Localize("loc_expeditions_onboarding_01_title") },
+    ammo_reserve_actual_auto                = { en = Localize("loc_expeditions_onboarding_01_title") .. " (" .. Localize("loc_setting_dodge_stamina_hud_both_dynamic") .. ")" },
 
     grenade_bar_dropdown                    = { en = Localize("loc_pickup_consumable_small_grenade_01") },
+    grenade_hide_full                       = { en = Localize("loc_player_stats_element_interaction_hide") .. ": " .. Localize("loc_expertise_crafting_modifiers_max") },
+    grenade_hide_empty                      = { en = Localize("loc_player_stats_element_interaction_hide") .. ": " .. Localize("loc_item_slot_empty") },
 
     casting_supergroup                      = { en = TextUtils.localize_to_upper("loc_glossary_term_charge") },
-    charge_settings                         = { en = " " .. Localize("loc_weapon_keyword_charged_attack") },
+    charge_settings                         = { en = " " .. Localize("loc_weapon_keyword_charged_attack") },
     charge_perilous_enabled                 = { en = Localize("loc_weapon_family_plasmagun_p1_m1") .. "/" .. Localize("loc_class_psyker_name") },
     charge_kills_enabled                    = { en = Localize("loc_weapon_family_forcesword_2h_p1_m1") .. "/" .. Localize("loc_weapon_family_dual_shivs_p1_m1") },
     charge_other_enabled                    = {
@@ -469,8 +436,9 @@ local localizations = {
             .. Localize("loc_settings_menu_group_other_settings")
     },
 
-    timer_settings                          = { en = " " .. Localize("loc_glossary_term_class_ability") },
+    timer_settings                          = { en = " " .. Localize("loc_glossary_term_class_ability") },
     timer_cd_dropdown                       = { en = Localize("loc_game_mode_expedition_objective_header_time") .. " (" .. Localize("loc_glossary_term_class_ability") .. ")" },
+    timer_cd_single                         = { en = Localize("loc_game_mode_expedition_objective_header_time") },
 
     timer_buff_dropdown                     = { en = Localize("loc_game_mode_expedition_objective_header_time") .. " (" .. Localize("loc_settings_menu_group_buff_interface_settings") .. ")" },
     timer_buff_ability_only                 = { en = Localize("loc_glossary_term_class_ability") },
@@ -483,7 +451,7 @@ local localizations = {
 
     supplies_supergroup                     = { en = TextUtils.localize_to_upper("loc_inventory_view_display_name") },
 
-    pocketable_settings                     = { en = " " .. Localize("loc_item_type_pocketable") },
+    pocketable_settings                     = { en = " " .. Localize("loc_item_type_pocketable") },
     medical_crate_color                     = { en = Localize("loc_pickup_pocketable_medical_crate_01") },
     ammo_cache_color                        = { en = Localize("loc_pickup_pocketable_ammo_crate_01") },
 
@@ -492,12 +460,13 @@ local localizations = {
 
     team_supergroup                         = { en = TextUtils.localize_to_upper("loc_achievement_category_teamplay_label") },
 
-    team_hud_settings                       = { en = " " .. Localize("loc_main_menu_warband_count") },
+    team_hud_settings                       = { en = " " .. Localize("loc_main_menu_warband_count") },
+    team_hp_bar                             = { en = Localize("loc_player_stats_element_stat_title_health") },
 
-    team_hud_detail                         = { en = " " .. Localize("loc_character_view_display_name") },
-    team_docked_position                    = { en = " " .. Localize("loc_setting_com_wheel_tap_ping") },
-    team_docked_axis_vertical               = { en = "  " },
-    team_docked_axis_horizontal             = { en = "  " },
+    team_hud_detail                         = { en = " " .. Localize("loc_character_view_display_name") },
+    team_docked_position                    = { en = " " .. Localize("loc_setting_com_wheel_tap_ping") },
+    team_docked_axis_vertical               = { en = "  " },
+    team_docked_axis_horizontal             = { en = "  " },
 
     team_name_icon                          = { en = Localize("loc_settings_menu_group_nameplate_settings") },
     name1_icon1_status0                     = { en = Localize("loc_inventory_item_grid_sort_title_name") .. "+" .. Localize("loc_item_type_character_insignia") },
@@ -524,6 +493,8 @@ local localizations = {
     },
 
     team_pockets                            = { en = Localize("loc_item_type_pocketable") },
+
+    advanced_settings_supergroup            = { en = TextUtils.localize_to_upper("loc_settings_menu_group_graphics_advanced") },
 }
 
 -- MORE HELPERS ------------------------------------------------------------------
@@ -599,6 +570,86 @@ for name, argb in pairs(palette) do
         }
     end
     -- compound entries (e.g., *_spectrum) are intentionally skipped
+end
+
+-- Advanced editor values are stored inside a normally collapsed DMF checkbox.
+localizations.open_advanced_settings = { en = Localize("loc_settings_menu_group_graphics_advanced") }
+local _ring_names = {
+    toughness = Localize("loc_toughness_damage_tutorial"),
+    peril = Localize("loc_weapon_stats_display_peril_cost"),
+    stamina = Localize("loc_weapon_stats_display_stamina"),
+    charge = Localize("loc_weapon_keyword_charged_attack"),
+    dodge = Localize("loc_player_stats_element_stat_title_dodges"),
+    blitz = Localize("loc_tactical_overlay_build_blitz"),
+    talent = Localize("loc_talent_view_display_name"),
+    ammo = Localize("loc_stats_display_ammo_stat")
+}
+for ring, label in pairs(_ring_names) do
+    localizations["advanced_ring_" .. ring] = {
+        en = label
+    }
+    localizations["offset_" .. ring .. "_x"] = { en = label .. " X" }
+    localizations["offset_" .. ring .. "_y"] = { en = label .. " Y" }
+    localizations["ellipse_" .. ring] = { en = label .. " " .. Localize("loc_body_height") }
+    localizations["rotation_" .. ring] = { en = label .. " " .. Localize("loc_rotate") }
+    localizations["radius_" .. ring] = { en = label .. " " .. Localize("loc_weapon_stats_display_spread") }
+end
+
+local _element_names = {
+    peril_text = Localize("loc_weapon_stats_display_peril_cost") .. " Text",
+    reserve_text = Localize("loc_weapon_stats_display_reserve_ammo"),
+    clip_text = Localize("loc_weapon_stats_display_clip_size"),
+    health_text = Localize("loc_player_stats_element_stat_title_health"),
+    ability_text = Localize("loc_tactical_overlay_build_ability"),
+    stimm = Localize("loc_stimm_lab_recipe"),
+    crate = Localize("loc_item_type_pocketable"),
+}
+for key, label in pairs(_element_names) do
+    localizations["advanced_ring_" .. key] = { en = label }
+    localizations["offset_" .. key .. "_x"] = { en = label .. " X" }
+    localizations["offset_" .. key .. "_y"] = { en = label .. " Y" }
+end
+local _team_names = {
+    team_health = Localize("loc_player_stats_element_stat_title_health"),
+    team_tough = Localize("loc_toughness_damage_tutorial"),
+    team_ammo = Localize("loc_stats_display_ammo_stat"),
+    team_ability = Localize("loc_tactical_overlay_build_ability"),
+    team_name = Localize("loc_inventory_item_grid_sort_title_name"),
+    team_classicon = Localize("loc_item_type_character_insignia"),
+    team_statusicon = Localize("loc_setting_com_wheel_tap_threat"),
+    team_grenade = Localize("loc_tactical_overlay_build_blitz"),
+    team_crate = Localize("loc_item_type_pocketable"),
+    team_stimm = Localize("loc_stimm_lab_recipe")
+}
+for key, label in pairs(_team_names) do
+    localizations["advanced_" .. key] = { en = label
+    }
+    for _, suffix in pairs({ "", "_docked" }) do
+        local prefix = (suffix == "_docked" and "Docked" or Localize("loc_settings_menu_group_nameplate_settings")) ..
+            " " .. label
+        localizations[key .. suffix .. "_off_x"] = { en = prefix .. " X" }
+        localizations[key .. suffix .. "_off_y"] = { en = prefix .. " Y" }
+        localizations[key .. suffix .. "_scale"] = { en = prefix .. " " .. Localize("loc_interface_setting_hud_scale") }
+    end
+end
+
+local _advanced_ui_strings = {
+    advanced_heading = { en = Localize("loc_settings_menu_group_graphics_advanced") },
+    advanced_close = { en = Localize("loc_view_back") },
+    advanced_tab_rings = { en = Localize("loc_character_view_display_name") },
+    advanced_tab_nameplate = { en = Localize("loc_settings_menu_group_nameplate_settings") },
+    advanced_tab_docked = { en = Localize("loc_main_menu_warband_count") },
+    advanced_axis_x = { en = "X" },
+    advanced_axis_y = { en = "Y" },
+    advanced_axis_radius = { en = Localize("loc_weapon_stats_display_spread") },
+    advanced_axis_ellipse = { en = Localize("loc_body_height") },
+    advanced_axis_rotation = { en = Localize("loc_rotate") },
+    advanced_axis_scale = { en = Localize("loc_interface_setting_hud_scale") },
+    advanced_reset_element = { en = TextUtils.localize_to_title_case("loc_settings_menu_reset_to_default") },
+    advanced_reset_layout = { en = TextUtils.localize_to_title_case("loc_talent_menu_action_clear_all_points") },
+}
+for key, translations in pairs(_advanced_ui_strings) do
+    localizations[key] = translations
 end
 
 return localizations

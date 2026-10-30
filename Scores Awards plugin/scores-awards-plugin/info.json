@@ -1,0 +1,6 @@
+{
+  "name": "Scores Awards plugin",
+  "description": "Gives awards to players in chat at the end of the mission. Requires Scores mod.",
+  "author": "u84n",
+  "version": "1.2"
+}

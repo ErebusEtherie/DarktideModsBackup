@@ -97,7 +97,7 @@ return {
 		en = "Owner '%s' missing buff extension",
 	},
 	stimm_on_cooldown = {
-		en = "Owner '%s' has %.2f remaining on stimm cooldown",
+		en = "Owner '%s' has no stimm charge available",
 	},
 	personal_stimm_active = {
 		en = "Owner '%s' has personal stimm active for %.2f more seconds"

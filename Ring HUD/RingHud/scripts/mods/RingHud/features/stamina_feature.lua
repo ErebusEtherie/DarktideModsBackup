@@ -65,6 +65,8 @@ function StaminaFeature.update(hud_element, widget, hud_state, hotkey_override)
     end
 
     if not visible then
+        if U.widget_latched_hidden(widget) then return end
+
         if base_style.visible then
             base_style.visible = false
             changed = true
@@ -75,8 +77,11 @@ function StaminaFeature.update(hud_element, widget, hud_state, hotkey_override)
         end
 
         if changed then widget.dirty = true end
+        U.latch_widget_hidden(widget)
         return
     end
+
+    U.unlatch_widget(widget)
 
     local display_fraction                    = math.clamp(fraction, 0, 1)
     local base_mv                             = base_style.material_values

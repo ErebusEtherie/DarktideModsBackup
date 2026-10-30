@@ -143,17 +143,9 @@ local function latest_history_entry()
     return entry, type(groups) == "table" and groups or {}
 end
 
--- A synthetic end-view must not write another History entry or announce
--- awards. Keep the hooks installed but inert outside the short test lifecycle.
-if type(scores.save_scoreboard_history_entry) == "function" then
-    mod:hook(scores, "save_scoreboard_history_entry", function(func, self, ...)
-        if mod._iy_eom_test_opening or mod._iy_eom_test_active then
-            return false
-        end
-        return func(self, ...)
-    end)
-end
-
+-- A synthetic end-view must not announce awards. History-save suppression is
+-- intentionally consolidated into damage_source_tracker.lua's existing Scores
+-- save hook; a second IY hook on the same method would displace row injection.
 if type(scores.announce_top_scores) == "function" then
     mod:hook(scores, "announce_top_scores", function(func, self, ...)
         if mod._iy_eom_test_opening or mod._iy_eom_test_active then

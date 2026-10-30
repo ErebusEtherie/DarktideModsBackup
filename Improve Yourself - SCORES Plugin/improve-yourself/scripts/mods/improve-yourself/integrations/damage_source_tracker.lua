@@ -15,6 +15,23 @@ local Tracker = {
         melee = "iy_damage_taken_melee_sources",
         other = "iy_damage_taken_other_sources",
     },
+    -- Numeric source buckets are saved independently of the user's display
+    -- settings. This keeps the complete match record intact and lets future
+    -- History views rebuild the bar with a different selection.
+    source_value_row_names = {
+        barrel_fire = "iy_damage_taken_source_barrel_fire",
+        barrel_explosion = "iy_damage_taken_source_barrel_explosion",
+        falling = "iy_damage_taken_source_falling",
+        corruption = "iy_damage_taken_source_corruption",
+        warp = "iy_damage_taken_source_warp",
+        overheat = "iy_damage_taken_source_overheat",
+        self_damage = "iy_damage_taken_source_self_damage",
+        untracked = "iy_damage_taken_source_untracked",
+    },
+    source_value_buckets = {
+        "barrel_fire", "barrel_explosion", "falling", "corruption",
+        "warp", "overheat", "self_damage", "untracked",
+    },
     totals = {},
     pending_attacks = {},
     pending_scoreboard_damage = {},
@@ -30,6 +47,29 @@ local Tracker = {
         timeline = {},
         event_count = 0,
     },
+}
+
+local source_filter_settings = {
+    ["Barrel Fire"] = "show_damage_barrel_fire",
+    ["Barrel Explosion"] = "show_damage_barrel_explosion",
+    ["Falling"] = "show_damage_falling",
+    ["Corruption"] = "show_damage_corruption",
+    ["Netted"] = "show_damage_corruption",
+    ["Warp"] = "show_damage_warp_overheat",
+    ["Overheat"] = "show_damage_warp_overheat",
+    ["Self Damage"] = "show_damage_self",
+    ["Untracked"] = "show_damage_untracked",
+}
+
+local source_bucket_labels = {
+    barrel_fire = {category = "area", labels = {"Barrel Fire"}},
+    barrel_explosion = {category = "area", labels = {"Barrel Explosion"}},
+    falling = {category = "other", labels = {"Falling"}},
+    corruption = {category = "other", labels = {"Corruption", "Netted"}},
+    warp = {category = "other", labels = {"Warp"}},
+    overheat = {category = "other", labels = {"Overheat"}},
+    self_damage = {category = "other", labels = {"Self Damage"}},
+    untracked = {category = "other", labels = {"Untracked"}},
 }
 
 local row_score
@@ -205,7 +245,10 @@ local function friendly_other_source(group)
     elseif contains_token(profile_name, "overheat") then
         return "Overheat"
     elseif contains_token(profile_name, "netted") or contains_token(profile_name, "net_") then
-        return "Netted"
+        -- Trapper nets apply a periodic corruption tick. Treat it as the
+        -- existing Corruption source so the corresponding display option
+        -- controls both direct corruption profiles and net damage.
+        return "Corruption"
     elseif contains_token(profile_name, "scoreboard_delta_without_attack_report") then
         return "Untracked"
     elseif breed_name == "player" or breed_name == "human" or breed_name == "ogryn" then
@@ -594,7 +637,7 @@ function Tracker:discard_pending_attacks(account_id)
     end
 end
 
-function Tracker:store_pending_scoreboard_damage(account_id, actual_damage)
+function Tracker:store_pending_scoreboard_damage(account_id, actual_damage, state_name)
     local key = tostring(account_id)
     local now = gameplay_time()
     local pending = self.pending_scoreboard_damage[key]
@@ -604,11 +647,15 @@ function Tracker:store_pending_scoreboard_damage(account_id, actual_damage)
             pending.expires_at = now + DAMAGE_CORRELATION_GRACE_SECONDS
         end
         pending.zero_updates = 0
+        -- Preserve a netted state observed by either combined increment.
+        -- Ordinary attack reports still claim the pending value first.
+        if state_name == "netted" then pending.state_name = state_name end
     else
         self.pending_scoreboard_damage[key] = {
             damage = actual_damage,
             expires_at = now and (now + DAMAGE_CORRELATION_GRACE_SECONDS) or nil,
             zero_updates = 0,
+            state_name = state_name,
         }
     end
 end
@@ -643,18 +690,22 @@ function Tracker:flush_pending_scoreboard_damage(account_id, force)
     end
 
     self.pending_scoreboard_damage[key] = nil
+    local net_corruption = pending.state_name == "netted"
+    local fallback_profile = net_corruption and "netted_tick" or "scoreboard_delta_without_attack_report"
+    local fallback_label = net_corruption and "Corruption" or "Untracked"
     self:add_local_timeline(account_id, string.format(
-        "FALLBACK Untracked %.2f | force=%s", pending.damage, tostring(force == true)))
+        "FALLBACK %s %.2f | force=%s", fallback_label, pending.damage, tostring(force == true)))
     self:record(account_id, "other", pending.damage)
-    self:record_category_source(account_id, "other", {name = "scoreboard_delta_without_attack_report"}, nil,
+    self:record_category_source(account_id, "other", {name = fallback_profile}, nil,
         pending.damage)
-    self:record_other_source(account_id, {name = "scoreboard_delta_without_attack_report"}, nil, nil,
+    self:record_other_source(account_id, {name = fallback_profile}, nil, nil,
         pending.damage, "scoreboard_update")
     return true
 end
 
 function Tracker:sync_scoreboard_damage(account_id, actual_damage)
     local key = tostring(account_id)
+    local state_name = scoreboard_previous_state(self.scoreboard, account_id)
     actual_damage = math.max(0, finite_number(actual_damage) or 0)
     if actual_damage > 0 then
         self:add_local_timeline(account_id, string.format(
@@ -680,7 +731,7 @@ function Tracker:sync_scoreboard_damage(account_id, actual_damage)
             if self.pending_attacks[key] then
                 self:resolve_pending_scoreboard_damage(account_id)
             else
-                self:store_pending_scoreboard_damage(account_id, actual_damage)
+                self:store_pending_scoreboard_damage(account_id, actual_damage, state_name)
                 return
             end
         end
@@ -689,7 +740,7 @@ function Tracker:sync_scoreboard_damage(account_id, actual_damage)
         -- first, exact Scores DIFF second. If the DIFF arrived first,
         -- retain it briefly instead of prematurely turning it into Other.
         if not self:resolve_pending_attacks(account_id, actual_damage) then
-            self:store_pending_scoreboard_damage(account_id, actual_damage)
+            self:store_pending_scoreboard_damage(account_id, actual_damage, state_name)
         end
     else
         local pending = self.pending_scoreboard_damage[key]
@@ -780,6 +831,221 @@ function Tracker:source_label(account_id, category)
         labels[#labels + 1] = ranked[i].label
     end
     return table.concat(labels, ", ") .. (#ranked > 3 and ", ..." or "")
+end
+
+local function setting_enabled(setting_id)
+    -- Treat a missing setting as enabled so upgrading from an older release
+    -- preserves the exact display users already had.
+    return mod:get(setting_id) ~= false
+end
+
+function Tracker:is_source_visible(category, label)
+    if category == "melee" and not setting_enabled("show_damage_melee") then
+        return false
+    elseif category == "ranged" and not setting_enabled("show_damage_ranged") then
+        return false
+    end
+    local setting_id = source_filter_settings[label]
+    return not setting_id or setting_enabled(setting_id)
+end
+
+function Tracker:source_subtotals(account_id, normalized_sources)
+    local account_groups = self.source_groups[tostring(account_id)] or {}
+    local values = {}
+    for bucket, definition in pairs(source_bucket_labels) do
+        local category_groups = account_groups[definition.category] or {}
+        local total = 0
+        for i = 1, #definition.labels do
+            total = total + (finite_number(category_groups[definition.labels[i]]) or 0)
+        end
+        values[bucket] = total
+    end
+
+    -- Category totals can be scaled down to reconcile with Scores' official
+    -- Damage Taken value. Apply the same scale to the source buckets so a
+    -- hidden source never subtracts more than its displayed category contains.
+    if normalized_sources then
+        for _, category in ipairs(self.categories) do
+            local groups = account_groups[category] or {}
+            local grouped_total = 0
+            for _, damage in pairs(groups) do
+                grouped_total = grouped_total + (finite_number(damage) or 0)
+            end
+            local target = math.max(0, finite_number(normalized_sources[category]) or 0)
+            local scale = grouped_total > 0 and math.min(1, target / grouped_total) or 1
+            for bucket, definition in pairs(source_bucket_labels) do
+                if definition.category == category then
+                    values[bucket] = values[bucket] * scale
+                end
+            end
+            -- Scores can report damage for which no attack report arrived.
+            -- That reconciled remainder is deliberately part of Untracked.
+            if category == "other" then
+                local scaled_grouped_total = grouped_total * scale
+                values.untracked = values.untracked + math.max(0, target - scaled_grouped_total)
+            end
+        end
+    end
+    return values
+end
+
+function Tracker:filtered_source_label(account_id, category)
+    if not self:is_source_visible(category, nil) then
+        return ""
+    end
+    local account_groups = self.source_groups[tostring(account_id)]
+    local category_groups = account_groups and account_groups[category]
+    if not category_groups then
+        return ""
+    end
+    local ranked = {}
+    for label, damage in pairs(category_groups) do
+        if self:is_source_visible(category, label) then
+            ranked[#ranked + 1] = {label = label, damage = damage}
+        end
+    end
+    table.sort(ranked, function(a, b)
+        if a.damage == b.damage then return a.label < b.label end
+        return a.damage > b.damage
+    end)
+    local labels = {}
+    for i = 1, math.min(3, #ranked) do
+        labels[#labels + 1] = ranked[i].label
+    end
+    return table.concat(labels, ", ") .. (#ranked > 3 and ", ..." or "")
+end
+
+local function subtract_source_filters(sources, subtotals)
+    local filtered = {
+        area = math.max(0, finite_number(sources and sources.area) or 0),
+        ranged = math.max(0, finite_number(sources and sources.ranged) or 0),
+        melee = math.max(0, finite_number(sources and sources.melee) or 0),
+        other = math.max(0, finite_number(sources and sources.other) or 0),
+    }
+    subtotals = subtotals or {}
+
+    if not setting_enabled("show_damage_melee") then filtered.melee = 0 end
+    if not setting_enabled("show_damage_ranged") then filtered.ranged = 0 end
+    if not setting_enabled("show_damage_barrel_fire") then
+        filtered.area = math.max(0, filtered.area - (finite_number(subtotals.barrel_fire) or 0))
+    end
+    if not setting_enabled("show_damage_barrel_explosion") then
+        filtered.area = math.max(0, filtered.area - (finite_number(subtotals.barrel_explosion) or 0))
+    end
+    if not setting_enabled("show_damage_falling") then
+        filtered.other = math.max(0, filtered.other - (finite_number(subtotals.falling) or 0))
+    end
+    if not setting_enabled("show_damage_corruption") then
+        filtered.other = math.max(0, filtered.other - (finite_number(subtotals.corruption) or 0))
+    end
+    if not setting_enabled("show_damage_warp_overheat") then
+        filtered.other = math.max(0, filtered.other
+            - (finite_number(subtotals.warp) or 0)
+            - (finite_number(subtotals.overheat) or 0))
+    end
+    if not setting_enabled("show_damage_self") then
+        filtered.other = math.max(0, filtered.other - (finite_number(subtotals.self_damage) or 0))
+    end
+    if not setting_enabled("show_damage_untracked") then
+        filtered.other = math.max(0, filtered.other - (finite_number(subtotals.untracked) or 0))
+    end
+    return filtered
+end
+
+function Tracker:filtered_sources(account_id, sources)
+    return subtract_source_filters(sources, self:source_subtotals(account_id, sources))
+end
+
+local function indexed_score(index, row_name, account_id)
+    local row = index and index[row_name]
+    local data = row and row.data and row.data[account_id]
+    if not data then return nil end
+    return finite_number(data.score ~= nil and data.score or data.value)
+end
+
+local function indexed_text(index, row_name, account_id)
+    local row = index and index[row_name]
+    local data = row and row.data and row.data[account_id]
+    local value = data and (data.text_data or data.text)
+    return type(value) == "string" and value ~= "" and value or nil
+end
+
+local function legacy_hidden_category_bucket(tracker, index, account_id, category)
+    local text = indexed_text(index, tracker.source_label_row_names[category], account_id)
+    if not text then return nil end
+
+    local first_bucket
+    local found_label = false
+    for part in string.gmatch(text, "[^,]+") do
+        local label = part:gsub("^%s+", ""):gsub("%s+$", "")
+        if label == "..." then return nil end
+
+        local matched_bucket
+        for bucket, definition in pairs(source_bucket_labels) do
+            if definition.category == category then
+                for i = 1, #definition.labels do
+                    if definition.labels[i] == label then
+                        matched_bucket = bucket
+                        break
+                    end
+                end
+            end
+            if matched_bucket then break end
+        end
+
+        -- Old History entries have labels but no per-source amounts. Only
+        -- infer the category when every saved label is a known, disabled
+        -- source. Mixed or truncated labels cannot be divided safely.
+        if not matched_bucket or tracker:is_source_visible(category, label) then
+            return nil
+        end
+        found_label = true
+        first_bucket = first_bucket or matched_bucket
+    end
+    return found_label and first_bucket or nil
+end
+
+function Tracker:history_source_subtotals(index, account_id, sources)
+    local values = {}
+    local has_persisted_values = false
+    for bucket, row_name in pairs(self.source_value_row_names) do
+        local value = indexed_score(index, row_name, account_id)
+        values[bucket] = value
+        has_persisted_values = has_persisted_values or value ~= nil
+    end
+
+    if not has_persisted_values then
+        -- Releases before 1.1.4 saved the source names but not their numeric
+        -- subtotals. A category made entirely of disabled, known labels can
+        -- still be excluded exactly; ambiguous mixed categories stay intact.
+        for _, category in ipairs({"area", "other"}) do
+            local bucket = legacy_hidden_category_bucket(self, index, account_id, category)
+            if bucket then
+                values[bucket] = math.max(0, finite_number(sources and sources[category]) or 0)
+            end
+        end
+    end
+    return values
+end
+
+function Tracker:history_filtered_sources(index, account_id)
+    local sources = {}
+    for _, category in ipairs(self.categories) do
+        sources[category] = indexed_score(index, self.row_names[category], account_id) or 0
+    end
+    return subtract_source_filters(sources, self:history_source_subtotals(index, account_id, sources))
+end
+
+function Tracker:history_filtered_damage(index, account_id, original)
+    local has_categories = true
+    for _, category in ipairs(self.categories) do
+        has_categories = has_categories and index and index[self.row_names[category]] ~= nil
+    end
+    if not has_categories then
+        return finite_number(original) or 0
+    end
+    local sources = self:history_filtered_sources(index, account_id)
+    return sources.area + sources.ranged + sources.melee + sources.other
 end
 
 function Tracker:record_other_source(account_id, damage_profile, attack_type, breed_name, damage, attack_result)
@@ -1309,9 +1575,15 @@ function Tracker:history_rows(sorted_rows)
     for _, category in ipairs(self.categories) do
         source_label_rows[category] = history_row(self.source_label_row_names[category], self.scoreboard)
     end
+    local source_value_rows = {}
+    for _, bucket in ipairs(self.source_value_buckets) do
+        local name = self.source_value_row_names[bucket]
+        source_value_rows[bucket] = history_row(name, self.scoreboard)
+    end
     for account_id in pairs(damage_row.data or {}) do
         local official_total = row_score(damage_row, account_id) or 0
         local sources = self:normalized_sources(account_id, official_total)
+        local subtotals = self:source_subtotals(account_id, sources)
         for _, category in ipairs(self.categories) do
             local value = sources[category]
             rows[category].data[account_id] = {score = value, value = value}
@@ -1328,6 +1600,10 @@ function Tracker:history_rows(sorted_rows)
                 text = self:source_label(account_id, category),
             }
         end
+        for bucket, row in pairs(source_value_rows) do
+            local value = subtotals[bucket] or 0
+            row.data[account_id] = {score = value, value = value}
+        end
     end
 
     local ordered = {}
@@ -1337,6 +1613,9 @@ function Tracker:history_rows(sorted_rows)
     ordered[#ordered + 1] = other_label_row
     for _, category in ipairs(self.categories) do
         ordered[#ordered + 1] = source_label_rows[category]
+    end
+    for _, bucket in ipairs(self.source_value_buckets) do
+        ordered[#ordered + 1] = source_value_rows[bucket]
     end
     return ordered
 end
@@ -1384,11 +1663,19 @@ function Tracker:append_history_rows(entry)
             source_label_rows[category] = history_row(name, self.scoreboard)
         end
     end
+    local source_value_rows = {}
+    for _, bucket in ipairs(self.source_value_buckets) do
+        local name = self.source_value_row_names[bucket]
+        if not existing[name] then
+            source_value_rows[bucket] = history_row(name, self.scoreboard)
+        end
+    end
     for _, player in pairs(entry.players or {}) do
         local account_id = player and player.account_id
         if account_id then
             local official_total = row_score(damage_row, account_id) or 0
             local sources = self:normalized_sources(account_id, official_total)
+            local subtotals = self:source_subtotals(account_id, sources)
             player.damage_taken_sources = sources
             for _, category in ipairs(self.categories) do
                 local row = rows[category]
@@ -1414,6 +1701,10 @@ function Tracker:append_history_rows(entry)
                     }
                 end
             end
+            for bucket, row in pairs(source_value_rows) do
+                local value = subtotals[bucket] or 0
+                row.data[account_id] = {score = value, value = value}
+            end
         end
     end
 
@@ -1429,6 +1720,10 @@ function Tracker:append_history_rows(entry)
         if source_label_rows[category] then
             entry.rows[#entry.rows + 1] = source_label_rows[category]
         end
+    end
+    for _, bucket in ipairs(self.source_value_buckets) do
+        local row = source_value_rows[bucket]
+        if row then entry.rows[#entry.rows + 1] = row end
     end
     return entry
 end
@@ -1446,14 +1741,22 @@ function Tracker:augment_match(match)
         local official_total = player.metrics and player.metrics.damage_taken
         -- While correlation is still pending, show only committed categories.
         -- The unresolved remainder must not appear temporarily as Other.
-        player.damage_taken_sources = self:normalized_sources(player.account_id, official_total, false)
-        player.damage_taken_other_label = self:other_source_label(
-            player.account_id,
-            player.damage_taken_sources.other
-        )
+        local raw_sources = self:normalized_sources(player.account_id, official_total, false)
+        local filtered_sources = self:filtered_sources(player.account_id, raw_sources)
+        player.damage_taken_sources_raw = raw_sources
+        player.damage_taken_sources = filtered_sources
+        player.damage_taken_raw = official_total
+        if player.metrics and official_total ~= nil then
+            local excluded = (raw_sources.area - filtered_sources.area)
+                + (raw_sources.ranged - filtered_sources.ranged)
+                + (raw_sources.melee - filtered_sources.melee)
+                + (raw_sources.other - filtered_sources.other)
+            player.metrics.damage_taken = math.max(0, (finite_number(official_total) or 0) - excluded)
+        end
+        player.damage_taken_other_label = self:filtered_source_label(player.account_id, "other")
         player.damage_taken_source_labels = {}
         for _, category in ipairs(self.categories) do
-            player.damage_taken_source_labels[category] = self:source_label(player.account_id, category)
+            player.damage_taken_source_labels[category] = self:filtered_source_label(player.account_id, category)
         end
     end
     local team_total = 0
@@ -1620,6 +1923,16 @@ function Tracker:install(scoreboard)
 
     if type(scoreboard.save_scoreboard_history_entry) == "function" then
         mod:hook(scoreboard, "save_scoreboard_history_entry", function(func, source, sorted_rows, ...)
+            -- This hook owns both IY additions to Scores' save path. DMF keeps
+            -- one hook per calling mod, target, and method, so installing a
+            -- second save hook from eom_test.lua would replace this damage-row
+            -- injector. Synthetic previews must not create duplicate History
+            -- entries; real mission saves continue below with the hidden source
+            -- rows attached.
+            if mod._iy_eom_test_opening or mod._iy_eom_test_active then
+                return false
+            end
+
             local groups = {}
             for index, group in ipairs(sorted_rows or {}) do
                 groups[index] = group

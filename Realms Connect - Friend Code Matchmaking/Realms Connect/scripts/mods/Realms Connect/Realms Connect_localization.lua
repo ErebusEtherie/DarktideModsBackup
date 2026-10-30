@@ -135,7 +135,25 @@ return {
 		en = "Friends list refetch (seconds)",
 	},
 	friend_refetch_seconds_tooltip = {
-		en = "While you host a Realm with a free seat, how often the full friends list is fetched again. Each fetch can briefly freeze the game when you have many friends. Raise this if hosting stutters about once a minute.",
+		en = "While you host a Realm with a free seat, how often the full friends list is fetched again. Each fetch can briefly freeze the game when you have many friends. Steam friends who start Darktide are noticed without a fetch, and a new Steam friend triggers one. Use \"Refresh friends list\" to catch other changes sooner.",
+	},
+	rc_refresh_friends = {
+		en = "Refresh friends list",
+	},
+	rc_refresh_friends_button = {
+		en = "Refresh",
+	},
+	rc_refresh_friends_tooltip = {
+		en = "Fetch the full friends list now, to pick up a new friend or a cross-platform friend who just came online. May briefly freeze the game when you have many friends.",
+	},
+	rc_refresh_friends_echo = {
+		en = "Realms Connect: friends list refreshed, {count} friend(s).",
+	},
+	rc_refresh_friends_cooldown = {
+		en = "Realms Connect: friends list was just refreshed, try again in {seconds}s.",
+	},
+	rc_refresh_friends_failed = {
+		en = "Realms Connect: could not refresh the friends list.",
 	},
 	rc_auto_accept_friends = {
 		en = "Auto-accept friends",

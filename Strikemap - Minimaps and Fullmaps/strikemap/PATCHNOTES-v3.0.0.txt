@@ -1,0 +1,169 @@
+STRIKEMAP 3.0.0
+===============
+
+Needs Darktide Mod Framework 26.08.19 or newer for the full options menu.
+Older DMF builds still load the mod (named colours instead of colour pickers,
+plus a one-time reminder to update).
+
+THE MAP, REDRAWN
+- One floor at a time. Every mission's floor plan has been re-baked into
+  whole floors (ramps and stairs belong to their floor; stacked decks stay
+  separate). The minimap shows the floor you are standing on as one solid
+  shape with crisp walls and open doorways, the floor directly below as a
+  faint shape where yours does not cover it, and nothing above you. No more
+  triangles, slices, seams or stacked outlines.
+- Ledges (an edge you can drop off) draw thinner than walls, doorways onto
+  another floor stay open, and every staircase and ramp on your floor gets a
+  step glyph with an uphill chevron.
+- Where floors stack, pips on the left rim show how many and which is yours.
+- Changing floors cross-fades the whole plan in a fraction of a second; the
+  plan itself never pops, fades in piecemeal or flickers.
+- Gone: the lighting, rear fade, hatching, radar grid, range rings, corner
+  crosses, sweep and the duplicate frame. A flat backdrop, one crisp border,
+  an N tab on the rim, a zoom readout that only shows while you zoom, and
+  captions ("WATCHING <name>") outside the panel instead of over it.
+- Five colour palettes (Slate, Stone, Cogitator Green, Amber, Mono) plus a
+  Custom palette with pickers for floor, walls and background. A darkened
+  edge and a thin radar sweep remain as opt-ins, off by default.
+- Frames: Square, Round, thin variants and Frameless.
+
+MARKERS
+- One map symbol set: horde dot, elite diamond, specialist triangle, monster
+  heavy disc, objective diamond, medicae cross and one symbol per pickup
+  type, each with a dark keyline so it reads on any floor. The game's own
+  icons stay available (Pickups -> Marker Style, marker dropdowns).
+- You: a bold white arrow with a soft view wedge, always the loudest thing
+  on the map. Tinted blue while you watch a teammate.
+- Markers on another floor are dimmed with an up/down arrow; threats past
+  the edge sit on it with a chevron (no distance text).
+
+THREAT INTEL
+- Sensor sensing (new default): specialists and monsters always show while
+  in scan range - the game announces them with sound anyway - and anything
+  within 12 m shows whatever the walls. Elites and the horde still need a
+  squad member's eyes. Squad Sight, Your Sight and Everything remain.
+- A newly detected specialist or monster carries its name above its marker
+  for two seconds; one pinned to the edge pulses, so something behind you is
+  hard to miss.
+- Hordes draw as soft density blobs (denser where there are more of them),
+  so a wave reads as a wave and the specialists stay crisp on top. Dots
+  remain an option.
+- Daemonhost Wake Ring: a dashed ring around a sleeping daemonhost at the
+  distance where it starts to stir (read from the game where possible).
+
+DOORS & BARRIERS
+- Door bars are fitted to the floor plan: the bar sits across the opening
+  itself (the walkable line through the door, out to the wall on either
+  side) instead of across the whole door prefab, so it lines up with the
+  corridor it closes.
+- Only passages show. Doors with no floor behind them - wave closets, prop
+  doors set into walls, doors onto nothing - and doors on other decks stay
+  off the map; a door fades with its floor when you change floors.
+- Callouts ("ROUTE OPEN", "ROUTE SEALED", "ACCESS GRANTED", "ROUTE LOCKED")
+  are reserved for the mission's own changes on the main route: objective
+  gates, path blockers, doors no player could have worked. A teammate
+  opening a side door just changes the bar, quietly, and a spawn closet
+  opening for a wave no longer announces a route.
+
+RESPAWNS
+- Respawn Point: while a teammate (or you) is dead, the map marks the beacon
+  they will come back to, with the seconds left. It uses the game's own
+  rule - the first beacon more than 25 m along the route past the
+  furthest-forward living player - so if the lead player holds back, the
+  point moves back with them, live. The label turns red when the game will
+  post guards there (40 m or more past the furthest point the team reached).
+  Shown on the minimap (pinned to the edge when it is far) and the full map.
+- A second line says exactly how far the lead player must fall back for the
+  earlier beacon to be chosen ("KASR BACK 18m = CLOSER", with that beacon
+  shown faintly), or warns when they are about to push the point on to the
+  next one ("KASR HOLD: 6m TO NEXT").
+- Show Every Beacon (off by default): faint markers at every respawn beacon.
+- A respawned, hogtied teammate shows with the needs-help badge like any
+  other rescue.
+
+TEAM
+- Teammates who need help - down, netted, pounced, grabbed, hanging - pulse
+  red, carry a "!" badge and a dashed tether to whatever has them.
+- Coherency Ring: a faint dashed ring at the coherency radius around you;
+  teammates outside it get a dashed ring of their own.
+- Health arcs only appear once a teammate is hurt, so a healthy squad stays
+  quiet.
+
+FULL-SCREEN MAP
+- Flat by default: the whole mission as dim silhouettes with your floor lit,
+  in the minimap's language. Floor Up / Floor Down keys light the next floor
+  above or below; markers follow the lit floor. The tilted perspectives stay
+  as an option (Perspective) and the View key still cycles them.
+
+ENEMIES ON THE MAP
+- Rebuilt enemy tracking for 1.13 (Depths of the Damned). Enemies now come
+  from three independent sources - the hero side's enemy roster, the enemy
+  broadphase, then the game's alive-health registry - and whichever answers
+  first wins, so one engine change can no longer blank the map.
+- Rebuilt sight checks for Squad Sight / Your Sight. Rays now test walls only;
+  bodies never block sight. If rays ever claim nearly every close enemy is
+  behind a wall, the mod stops trusting them for that mission and falls back
+  to sight cones instead of hiding everything.
+- Spotted enemies fade out over a short memory window (Enemies -> Remember
+  Spotted Enemies, default 2 s) instead of blinking in and out at corners.
+
+NEW
+- Follow Spectated Teammate: while you are dead the minimap and full-screen
+  map follow whoever the camera is watching.
+- Heretic Idols are marked (and drop off the map the moment they break).
+- Companions: Arbites cyber-mastiffs and other companions, in their owner's
+  colour.
+- Teammate names (optional).
+- Full-Screen Map (Hold), Cycle Enemy Visibility, Floor Up and Floor Down
+  keybinds.
+- Advanced -> Show Tracking Status prints one line under the map saying how
+  enemy tracking is working; the diagnostics file covers sight checks too.
+- Zoom changes glide instead of snapping.
+
+ENEMY TYPES
+- New: Scab and Dreg Vanguards, and the Prophet of Decay.
+- Event and mutator variants use their base enemy's style: Maelstrom mutant
+  waves, Hunting Grounds hounds, mutator flamers and ritualists, the Torment
+  and mutator daemonhosts.
+- Each enemy now has its own switch. Unticked enemies (all of them by
+  default) keep their group's style, so the horde stays one style unless you
+  split one out. Existing custom styles are switched on automatically.
+- Ritualists count as specialists; the Prophet of Decay as a boss.
+- Enemy names come from the game's own text, so they match every language.
+
+OPTIONS
+- Rebuilt for the current DMF: tabs (Map, Enemies, Enemy Types, Allies,
+  Pickups, Mission Debrief, Performance, Controls, Advanced), real colour
+  pickers, unit labels on sliders, and controls that only appear when the
+  feature above them is on.
+- Every saved setting carries over. Old colour names become exact colours;
+  anyone still on an old default marker or sensing mode moves to the new
+  default, deliberate choices stay.
+- Per-group marker size for monsters, specialists, elites and horde.
+- Stimm colours split into "By Type / One Colour" plus a colour.
+- All option names and descriptions rewritten in plain language; Chinese
+  updated to match.
+
+FIXES
+- Expeditions: the live map no longer rebuilds its whole wall layer every
+  second (the repeating one-to-two-second freeze), the floor no longer
+  flickers between treatments as the map grows, and newly scanned areas
+  appear without walking off and back.
+- Mission start: floor plans load in small slices instead of one hitch.
+- The minimap while dead no longer centres on a wandering camera.
+- Teammate status updates now honour Teammate Status Rate on the minimap.
+- Slider units, map labels and route alerts are translated.
+- Gate and objective alerts read "ROUTE OPEN", "NEW OBJECTIVE", "EXTRACTION
+  OPEN" and so on.
+- Messages appear once as a notification instead of twice.
+- Mission Debrief: Hive Scum and Cryptic class labels; plainer header,
+  layer names and buttons (DELETE, PIN).
+- The automatic diagnostics file is written 45 s into a mission (after you
+  have spawned), not 12 s.
+
+KNOWN LIMITS
+- Spillway has no baked floor plan yet; it runs markers-only.
+- Verified offline under LuaJIT 2.1 against the 1.13.4 game scripts and the
+  installed DMF's own options validator, with every frame in these notes
+  rendered from the real code. Please report anything odd with the
+  diagnostics file attached.

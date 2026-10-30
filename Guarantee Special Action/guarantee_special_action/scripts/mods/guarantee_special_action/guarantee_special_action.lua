@@ -1,4 +1,4 @@
--- Guarantee Special Action by KamiUnitY. Ver. 1.1.12
+-- Guarantee Special Action by KamiUnitY. Ver. 1.2.0
 
 local mod = get_mod("guarantee_special_action")
 local modding_tools = get_mod("modding_tools")
@@ -12,6 +12,20 @@ local Ammo = require("scripts/utilities/ammo")
 local PROMISE_ACTION_MAP = {
     weapon_extra_pressed  = "action_special",
     weapon_reload_pressed = "action_reload",
+}
+
+local PRESSED_BUTTON_MAP = {
+    weapon_extra_pressed  = "action_special",
+    weapon_reload_pressed = "action_reload",
+    action_one_pressed    = "action_one",
+    action_two_pressed    = "action_two",
+}
+
+local HOLD_BUTTON_MAP = {
+    weapon_extra_hold  = "action_special",
+    weapon_reload_hold = "action_reload",
+    action_one_hold    = "action_one",
+    action_two_hold    = "action_two",
 }
 
 local ALLOWED_CHARACTER_STATE = {
@@ -34,6 +48,7 @@ local ALLOWED_SLOT = {
 local DEFAULT_INTERVAL_DO_PROMISE = 0.05
 
 local DEFAULT_PROMISE_BUFFER = 1.0
+local PARRY_WORKAROUND_DELAY = 0.3
 
 local WEAPONS = mod:io_dofile("guarantee_special_action/scripts/mods/guarantee_special_action/guarantee_special_action_weapons")
 
@@ -46,9 +61,11 @@ mod.promise_exist = false
 mod.is_toggle_special = false
 mod.is_parry_special = false
 
+mod.parry_sprint_workaround = false
 mod.special_requires_ammo = false
 mod.special_needs_charges = nil
 mod.ignore_active_special = false
+mod.ignore_chain_special = false
 
 mod.special_releases_action_one = false
 mod.special_releases_action_two = false
@@ -68,6 +85,9 @@ mod.promises = {
 local is_in_hub = false
 
 local character_state = ""
+local last_sprint = 0
+local last_pressed_button = nil
+local held_buttons = {}
 
 local current_action = ""
 local previous_action = ""
@@ -138,6 +158,18 @@ end
 
 local elapsed = function(time)
     return time_now() - time
+end
+
+local weapon_releases_action = function(priority, action)
+    if priority == "action_special" then
+        return action == "action_one" and mod.special_releases_action_one
+            or action == "action_two" and mod.special_releases_action_two
+    elseif priority == "action_reload" then
+        return action == "action_one" and mod.reload_releases_action_one
+            or action == "action_two" and mod.reload_releases_action_two
+    end
+
+    return false
 end
 
 --------------------------
@@ -317,36 +349,38 @@ local function _on_slot_wielded(self)
     local inventory_component = self._inventory_component
     local wielded_slot = inventory_component.wielded_slot
 
-    if wielded_slot ~= current_slot then
-        current_slot = wielded_slot
-        local slot_weapon = self._weapons[current_slot]
-        weapon_template = slot_weapon and slot_weapon.weapon_template
-        local _weapon_data = weapon_template and WEAPONS[weapon_template.name] or {}
+    current_slot = wielded_slot
+    last_pressed_button = nil
+    held_buttons = {}
+    local slot_weapon = self._weapons[current_slot]
+    weapon_template = slot_weapon and slot_weapon.weapon_template
+    local _weapon_data = weapon_template and WEAPONS[weapon_template.name] or {}
 
-        clearAllPromises("on_slot_wielded")
+    clearAllPromises("on_slot_wielded")
 
-        mod.ignore_active_special = _weapon_data.ignore_active_special or false
-        mod.special_needs_charges = _weapon_data.special_needs_charges or nil
-        mod.special_requires_ammo = _weapon_data.special_requires_ammo or false
-        mod.is_parry_special = _weapon_data.special_parry or false
-        mod.pressing_buffer = _weapon_data.pressing_buffer or nil
-        mod.promise_buffer = _weapon_data.promise_buffer or DEFAULT_PROMISE_BUFFER
-        mod.interval_do_promise = _weapon_data.interval_do_promise or DEFAULT_INTERVAL_DO_PROMISE
-        mod.special_releases_action_one = _weapon_data.special_releases_action_one or false
-        mod.special_releases_action_two = _weapon_data.special_releases_action_two or false
-        mod.reload_releases_action_one = _weapon_data.reload_releases_action_one or false
-        mod.reload_releases_action_two = _weapon_data.reload_releases_action_two or false
+    mod.ignore_active_special = _weapon_data.ignore_active_special or false
+    mod.ignore_chain_special = _weapon_data.ignore_chain_special or false
+    mod.special_needs_charges = _weapon_data.special_needs_charges or nil
+    mod.special_requires_ammo = _weapon_data.special_requires_ammo or false
+    mod.is_parry_special = _weapon_data.special_parry or false
+    mod.parry_sprint_workaround = _weapon_data.parry_sprint_workaround or false
+    mod.pressing_buffer = _weapon_data.pressing_buffer or nil
+    mod.promise_buffer = _weapon_data.promise_buffer or DEFAULT_PROMISE_BUFFER
+    mod.interval_do_promise = _weapon_data.interval_do_promise or DEFAULT_INTERVAL_DO_PROMISE
+    mod.special_releases_action_one = _weapon_data.special_releases_action_one or false
+    mod.special_releases_action_two = _weapon_data.special_releases_action_two or false
+    mod.reload_releases_action_one = _weapon_data.reload_releases_action_one or false
+    mod.reload_releases_action_two = _weapon_data.reload_releases_action_two or false
 
-        action_states["action_reload"].allowed_set_promise = _weapon_data.action_reload or false
-        action_states["action_special"].allowed_set_promise = _weapon_data.action_special or false
+    action_states["action_reload"].allowed_set_promise = _weapon_data.action_reload or false
+    action_states["action_special"].allowed_set_promise = _weapon_data.action_special or false
 
-        mod.is_toggle_special = false
-        if weapon_template then
-            for _, action in pairs(weapon_template.actions or {}) do
-                if string.find(action.kind, "toggle_special") then
-                    mod.is_toggle_special = true
-                    break
-                end
+    mod.is_toggle_special = false
+    if weapon_template then
+        for _, action in pairs(weapon_template.actions or {}) do
+            if string.find(action.kind, "toggle_special") then
+                mod.is_toggle_special = true
+                break
             end
         end
     end
@@ -391,8 +425,8 @@ local function _on_action_change(self)
             local allowed_chain_actions = action_settings.allowed_chain_actions
             allowed_chain_special = allowed_chain_actions and (
                 has_key_containing(allowed_chain_actions, "special_action") or
-                has_key_containing(allowed_chain_actions, "bash") or
-                has_key_containing(allowed_chain_actions, "stab")
+                allowed_chain_actions["bash"] or
+                allowed_chain_actions["stab"]
             )
 
             if string.find(current_action, "action_melee_start") then
@@ -450,7 +484,14 @@ end)
 -- UPDATE CHARACTER STATE VARIABLE AND CLEAR PROMISE ON UNALLOWED CHARACTER STATE
 
 local _on_character_state_change = function(self)
-    character_state = self._state_current.name
+    local new_character_state = self._state_current.name
+
+    if character_state == "sprinting" then
+        last_sprint = time_now()
+    end
+
+    character_state = new_character_state
+
     if not ALLOWED_CHARACTER_STATE[character_state] then
         clearAllPromises("UNALLOWED CHARACTER STATE")
     end
@@ -502,6 +543,17 @@ end)
 local _input_hook = function(func, self, action_name)
     local out = func(self, action_name)
     local pressed = (out == true) or (type(out) == "number" and out > 0)
+    local action_pressed_button = PRESSED_BUTTON_MAP[action_name]
+    local action_hold_button = HOLD_BUTTON_MAP[action_name]
+
+    if action_pressed_button and pressed then
+        held_buttons[action_pressed_button] = true
+        last_pressed_button = action_pressed_button
+    end
+
+    if action_hold_button and not pressed then
+        held_buttons[action_hold_button] = false
+    end
 
     if is_in_hub then
         return out
@@ -522,8 +574,15 @@ local _input_hook = function(func, self, action_name)
                 end
             end
         end
-        if promise_action == "action_special" and not allowed_chain_special then
-            return false
+        if promise_action == "action_special" and mod.promises.action_special then
+            if not allowed_chain_special and not mod.ignore_chain_special then
+                return false
+            end
+            if mod.parry_sprint_workaround then
+                if elapsed(last_sprint) < PARRY_WORKAROUND_DELAY then
+                    return false
+                end
+            end
         end
         return out or isPromised(promise_action)
     end
@@ -542,7 +601,24 @@ local _input_hook = function(func, self, action_name)
 
     -- Some weapons wont get activated with weapon_extra_pressed
     if action_name == "weapon_extra_hold" then
+        if held_buttons[last_pressed_button]
+            and weapon_releases_action("action_special", last_pressed_button)
+        then
+            return false
+        end
         if mod.promises.action_special then
+            return true
+        end
+        return out
+    end
+
+    if action_name == "weapon_reload_hold" then
+        if held_buttons[last_pressed_button]
+            and weapon_releases_action("action_reload", last_pressed_button)
+        then
+            return false
+        end
+        if mod.promises.action_reload then
             return true
         end
         return out
@@ -561,37 +637,35 @@ local _input_hook = function(func, self, action_name)
                 end
             end
         end
-        if mod.promises.action_special then
-            if character_state ~= "sprinting" then
-                if action_name == "action_two_hold" then
-                    return true
-                end
-            end
-        end
     end
 
     -- Auto release weapon holding action on promise_exist
     if mod.promise_exist then
-        if doing_push or (doing_melee_start and allowed_chain_special) then
+        if doing_push or (doing_melee_start and allowed_chain_special and not mod.ignore_chain_special) then
             return out
         end
 
         if action_name == "action_one_pressed" or action_name == "action_one_hold" then
-            if mod.special_releases_action_one and mod.promises.action_special then
+            if mod.promises.action_special and weapon_releases_action("action_special", "action_one")
+                or mod.promises.action_reload and weapon_releases_action("action_reload", "action_one")
+            then
                 return false
             end
-            if mod.reload_releases_action_one and mod.promises.action_reload then
+        end
+        if action_name == "action_two_pressed" or action_name == "action_two_hold" then
+            if mod.promises.action_special and weapon_releases_action("action_special", "action_two")
+                or mod.promises.action_reload and weapon_releases_action("action_reload", "action_two")
+            then
                 return false
             end
         end
 
-        if action_name == "action_two_pressed" or action_name == "action_two_hold" then
-            if mod.special_releases_action_two and mod.promises.action_special then
-                return false
-            end
-            if mod.reload_releases_action_two and mod.promises.action_reload then
-                return false
-            end
+    elseif held_buttons[last_pressed_button] then
+        if action_name == "action_one_hold" and weapon_releases_action(last_pressed_button, "action_one") then
+            return false
+        end
+        if action_name == "action_two_hold" and weapon_releases_action(last_pressed_button, "action_two") then
+            return false
         end
     end
 

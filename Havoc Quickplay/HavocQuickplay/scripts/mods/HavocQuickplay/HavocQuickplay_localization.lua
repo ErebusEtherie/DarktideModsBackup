@@ -217,6 +217,12 @@ return {
 		["zh-cn"] = "正在加入浩劫队伍",
 		["zh-tw"] = "正在加入浩劫隊伍",
 	},
+	hq_tally = {
+		en = "Declined: %d | Accepted: %d",
+		ko = "거절: %d | 수락: %d",
+		["zh-cn"] = "拒绝：%d | 接受：%d",
+		["zh-tw"] = "拒絕：%d | 接受：%d",
+	},
 	hq_notify_cancelled = {
 		en = "Havoc queue cancelled",
 		ko = "하복 대기열이 취소됨",

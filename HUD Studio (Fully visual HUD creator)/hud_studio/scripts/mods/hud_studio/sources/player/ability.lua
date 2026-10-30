@@ -73,15 +73,24 @@ local function icon_to_descriptor(icon, icon_mask, icon_ramp, state, state_descr
 
 	if icon and not is_material_path(icon) then
 
-		local descriptor = state[state_descriptor_key]
+		local by_mask = state[state_descriptor_key]
+		if not by_mask then
+			by_mask = {}
+			state[state_descriptor_key] = by_mask
+		end
+		local by_ramp = by_mask[icon_mask or "default"]
+		if not by_ramp then
+			by_ramp = {}
+			by_mask[icon_mask or "default"] = by_ramp
+		end
+		local descriptor = by_ramp[icon_ramp or "default"]
 		if not descriptor then
 			descriptor = { material = ICON_MATERIAL, values = {} }
-			state[state_descriptor_key] = descriptor
+			descriptor.values[ICON_MASK_SLOT] = icon_mask
+			descriptor.values[ICON_RAMP_SLOT] = icon_ramp
+			by_ramp[icon_ramp or "default"] = descriptor
 		end
 		descriptor.values[ICON_TEXTURE_SLOT] = icon
-
-		descriptor.values[ICON_MASK_SLOT] = icon_mask
-		descriptor.values[ICON_RAMP_SLOT] = icon_ramp
 
 		descriptor.values[ICON_PROGRESS_SLOT] = progress or 1
 		return descriptor
@@ -126,39 +135,74 @@ local name_by_loc_id = {}
 local Field = {
 	fields = {
 		ability = {
-			id = DataTypes.field("string", "raw ability key, e.g. veteran_combat_ability_stealth"),
-			group = DataTypes.field("string", "raw ability group key; same for a talent's base and improved variants"),
-			icon = DataTypes.field("material", "composite material for ability icon"),
-			icon_hexagon = DataTypes.field("material", "composite material for ability icon (with a consistent shape)"),
-			icon_gray_til_charge = DataTypes.field(
-				"material",
-				"composite material for ability icon, remaining gray until a charge is ready"
-			),
-			icon_hexagon_gray_til_charge = DataTypes.field(
-				"material",
-				"composite material for ability icon (with a consistent shape), remaining gray until a charge is ready"
-			),
-			icon_frame = DataTypes.field(
-				"material",
-				"the ability frame drawn around the ability icon (adapts to skitarii)"
-			),
-			icon_frame_hexagon = DataTypes.field(
-				"material",
-				"the ability frame drawn around the ability icon (hexagon only)"
-			),
-			icon_frame_glow = DataTypes.field("material", "the glow drawn over the ability frame (adapts to skitarii)"),
-			icon_frame_glow_hexagon = DataTypes.field(
-				"material",
-				"the glow drawn over the ability frame (hexagon only)"
-			),
-			is_ready = DataTypes.field("boolean", "ability is ready?"),
-			name = DataTypes.field("string", "localized name of ability, e.g. Shroudfield"),
-			name_simple = DataTypes.field("string", "short label for the ability, e.g. Stealth"),
-			progress_percent_to_next_charge = DataTypes.field("%", "% progress to next ability charge being ready"),
-			progress_percent_to_max_charges = DataTypes.field("%", "% progress to all ability charges being ready"),
-			cooldown_seconds_to_next_charge = DataTypes.field("number", "seconds until next ability charge"),
-			charges = DataTypes.field("integer", "number of currently ready ability charges"),
-			max_charges = DataTypes.field("integer", "number of maximum ability charges"),
+			id = DataTypes.id("ability", {
+				short = "Internal Ability ID, e.g. veteran_combat_ability_stealth",
+			}),
+			group = DataTypes.id("ability_group", {
+				short = "Internal Ability Group ID; same for a talent's base and improved variants",
+			}),
+			icon = DataTypes.material({
+				short = "Dynamic Ability icon face; vanilla appearance",
+			}),
+			icon_gray_til_charge = DataTypes.material({
+				short = "Dynamic Ability icon face; stays gray until a charge is ready",
+			}),
+			icon_hexagon = DataTypes.material({
+				short = "Dynamic Ability icon face; forces hexagon shape",
+			}),
+			icon_hexagon_gray_til_charge = DataTypes.material({
+				short = "Dynamic Ability icon face; forces hexagon shape; stays gray until a charge is ready",
+			}),
+			icon_frame = DataTypes.material({
+				short = "Static Ability icon frame; vanilla appearance",
+			}),
+			icon_frame_hexagon = DataTypes.material({
+				short = "Static Ability icon frame; forces hexagon shape",
+			}),
+			icon_frame_glow = DataTypes.material({
+				short = "Dynamic Ability icon glow; vanilla appearance",
+			}),
+			icon_frame_glow_hexagon = DataTypes.material({
+				short = "Dynamic Ability icon glow; forces hexagon shape",
+			}),
+			is_ready = DataTypes.boolean({
+				short = "At least 1 Ability charge ready?",
+			}),
+			name = DataTypes.string({
+				short = "Natively localized name of Ability, e.g. Shroudfield",
+			}),
+			name_simple = DataTypes.string({
+				short = "HUD Studio short-label for Ability, e.g. Shroudfield -> *Stealth*",
+			}),
+			progress_percent_to_next_charge = DataTypes.percent({
+				short = "Progress % to next Ability charge",
+			}),
+			cooldown_seconds_to_next_charge = DataTypes.number({
+				short = "Seconds remaining until next Ability charge",
+			}),
+			progress_percent_to_max_charges = DataTypes.percent({
+				short = "Progress % to all Ability charges",
+			}),
+			is_active = DataTypes.boolean({
+				short = "Ability is running/active?",
+				long = "Applies to abilities that hold back the cooldown (e.g. Rampage) or ones that apply a temporary stance buff (e.g. Executioner's Stance)",
+			}),
+			active_progress_percent = DataTypes.percent({
+				short = "Percentage remaining of Ability `is_active` duration",
+				long = "Applies to abilities that hold back the cooldown (e.g. Rampage) or ones that apply a temporary stance buff (e.g. Executioner's Stance)",
+				local_only = true,
+			}),
+			active_seconds = DataTypes.number({
+				short = "Seconds remaining of Ability `is_active` duration",
+				long = "Applies to abilities that hold back the cooldown (e.g. Rampage) or ones that apply a temporary stance buff (e.g. Executioner's Stance)",
+				local_only = true,
+			}),
+			charges = DataTypes.integer({
+				short = "Number of current Ability charges",
+			}),
+			max_charges = DataTypes.integer({
+				short = "Number of max Ability charges",
+			}),
 		},
 	},
 	sections = {
@@ -185,6 +229,9 @@ local Field = {
 		["ability.progress_percent_to_next_charge"] = { section = "status" },
 		["ability.progress_percent_to_max_charges"] = { section = "status" },
 		["ability.cooldown_seconds_to_next_charge"] = { section = "status" },
+		["ability.is_active"] = { section = "status" },
+		["ability.active_progress_percent"] = { section = "status" },
+		["ability.active_seconds"] = { section = "status" },
 		["ability.id"] = { section = "id" },
 		["ability.group"] = { section = "id" },
 	},
@@ -195,23 +242,19 @@ local Field = {
 
 		local template_icon = ability.icon
 
-		ability.icon_hexagon = icon_to_descriptor(
-			template_icon,
-			nil,
-			ability.icon_ramp,
-			values,
-			"icon_hexagon_descriptor",
-			ability.progress_percent_to_next_charge and ability.progress_percent_to_next_charge / 100
-		)
+		local fill = ability.progress_percent_to_next_charge / 100
 
-		ability.icon = icon_to_descriptor(
-			template_icon,
-			ability.icon_mask,
-			ability.icon_ramp,
-			values,
-			"icon_descriptor",
-			ability.progress_percent_to_next_charge and ability.progress_percent_to_next_charge / 100
-		)
+		local gray_fill = fill >= 1 and 1 or 0
+		if ability.is_active and fill == 0 and ability.active_progress_percent > 0 then
+			fill = ability.active_progress_percent / 100
+			gray_fill = fill
+		end
+
+		ability.icon_hexagon =
+			icon_to_descriptor(template_icon, nil, ability.icon_ramp, values, "icon_hexagon_descriptor", fill)
+
+		ability.icon =
+			icon_to_descriptor(template_icon, ability.icon_mask, ability.icon_ramp, values, "icon_descriptor", fill)
 
 		ability.icon_gray_til_charge = icon_to_descriptor(
 			template_icon,
@@ -219,7 +262,7 @@ local Field = {
 			ability.icon_ramp,
 			values,
 			"icon_gray_til_charge_descriptor",
-			ability.progress_percent_to_next_charge >= 100 and 1 or 0
+			gray_fill
 		)
 
 		ability.icon_hexagon_gray_til_charge = icon_to_descriptor(
@@ -228,7 +271,7 @@ local Field = {
 			ability.icon_ramp,
 			values,
 			"icon_hexagon_gray_til_charge_descriptor",
-			ability.progress_percent_to_next_charge >= 100 and 1 or 0
+			gray_fill
 		)
 
 		if ability.id then
@@ -237,7 +280,8 @@ local Field = {
 			ability.icon_frame_glow = glow_descriptor(values, ability.icon_frame_glow, ability.icon_frame_glow_spin)
 			ability.icon_frame_glow_hexagon = glow_descriptor(values, nil, nil)
 		else
-			ability.icon_frame, ability.icon_frame_glow, ability.icon_frame_hexagon = nil, nil, nil
+			ability.icon_frame, ability.icon_frame_glow = nil, nil
+			ability.icon_frame_hexagon, ability.icon_frame_glow_hexagon = nil, nil
 		end
 
 		local name_loc = ability.name_loc

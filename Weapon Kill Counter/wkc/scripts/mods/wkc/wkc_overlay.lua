@@ -53,8 +53,8 @@ local function template_for_item(item)
 		local cached = _template_cache[key]
 		if cached ~= nil then return cached or nil end
 	end
-	local ok, template = pcall(WeaponTemplate.weapon_template_from_item, item)
-	local name = (ok and template and template.name) or nil
+	local template = WeaponTemplate.weapon_template_from_item(item)
+	local name = (template and template.name) or nil
 	if key then _template_cache[key] = name or false end
 	return name
 end
@@ -434,8 +434,8 @@ local function element_widget(element)
 	local widget = by_name[DETAIL_WIDGET]
 	if widget then return widget end
 
-	local ok, created = pcall(element._create_widget, element, DETAIL_WIDGET, detail_definition())
-	if not ok or not created then return nil end
+	local created = element:_create_widget(DETAIL_WIDGET, detail_definition())
+	if not created then return nil end
 
 	widgets[#widgets + 1] = created
 	created.visible = false

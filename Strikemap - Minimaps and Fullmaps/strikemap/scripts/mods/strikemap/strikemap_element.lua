@@ -6,6 +6,10 @@ require("scripts/ui/hud/elements/hud_element_base")
 
 local mod = get_mod("strikemap")
 
+local Shared = mod._strikemap_shared or mod:io_dofile("strikemap/scripts/mods/strikemap/strikemap_shared")
+
+mod._strikemap_shared = Shared
+
 local SCREEN_W = UIWorkspaceSettings.screen.size[1]
 local SCREEN_H = UIWorkspaceSettings.screen.size[2]
 
@@ -28,12 +32,28 @@ local MARGIN_X = 28
 local MARGIN_TOP = 140
 local MARGIN_BOTTOM = 170
 
+-- Clamp the rendered panel, leaving saved offsets intact so returning to a
+-- wider display restores the preferred position. Reserve room for the bezel.
+local function clamp_panel(left, top, size, width, height)
+	local pad = 16
+	size = math.max(1, math.min(size, width - pad * 2, height - pad * 2))
+	return math.max(pad, math.min(left, width - size - pad)),
+		math.max(pad, math.min(top, height - size - pad)), size
+end
+
+mod.__test_clamp_panel = clamp_panel
+
 local BASE_LAYER = 120
 local ICON_LAYER = 150
+-- Icon layers by importance: threats always paint above pickups.
+local PICKUP_ICON_LAYER = ICON_LAYER + 3
+local ENEMY_ICON_LAYER = ICON_LAYER + 6
 local MAX_TRIS_PER_FRAME = 1400
 local SKIN_POOL = 24
-local ICON_POOL = 160
-local TEXT_POOL = 80
+-- Icons are queued in priority order (objectives, threats, stations, then
+-- loose pickups), so a room full of loot can only ever starve other loot.
+local ICON_POOL = 256
+local TEXT_POOL = 110
 
 -- Full-map (overview) projection tuning.
 local FM_MARGIN = 84
@@ -43,7 +63,7 @@ local FM_HEIGHT = 0.55     -- screen rise per metre of elevation (x fit)
 
 -- Pitch presets, cycled with the strikemap key while the full map is open.
 local FM_PITCH_PRESETS = {
-	{ tilt = 1.0, lift = 0.06, label = "TOP-DOWN" },
+	{ tilt = 1.0, lift = 0, label = "FLAT" },
 	{ tilt = FM_TILT, lift = FM_HEIGHT, label = "TACTICAL" },
 	{ tilt = 0.38, lift = 0.85, label = "LOW ORBIT" },
 }
@@ -143,160 +163,30 @@ local MAT = {
 	ring = "content/ui/materials/base/ui_portrait_frame_base",
 }
 
-local COLOR_NAMES = {
-	"red",
-	"crimson",
-	"scarlet",
-	"vermilion",
-	"coral",
-	"salmon",
-	"orange",
-	"tangerine",
-	"amber",
-	"gold",
-	"yellow",
-	"lemon",
-	"chartreuse",
-	"lime",
-	"green",
-	"emerald",
-	"jade",
-	"mint",
-	"teal",
-	"turquoise",
-	"cyan",
-	"aqua",
-	"sky",
-	"azure",
-	"blue",
-	"cobalt",
-	"indigo",
-	"violet",
-	"purple",
-	"plum",
-	"magenta",
-	"pink",
-	"hot_pink",
-	"rose",
-	"lavender",
-	"white",
-	"ivory",
-	"silver",
-	"steel",
-}
-
--- Named palette for the colour dropdowns (r, g, b).
-local PALETTE = {
-	red = { 255, 92, 74 },
-	crimson = { 220, 38, 70 },
-	scarlet = { 255, 68, 58 },
-	vermilion = { 255, 86, 40 },
-	coral = { 255, 116, 92 },
-	salmon = { 255, 142, 124 },
-	orange = { 255, 150, 60 },
-	tangerine = { 255, 174, 68 },
-	amber = { 255, 190, 70 },
-	gold = { 240, 200, 110 },
-	yellow = { 255, 232, 96 },
-	lemon = { 246, 244, 118 },
-	chartreuse = { 190, 236, 82 },
-	lime = { 142, 230, 86 },
-	green = { 96, 220, 130 },
-	emerald = { 72, 216, 154 },
-	jade = { 84, 205, 170 },
-	mint = { 126, 236, 194 },
-	teal = { 72, 202, 202 },
-	turquoise = { 72, 224, 220 },
-	cyan = { 110, 214, 235 },
-	aqua = { 102, 235, 255 },
-	sky = { 120, 200, 255 },
-	azure = { 92, 174, 255 },
-	blue = { 116, 164, 255 },
-	cobalt = { 80, 122, 245 },
-	indigo = { 126, 112, 235 },
-	violet = { 168, 116, 240 },
-	purple = { 190, 126, 235 },
-	plum = { 205, 116, 210 },
-	magenta = { 238, 94, 220 },
-	pink = { 255, 126, 194 },
-	hot_pink = { 255, 92, 174 },
-	rose = { 255, 112, 150 },
-	lavender = { 210, 178, 255 },
-	white = { 236, 236, 236 },
-	ivory = { 246, 238, 198 },
-	silver = { 192, 205, 218 },
-	steel = { 148, 168, 190 },
-}
-
-local ENEMY_TYPE_DEFAULTS = {
-	chaos_poxwalker = { color = "red", icon = "dot" },
-	chaos_newly_infected = { color = "red", icon = "dot" },
-	chaos_lesser_mutated_poxwalker = { color = "red", icon = "dot" },
-	chaos_mutated_poxwalker = { color = "red", icon = "dot" },
-	chaos_armored_infected = { color = "red", icon = "dot" },
-	renegade_melee = { color = "red", icon = "dot" },
-	renegade_assault = { color = "red", icon = "dot" },
-	renegade_rifleman = { color = "red", icon = "dot" },
-	cultist_melee = { color = "red", icon = "dot" },
-	cultist_assault = { color = "red", icon = "dot" },
-	cultist_rifleman = { color = "red", icon = "dot" },
-	renegade_executor = { color = "orange", icon = "enemy" },
-	chaos_ogryn_executor = { color = "orange", icon = "enemy" },
-	chaos_ogryn_bulwark = { color = "orange", icon = "enemy" },
-	chaos_ogryn_gunner = { color = "orange", icon = "enemy" },
-	renegade_berzerker = { color = "orange", icon = "enemy" },
-	cultist_berzerker = { color = "orange", icon = "enemy" },
-	renegade_gunner = { color = "orange", icon = "enemy" },
-	cultist_gunner = { color = "orange", icon = "enemy" },
-	renegade_shocktrooper = { color = "orange", icon = "enemy" },
-	cultist_shocktrooper = { color = "orange", icon = "enemy" },
-	renegade_plasma_gunner = { color = "orange", icon = "enemy" },
-	renegade_flamer = { color = "yellow", icon = "enemy_priority" },
-	cultist_flamer = { color = "yellow", icon = "enemy_priority" },
-	renegade_netgunner = { color = "yellow", icon = "enemy_priority" },
-	renegade_grenadier = { color = "yellow", icon = "enemy_priority" },
-	cultist_grenadier = { color = "yellow", icon = "enemy_priority" },
-	renegade_sniper = { color = "yellow", icon = "enemy_priority" },
-	cultist_mutant = { color = "yellow", icon = "enemy_priority" },
-	chaos_hound = { color = "yellow", icon = "enemy_priority" },
-	chaos_armored_hound = { color = "yellow", icon = "enemy_priority" },
-	chaos_ogryn_houndmaster = { color = "yellow", icon = "enemy_priority" },
-	chaos_poxwalker_bomber = { color = "yellow", icon = "enemy_priority" },
-	renegade_radio_operator = { color = "yellow", icon = "enemy_priority" },
-	cultist_ritualist = { color = "yellow", icon = "enemy_priority" },
-	chaos_plague_ogryn = { color = "red", icon = "enemy_priority" },
-	chaos_spawn = { color = "red", icon = "enemy_priority" },
-	chaos_beast_of_nurgle = { color = "red", icon = "enemy_priority" },
-	chaos_daemonhost = { color = "red", icon = "enemy_priority" },
-	renegade_captain = { color = "red", icon = "enemy_priority" },
-	cultist_captain = { color = "red", icon = "enemy_priority" },
-	renegade_twin_captain = { color = "red", icon = "enemy_priority" },
-	cultist_twin_captain = { color = "red", icon = "enemy_priority" },
-}
+-- Named palette (r, g, b), shared with the options menu.
+local PALETTE = Shared.PALETTE
 
 local function palette_rgb(name, fallback)
 	return PALETTE[name] or PALETTE[fallback] or PALETTE.white
 end
 
-local function auto_enemy_color_name(enemy_type, fallback)
-	return fallback
-end
-
+-- `symbol` is the vector glyph (default); `material` the game icon used when
+-- Pickups -> Marker Style is set to Game Icons.
 local PING_KIND_VISUALS = {
-	ammo = { material = MAT.ammo, color = "amber", size = 16 },
-	grenade = { material = MAT.grenade, color = "orange", size = 16 },
-	ammo_crate = { material = MAT.ammo_crate, color = "amber", size = 20 },
-	med_crate = { material = MAT.med_crate, color = "green", size = 20 },
-	medicae = { material = MAT.medicae, color = "green", size = 20 },
-	book = { style = "diamond", color = "violet", size = 17 },
-	material = { style = "dot", color = "steel", size = 12 },
-	luggable = { style = "square", color = "cyan", size = 17 },
-	pickup = { material = MAT.pickup, color = "steel", size = 16 },
-	stimm_ability = { material = MAT.stimm_ability, color = "cyan", size = 19 },
-	stimm_corruption = { material = MAT.stimm_corruption, color = "purple", size = 19 },
-	stimm_power = { material = MAT.stimm_power, color = "red", size = 19 },
-	stimm_speed = { material = MAT.stimm_speed, color = "blue", size = 19 },
-	stimm_broker = { material = MAT.stimm_ability, color = "gold", size = 19 },
+	ammo = { symbol = "ammo", material = MAT.ammo, color = "amber", size = 16 },
+	grenade = { symbol = "grenade", material = MAT.grenade, color = "orange", size = 16 },
+	ammo_crate = { symbol = "ammo_crate", material = MAT.ammo_crate, color = "amber", size = 18 },
+	med_crate = { symbol = "med_crate", material = MAT.med_crate, color = "green", size = 18 },
+	medicae = { symbol = "medicae", material = MAT.medicae, color = "green", size = 18 },
+	book = { symbol = "book", style = "diamond", color = "violet", size = 16 },
+	material = { symbol = "material", style = "dot", color = "steel", size = 12 },
+	luggable = { symbol = "square", style = "square", color = "cyan", size = 15 },
+	pickup = { symbol = "material", material = MAT.pickup, color = "steel", size = 14 },
+	stimm_ability = { symbol = "stimm", material = MAT.stimm_ability, color = "cyan", size = 17 },
+	stimm_corruption = { symbol = "stimm", material = MAT.stimm_corruption, color = "purple", size = 17 },
+	stimm_power = { symbol = "stimm", material = MAT.stimm_power, color = "red", size = 17 },
+	stimm_speed = { symbol = "stimm", material = MAT.stimm_speed, color = "blue", size = 17 },
+	stimm_broker = { symbol = "stimm", material = MAT.stimm_ability, color = "gold", size = 17 },
 }
 
 -- ---------------------------------------------------------------------------
@@ -502,11 +392,11 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Circle drawing/clipping for the round theme. The circle is treated as a
--- 16-sided tangent polygon for clipping (visually indistinguishable at panel
--- sizes; boundary triangles pay 16 half-plane passes, interior ones a cheap
+-- 32-sided tangent polygon for clipping (visually indistinguishable at panel
+-- sizes; boundary triangles pay 32 half-plane passes, interior ones a cheap
 -- radius test).
 -- ---------------------------------------------------------------------------
-local NGON = 16
+local NGON = 32
 local _ng_nx, _ng_ny = {}, {}
 
 for k = 1, NGON do
@@ -593,6 +483,173 @@ local function draw_circle_outline(gui, scale, ox, oy, r, thickness, segs, layer
 	end
 end
 
+-- A seamless annulus (quads between two circles). Segment-by-segment lines
+-- leave notches at every joint at small radii; this does not.
+local function draw_ring(gui, scale, ox, oy, r_in, r_out, segs, layer, color, from, to)
+	from = from or 0
+	to = to or math.pi * 2
+
+	local step = (to - from) / segs
+	local c0, s0 = math.cos(from), math.sin(from)
+
+	for k = 1, segs do
+		local a = from + k * step
+		local c1, s1 = math.cos(a), math.sin(a)
+
+		draw_tri(gui, scale, ox + c0 * r_in, oy + s0 * r_in, ox + c0 * r_out, oy + s0 * r_out,
+			ox + c1 * r_out, oy + s1 * r_out, layer, color)
+		draw_tri(gui, scale, ox + c0 * r_in, oy + s0 * r_in, ox + c1 * r_out, oy + s1 * r_out,
+			ox + c1 * r_in, oy + s1 * r_in, layer, color)
+		c0, s0 = c1, s1
+	end
+end
+
+-- A rounded-end bar (labels, readouts) centred on x, y.
+local function draw_pill(gui, scale, x, y, w, h, layer, color)
+	if w >= h then
+		local r = h * 0.5
+
+		draw_rect(gui, scale, x - w * 0.5 + r, y - r, w - h, h, layer, color)
+		draw_circle_fill(gui, scale, x - w * 0.5 + r, y, r, 10, layer, color)
+		draw_circle_fill(gui, scale, x + w * 0.5 - r, y, r, 10, layer, color)
+	else
+		local r = w * 0.5
+
+		draw_rect(gui, scale, x - r, y - h * 0.5 + r, w, h - w, layer, color)
+		draw_circle_fill(gui, scale, x, y - h * 0.5 + r, r, 10, layer, color)
+		draw_circle_fill(gui, scale, x, y + h * 0.5 - r, r, 10, layer, color)
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Map symbols. One vector glyph set for every marker: crisp at any size,
+-- tinted by option, and each with a dark keyline so it reads on the bright
+-- floor and the dark void alike. Shapes differ as well as colours, so the
+-- categories stay distinct for colour-blind players:
+--   horde = dot, elite = diamond, specialist = triangle, boss = cored disc.
+-- `size` is the nominal diameter in px; layers used: layer .. layer + 2.
+-- ---------------------------------------------------------------------------
+local KEY_RGB = { 7, 10, 10 }
+local KEYLINE = 1.6
+
+local function draw_symbol(gui, scale, style, x, y, size, rgb, alpha, layer)
+	local r = size * 0.5
+	local fill = Color(alpha, rgb[1], rgb[2], rgb[3])
+	local key = Color(alpha * 0.9, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3])
+	local k = KEYLINE
+
+	if style == "dot" then
+		local rr = r * 0.62
+
+		draw_circle_fill(gui, scale, x, y, rr + k, 12, layer, key)
+		draw_circle_fill(gui, scale, x, y, rr, 12, layer + 1, fill)
+	elseif style == "diamond" then
+		local rr = r * 0.92
+
+		draw_diamond(gui, scale, x, y, rr + k * 1.4, layer, key)
+		draw_diamond(gui, scale, x, y, rr, layer + 1, fill)
+	elseif style == "triangle" then
+		local h = r * 1.02
+		local w = h * 1.02
+
+		draw_tri(gui, scale, x, y - h - k * 2, x + w + k * 1.8, y + h * 0.66 + k,
+			x - w - k * 1.8, y + h * 0.66 + k, layer, key)
+		draw_tri(gui, scale, x, y - h, x + w, y + h * 0.66, x - w, y + h * 0.66, layer + 1, fill)
+	elseif style == "square" then
+		local rr = r * 0.74
+
+		draw_rect(gui, scale, x - rr - k, y - rr - k, (rr + k) * 2, (rr + k) * 2, layer, key)
+		draw_rect(gui, scale, x - rr, y - rr, rr * 2, rr * 2, layer + 1, fill)
+	elseif style == "boss" then
+		-- A heavy disc with a dark core: reads as "big target" at a glance.
+		draw_circle_fill(gui, scale, x, y, r + k, 18, layer, key)
+		draw_circle_fill(gui, scale, x, y, r, 18, layer + 1, fill)
+		draw_circle_fill(gui, scale, x, y, r * 0.38, 12, layer + 2, Color(alpha, 24, 10, 10))
+	elseif style == "ring" then
+		draw_ring(gui, scale, x, y, r * 0.5 - k * 0.5, r * 0.9 + k * 0.5, 16, layer, key)
+		draw_ring(gui, scale, x, y, r * 0.55, r * 0.85, 16, layer + 1, fill)
+	elseif style == "cross" or style == "medicae" then
+		local arm, bar = r * 0.9, r * 0.32
+
+		draw_rect(gui, scale, x - arm - k, y - bar - k, (arm + k) * 2, (bar + k) * 2, layer, key)
+		draw_rect(gui, scale, x - bar - k, y - arm - k, (bar + k) * 2, (arm + k) * 2, layer, key)
+		draw_rect(gui, scale, x - arm, y - bar, arm * 2, bar * 2, layer + 1, fill)
+		draw_rect(gui, scale, x - bar, y - arm, bar * 2, arm * 2, layer + 1, fill)
+	elseif style == "objective" then
+		-- Hollow diamond with a bright pip: distinct from every enemy shape.
+		draw_diamond(gui, scale, x, y, r + k * 1.4, layer, key)
+		draw_diamond(gui, scale, x, y, r, layer + 1, fill)
+		draw_diamond(gui, scale, x, y, r * 0.55, layer + 2, key)
+		draw_diamond(gui, scale, x, y, r * 0.24, layer + 2, fill)
+	elseif style == "ammo" then
+		-- A cartridge: body plus pointed tip.
+		local w, h = r * 0.38, r * 0.62
+
+		draw_rect(gui, scale, x - w - k, y - h * 0.4 - k, (w + k) * 2, h * 1.4 + k * 2, layer, key)
+		draw_tri(gui, scale, x, y - h * 1.25 - k * 1.6, x + w + k, y - h * 0.4, x - w - k, y - h * 0.4, layer, key)
+		draw_rect(gui, scale, x - w, y - h * 0.4, w * 2, h * 1.4, layer + 1, fill)
+		draw_tri(gui, scale, x, y - h * 1.25, x + w, y - h * 0.4, x - w, y - h * 0.4, layer + 1, fill)
+	elseif style == "grenade" then
+		local rr = r * 0.55
+
+		draw_circle_fill(gui, scale, x, y + r * 0.12, rr + k, 12, layer, key)
+		draw_rect(gui, scale, x - r * 0.18 - k, y - r * 0.72 - k, r * 0.36 + k * 2, r * 0.4 + k * 2, layer, key)
+		draw_circle_fill(gui, scale, x, y + r * 0.12, rr, 12, layer + 1, fill)
+		draw_rect(gui, scale, x - r * 0.18, y - r * 0.72, r * 0.36, r * 0.4, layer + 1, fill)
+	elseif style == "ammo_crate" or style == "med_crate" then
+		local w, h = r * 0.82, r * 0.64
+
+		draw_rect(gui, scale, x - w - k, y - h - k, (w + k) * 2, (h + k) * 2, layer, key)
+		draw_rect(gui, scale, x - w, y - h, w * 2, h * 2, layer + 1, fill)
+
+		if style == "med_crate" then
+			local arm, bar = h * 0.62, h * 0.2
+
+			draw_rect(gui, scale, x - arm, y - bar, arm * 2, bar * 2, layer + 2, key)
+			draw_rect(gui, scale, x - bar, y - arm, bar * 2, arm * 2, layer + 2, key)
+		else
+			draw_rect(gui, scale, x - w, y - h * 0.3, w * 2, h * 0.32, layer + 2, key)
+		end
+	elseif style == "stimm" then
+		-- A syringe on the diagonal.
+		local d = r * 0.62
+
+		draw_line(gui, scale, x - d, y + d, x + d * 0.7, y - d * 0.7, r * 0.5 + k * 2, layer, key)
+		draw_line(gui, scale, x + d * 0.6, y - d * 0.6, x + d * 1.15, y - d * 1.15, r * 0.14 + k * 2, layer, key)
+		draw_line(gui, scale, x - d, y + d, x + d * 0.7, y - d * 0.7, r * 0.5, layer + 1, fill)
+		draw_line(gui, scale, x + d * 0.6, y - d * 0.6, x + d * 1.15, y - d * 1.15, r * 0.14, layer + 1, fill)
+	elseif style == "book" then
+		local w, h = r * 0.66, r * 0.86
+
+		draw_rect(gui, scale, x - w - k, y - h - k, (w + k) * 2, (h + k) * 2, layer, key)
+		draw_rect(gui, scale, x - w, y - h, w * 2, h * 2, layer + 1, fill)
+		draw_rect(gui, scale, x - w, y - h, w * 0.5, h * 2, layer + 2, Color(alpha * 0.45, 0, 0, 0))
+	elseif style == "container" then
+		local rr = r * 0.66
+
+		draw_rect(gui, scale, x - rr - k, y - rr - k, (rr + k) * 2, (rr + k) * 2, layer, key)
+		draw_rect(gui, scale, x - rr, y - rr, rr * 2, rr * 2, layer + 1, fill)
+		draw_rect(gui, scale, x - rr * 0.45, y - rr * 0.45, rr * 0.9, rr * 0.9, layer + 2, key)
+	elseif style == "respawn" then
+		-- A beacon pin: a ring with a core, standing on a short stem.
+		local rr = r * 0.52
+		local cy0 = y - r * 0.22
+
+		draw_ring(gui, scale, x, cy0, rr - r * 0.2 - k, rr + k, 14, layer, key)
+		draw_rect(gui, scale, x - r * 0.12 - k, cy0 + rr - 1, r * 0.24 + k * 2, r * 0.72 + k, layer, key)
+		draw_ring(gui, scale, x, cy0, rr - r * 0.2, rr, 14, layer + 1, fill)
+		draw_rect(gui, scale, x - r * 0.12, cy0 + rr - 1, r * 0.24, r * 0.72, layer + 1, fill)
+		draw_circle_fill(gui, scale, x, cy0, r * 0.14, 8, layer + 1, fill)
+	elseif style == "material" then
+		draw_diamond(gui, scale, x, y, r * 0.42 + k, layer, key)
+		draw_diamond(gui, scale, x, y, r * 0.42, layer + 1, fill)
+	else
+		return false
+	end
+
+	return true
+end
+
 local GATE_EVENT_TTL = 4.5
 local GATE_LABEL_TTL = 2.4
 
@@ -672,7 +729,9 @@ local function draw_live_gate(gui, scale, gate, mission_time, project, layer, al
 		end
 	end
 
-	if age and age <= GATE_EVENT_TTL then
+	-- Rings and a callout for the mission's own route changes; a door a
+	-- teammate works, or one off the route, changes quietly.
+	if age and age <= GATE_EVENT_TTL and not gate.quiet then
 		local event_rgb = (gate.event == "opened" or gate.event == "unlocked") and { 82, 238, 190 } or { 242, 74, 50 }
 		local phase = age / GATE_EVENT_TTL
 		local ring_alpha = 220 * (1 - phase) * alpha_mult
@@ -685,8 +744,9 @@ local function draw_live_gate(gui, scale, gate, mission_time, project, layer, al
 		end
 
 		if age <= GATE_LABEL_TTL then
+			-- Identifiers; the caller turns them into localized HUD text.
 			local labels = {
-				opened = "ACCESS OPEN",
+				opened = "ROUTE OPEN",
 				unlocked = "ACCESS GRANTED",
 				sealed = "ROUTE SEALED",
 				locked = "ROUTE LOCKED",
@@ -720,7 +780,7 @@ local function draw_tactical_event(gui, scale, event, mission_time, project, lay
 		return nil
 	end
 
-	local label = event.label or "TACTICAL UPDATE"
+	local label = event.label or "NEW OBJECTIVE"
 	local rgb = label == "EXTRACTION OPEN" and { 242, 204, 92 }
 		or label == "ROUTE SEALED" and { 242, 74, 50 }
 		or { 82, 238, 190 }
@@ -753,6 +813,7 @@ local _setting_values = {}
 local _setting_loaded = {}
 local _setting_generation = -1
 local _settings_changed = false
+local _colour_cache = {}
 
 -- Must run at the top of every drawn frame so changes invalidate derived map
 -- caches on the same frame as the DMF event.
@@ -770,6 +831,7 @@ local function advance_setting_frame()
 		_setting_generation = generation
 		_setting_values = {}
 		_setting_loaded = {}
+		_colour_cache = {}
 	end
 end
 
@@ -798,6 +860,62 @@ local function setting(id, default)
 	end
 
 	return default
+end
+
+-- A colour option as {r, g, b}: the colour picker's {a, r, g, b}, or a
+-- palette name from older saves / older DMF builds. Cached per generation.
+local function colour_setting(id, fallback_name)
+	local cached = _colour_cache[id]
+
+	if cached then
+		return cached
+	end
+
+	local r, g, b = Shared.rgb_of(setting(id, nil))
+	local rgb = r and { r, g, b } or palette_rgb(fallback_name or Shared.COLOR_SETTINGS[id], "white")
+
+	_colour_cache[id] = rgb
+
+	return rgb
+end
+
+-- Localized HUD strings, looked up once each (formatted ones every call).
+local _hud_text = {}
+
+local function hud_text(key, ...)
+	local n = select("#", ...)
+
+	if n == 0 and _hud_text[key] then
+		return _hud_text[key]
+	end
+
+	local ok, text = pcall(mod.localize, mod, key, ...)
+
+	if not ok or type(text) ~= "string" or text == "" or text:find("^<") then
+		text = key
+	end
+
+	if n == 0 then
+		_hud_text[key] = text
+	end
+
+	return text
+end
+
+-- Event identifiers from the tracker -> HUD text keys.
+local EVENT_TEXT = {
+	["EXTRACTION OPEN"] = "hud_extraction_open",
+	["NEW OBJECTIVE"] = "hud_new_objective",
+	["ACCESS GRANTED"] = "hud_access_granted",
+	["ROUTE SEALED"] = "hud_route_sealed",
+	["ROUTE LOCKED"] = "hud_route_locked",
+	["ROUTE OPEN"] = "hud_access_open",
+}
+
+local function event_text(label)
+	local key = EVENT_TEXT[label]
+
+	return key and hud_text(key) or label
 end
 
 -- Cosmetic overlays (rear fade, lamp glow, decorative theme rings) are pure
@@ -911,13 +1029,29 @@ local function ally_status_health(unit, status)
 	end
 end
 
+-- Character states the game itself flags as "needs help" (PlayerUnitStatus).
+local NEEDS_HELP = {
+	knocked_down = true, netted = true, pounced = true, mutant_charged = true, warp_grabbed = true,
+	consumed = true, grabbed = true, ledge_hanging = true, hogtied = true,
+}
+
 local function ally_status_state(unit, status)
 	local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
 
 	if unit_data then
 		local character_state = unit_data:read_component("character_state")
+		local state_name = character_state and character_state.state_name
 
-		status.downed = character_state and character_state.state_name == "knocked_down" or false
+		status.state = NEEDS_HELP[state_name] and state_name or nil
+		status.downed = status.state ~= nil
+
+		local ok, disabled = pcall(unit_data.read_component, unit_data, "disabled_character_state")
+
+		if ok and type(disabled) == "table" and disabled.is_disabled then
+			status.state = status.state or disabled.disabling_type or "disabled"
+			status.downed = true
+			status.captor = disabled.disabling_unit
+		end
 	end
 
 	return unit_data
@@ -1001,7 +1135,7 @@ local function teammate_live_status(unit, now)
 		end
 	end
 
-	local status = { health = nil, downed = false, fx = 0, fy = 1, badges = {} }
+	local status = { health = nil, downed = false, state = nil, captor = nil, fx = 0, fy = 1, badges = {} }
 
 	pcall(ally_status_health, unit, status)
 
@@ -1019,23 +1153,46 @@ end
 
 mod.__test_teammate_live_status = teammate_live_status
 
-local function draw_ally_status(gui, scale, mx, my, status, rgb, dirx, diry, t, layer, alpha_mult, radius)
-	radius = radius or 10.5
-	draw_circle_outline(gui, scale, mx, my, radius, 1.25, 18, layer,
-		Color(225 * alpha_mult, rgb[1], rgb[2], rgb[3]))
+-- Teammate marker furniture around the class disc:
+--   slot-colour ring (solid in coherency, dashed when they have drifted
+--   out), health arc (only once they are hurt, so a healthy squad stays
+--   quiet), facing nub, and a red pulse while they need help.
+local HEALTH_RGB_HIGH, HEALTH_RGB_MID, HEALTH_RGB_LOW = { 96, 220, 130 }, { 255, 190, 70 }, { 255, 92, 74 }
+local DISTRESS_RGB = { 255, 62, 48 }
 
-	if setting("show_ally_health", true) ~= false and type(status.health) == "number" then
-		local hp = math.max(0, math.min(1, status.health))
-		local health_rgb = hp > 0.5 and { 96, 220, 130 }
-			or hp > 0.25 and { 255, 190, 70 } or { 255, 92, 74 }
-		local outer = radius + 2.7
+local function draw_ally_status(gui, scale, mx, my, status, rgb, dirx, diry, t, layer, alpha_mult, radius, dashed)
+	radius = radius or 9
 
-		draw_circle_outline(gui, scale, mx, my, outer, 2.2, 20, layer,
-			Color(135 * alpha_mult, 4, 7, 7))
-		draw_arc_outline(gui, scale, mx, my, outer, 2.2, status.downed and 1 or hp, layer + 1,
-			Color((status.downed and 170 + 75 * math.abs(math.sin((t or 0) * 5)) or 235) * alpha_mult,
-				status.downed and 255 or health_rgb[1], status.downed and 62 or health_rgb[2],
-				status.downed and 48 or health_rgb[3]))
+	local ring = Color(235 * alpha_mult, rgb[1], rgb[2], rgb[3])
+
+	if dashed then
+		local step = math.pi * 2 / 10
+
+		for k = 0, 9 do
+			draw_ring(gui, scale, mx, my, radius - 1.8, radius, 2, layer, ring, k * step, k * step + step * 0.55)
+		end
+	else
+		draw_ring(gui, scale, mx, my, radius - 1.8, radius, 20, layer, ring)
+	end
+
+	local hp = type(status.health) == "number" and math.max(0, math.min(1, status.health)) or 1
+
+	if setting("show_ally_health", true) ~= false and (status.downed or hp < 0.995) then
+		local health_rgb = hp > 0.5 and HEALTH_RGB_HIGH or hp > 0.25 and HEALTH_RGB_MID or HEALTH_RGB_LOW
+		local r_in, r_out = radius + 1.4, radius + 3.6
+		local top = -math.pi * 0.5
+
+		draw_ring(gui, scale, mx, my, r_in - 0.8, r_out + 0.8, 22, layer, Color(170 * alpha_mult, 6, 9, 9))
+
+		if status.downed then
+			local pulse = 0.65 + 0.35 * math.abs(math.sin((t or 0) * 5))
+
+			draw_ring(gui, scale, mx, my, r_in, r_out, 22, layer + 1,
+				Color(240 * pulse * alpha_mult, DISTRESS_RGB[1], DISTRESS_RGB[2], DISTRESS_RGB[3]))
+		elseif hp > 0.005 then
+			draw_ring(gui, scale, mx, my, r_in, r_out, math.max(3, math.ceil(22 * hp)), layer + 1,
+				Color(240 * alpha_mult, health_rgb[1], health_rgb[2], health_rgb[3]), top, top + hp * math.pi * 2)
+		end
 	end
 
 	if setting("show_ally_facing", true) ~= false and not status.downed and dirx and diry then
@@ -1043,28 +1200,29 @@ local function draw_ally_status(gui, scale, mx, my, status, rgb, dirx, diry, t, 
 
 		if len > 0.001 then
 			dirx, diry = dirx / len, diry / len
-			local px2, py2 = -diry, dirx
-			local tip = radius + 7
-			local base = radius + 1.5
+
+			local qx, qy = -diry, dirx
+			local base = radius + 0.6
+			local tip = radius + 5.4
 
 			draw_tri(gui, scale,
+				mx + dirx * (tip + 1.4), my + diry * (tip + 1.4),
+				mx + dirx * (base - 0.6) + qx * 4.4, my + diry * (base - 0.6) + qy * 4.4,
+				mx + dirx * (base - 0.6) - qx * 4.4, my + diry * (base - 0.6) - qy * 4.4,
+				layer + 2, Color(200 * alpha_mult, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+			draw_tri(gui, scale,
 				mx + dirx * tip, my + diry * tip,
-				mx + dirx * base + px2 * 3.2, my + diry * base + py2 * 3.2,
-				mx + dirx * base - px2 * 3.2, my + diry * base - py2 * 3.2,
-				layer + 2, Color(240 * alpha_mult, rgb[1], rgb[2], rgb[3]))
+				mx + dirx * base + qx * 3.1, my + diry * base + qy * 3.1,
+				mx + dirx * base - qx * 3.1, my + diry * base - qy * 3.1,
+				layer + 3, Color(245 * alpha_mult, rgb[1], rgb[2], rgb[3]))
 		end
 	end
 
 	if setting("show_ally_distress", true) ~= false and status.downed then
-		local base_phase = ((t or 0) * 1.25) % 1
+		local p = ((t or 0) * 0.9) % 1
 
-		for i = 0, 1 do
-			local phase = (base_phase + i * 0.5) % 1
-			local a = 220 * (1 - phase) * alpha_mult
-
-			draw_circle_outline(gui, scale, mx, my, radius + 5 + phase * 18, 2, 20, layer + 3,
-				Color(a, 255, 62, 48))
-		end
+		draw_ring(gui, scale, mx, my, radius + 4 + p * 14, radius + 5.6 + p * 14, 24, layer + 3,
+			Color(200 * (1 - p) * alpha_mult, DISTRESS_RGB[1], DISTRESS_RGB[2], DISTRESS_RGB[3]))
 	end
 end
 
@@ -1075,17 +1233,18 @@ local function draw_ally_badges(element, gui, scale, mx, my, badges, layer, alph
 
 	for i = 1, math.min(2, #badges) do
 		local badge = badges[i]
-		local bx, by = mx + 10 + (i - 1) * 9, my - 10
+		local bx, by = mx + 9 + (i - 1) * 10, my - 9
 
-		draw_circle_fill(gui, scale, bx, by, 6.5, 12, layer, Color(225 * alpha_mult, 4, 7, 7))
-
-		if badge.material then
-			element:_queue_icon(badge.material, bx, by, 13, { 240, 218, 132 }, 245 * alpha_mult, layer + 1)
+		if badge.kind == "grimoire" then
+			draw_symbol(gui, scale, "book", bx, by, 10, { 168, 116, 240 }, 245 * alpha_mult, layer)
+		elseif badge.kind == "scripture" then
+			draw_symbol(gui, scale, "book", bx, by, 10, { 240, 200, 110 }, 245 * alpha_mult, layer)
 		elseif badge.kind == "battery" then
-			draw_rect(gui, scale, bx - 3.8, by - 3, 7.6, 7, layer + 1, Color(240 * alpha_mult, 238, 176, 64))
-			draw_rect(gui, scale, bx - 1.5, by - 4.5, 3, 1.8, layer + 2, Color(240 * alpha_mult, 238, 176, 64))
+			draw_rect(gui, scale, bx - 4.2, by - 3.6, 8.4, 8.2, layer, Color(230 * alpha_mult, 7, 10, 10))
+			draw_rect(gui, scale, bx - 3, by - 2.4, 6, 5.8, layer + 1, Color(245 * alpha_mult, 238, 176, 64))
+			draw_rect(gui, scale, bx - 1.2, by - 4.6, 2.4, 1.6, layer + 1, Color(245 * alpha_mult, 238, 176, 64))
 		else
-			element:_queue_icon(MAT.objective, bx, by, 12, { 242, 204, 92 }, 245 * alpha_mult, layer + 1)
+			draw_symbol(gui, scale, "objective", bx, by, 9, { 242, 204, 92 }, 245 * alpha_mult, layer)
 		end
 	end
 end
@@ -1348,7 +1507,7 @@ local function cell_ids(map, key)
 	return indexed_ids(map.cells, map.cell_cache, key)
 end
 
-local function add_segment_to_grid(grid, cell, idx, x1, y1, x2, y2)
+local function add_segment_to_grid(grid, cell, idx, x1, y1, x2, y2, cache)
 	local gx0, gx1 = math.floor(math.min(x1, x2) / cell), math.floor(math.max(x1, x2) / cell)
 	local gy0, gy1 = math.floor(math.min(y1, y2) / cell), math.floor(math.max(y1, y2) / cell)
 
@@ -1360,6 +1519,12 @@ local function add_segment_to_grid(grid, cell, idx, x1, y1, x2, y2)
 			if not ids then
 				ids = {}
 				grid[key] = ids
+
+				-- A growing map can fill a cell the reader already cached as
+				-- empty; drop that negative entry so the new lines show up.
+				if cache and cache[key] == false then
+					cache[key] = nil
+				end
 			end
 
 			ids[#ids + 1] = idx
@@ -1371,44 +1536,95 @@ local function quantized_point_key(x, y)
 	return math.floor(x * 20 + 0.5) .. ":" .. math.floor(y * 20 + 0.5)
 end
 
--- Expeditions grow their mesh at runtime, and legacy v1 maps have no baked
--- vector layer. Build the same persistent world-space representation once per
--- geometry revision. Nothing here depends on the camera or viewport.
-local function ensure_floor_vectors(map)
-	local revision = map.revision or 0
+-- Triangles folded into the vector layer per call. The layer used to be
+-- rebuilt from scratch on every geometry revision, which on a growing
+-- Expedition map meant a second-long hitch roughly once a second.
+local VECTOR_TRIS_PER_FRAME = 1500
 
-	if (map.contour_count or 0) > 0 and (map.hatch_count or 0) > 0
-		and (map.format_version or 1) >= 3 and type(map.s) == "table" then
+-- Expeditions grow their mesh at runtime, and legacy v1 maps have no baked
+-- vector layer. Both get the same persistent world-space representation,
+-- built incrementally: each call folds in the next slice of triangles, and a
+-- wall edge that a later triangle closes is marked dead instead of forcing a
+-- rebuild. Nothing here depends on the camera or viewport.
+local function ensure_floor_vectors(map)
+	if not map._fv and type(map.s) == "table" and (map.contour_count or 0) > 0
+		and ((map.format_version or 1) >= 4 or (map.hatch_count or 0) > 0 and (map.format_version or 1) >= 3) then
 		return
 	end
 
-	if map._floor_vector_revision == revision and (map.contour_count or 0) > 0 then
+	local fv = map._fv
+
+	if not fv then
+		fv = { processed = 0, buckets = {} }
+		map._fv = fv
+		map.c, map.contour_count, map.contour_cells, map.contour_cell_cache = {}, 0, {}, {}
+		map.s, map.stair_count, map.stair_cells, map.stair_cell_cache = {}, 0, {}, {}
+		map.h, map.hatch_count, map.hatch_cells, map.hatch_cell_cache = {}, 0, {}, {}
+		map.contour_dead = {}
+	end
+
+	local tri_count = map.tri_count or 0
+
+	if fv.processed >= tri_count then
 		return
 	end
 
 	local tris = map.t
-	local tri_count = map.tri_count or 0
-	local edge_buckets = {}
-	local edge_order = {}
-	local stairs = {}
-	local hatches = {}
 	local cell = map.grid_cell or 16
 	local spacing = map.hatch_spacing or 2
+	local buckets = fv.buckets
+	local c, s, h = map.c, map.s, map.h
+	local dead = map.contour_dead
 
+	local function add_contour(ax, ay, bx, by, z)
+		local n = map.contour_count + 1
+		local o = (n - 1) * 5
+
+		c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5] = ax, ay, bx, by, z
+		map.contour_count = n
+		add_segment_to_grid(map.contour_cells, cell, n, ax, ay, bx, by, map.contour_cell_cache)
+
+		return n
+	end
+
+	local function add_stair(ax, ay, bx, by, z1, z2)
+		local n = map.stair_count + 1
+		local o = (n - 1) * 6
+
+		s[o + 1], s[o + 2], s[o + 3], s[o + 4], s[o + 5], s[o + 6] = ax, ay, bx, by, z1, z2
+		map.stair_count = n
+		add_segment_to_grid(map.stair_cells, cell, n, ax, ay, bx, by, map.stair_cell_cache)
+	end
+
+	local function add_hatch(ax, ay, bx, by, z)
+		local n = map.hatch_count + 1
+		local o = (n - 1) * 5
+
+		h[o + 1], h[o + 2], h[o + 3], h[o + 4], h[o + 5] = ax, ay, bx, by, z
+		map.hatch_count = n
+		add_segment_to_grid(map.hatch_cells, cell, n, ax, ay, bx, by, map.hatch_cell_cache)
+	end
+
+	-- An edge seen once is a wall (walkable ground on one side only); the
+	-- moment a second triangle shares it, it becomes interior and goes dark.
 	local function remember_edge(ax, ay, bx, by, z)
 		local ka, kb = quantized_point_key(ax, ay), quantized_point_key(bx, by)
 		local key = ka < kb and ka .. "|" .. kb or kb .. "|" .. ka
-		local bucket = edge_buckets[key]
+		local bucket = buckets[key]
 
 		if bucket then
 			for i = 1, #bucket do
 				local edge = bucket[i]
 
-				if math.abs(edge[5] - z) <= 1.8 then
+				if math.abs(edge.z - z) <= 1.8 then
 					edge.count = edge.count + 1
 
-					if math.abs(edge[5] - z) >= 0.15 then
-						stairs[#stairs + 1] = { ax, ay, bx, by, math.min(edge[5], z), math.max(edge[5], z) }
+					if edge.count == 2 then
+						dead[edge.contour] = true
+					end
+
+					if math.abs(edge.z - z) >= 0.15 then
+						add_stair(ax, ay, bx, by, math.min(edge.z, z), math.max(edge.z, z))
 					end
 
 					return
@@ -1416,13 +1632,13 @@ local function ensure_floor_vectors(map)
 			end
 		else
 			bucket = {}
-			edge_buckets[key] = bucket
+			buckets[key] = bucket
 		end
 
-		local edge = { ax, ay, bx, by, z, count = 1 }
-		bucket[#bucket + 1] = edge
-		edge_order[#edge_order + 1] = edge
+		bucket[#bucket + 1] = { z = z, count = 1, contour = add_contour(ax, ay, bx, by, z) }
 	end
+
+	local hx, hy = {}, {}
 
 	local function hatch_triangle(ax, ay, bx, by, cx, cy, z)
 		local min_k = math.min(ax + ay, bx + by, cx + cy)
@@ -1430,7 +1646,7 @@ local function ensure_floor_vectors(map)
 		local k = math.ceil(min_k / spacing) * spacing
 
 		while k <= max_k + 0.001 do
-			local hx, hy = {}, {}
+			local n = 0
 
 			local function intersect(x1, y1, x2, y2)
 				local d = (x2 + y2) - (x1 + y1)
@@ -1443,8 +1659,9 @@ local function ensure_floor_vectors(map)
 
 				local x, y = x1 + (x2 - x1) * u, y1 + (y2 - y1) * u
 
-				if #hx == 0 or math.abs(x - hx[1]) + math.abs(y - hy[1]) > 0.02 then
-					hx[#hx + 1], hy[#hy + 1] = x, y
+				if n == 0 or math.abs(x - hx[1]) + math.abs(y - hy[1]) > 0.02 then
+					n = n + 1
+					hx[n], hy[n] = x, y
 				end
 			end
 
@@ -1452,15 +1669,17 @@ local function ensure_floor_vectors(map)
 			intersect(bx, by, cx, cy)
 			intersect(cx, cy, ax, ay)
 
-			if #hx >= 2 then
-				hatches[#hatches + 1] = { hx[1], hy[1], hx[2], hy[2], z }
+			if n >= 2 then
+				add_hatch(hx[1], hy[1], hx[2], hy[2], z)
 			end
 
 			k = k + spacing
 		end
 	end
 
-	for idx = 1, tri_count do
+	local stop = math.min(tri_count, fv.processed + VECTOR_TRIS_PER_FRAME)
+
+	for idx = fv.processed + 1, stop do
 		local o = (idx - 1) * 7
 		local ax, ay = tris[o + 1], tris[o + 2]
 		local bx, by = tris[o + 3], tris[o + 4]
@@ -1473,43 +1692,8 @@ local function ensure_floor_vectors(map)
 		hatch_triangle(ax, ay, bx, by, cx, cy, z)
 	end
 
-	local contours = {}
-
-	for i = 1, #edge_order do
-		local edge = edge_order[i]
-
-		if edge.count == 1 then
-			contours[#contours + 1] = edge
-		end
-	end
-
-	map.c, map.contour_count, map.contour_cells, map.contour_cell_cache = {}, #contours, {}, {}
-	map.s, map.stair_count, map.stair_cells, map.stair_cell_cache = {}, #stairs, {}, {}
-	map.h, map.hatch_count, map.hatch_cells, map.hatch_cell_cache = {}, #hatches, {}, {}
-
-	for i = 1, #contours do
-		local s = contours[i]
-		local o = (i - 1) * 5
-		map.c[o + 1], map.c[o + 2], map.c[o + 3], map.c[o + 4], map.c[o + 5] = s[1], s[2], s[3], s[4], s[5]
-		add_segment_to_grid(map.contour_cells, cell, i, s[1], s[2], s[3], s[4])
-	end
-
-	for i = 1, #stairs do
-		local s = stairs[i]
-		local o = (i - 1) * 6
-		map.s[o + 1], map.s[o + 2], map.s[o + 3], map.s[o + 4], map.s[o + 5], map.s[o + 6] =
-			s[1], s[2], s[3], s[4], s[5], s[6]
-		add_segment_to_grid(map.stair_cells, cell, i, s[1], s[2], s[3], s[4])
-	end
-
-	for i = 1, #hatches do
-		local s = hatches[i]
-		local o = (i - 1) * 5
-		map.h[o + 1], map.h[o + 2], map.h[o + 3], map.h[o + 4], map.h[o + 5] = s[1], s[2], s[3], s[4], s[5]
-		add_segment_to_grid(map.hatch_cells, cell, i, s[1], s[2], s[3], s[4])
-	end
-
-	map._floor_vector_revision = revision
+	fv.processed = stop
+	map._floor_vector_revision = map.revision or 0
 end
 
 local function point_in_triangle_2d(px, py, ax, ay, bx, by, cx, cy)
@@ -1614,12 +1798,13 @@ local function tactical_floor_blend(dz)
 end
 
 local function smoothed_floor_reference(self, map, target_z, now)
-	local revision = map.revision or 0
 	local clock = now or 0
 
-	if self._floor_map ~= map or self._floor_revision ~= revision or not self._display_floor_z then
+	-- Only a new map snaps the floor. A growing Expedition map bumps its
+	-- revision about once a second, and snapping on that made the whole
+	-- plan flicker between floor treatments while you walked.
+	if self._floor_map ~= map or not self._display_floor_z then
 		self._floor_map = map
-		self._floor_revision = revision
 		self._display_floor_z = target_z
 		self._floor_clock = clock
 	else
@@ -1957,61 +2142,6 @@ local function ensure_stair_chains(map)
 	map.anchor_chain = anchor_chain
 end
 
--- Flat x,y,zlo,zhi record array of every anchor on the chains the player is
--- currently close to (in xy AND height). Cached until the player moves ~2m.
-local function corridor_anchors(self, map, px, py, floor_z)
-	if not map.anchor_chain then
-		return nil, 0
-	end
-
-	local key = math.floor(px * 0.5) .. ":" .. math.floor(py * 0.5) .. ":" .. math.floor(floor_z * 2)
-	local cache = self._corridor_cache
-
-	if cache and cache.map == map and cache.key == key then
-		return cache.anchors, cache.count
-	end
-
-	local ids = nearby_ramp_transitions(map, px, py)
-	local out = {}
-	local n = 0
-
-	if ids then
-		local seen = {}
-
-		for i = 1, #ids do
-			local chain = map.anchor_chain[ids[i]]
-
-			if chain and not seen[chain]
-				and floor_z >= chain.zlo - CHAIN_ACTIVE_Z and floor_z <= chain.zhi + CHAIN_ACTIVE_Z then
-				seen[chain] = true
-				local anchors = chain.anchors
-				local steep = chain.steep and 1 or 0
-
-				for k = 1, #anchors, 4 do
-					if n + 5 > CORRIDOR_ANCHOR_CAP * 5 then
-						break
-					end
-
-					out[n + 1] = anchors[k]
-					out[n + 2] = anchors[k + 1]
-					out[n + 3] = anchors[k + 2]
-					out[n + 4] = anchors[k + 3]
-					out[n + 5] = steep
-					n = n + 5
-				end
-			end
-
-			if n + 5 > CORRIDOR_ANCHOR_CAP * 5 then
-				break
-			end
-		end
-	end
-
-	self._corridor_cache = { map = map, key = key, anchors = out, count = n / 5 }
-
-	return out, n / 5
-end
-
 -- Contour classification: keep only lines that read as architecture. A true
 -- wall has walkable ground on ONE side. Interior band-lines (ground both
 -- sides - terracing noise on organic terrain) and small-obstacle outlines
@@ -2066,54 +2196,6 @@ local function classify_contour(map, tris, cell, wx1, wy1, wx2, wy2, tz)
 	return 1
 end
 
--- Per-triangle height averaged over the connected surface within ~3m (same
--- surface = within 2m of height). The 1m band quantization gives neighbouring
--- triangles stepped z; any fill treatment keyed on raw z turns that into torn
--- facet patchwork (proven repeatedly). Averaging erases band noise while true
--- deck separations (>2m) stay intact. Computed lazily with a frame budget and
--- cached for the map's lifetime.
-local function smoothed_tri_z(map, tris, cell, mx, my, tz)
-	local acc, n = tz, 1
-	local zmin, zmax = tz, tz
-	local gx, gy = math.floor(mx / cell), math.floor(my / cell)
-
-	for ix = gx - 1, gx + 1 do
-		for iy = gy - 1, gy + 1 do
-			local ids = cell_ids(map, ix .. ":" .. iy)
-
-			if ids then
-				for k = 1, #ids do
-					local o = (ids[k] - 1) * 7
-					local zj = tris[o + 7]
-
-					if zj and zj > tz - 2 and zj < tz + 2 then
-						local jx = (tris[o + 1] + tris[o + 3] + tris[o + 5]) / 3
-						local dx = jx - mx
-
-						if dx > -3 and dx < 3 then
-							local jy = (tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3
-							local dy = jy - my
-
-							if dy > -3 and dy < 3 and dx * dx + dy * dy <= 9 then
-								acc = acc + zj
-								n = n + 1
-
-								if zj < zmin then zmin = zj end
-								if zj > zmax then zmax = zj end
-							end
-						end
-					end
-				end
-			end
-		end
-	end
-
-	-- Relief = same-surface height range within 3m: ~0 on flat decks, metres
-	-- on slopes. The hero band stretches with it, so a dune rolls off in one
-	-- long fade instead of cutting to a small patch around the player.
-	return acc / n, zmax - zmin
-end
-
 -- Offline harness hooks; unused by the live HUD.
 mod.__test_floor_reference = current_floor_reference
 mod.__test_elevation_tier = elevation_tier
@@ -2132,540 +2214,613 @@ mod._ensure_map_vectors = function(map)
 	ensure_stair_chains(map)
 end
 
-function StrikemapElement:_draw_tactical_floor(gui, scale, now, map, px, py, pz, c, s, ppm,
-		left, top, right, bottom, cx, cy, radius, round_layout, layer0, am, z_above, z_below)
-	ensure_floor_vectors(map)
-	ensure_stair_chains(map)
+-- ---------------------------------------------------------------------------
+-- Floor plan. Baked maps (format 4) arrive as LEVELS: whole walkable
+-- surfaces that never stack over themselves (tools/rebake_maps.py). The map
+-- shows ONE floor: the level you stand on, plus the same-height rooms it
+-- opens onto, drawn solid with crisp walls. The floor directly below shows
+-- as a faint flat silhouette with no outline, only where your floor does not
+-- cover it (so a drop, pit or arena reads as a drop). Nothing above you is
+-- drawn; markers up there carry an arrow instead. Nothing is shaded per
+-- triangle, nothing is lit, nothing fades in piecemeal: only whole floors
+-- ever change state, in one short cross-fade.
+-- Runtime-built maps (Expeditions, recorded missions without a bake) have no
+-- levels; their triangles are lit by height instead, with the same palette.
+-- ---------------------------------------------------------------------------
+local PALETTES = {
+	slate = { floor = { 90, 101, 98 }, wall = { 224, 220, 200 }, below = { 54, 61, 60 },
+		void = { 9, 13, 13 }, frame = { 150, 162, 154 }, text = { 236, 232, 214 } },
+	stone = { floor = { 150, 156, 146 }, wall = { 236, 232, 214 }, below = { 78, 84, 82 },
+		void = { 9, 13, 13 }, frame = { 150, 162, 154 }, text = { 236, 232, 214 } },
+	green = { floor = { 50, 86, 72 }, wall = { 186, 236, 204 }, below = { 30, 50, 44 },
+		void = { 6, 14, 11 }, frame = { 104, 176, 142 }, text = { 214, 240, 222 } },
+	amber = { floor = { 98, 80, 52 }, wall = { 242, 208, 142 }, below = { 56, 46, 32 },
+		void = { 14, 10, 6 }, frame = { 188, 150, 92 }, text = { 246, 226, 186 } },
+	mono = { floor = { 88, 88, 88 }, wall = { 232, 232, 232 }, below = { 50, 50, 50 },
+		void = { 8, 8, 8 }, frame = { 160, 160, 160 }, text = { 236, 236, 236 } },
+}
+
+local FLOOR = {
+	LIT_ALPHA = 234,
+	OUTLINE_STYLE_FILL = 0.25,  -- "Outlines" floor style: fill strength
+	WALL_ALPHA = 240,
+	WALL_PX = 1.4,
+	LEDGE_ALPHA = 118,          -- an edge you can drop off, not a wall
+	LEDGE_PX = 1,
+	BELOW_ALPHA = 130,
+	BELOW_STOREY = 7,           -- metres: "the floor directly below"
+	STEP_ALPHA = 220,
+	EASE = 0.16,                -- seconds; floor changes cross-fade this fast
+	LIVE_BAND = 1.8,            -- runtime maps: lit within this much height
+}
+
+local _palette_cache
+
+local function custom_rgb(id, default_rgb)
+	local r, g, b = Shared.rgb_of(setting(id, nil))
+
+	if r then
+		return { r, g, b }
+	end
+
+	return default_rgb
+end
+
+-- The active palette: a preset, or the player's own colours.
+local function palette()
+	if _palette_cache and not settings_changed() then
+		return _palette_cache
+	end
+
+	local name = setting("map_palette", "slate")
+	local p = PALETTES[name]
+
+	if not p then
+		local base = PALETTES.slate
+
+		if name == "custom" then
+			local floor = custom_rgb("palette_floor", base.floor)
+
+			p = {
+				floor = floor,
+				wall = custom_rgb("palette_wall", base.wall),
+				void = custom_rgb("palette_void", base.void),
+				below = { floor[1] * 0.6, floor[2] * 0.6, floor[3] * 0.6 },
+				frame = base.frame,
+				text = base.text,
+			}
+		else
+			p = base
+		end
+	end
+
+	_palette_cache = p
+
+	return p
+end
+
+-- Which level the viewer stands on: the triangle under them whose floor is
+-- nearest their feet, preferring the level they were already on so stairs
+-- and ledges never make the map flicker. Also returns the stack of levels
+-- at this spot (bottom to top) and where the current one sits in it.
+local function level_under(map, px, py, pz, prefer, stack)
+	local tris, tl, cell = map.t, map.tl, map.grid_cell or 16
+	local ids = cell_ids(map, math.floor(px / cell) .. ":" .. math.floor(py / cell))
+
+	for k in pairs(stack) do
+		stack[k] = nil
+	end
+
+	if not ids then
+		return nil
+	end
+
+	local best, best_score, best_z
+	local near, near_score, near_z
+	local seen = {}
+
+	for i = 1, #ids do
+		local idx = ids[i]
+		local o = (idx - 1) * 7
+		local tz = tris[o + 7]
+		local dz = tz - pz
+		local inside = point_in_triangle_2d(px, py, tris[o + 1], tris[o + 2], tris[o + 3], tris[o + 4],
+			tris[o + 5], tris[o + 6])
+
+		if inside then
+			local lid = tl[idx]
+
+			if not seen[lid] then
+				seen[lid] = tz
+				stack[#stack + 1] = lid
+			end
+		end
+
+		if dz > -4.5 and dz < 3.5 then
+			local score = (dz >= 0 and dz * 1.6 or -dz) + (tl[idx] == prefer and -1.2 or 0)
+
+			if inside then
+				if not best_score or score < best_score then
+					best, best_score, best_z = tl[idx], score, tz
+				end
+			else
+				local mx = (tris[o + 1] + tris[o + 3] + tris[o + 5]) / 3 - px
+				local my = (tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3 - py
+				local d2 = mx * mx + my * my
+
+				if d2 < 25 and (not near_score or score + d2 * 0.1 < near_score) then
+					near, near_score, near_z = tl[idx], score + d2 * 0.1, tz
+				end
+			end
+		end
+	end
+
+	table.sort(stack, function(a, b)
+		return seen[a] < seen[b]
+	end)
+
+	if best then
+		return best, best_z
+	end
+
+	return near, near_z
+end
+
+-- Fill alpha for a level that is not lit (0 = not drawn). Only floors below
+-- are ever drawn: the one storey directly beneath you, or, with "all",
+-- everything down to the Floors Below range, fading with depth.
+local function below_alpha(zmax, floor_z, mode, z_below)
+	if mode == "off" or zmax > floor_z - 1 then
+		return 0
+	end
+
+	local distance = floor_z - zmax
+
+	if distance <= FLOOR.BELOW_STOREY then
+		return FLOOR.BELOW_ALPHA
+	elseif mode ~= "all" or distance > z_below then
+		return 0
+	end
+
+	return FLOOR.BELOW_ALPHA * (1 - 0.6 * smoothstep01((distance - FLOOR.BELOW_STOREY) / math.max(1, z_below - FLOOR.BELOW_STOREY)))
+end
+
+function StrikemapElement:_draw_floor(f)
+	local gui, scale, map, am = f.gui, f.scale, f.map, f.am
+	local px, py, pz, c, s, ppm = f.px, f.py, f.pz, f.c, f.s, f.ppm
+	local left, top, right, bottom = f.left, f.top, f.right, f.bottom
+	local cx, cy, round_layout, layer0 = f.cx, f.cy, f.round_layout, f.layer0
+	local below_mode, z_below = f.below_mode, f.z_below
+	local pal = f.palette
+	local fill_scale = f.outline_only and FLOOR.OUTLINE_STYLE_FILL or 1
+	local leveled = map.tl ~= nil and map.levels ~= nil
+
+	if not leveled then
+		ensure_floor_vectors(map)
+	end
 
 	local cell = map.grid_cell or 16
 	local tris = map.t
-	local view_radius = (round_layout and (radius + 6) or (right - left) * 0.7072) / ppm
-	local clip_r = radius - 1
+	local tl = map.tl
+	local clip_r = f.R - 1
 	local clip_r2 = clip_r * clip_r
-	local target_floor_z = current_floor_reference(map, tris, cell, px, py, pz)
-	local floor_z = smoothed_floor_reference(self, map, target_floor_z, now)
-	local tier_counts = { current = 0, above = 0, below = 0, far_below = 0 }
-	local show_hatches = setting("show_hatchwork", false) == true
+	local view_radius = (round_layout and (f.R + 6) or (right - left) * 0.7072) / ppm
+	local clock = f.now or 0
+	local dt = math.max(0, math.min(0.1, clock - (self._floor_clock2 or clock)))
+	local ease = 1 - math.exp(-dt / FLOOR.EASE)
+	local budget = tonumber(setting("perf_map_tri_budget", MAX_TRIS_PER_FRAME)) or MAX_TRIS_PER_FRAME
 
-	local function project(wx, wy)
-		local dx, dy = wx - px, wy - py
-
-		return cx + (dx * c - dy * s) * ppm,
-			cy - (dx * s + dy * c) * ppm
+	if budget <= 0 then
+		budget = math.huge
 	end
 
-	local function draw_clipped_line(x1, y1, x2, y2, thickness, layer, color)
-		local ax, ay, bx, by
+	self._floor_clock2 = clock
 
-		if round_layout then
-			ax, ay, bx, by = clip_line_circle(x1, y1, x2, y2, cx, cy, clip_r)
-		else
-			ax, ay, bx, by = clip_line_rect(x1, y1, x2, y2, left, top, right, bottom)
+	-- -----------------------------------------------------------------------
+	-- Which levels are lit, and the floor height everything is measured from.
+	-- -----------------------------------------------------------------------
+	local lit = self._lit_levels
+
+	if not lit or self._lit_map ~= map then
+		lit = {}
+		self._lit_levels = lit
+		self._lit_map = map
+		self._current_level = nil
+		self._floor_stack = {}
+		ease = 1
+	end
+
+	local floor_z
+
+	if leveled then
+		local stack = self._floor_stack
+		local current, under_z = level_under(map, px, py, pz, self._current_level, stack)
+
+		current = current or self._current_level
+		self._current_level = current
+		floor_z = smoothed_floor_reference(self, map, under_z or pz, clock)
+
+		local target = self._lit_target or {}
+
+		for k in pairs(target) do
+			target[k] = nil
 		end
 
-		if ax then
-			draw_line(gui, scale, ax, ay, bx, by, thickness, layer, color)
-			return true
-		end
+		if current then
+			target[current] = true
 
-		return false
-	end
+			local companions = map.companions and map.companions[current]
 
-	local function draw_world_line(wx1, wy1, wx2, wy2, thickness, layer, color)
-		local x1, y1 = project(wx1, wy1)
-		local x2, y2 = project(wx2, wy2)
-
-		return draw_clipped_line(x1, y1, x2, y2, thickness, layer, color)
-	end
-
-	local function draw_world_dashes(wx1, wy1, wx2, wy2, thickness, layer, color)
-		local dx, dy = wx2 - wx1, wy2 - wy1
-		local length = math.sqrt(dx * dx + dy * dy)
-
-		if length < 0.01 then return 0 end
-
-		local period, dash = 1.35, 0.46
-		local phase = math.abs(wx1 * 0.754877666 + wy1 * 0.569840291) % period
-		local distance = -phase
-		local drawn = 0
-
-		while distance < length do
-			local a = math.max(0, distance)
-			local b = math.min(length, distance + dash)
-
-			if b > a then
-				local u0, u1 = a / length, b / length
-
-				if draw_world_line(wx1 + dx * u0, wy1 + dy * u0,
-					wx1 + dx * u1, wy1 + dy * u1, thickness, layer, color) then
-					drawn = drawn + 1
-				end
-			end
-
-			distance = distance + period
-		end
-
-		return drawn
-	end
-
-	local function fill_triangle(x1, y1, x2, y2, x3, y3, layer, color, fully_inside)
-		if fully_inside then
-			draw_tri(gui, scale, x1, y1, x2, y2, x3, y3, layer, color)
-		elseif round_layout then
-			draw_tri_clipped_circle(gui, scale, x1, y1, x2, y2, x3, y3,
-				cx, cy, clip_r, layer, color)
-		else
-			draw_tri_clipped(gui, scale, x1, y1, x2, y2, x3, y3,
-				left, top, right, bottom, layer, color)
-		end
-	end
-
-	-- Stair-chain anchors are used ONLY to place static stair ticks now; the
-	-- fill no longer has any "corridor lighting" (that was dynamic fog-of-war
-	-- behaviour the user explicitly never wanted).
-	local ca, ca_count = corridor_anchors(self, map, px, py, floor_z)
-
-	-- True only right at an anchor of a STEEP chain (a real flight) - the
-	-- gate for stair ticks, so gentle banded terrain never speckles.
-	local function steep_flight_near(wx, wy, tz)
-		for i = 0, ca_count - 1 do
-			local o = i * 5
-
-			if ca[o + 5] == 1 and tz >= ca[o + 3] - 1.4 and tz <= ca[o + 4] + 1.4 then
-				local dx = wx - ca[o + 1]
-
-				if dx > -2.5 and dx < 2.5 then
-					local dy = wy - ca[o + 2]
-
-					if dy > -2.5 and dy < 2.5 then
-						return true
-					end
+			if companions then
+				for i = 1, #companions do
+					target[companions[i]] = true
 				end
 			end
 		end
 
-		return false
+		self._lit_target = target
+
+		for lid in pairs(target) do
+			if not lit[lid] then
+				lit[lid] = 0
+			end
+		end
+
+		for lid, w in pairs(lit) do
+			local goal = target[lid] and 1 or 0
+
+			w = w + (goal - w) * ease
+
+			if goal == 0 and w < 0.004 then
+				lit[lid] = nil
+			else
+				lit[lid] = (goal == 1 and w > 0.996) and 1 or w
+			end
+		end
+	else
+		floor_z = smoothed_floor_reference(self, map, current_floor_reference(map, tris, cell, px, py, pz), clock)
 	end
 
-	-- NO distance-based grading of geometry: the map is static cartography;
-	-- the rim vignette is a panel-space overlay drawn in _draw_map.
-
-	-- Geometry id collection is cached until the player moves ~4m (collected
-	-- with a 6m margin so the cache never under-covers the view). Rebuilding
-	-- four id tables every frame was measurable during hordes.
+	-- -----------------------------------------------------------------------
+	-- Geometry in view, cached until the viewer moves ~4 m, grouped by level.
+	-- -----------------------------------------------------------------------
 	local geo = self._geo_cache
 	local geo_key = math.floor(px * 0.25) .. ":" .. math.floor(py * 0.25) .. ":" .. math.floor(view_radius)
+		.. ":" .. (map.revision or 0) .. ":" .. (map.contour_count or 0)
 
 	if not geo or geo.map ~= map or geo.key ~= geo_key then
 		local margin = 6
 		local x0, y0 = px - view_radius - margin, py - view_radius - margin
-		local x1c, y1c = px + view_radius + margin, py + view_radius + margin
-		local tri_ids = collect_indexed_ids(map.cells, map.cell_cache, cell, x0, y0, x1c, y1c)
+		local x1, y1 = px + view_radius + margin, py + view_radius + margin
+		local tri_ids = collect_indexed_ids(map.cells, map.cell_cache, cell, x0, y0, x1, y1)
+		local by_level, level_list
 
-		-- A malformed/partial cell index must not blank the local map. This
-		-- scan is deterministic and uncapped; it is only used when the index
-		-- is clearly missing the player's neighbourhood.
-		if #tri_ids < 8 then
-			local seen = {}
-			for i = 1, #tri_ids do seen[tri_ids[i]] = true end
-			local margin2 = (view_radius + margin + 8) * (view_radius + margin + 8)
+		if leveled then
+			by_level, level_list = {}, {}
 
-			for idx = 1, map.tri_count do
-				local o = (idx - 1) * 7
-				local mx = (tris[o + 1] + tris[o + 3] + tris[o + 5]) / 3
-				local my = (tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3
+			for i = 1, #tri_ids do
+				local lid = tl[tri_ids[i]]
+				local list = by_level[lid]
 
-				if not seen[idx] and (mx - px) * (mx - px) + (my - py) * (my - py) <= margin2 then
-					seen[idx] = true
-					tri_ids[#tri_ids + 1] = idx
+				if not list then
+					list = {}
+					by_level[lid] = list
+					level_list[#level_list + 1] = lid
 				end
+
+				list[#list + 1] = tri_ids[i]
 			end
-		end
-
-		-- Lower decks first, so the active floor always paints on top and
-		-- stacked-band overlaps stop reading as scratchy seams.
-		table.sort(tri_ids, function(a, b)
-			return tris[(a - 1) * 7 + 7] < tris[(b - 1) * 7 + 7]
-		end)
-
-		-- Fill budget: the id list is z-sorted so lower decks paint first, so a
-		-- plain "stop at N" would delete the upper decks. Instead the rebuild
-		-- works out how far from the player the budget-th nearest triangle sits
-		-- and the draw loop skips anything past it -- the periphery thins, the
-		-- ground under your feet is always complete, and paint order is intact.
-		local budget = tonumber(setting("perf_map_tri_budget", MAX_TRIS_PER_FRAME)) or MAX_TRIS_PER_FRAME
-		local cutoff = nil
-
-		if budget > 0 and #tri_ids > budget then
-			-- A histogram, not a sort: this runs on every cache rebuild (~4 m of
-			-- walking), so an O(n log n) sort plus an n-entry array here is a
-			-- stutter of its own. Triangles are spread roughly evenly per unit
-			-- of AREA, so linear buckets over squared distance land close to a
-			-- true quantile, and the cutoff only has to be approximate.
-			local hist = self._dist_hist
-
-			if not hist then
-				hist = {}
-				self._dist_hist = hist
-			end
-
-			local nb = 64
-			local reach = view_radius + 6 + 8
-			local max_d2 = reach * reach
-
-			for i = 1, nb do
-				hist[i] = 0
-			end
+		elseif #tri_ids > budget then
+			-- Runtime maps: nearest first, so a budget trims the periphery.
+			local d2 = {}
 
 			for i = 1, #tri_ids do
 				local o = (tri_ids[i] - 1) * 7
 				local mx = (tris[o + 1] + tris[o + 3] + tris[o + 5]) / 3 - px
 				local my = (tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3 - py
-				local slot = math.floor((mx * mx + my * my) / max_d2 * nb) + 1
 
-				if slot < 1 then
-					slot = 1
-				elseif slot > nb then
-					slot = nb
-				end
-
-				hist[slot] = hist[slot] + 1
+				d2[tri_ids[i]] = mx * mx + my * my
 			end
 
-			local acc = 0
-
-			for i = 1, nb do
-				acc = acc + hist[i]
-
-				if acc >= budget then
-					cutoff = i / nb * max_d2
-					break
-				end
-			end
-
-			cutoff = cutoff or max_d2
+			table.sort(tri_ids, function(a, b)
+				return d2[a] < d2[b]
+			end)
 		end
 
 		geo = {
 			map = map,
 			key = geo_key,
 			tri_ids = tri_ids,
-			fill_cutoff = cutoff,
-			cutoff_px = px,
-			cutoff_py = py,
-			stair_ids = collect_indexed_ids(map.stair_cells, map.stair_cell_cache, cell, x0, y0, x1c, y1c),
-			contour_ids = collect_indexed_ids(map.contour_cells, map.contour_cell_cache, cell, x0, y0, x1c, y1c),
-			hatch_ids = collect_indexed_ids(map.hatch_cells, map.hatch_cell_cache, cell, x0, y0, x1c, y1c),
-			slope_ids = map.slope_seg_cells and collect_indexed_ids(map.slope_seg_cells,
-				map.slope_seg_cell_cache, cell, x0, y0, x1c, y1c) or nil,
+			by_level = by_level,
+			level_list = level_list,
+			contour_ids = collect_indexed_ids(map.contour_cells, map.contour_cell_cache, cell, x0, y0, x1, y1),
+			flight_ids = map.flight_cells and collect_indexed_ids(map.flight_cells, map.flight_cell_cache, cell,
+				x0, y0, x1, y1) or nil,
 		}
 		self._geo_cache = geo
 	end
 
-	local tri_ids = geo.tri_ids
+	local function project(wx, wy)
+		local dx, dy = wx - px, wy - py
+
+		return cx + (dx * c - dy * s) * ppm, cy - (dx * s + dy * c) * ppm
+	end
+
+	local lit_rgb, lit_alpha = pal.floor, FLOOR.LIT_ALPHA * fill_scale
+	local below_rgb = pal.below
 	local drawn = 0
-	local sz_cache = map.smoothed_z
-	local relief_cache = map.relief
-	local dw_cache = map.display_w
 
-	local birth_cache = map.birth
-
-	if not sz_cache then
-		sz_cache = {}
-		relief_cache = {}
-		dw_cache = {}
-		birth_cache = {}
-		map.smoothed_z = sz_cache
-		map.relief = relief_cache
-		map.display_w = dw_cache
-		map.birth = birth_cache
-	end
-
-	-- Temporal easing: each triangle's DISPLAYED weight glides toward its
-	-- target (~0.2s), so geometry fades in/out smoothly while walking
-	-- instead of flipping state per-triangle at the frontier - the
-	-- "segmented, you can see the triangles arriving" complaint.
-	local clock = now or 0
-	local dt = math.max(0, math.min(0.1, clock - (self._fill_clock or clock)))
-	self._fill_clock = clock
-	local ease = 1 - math.exp(-dt / 0.18)
-
-	local sz_budget = 900
-	local near_rgb, ctx_rgb = TACTICAL_NEAR_RGB, TACTICAL_CTX_RGB
-	local fill_cutoff = geo.fill_cutoff
-	local cut_px, cut_py = geo.cutoff_px or px, geo.cutoff_py or py
-
-	for i = 1, #tri_ids do
-		local idx = tri_ids[i]
+	-- One triangle, blended from its below-silhouette look (g_fill alpha) to
+	-- the lit floor by w. Silhouettes on layer0+2, lit floor above on +3.
+	local function fill(idx, w, g_fill)
 		local o = (idx - 1) * 7
-		local tz = tris[o + 7]
-		local dz = tz - floor_z
+		local r, g, b, a
 
-		if dz >= -z_below and dz <= z_above then
-			local mx = (tris[o + 1] + tris[o + 3] + tris[o + 5]) / 3
-			local my = (tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3
-			local szv = sz_cache[idx]
+		if w >= 1 or g_fill <= 0 then
+			r, g, b, a = lit_rgb[1], lit_rgb[2], lit_rgb[3], lit_alpha * math.min(1, w)
+		else
+			local u = 1 - w
 
-			if szv == nil and sz_budget > 0 then
-				sz_budget = sz_budget - 1
-				local relief
-				szv, relief = smoothed_tri_z(map, tris, cell, mx, my, tz)
-				sz_cache[idx] = szv
-				relief_cache[idx] = relief
+			r = lit_rgb[1] * w + below_rgb[1] * u
+			g = lit_rgb[2] * w + below_rgb[2] * u
+			b = lit_rgb[3] * w + below_rgb[3] * u
+			a = lit_alpha * w + g_fill * u
+		end
+
+		a = a * am
+
+		if a <= 2 then
+			return
+		end
+
+		local x1, y1 = project(tris[o + 1], tris[o + 2])
+		local x2, y2 = project(tris[o + 3], tris[o + 4])
+		local x3, y3 = project(tris[o + 5], tris[o + 6])
+
+		if (x1 < left and x2 < left and x3 < left) or (x1 > right and x2 > right and x3 > right)
+			or (y1 < top and y2 < top and y3 < top) or (y1 > bottom and y2 > bottom and y3 > bottom) then
+			return
+		end
+
+		local layer = w >= 0.5 and layer0 + 3 or layer0 + 2
+		local color = Color(a, r, g, b)
+
+		if round_layout then
+			local d1 = (x1 - cx) * (x1 - cx) + (y1 - cy) * (y1 - cy)
+			local d2 = (x2 - cx) * (x2 - cx) + (y2 - cy) * (y2 - cy)
+			local d3 = (x3 - cx) * (x3 - cx) + (y3 - cy) * (y3 - cy)
+
+			if d1 <= clip_r2 and d2 <= clip_r2 and d3 <= clip_r2 then
+				draw_tri(gui, scale, x1, y1, x2, y2, x3, y3, layer, color)
+			else
+				draw_tri_clipped_circle(gui, scale, x1, y1, x2, y2, x3, y3, cx, cy, clip_r, layer, color)
+			end
+		elseif x1 >= left and x1 <= right and y1 >= top and y1 <= bottom
+			and x2 >= left and x2 <= right and y2 >= top and y2 <= bottom
+			and x3 >= left and x3 <= right and y3 >= top and y3 <= bottom then
+			draw_tri(gui, scale, x1, y1, x2, y2, x3, y3, layer, color)
+		else
+			draw_tri_clipped(gui, scale, x1, y1, x2, y2, x3, y3, left, top, right, bottom, layer, color)
+		end
+
+		drawn = drawn + 1
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Fills. Lit floors always draw whole. Floors below draw nearest first
+	-- and only whole: a triangle budget drops a far deck, never bites a
+	-- ragged edge out of a shape.
+	-- -----------------------------------------------------------------------
+	local shown = {}
+
+	if leveled then
+		local by_level, level_list = geo.by_level, geo.level_list
+		local levels = map.levels
+		local ghosts = self._ghost_queue or {}
+		local ghost_dist = self._ghost_dist or {}
+		local ghost_fill = self._ghost_fill or {}
+		local n_ghosts = 0
+
+		self._ghost_queue, self._ghost_dist, self._ghost_fill = ghosts, ghost_dist, ghost_fill
+
+		for i = 1, #level_list do
+			local lid = level_list[i]
+			local w = lit[lid] or 0
+			local g_fill = 0
+
+			if w < 1 then
+				g_fill = below_alpha(levels[(lid - 1) * 3 + 2] or floor_z, floor_z, below_mode, z_below)
 			end
 
-			-- STATIC cartography - the model every real minimap uses. The
-			-- walkable floor around the player's level (slopes included via
-			-- the stable relief-stretched band) draws FULLY SOLID, decks
-			-- below draw as one flat dim wash, decks above as outlines only.
-			-- NOTHING here depends on distance from the player: a room is a
-			-- whole rectangle whether you are in it or leaving it. The rim
-			-- vignette is an overlay drawn ON TOP in panel space. Distance/
-			-- gradient-modulated fills were tried for seven rounds and are
-			-- exactly what read as "broken triangles while walking" - never
-			-- reintroduce them.
-			local stretch = 1 + (relief_cache[idx] or 0) * 0.8
-			local sdz = (szv or tz) - floor_z
-			local abs_sdz = sdz >= 0 and sdz or -sdz
-			local band = 3.4 * stretch
-			local w = 1 - smoothstep01((abs_sdz - band) / 1.2)
+			if w > 0 then
+				local list = by_level[lid]
 
-			local tier = w >= 0.5 and "current" or elevation_tier(dz)
-			tier_counts[tier] = tier_counts[tier] + 1
-
-			-- Temporal easing stays as insurance: on stairs the floor
-			-- reference moves, and gliding beats flipping.
-			local dw = dw_cache[idx]
-
-			if dw == nil then
-				dw = 0
-			end
-
-			dw = dw + (w - dw) * ease
-			dw_cache[idx] = dw
-			w = dw
-
-			local b = birth_cache[idx] or 0
-			b = b + (1 - b) * ease
-			birth_cache[idx] = b
-
-			do
-				local wash = sdz < 0 and 88 or 0
-				local alpha = (wash * (1 - w) + 252 * w) * am * b
-
-				if fill_cutoff then
-					local ddx, ddy = mx - cut_px, my - cut_py
-
-					if ddx * ddx + ddy * ddy > fill_cutoff then
-						alpha = 0
-					end
+				for k = 1, #list do
+					fill(list[k], w, g_fill)
 				end
 
-				if alpha > 4 then
-					local fr = ctx_rgb[1] + (near_rgb[1] - ctx_rgb[1]) * w
-					local fg = ctx_rgb[2] + (near_rgb[2] - ctx_rgb[2]) * w
-					local fb = ctx_rgb[3] + (near_rgb[3] - ctx_rgb[3]) * w
-					local x1, y1 = project(tris[o + 1], tris[o + 2])
-					local x2, y2 = project(tris[o + 3], tris[o + 4])
-					local x3, y3 = project(tris[o + 5], tris[o + 6])
+				shown[lid] = true
+			elseif g_fill > 2 then
+				n_ghosts = n_ghosts + 1
+				ghosts[n_ghosts] = lid
+				ghost_dist[lid] = floor_z - (levels[(lid - 1) * 3 + 2] or floor_z)
+				ghost_fill[lid] = g_fill
+			end
+		end
 
-					if not ((x1 < left and x2 < left and x3 < left)
-						or (x1 > right and x2 > right and x3 > right)
-						or (y1 < top and y2 < top and y3 < top)
-						or (y1 > bottom and y2 > bottom and y3 > bottom)) then
-						local fully_inside
+		for i = #ghosts, n_ghosts + 1, -1 do
+			ghosts[i] = nil
+		end
 
-						if round_layout then
-							local d1 = (x1 - cx) * (x1 - cx) + (y1 - cy) * (y1 - cy)
-							local d2 = (x2 - cx) * (x2 - cx) + (y2 - cy) * (y2 - cy)
-							local d3 = (x3 - cx) * (x3 - cx) + (y3 - cy) * (y3 - cy)
-							fully_inside = d1 <= clip_r2 and d2 <= clip_r2 and d3 <= clip_r2
-						else
-							fully_inside = x1 >= left and x1 <= right and y1 >= top and y1 <= bottom
-								and x2 >= left and x2 <= right and y2 >= top and y2 <= bottom
-								and x3 >= left and x3 <= right and y3 >= top and y3 <= bottom
-						end
+		table.sort(ghosts, function(a, b)
+			return ghost_dist[a] < ghost_dist[b]
+		end)
 
-						-- Hero surface paints ABOVE every context wash: stacked
-						-- upper decks otherwise smear translucent blotches
-						-- across the bright floor (screenshot-proven).
-						fill_triangle(x1, y1, x2, y2, x3, y3,
-							w >= 0.5 and layer0 + 3 or layer0 + 2,
-							Color(alpha, fr, fg, fb), fully_inside)
-						drawn = drawn + 1
-					end
+		for i = 1, n_ghosts do
+			local lid = ghosts[i]
+			local list = by_level[lid]
+
+			if drawn + #list <= budget then
+				for k = 1, #list do
+					fill(list[k], 0, ghost_fill[lid])
 				end
 			end
 		end
-	end
+	else
+		local tri_ids = geo.tri_ids
 
-	local stair_drawn = 0
-	local stair_ids = geo.stair_ids
+		for i = 1, math.min(#tri_ids, budget) do
+			local idx = tri_ids[i]
+			local tz = tris[(idx - 1) * 7 + 7]
+			local dz = tz - floor_z
+			local adz = dz >= 0 and dz or -dz
+			local w = 1 - smoothstep01((adz - FLOOR.LIVE_BAND) / 0.8)
 
-	for i = 1, #stair_ids do
-		local o = (stair_ids[i] - 1) * 6
-		local wx1, wy1, wx2, wy2 = map.s[o + 1], map.s[o + 2], map.s[o + 3], map.s[o + 4]
-		local z1, z2 = map.s[o + 5], map.s[o + 6]
-		local zmid = (z1 + z2) * 0.5
-		local dz = zmid - floor_z
-
-		-- Ticks only near the player's own level (|dz| <= 4): a flight on a
-		-- deck below otherwise draws its ink on top of the current floor -
-		-- "random black lines on flat terrain" (screenshot-proven). And only
-		-- at anchors of STEEP chains (real flights). Static ink.
-		if dz >= -4 and dz <= 4 then
-			local mx, my = (wx1 + wx2) * 0.5, (wy1 + wy2) * 0.5
-
-			if steep_flight_near(mx, my, zmid) then
-				if draw_world_line(wx1, wy1, wx2, wy2, 1.4, layer0 + 5,
-					Color(185 * am, TACTICAL_INK_RGB[1], TACTICAL_INK_RGB[2], TACTICAL_INK_RGB[3])) then
-					stair_drawn = stair_drawn + 1
-				end
-			end
+			fill(idx, w, w < 1 and below_alpha(tz, floor_z, below_mode, z_below) or 0)
 		end
 	end
 
-	local contour_drawn = 0
+	-- -----------------------------------------------------------------------
+	-- Walls on the lit floor (layer0+6, over the fill). Doorways onto another
+	-- floor are open; so is any edge with lit floor beyond it; an edge over a
+	-- lower floor is a ledge (thin, dimmer), not a wall. Segments extend by
+	-- half their width so corners join instead of notching.
+	-- -----------------------------------------------------------------------
 	local contour_ids = geo.contour_ids
-	local contour_class = map.contour_class
+	local cl, cv = map.cl, map.c
+	local levels = map.levels
+	local dead = map.contour_dead
+	local classes = map.contour_class
+	local classify_budget = 160
+	local walls = 0
+	local wall_rgb = pal.wall
 
-	if not contour_class then
-		contour_class = {}
-		map.contour_class = contour_class
+	if not leveled and not classes then
+		classes = {}
+		map.contour_class = classes
 	end
-
-	-- Classification is cached per contour for the map's lifetime; at most a
-	-- small budget of new contours is classified per frame so a fresh area
-	-- never stutters (unclassified lines draw normally until their verdict).
-	local classify_budget = 220
 
 	for i = 1, #contour_ids do
 		local idx = contour_ids[i]
 		local o = (idx - 1) * 5
-		local wx1, wy1, wx2, wy2, tz = map.c[o + 1], map.c[o + 2], map.c[o + 3], map.c[o + 4], map.c[o + 5]
-		local dz = tz - floor_z
-		local class = contour_class[idx]
+		local wx1, wy1, wx2, wy2, tz = cv[o + 1], cv[o + 2], cv[o + 3], cv[o + 4], cv[o + 5]
+		local w, ledge
+		local skip
 
-		if class == nil and classify_budget > 0 then
-			classify_budget = classify_budget - 1
-			class = classify_contour(map, tris, cell, wx1, wy1, wx2, wy2, tz)
-			contour_class[idx] = class
-		end
+		if leveled then
+			local m = (idx - 1) * 3
+			local lid, outside = cl[m + 1], cl[m + 3]
 
-		if class ~= 0 and dz >= -z_below and dz <= z_above then
-			local weight = tactical_floor_blend(dz)
-			local rad = 1
-			local adz = dz >= 0 and dz or -dz
+			w = lit[lid] or 0
+			skip = w < 0.5 or cl[m + 2] == 2
 
-			-- Off-level lines fade hard within a few metres of height
-			-- distance, or every band outline scribbles across terraces.
-			if adz > FILL_BAND then
-				rad = rad * (1 - smoothstep01((adz - FILL_BAND) / 4.5) * 0.85)
+			if not skip and outside > 0 then
+				if (lit[outside] or 0) >= 0.5 then
+					skip = true
+				elseif (levels[(outside - 1) * 3 + 2] or tz) < tz - 0.5 then
+					ledge = true
+				end
+			end
+		else
+			local class = dead and dead[idx] and 0 or classes[idx]
+
+			if class == nil and classify_budget > 0 then
+				classify_budget = classify_budget - 1
+				class = classify_contour(map, tris, cell, wx1, wy1, wx2, wy2, tz)
+				classes[idx] = class
 			end
 
-			if weight >= 0.5 then
-				-- Active-deck walls: bone core on a dark undercoat, with a
-				-- soft half-alpha halo pass between them - Gui.triangle has
-				-- no line anti-aliasing, so the halo fakes it. This is where
-				-- most of the "engine lines look rough vs the mockup" lived.
-				local a = (150 + 100 * weight) * rad * am
+			local dz = tz - floor_z
 
-				if a > 5 then
-					draw_world_line(wx1, wy1, wx2, wy2, 3.1, layer0 + 6,
-						Color(a * 0.8, TACTICAL_UNDER_RGB[1], TACTICAL_UNDER_RGB[2], TACTICAL_UNDER_RGB[3]))
-					draw_world_line(wx1, wy1, wx2, wy2, 2.0, layer0 + 7,
-						Color(a * 0.4, TACTICAL_WALL_RGB[1], TACTICAL_WALL_RGB[2], TACTICAL_WALL_RGB[3]))
+			w = 1 - smoothstep01(((dz >= 0 and dz or -dz) - FLOOR.LIVE_BAND) / 0.8)
+			skip = class == 0 or w < 0.5
+		end
 
-					if draw_world_line(wx1, wy1, wx2, wy2, 1.15, layer0 + 7,
-						Color(a, TACTICAL_WALL_RGB[1], TACTICAL_WALL_RGB[2], TACTICAL_WALL_RGB[3])) then
-						contour_drawn = contour_drawn + 1
-					end
-				end
-			elseif dz > 0 then
-				-- Faint ghost-deck outlines skip the AA halo: at their alpha
-				-- the jaggies are invisible and the extra pass is pure cost.
-				local a = 150 * rad * am
+		if not skip then
+			local x1, y1 = project(wx1, wy1)
+			local x2, y2 = project(wx2, wy2)
+			local thickness = ledge and FLOOR.LEDGE_PX or FLOOR.WALL_PX
+			local ex, ey = x2 - x1, y2 - y1
+			local len = math.sqrt(ex * ex + ey * ey)
 
-				if a > 5 and draw_world_line(wx1, wy1, wx2, wy2, 0.85, layer0 + 7,
-					Color(a, TACTICAL_FLOOR_RGB.above[1], TACTICAL_FLOOR_RGB.above[2], TACTICAL_FLOOR_RGB.above[3])) then
-					contour_drawn = contour_drawn + 1
-				end
+			if len > 0.01 then
+				local k = thickness * 0.5 / len
+
+				x1, y1, x2, y2 = x1 - ex * k, y1 - ey * k, x2 + ex * k, y2 + ey * k
+			end
+
+			local ax, ay, bx, by
+
+			if round_layout then
+				ax, ay, bx, by = clip_line_circle(x1, y1, x2, y2, cx, cy, clip_r)
 			else
-				local rgb = dz >= -FAR_BELOW_DZ and TACTICAL_FLOOR_RGB.below or TACTICAL_FLOOR_RGB.far_below
-				local a = (dz >= -FAR_BELOW_DZ and 165 or 100) * rad * am
+				ax, ay, bx, by = clip_line_rect(x1, y1, x2, y2, left, top, right, bottom)
+			end
 
-				if a > 5 then
-					contour_drawn = contour_drawn + draw_world_dashes(wx1, wy1, wx2, wy2, 1.05, layer0 + 7,
-						Color(a, rgb[1], rgb[2], rgb[3]))
-				end
+			if ax then
+				local a = (ledge and FLOOR.LEDGE_ALPHA or FLOOR.WALL_ALPHA) * w * am
+
+				draw_line(gui, scale, ax, ay, bx, by, thickness, layer0 + 6, Color(a, wall_rgb[1], wall_rgb[2], wall_rgb[3]))
+				walls = walls + 1
 			end
 		end
 	end
 
-	local hatch_drawn = 0
-	local hatch_ids = geo.hatch_ids
+	-- -----------------------------------------------------------------------
+	-- Stairs and ramps on the lit floor: a step glyph (three treads and an
+	-- uphill chevron) at each flight.
+	-- -----------------------------------------------------------------------
+	local flight_ids = geo.flight_ids
+	local steps = 0
 
-	-- Below decks: the mockup's fine line pattern. World-anchored diagonals
-	-- drawn over the dim wash (same layer, later submission wins) and under
-	-- the hero surface at layer0+3, so the active floor always paints on
-	-- top. Deeper decks go fainter. Always on: this is the tactical style's
-	-- below-deck texture, not the optional above-deck hatchwork.
-	for i = 1, #hatch_ids do
-		local o = (hatch_ids[i] - 1) * 5
-		local wx1, wy1, wx2, wy2, tz = map.h[o + 1], map.h[o + 2], map.h[o + 3], map.h[o + 4], map.h[o + 5]
-		local dz = tz - floor_z
+	if flight_ids and map.f then
+		local fv = map.f
+		local inset = 9
 
-		if dz < 0 and dz >= -z_below then
-			local wb = 1 - tactical_floor_blend(dz)
+		for i = 1, #flight_ids do
+			local o = (flight_ids[i] - 1) * 7
+			local lid = fv[o + 7]
 
-			if wb > 0.15 then
-				local near = dz >= -FAR_BELOW_DZ
-				local rgb = near and BELOW_HATCH_RGB or FAR_HATCH_RGB
-				local a = (near and 108 or 62) * wb * am
+			if (lit[lid] or 0) >= 0.5 then
+				local gx, gy = project(fv[o + 1], fv[o + 2])
+				local visible
 
-				if a > 4 and draw_world_line(wx1, wy1, wx2, wy2, 0.72, layer0 + 2,
-					Color(a, rgb[1], rgb[2], rgb[3])) then
-					hatch_drawn = hatch_drawn + 1
+				if round_layout then
+					visible = (gx - cx) * (gx - cx) + (gy - cy) * (gy - cy) <= (clip_r - inset) * (clip_r - inset)
+				else
+					visible = gx > left + inset and gx < right - inset and gy > top + inset and gy < bottom - inset
 				end
-			end
-		end
-	end
 
-	-- Gentle ramps: diagonal incline ink on the lit surface, drawn from the
-	-- static slope vectors built alongside the stair chains.
-	if (map.slope_seg_count or 0) > 0 and geo.slope_ids then
-		local sv = map.slope_segs
-		local slope_ids = geo.slope_ids
+				if visible then
+					-- Uphill direction in panel space (same rotation as markers).
+					local dx, dy = fv[o + 3], fv[o + 4]
+					local ux, uy = dx * c - dy * s, -(dx * s + dy * c)
 
-		for i = 1, #slope_ids do
-			local o = (slope_ids[i] - 1) * 5
-			local tz = sv[o + 5]
-			local dz = tz - floor_z
+					if ux * ux + uy * uy < 0.5 then
+						ux, uy = 0, -1
+					end
 
-			if dz >= -4.5 and dz <= 4.5 then
-				local a = 110 * (0.35 + 0.65 * tactical_floor_blend(dz)) * am
+					local vx, vy = -uy, ux -- across the flight
+					local key = Color(200 * am, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3])
+					local ink = Color(FLOOR.STEP_ALPHA * am, wall_rgb[1], wall_rgb[2], wall_rgb[3])
 
-				if a > 5 then
-					draw_world_line(sv[o + 1], sv[o + 2], sv[o + 3], sv[o + 4], 0.8, layer0 + 4,
-						Color(a, SLOPE_INK_RGB[1], SLOPE_INK_RGB[2], SLOPE_INK_RGB[3]))
-				end
-			end
-		end
-	end
+					for k = -1, 1 do
+						local bx, by = gx + ux * k * 2.4, gy + uy * k * 2.4
 
-	if show_hatches then
-		for i = 1, #hatch_ids do
-			local o = (hatch_ids[i] - 1) * 5
-			local wx1, wy1, wx2, wy2, tz = map.h[o + 1], map.h[o + 2], map.h[o + 3], map.h[o + 4], map.h[o + 5]
-			local dz = tz - floor_z
-			local hatch_weight = dz > 0 and (1 - tactical_floor_blend(dz)) or 0
+						draw_line(gui, scale, bx - vx * 4, by - vy * 4, bx + vx * 4, by + vy * 4, 2.6, layer0 + 7, key)
+						draw_line(gui, scale, bx - vx * 3.4, by - vy * 3.4, bx + vx * 3.4, by + vy * 3.4, 1.1, layer0 + 8, ink)
+					end
 
-			if dz <= z_above and hatch_weight > 0.08 then
-				local a = (52 + hatch_weight * 74) * am
+					if dx ~= 0 or dy ~= 0 then
+						local tx, ty = gx + ux * 6.4, gy + uy * 6.4
 
-				if a > 5 and draw_world_line(wx1, wy1, wx2, wy2, 0.72, layer0 + 5,
-					Color(a, TACTICAL_FLOOR_RGB.above[1], TACTICAL_FLOOR_RGB.above[2], TACTICAL_FLOOR_RGB.above[3])) then
-					hatch_drawn = hatch_drawn + 1
+						draw_tri(gui, scale, tx + ux * 1.6, ty + uy * 1.6, tx - ux * 2.6 + vx * 4.2, ty - uy * 2.6 + vy * 4.2,
+							tx - ux * 2.6 - vx * 4.2, ty - uy * 2.6 - vy * 4.2, layer0 + 7, key)
+						draw_tri(gui, scale, tx, ty, tx - ux * 2.4 + vx * 2.8, ty - uy * 2.4 + vy * 2.8,
+							tx - ux * 2.4 - vx * 2.8, ty - uy * 2.4 - vy * 2.8, layer0 + 8, ink)
+					end
+
+					steps = steps + 1
 				end
 			end
 		end
@@ -2673,18 +2828,59 @@ function StrikemapElement:_draw_tactical_floor(gui, scale, now, map, px, py, pz,
 
 	mod._floor_diag = {
 		player_z = pz,
-		target_z = target_floor_z,
+		target_z = floor_z,
 		display_z = floor_z,
-		current = tier_counts.current,
-		above = tier_counts.above,
-		below = tier_counts.below,
-		far_below = tier_counts.far_below,
-		contours = contour_drawn,
-		stairs = stair_drawn,
-		hatches = hatch_drawn,
-		transitions = ca_count,
+		level = self._current_level,
+		stack = self._floor_stack and #self._floor_stack or 0,
+		triangles = drawn,
+		contours = walls,
+		stairs = steps,
 	}
 	mod._last_geometry_drawn = drawn
+end
+
+-- ---------------------------------------------------------------------------
+-- Where the map is centred and which way it faces: the tracker's view unit
+-- (you, or the teammate you are spectating), then your own unit, then the
+-- camera. Returns px, py, pz, yaw, unit (unit is nil on the camera path).
+function StrikemapElement:_resolve_view(state)
+	local parent = self._parent
+	local camera = parent and parent.player_camera and parent:player_camera()
+	local view = state and state.view
+	local unit = view and view.unit
+	local px, py, pz
+
+	if not (unit and Unit.alive(unit)) then
+		local player = Managers.player and Managers.player:local_player(1)
+
+		unit = player and player.player_unit
+
+		if not (unit and Unit.alive(unit)) then
+			unit = nil
+		end
+	end
+
+	if unit then
+		local pos = Unit.world_position(unit, 1)
+
+		px, py, pz = pos.x, pos.y, pos.z
+	elseif camera then
+		local pos = Camera.local_position(camera)
+
+		px, py, pz = pos.x, pos.y, pos.z
+	else
+		return nil
+	end
+
+	local yaw = 0
+
+	if camera then
+		local fwd = Quaternion.forward(Camera.local_rotation(camera))
+
+		yaw = math.atan2(fwd.x, fwd.y)
+	end
+
+	return px, py, pz, yaw, unit
 end
 
 function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
@@ -2732,46 +2928,41 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 	-- Settings
 	-- -----------------------------------------------------------------------
 	local size = setting("map_size", 280)
-	local zoom = math.max(10, (setting("map_zoom", 55)) * (state.zoom_mult or 1))
 	local opacity = setting("map_opacity", 60)
 	local corner = setting("map_corner", "top_right")
 	local rotate = setting("rotate_with_camera", true) ~= false
-	local z_above = setting("floors_above", 12)
 	local z_below = setting("floors_below", 16)
 
-	-- Theme: terminal (full cogitator skin), round (circular auspex), clean
-	-- (flat square/circle, no textures), ghost (geometry and markers only).
+	-- Zoom keys glide instead of snapping (~0.12 s time constant).
+	local target_zoom = math.max(10, (tonumber(setting("map_zoom", 55)) or 55) * (state.zoom_mult or 1))
+	local zoom = self._zoom_display or target_zoom
+	local zoom_clock = t or 0
+	local zoom_dt = math.max(0, math.min(0.1, zoom_clock - (self._zoom_clock or zoom_clock)))
+
+	self._zoom_clock = zoom_clock
+	zoom = zoom + (target_zoom - zoom) * (1 - math.exp(-zoom_dt / 0.12))
+
+	if math.abs(zoom - target_zoom) < 0.05 then
+		zoom = target_zoom
+	end
+
+	self._zoom_display = zoom
+
+	-- Theme: terminal (framed square), round (framed circle), clean / clean
+	-- circle (hairline frame), ghost (frameless circle on a soft halo).
 	local theme = setting("map_theme", "terminal")
-	local round_layout = theme == "round" or theme == "clean_circle"
-	local auspex = theme == "round"
+	local round_layout = theme == "round" or theme == "clean_circle" or theme == "ghost"
 
 	-- -----------------------------------------------------------------------
-	-- Player position + camera heading (client-safe accessors only)
+	-- View position + camera heading: your own unit, the teammate you are
+	-- spectating while dead, or the camera itself.
 	-- -----------------------------------------------------------------------
 	local player_manager = Managers.player
 	local player = player_manager and player_manager:local_player(1)
-	local player_unit = player and player.player_unit
+	local px, py, pz, yaw, view_unit = self:_resolve_view(state)
 
-	local parent = self._parent
-	local camera = parent and parent.player_camera and parent:player_camera()
-
-	local px, py, pz
-
-	if player_unit and Unit.alive(player_unit) then
-		local pos = Unit.world_position(player_unit, 1)
-		px, py, pz = pos.x, pos.y, pos.z
-	elseif camera then
-		local pos = Camera.local_position(camera)
-		px, py, pz = pos.x, pos.y, pos.z
-	else
+	if not px then
 		return
-	end
-
-	local yaw = 0
-
-	if camera then
-		local fwd = Quaternion.forward(Camera.local_rotation(camera))
-		yaw = math.atan2(fwd.x, fwd.y)
 	end
 
 	mod._camera_forward_x = math.sin(yaw)
@@ -2813,6 +3004,7 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 	-- Fine positioning on top of the anchor (1080p-reference pixels).
 	left = left + (setting("map_offset_x", 0) or 0)
 	top = top + (setting("map_offset_y", 0) or 0)
+	left, top, size = clamp_panel(left, top, size, vw, vh)
 
 	local right = left + size
 	local bottom = top + size
@@ -2830,556 +3022,242 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 	-- -----------------------------------------------------------------------
 	-- Backdrop + border (per theme)
 	-- -----------------------------------------------------------------------
+	local pal = palette()
 	local panel_alpha = math.min(235, opacity * 2.55) * am
 	local R = size * 0.5
+	local frame_rgb = pal.frame
+	local bg = pal.void
+	local text_rgb = pal.text
 
-	if theme == "terminal" then
+	-- -----------------------------------------------------------------------
+	-- Backdrop + frame: flat vector chrome, one backdrop and one crisp border,
+	-- with a short soft shadow that lifts the panel off a bright scene.
+	-- -----------------------------------------------------------------------
+	if theme == "ghost" then
+		-- Frameless: the plan floats on a halo that dissolves past the rim.
 		if opacity > 0 then
-			draw_rect(gui, scale, left - 4, top - 4, size + 8, size + 8, layer0 - 9, Color(220 * am, 0, 0, 0))
-			self:_queue_skin(MAT.shadow, left - 16, top - 16, size + 32, size + 32, { 210 * am, 0, 0, 0 }, layer0 - 8)
-			self:_queue_skin(MAT.panel_fill, left - 3, top - 3, size + 6, size + 6, { panel_alpha, 5, 9, 10 }, layer0 - 7)
-			self:_queue_skin(MAT.panel, left - 3, top - 3, size + 6, size + 6, { 145 * am, 50, 70, 66 }, layer0 - 6)
-			self:_queue_skin(MAT.panel_gradient, left + 5, top + 5, size - 10, size - 10, { 52 * am, 0, 0, 0 }, layer0 - 4)
-		end
+			local rings = 10
+			local inner = R * 0.55
 
-		self:_queue_skin(MAT.inner_shadow, left + 4, top + 4, size - 8, size - 8, { 155 * am, 5, 12, 14 }, layer0 + 11)
-		self:_queue_skin(MAT.frame, left - 4, top - 4, size + 8, size + 8, { 190 * am, 126, 156, 151 }, layer0 + 12)
-		self:_queue_skin(MAT.corner, left - 4, top - 4, size + 8, size + 8, { 235 * am, 188, 214, 206 }, layer0 + 13)
-		self:_queue_skin(MAT.auspex, left + 7, top + 6, 28, 28, { 115 * am, 150, 235, 215 }, layer0 + 14)
-
-		local border_color = Color(85 * am, 126, 180, 170)
-		local corner_color = Color(150 * am, 200, 230, 220)
-		draw_rect_outline(gui, scale, left + 5, top + 5, size - 10, size - 10, 1.25, layer0 + 10, border_color)
-		draw_rect(gui, scale, left + 8, top + 34, 40, 1.25, layer0 + 10, corner_color)
-		draw_rect(gui, scale, left + 34, top + 8, 1.25, 40, layer0 + 10, corner_color)
-		draw_rect(gui, scale, right - 48, bottom - 35, 40, 1.25, layer0 + 10, corner_color)
-		draw_rect(gui, scale, right - 35, bottom - 48, 1.25, 40, layer0 + 10, corner_color)
-	elseif auspex then
-		if opacity > 0 then
-			draw_circle_fill(gui, scale, cx, cy, R + 3, 36, layer0 - 9, Color(math.min(220, panel_alpha + 40), 0, 0, 0))
-			draw_circle_fill(gui, scale, cx, cy, R, 36, layer0 - 7, Color(panel_alpha, 5, 9, 10))
-		end
-
-		-- Triangle-drawn bezel. Do NOT use ui_portrait_frame_base here: at
-		-- panel scale it renders the whole ornate portrait plate (skull and
-		-- all) on top of the map, not a ring.
-		draw_circle_outline(gui, scale, cx, cy, R + 4, 7, 36, layer0 + 12, Color(215 * am, 26, 33, 33))
-		draw_circle_outline(gui, scale, cx, cy, R + 8, 1.5, 36, layer0 + 13, Color(190 * am, 126, 156, 151))
-		draw_circle_outline(gui, scale, cx, cy, R + 0.5, 1.5, 36, layer0 + 13, Color(235 * am, 188, 214, 206))
-		draw_circle_outline(gui, scale, cx, cy, R - 5, 1, 30, layer0 + 10, Color(75 * am, 126, 180, 170))
-
-		-- cardinal tick marks on the bezel
-		for k = 0, 3 do
-			local a = k * math.pi * 0.5
-			local dx, dy = math.cos(a), math.sin(a)
-
-			draw_line(gui, scale, cx + dx * (R - 1), cy + dy * (R - 1),
-				cx + dx * (R + 8), cy + dy * (R + 8), 2.5, layer0 + 13, Color(200 * am, 188, 214, 206))
-		end
-	elseif theme == "clean_circle" then
-		if opacity > 0 then
-			draw_circle_fill(gui, scale, cx, cy, R + 2, 36, layer0 - 9, Color(math.min(220, panel_alpha + 40), 0, 0, 0))
-			draw_circle_fill(gui, scale, cx, cy, R, 36, layer0 - 7, Color(panel_alpha, 6, 10, 11))
-		end
-
-		draw_circle_outline(gui, scale, cx, cy, R + 1, 1.5, 36, layer0 + 12, Color(175 * am, 148, 172, 166))
-	elseif theme == "clean" then
-		if opacity > 0 then
-			draw_rect(gui, scale, left - 2, top - 2, size + 4, size + 4, layer0 - 9, Color(math.min(220, panel_alpha + 40), 0, 0, 0))
-			draw_rect(gui, scale, left, top, size, size, layer0 - 7, Color(panel_alpha, 6, 10, 11))
-		end
-
-		draw_rect_outline(gui, scale, left - 1, top - 1, size + 2, size + 2, 1.5, layer0 + 12, Color(175 * am, 148, 172, 166))
-	elseif theme == "ghost" and opacity > 0 and setting("show_veil", true) ~= false then
-		-- "ghost" has no chrome; instead a soft dark halo sits behind the
-		-- plan and dissolves outward - the mockup's backdrop, where its
-		-- contrast comes from. Drawn with MANY thin rings at small alpha
-		-- steps: the dropshadow material was never confirmed rendering at
-		-- this size (user screenshots show no halo at all), and few coarse
-		-- discs band visibly (video-proven). Deterministic triangles only.
-		local quality = effects_quality()
-
-		if quality ~= "off" then
-			local va = math.min(140, 60 + opacity * 0.9) * am
-			-- 12 rings x 36 segments x 2 tris is ~900 triangles a frame for a
-			-- backdrop; the low setting halves both without visible banding.
-			local rings = quality == "low" and 6 or 12
-			local segs = quality == "low" and 20 or 36
-			local inner = R * 0.30
-			local step = (R * 1.05 - inner) / rings
-
-			draw_circle_fill(gui, scale, cx, cy, inner + 0.8, 24, layer0 - 9, Color(va * 0.55, 4, 6, 6))
+			draw_circle_fill(gui, scale, cx, cy, inner, 40, layer0 - 9, Color(panel_alpha * 0.85, bg[1], bg[2], bg[3]))
 
 			for i = 0, rings - 1 do
-				local p = i / rings
-				local ring_alpha = va * 0.55 * (1 - p * p)
+				local p = (i + 0.5) / rings
+				local r0 = inner + (R * 1.08 - inner) * i / rings
+				local r1 = inner + (R * 1.08 - inner) * (i + 1) / rings
 
-				draw_circle_outline(gui, scale, cx, cy, inner + (i + 0.5) * step, step + 0.8, segs,
-					layer0 - 9, Color(ring_alpha, 4, 6, 6))
+				draw_ring(gui, scale, cx, cy, r0, r1, 40, layer0 - 9,
+					Color(panel_alpha * 0.85 * (1 - p) * (1 - p * 0.4), bg[1], bg[2], bg[3]))
 			end
 		end
+	elseif round_layout then
+		local framed = theme == "round"
 
+		if opacity > 0 then
+			if framed then
+				for i = 1, 3 do
+					draw_ring(gui, scale, cx, cy, R + i * 2 - 1, R + i * 2 + 1, 48, layer0 - 9,
+						Color((54 - i * 15) * am, 0, 0, 0))
+				end
+			end
+
+			draw_circle_fill(gui, scale, cx, cy, R, 48, layer0 - 7, Color(panel_alpha, bg[1], bg[2], bg[3]))
+		end
+
+		draw_ring(gui, scale, cx, cy, R, R + (framed and 2 or 1), 64, layer0 + 12,
+			Color((framed and 225 or 140) * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
+
+		if framed then
+			draw_ring(gui, scale, cx, cy, R + 2, R + 3, 64, layer0 + 12, Color(150 * am, 0, 0, 0))
+		end
+	else
+		local framed = theme ~= "clean"
+
+		if opacity > 0 then
+			if framed then
+				for i = 1, 3 do
+					draw_rect_outline(gui, scale, left - i * 2 - 1, top - i * 2 - 1, size + i * 4 + 2, size + i * 4 + 2,
+						2, layer0 - 9, Color((54 - i * 15) * am, 0, 0, 0))
+				end
+			end
+
+			draw_rect(gui, scale, left, top, size, size, layer0 - 7, Color(panel_alpha, bg[1], bg[2], bg[3]))
+		end
+
+		local edge = framed and 1.5 or 1
+
+		draw_rect_outline(gui, scale, left - edge, top - edge, size + edge * 2, size + edge * 2, edge, layer0 + 12,
+			Color((framed and 225 or 140) * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
+
+		if framed then
+			draw_rect_outline(gui, scale, left - edge - 1, top - edge - 1, size + edge * 2 + 2, size + edge * 2 + 2, 1,
+				layer0 + 12, Color(150 * am, 0, 0, 0))
+		end
 	end
 
 	local ppm = size / zoom -- pixels per metre
 
 	-- -----------------------------------------------------------------------
-	-- Walkable geometry (skipped gracefully when this mission has no data)
+	-- Floor plan (skipped gracefully when this mission has no data)
 	-- -----------------------------------------------------------------------
-	if map and map.t and setting("floor_style", "tactical") ~= "classic" then
-		self:_draw_tactical_floor(gui, scale, t, map, px, py, pz, c, s, ppm,
-			left, top, right, bottom, cx, cy, R, round_layout, layer0, am, z_above, z_below)
-	elseif map and map.t then
-		-- circular panels only need the inscribed circle; square ones must cover
-		-- their rotated corners
-		local view_radius = (round_layout and (R + 6) or size * 0.7072) / ppm
+	if map and map.t then
+		self:_draw_floor({
+			gui = gui,
+			scale = scale,
+			now = t,
+			map = map,
+			px = px,
+			py = py,
+			pz = pz,
+			c = c,
+			s = s,
+			ppm = ppm,
+			left = left,
+			top = top,
+			right = right,
+			bottom = bottom,
+			cx = cx,
+			cy = cy,
+			R = R,
+			round_layout = round_layout,
+			layer0 = layer0,
+			am = am,
+			below_mode = setting("floor_below", "nearest"),
+			z_below = z_below,
+			palette = pal,
+			outline_only = setting("floor_style", "tactical") == "classic",
+		})
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Opt-in flourishes, both off by default: a darkened rim, and a thin
+	-- radar sweep. Drawn over the floor, under the walls and markers.
+	-- -----------------------------------------------------------------------
+	if setting("show_edge_fade", false) == true then
+		local steps = 6
+		local depth = R * 0.22
+
+		for i = 1, steps do
+			local a = 26 * am * (i / steps)
+
+			if round_layout then
+				draw_ring(gui, scale, cx, cy, R - depth * (1 - (i - 1) / steps), R - depth * (1 - i / steps) + 0.5, 40,
+					layer0 + 5, Color(a, bg[1], bg[2], bg[3]))
+			else
+				local inset = depth * (1 - i / steps)
+				local band = depth / steps + 0.5
+
+				draw_rect_outline(gui, scale, left + inset, top + inset, size - inset * 2, size - inset * 2, band,
+					layer0 + 5, Color(a, bg[1], bg[2], bg[3]))
+			end
+		end
+	end
+
+	if setting("show_scanner_sweep", false) == true then
+		local angle = ((t or 0) * 1.3) % (math.pi * 2)
+		local reach = round_layout and (R - 1) or size * 0.72
+		local tail = 0.42
 		local clip_r = R - 1
-		local clip_r2 = clip_r * clip_r
-		local cell = map.grid_cell or 16
-		local tris = map.t
-		local floor_z = current_floor_reference(map, tris, cell, px, py, pz)
-		local tactical_floors = false
 
-		local col_far_below = Color(105 * am, FLOOR_RGB.far_below[1], FLOOR_RGB.far_below[2], FLOOR_RGB.far_below[3])
-		local col_below = Color(135 * am, FLOOR_RGB.below[1], FLOOR_RGB.below[2], FLOOR_RGB.below[3])
-		local col_current = Color(175 * am, FLOOR_RGB.current[1], FLOOR_RGB.current[2], FLOOR_RGB.current[3])
-		local col_above = Color(70 * am, FLOOR_RGB.above[1], FLOOR_RGB.above[2], FLOOR_RGB.above[3])
-		local boundary_by_key = {}
-		local boundary_list = {}
-		local hatch_count = 0
-
-		local function edge_key(ax, ay, bx, by)
-			local a = math.floor(ax * 100 + 0.5) .. ":" .. math.floor(ay * 100 + 0.5)
-			local b = math.floor(bx * 100 + 0.5) .. ":" .. math.floor(by * 100 + 0.5)
-
-			return a < b and a .. "|" .. b or b .. "|" .. a
-		end
-
-		local function remember_edge(wax, way, wbx, wby, ax, ay, bx, by, tier, edge_alpha)
-			local key = edge_key(wax, way, wbx, wby)
-			local entry = boundary_by_key[key]
-
-			if entry then
-				entry.count = entry.count + 1
-				return
-			end
-
-			entry = {
-				x1 = ax,
-				y1 = ay,
-				x2 = bx,
-				y2 = by,
-				tier = tier,
-				alpha = edge_alpha,
-				count = 1,
-			}
-			boundary_by_key[key] = entry
-			boundary_list[#boundary_list + 1] = entry
-		end
-
-		local function render_floor_fill(x1, y1, x2, y2, x3, y3, lofs, color, fully_inside)
-			if not color then
-				return
-			end
-
-			if fully_inside then
-				draw_tri(gui, scale, x1, y1, x2, y2, x3, y3, layer0 + lofs, color)
-			elseif round_layout then
-				draw_tri_clipped_circle(gui, scale, x1, y1, x2, y2, x3, y3, cx, cy, clip_r, layer0 + lofs, color)
-			else
-				draw_tri_clipped(gui, scale, x1, y1, x2, y2, x3, y3, left, top, right, bottom, layer0 + lofs, color)
-			end
-		end
-
-		local function draw_map_tri(idx, force_visible)
-			local base = (idx - 1) * 7
-			local tz = tris[base + 7]
-
-			if not tz then
-				return false
-			end
-
-			local dz = tz - floor_z
-			local tier = force_visible and "current" or elevation_tier(dz)
-			local color, lofs, line_tier, edge_alpha, hatch_weight
-
-			if force_visible then
-				color, lofs, line_tier, edge_alpha = tactical_floors
-					and Color(160 * am, TACTICAL_FLOOR_RGB.current[1], TACTICAL_FLOOR_RGB.current[2], TACTICAL_FLOOR_RGB.current[3])
-					or col_current, 3, "current", 225
-			elseif dz >= -z_below and dz <= z_above then
-				if tactical_floors then
-					local current_weight = tactical_floor_blend(dz)
-
-					if tier == "far_below" then
-						-- Far lower decks are negative space with only a faint broken
-						-- perimeter; opaque slabs were visually swallowing the map.
-						color = nil
-						lofs, line_tier, edge_alpha = 1, "far_below", 120
-					elseif dz < 0 then
-						local lower_weight = 1 - current_weight
-						local cr, cg, cb = TACTICAL_FLOOR_RGB.current[1], TACTICAL_FLOOR_RGB.current[2], TACTICAL_FLOOR_RGB.current[3]
-						local lr, lg, lb = TACTICAL_FLOOR_RGB.below[1], TACTICAL_FLOOR_RGB.below[2], TACTICAL_FLOOR_RGB.below[3]
-
-						if current_weight > 0.02 then
-							color = Color(160 * current_weight * am,
-								lr * lower_weight + cr * current_weight,
-								lg * lower_weight + cg * current_weight,
-								lb * lower_weight + cb * current_weight)
-						end
-
-						lofs = current_weight >= 0.5 and 3 or 2
-						line_tier = current_weight >= 0.5 and "current" or "below"
-						edge_alpha = 170 + current_weight * 65
-					else
-						-- Upper decks surrender their fill as the ramp rises, leaving
-						-- only cold-steel contours and sparse diagonal hatching.
-						if current_weight > 0.02 then
-							color = Color(160 * current_weight * am,
-								TACTICAL_FLOOR_RGB.current[1], TACTICAL_FLOOR_RGB.current[2], TACTICAL_FLOOR_RGB.current[3])
-						end
-
-						lofs = current_weight >= 0.5 and 3 or 4
-						line_tier = current_weight >= 0.5 and "current" or "above"
-						edge_alpha = 185 + current_weight * 50
-						hatch_weight = 1 - current_weight
-					end
-				elseif tier == "far_below" then
-					color, lofs = col_far_below, 1
-				elseif tier == "below" then
-					color, lofs = col_below, 2
-				elseif tier == "current" then
-					color, lofs = col_current, 3
-				else
-					color, lofs = col_above, 4
-				end
-			else
-				return false
-			end
-
-			-- world -> rotated map space -> screen px
-			local dx1, dy1 = tris[base + 1] - px, tris[base + 2] - py
-			local dx2, dy2 = tris[base + 3] - px, tris[base + 4] - py
-			local dx3, dy3 = tris[base + 5] - px, tris[base + 6] - py
-
-			local x1 = cx + (dx1 * c - dy1 * s) * ppm
-			local y1 = cy - (dx1 * s + dy1 * c) * ppm
-			local x2 = cx + (dx2 * c - dy2 * s) * ppm
-			local y2 = cy - (dx2 * s + dy2 * c) * ppm
-			local x3 = cx + (dx3 * c - dy3 * s) * ppm
-			local y3 = cy - (dx3 * s + dy3 * c) * ppm
-
-			-- trivial reject: fully outside one edge (the circle is inscribed
-			-- in the same rect, so this reject is valid for both shapes)
-			if (x1 < left and x2 < left and x3 < left)
-				or (x1 > right and x2 > right and x3 > right)
-				or (y1 < top and y2 < top and y3 < top)
-				or (y1 > bottom and y2 > bottom and y3 > bottom) then
-				return false
-			end
-
-			local fully_inside
+		for i = 1, 3 do
+			local a0 = angle - tail * i / 3
+			local a1 = angle - tail * (i - 1) / 3
+			local x0, y0 = cx + math.cos(a0) * reach, cy + math.sin(a0) * reach
+			local x1, y1 = cx + math.cos(a1) * reach, cy + math.sin(a1) * reach
+			local colour = Color((16 - i * 4) * am, text_rgb[1], text_rgb[2], text_rgb[3])
 
 			if round_layout then
-				local d1 = (x1 - cx) * (x1 - cx) + (y1 - cy) * (y1 - cy)
-				local d2 = (x2 - cx) * (x2 - cx) + (y2 - cy) * (y2 - cy)
-				local d3 = (x3 - cx) * (x3 - cx) + (y3 - cy) * (y3 - cy)
-
-				fully_inside = d1 <= clip_r2 and d2 <= clip_r2 and d3 <= clip_r2
+				draw_tri_clipped_circle(gui, scale, cx, cy, x0, y0, x1, y1, cx, cy, clip_r, layer0 + 5, colour)
 			else
-				fully_inside = x1 >= left and x1 <= right and y1 >= top and y1 <= bottom
-				and x2 >= left and x2 <= right and y2 >= top and y2 <= bottom
-				and x3 >= left and x3 <= right and y3 >= top and y3 <= bottom
-			end
-
-			render_floor_fill(x1, y1, x2, y2, x3, y3, lofs, color, fully_inside)
-
-			if tactical_floors and fully_inside then
-				remember_edge(tris[base + 1], tris[base + 2], tris[base + 3], tris[base + 4],
-					x1, y1, x2, y2, line_tier, edge_alpha)
-				remember_edge(tris[base + 3], tris[base + 4], tris[base + 5], tris[base + 6],
-					x2, y2, x3, y3, line_tier, edge_alpha)
-				remember_edge(tris[base + 5], tris[base + 6], tris[base + 1], tris[base + 2],
-					x3, y3, x1, y1, line_tier, edge_alpha)
-
-				if hatch_weight and hatch_weight > 0.08 and hatch_count < FLOOR_HATCH_CAP then
-					local added = draw_triangle_hatches(gui, scale, x1, y1, x2, y2, x3, y3,
-						6, layer0 + 6,
-						Color((145 + 75 * hatch_weight) * am,
-							TACTICAL_FLOOR_RGB.above[1], TACTICAL_FLOOR_RGB.above[2], TACTICAL_FLOOR_RGB.above[3]),
-						FLOOR_HATCH_CAP - hatch_count)
-
-					hatch_count = hatch_count + added
-				end
-			end
-
-			return true
-		end
-
-		local frame = self._frame + 1
-		self._frame = frame
-		local seen = self._seen
-
-		local cx0 = math.floor((px - view_radius) / cell)
-		local cx1 = math.floor((px + view_radius) / cell)
-		local cy0 = math.floor((py - view_radius) / cell)
-		local cy1 = math.floor((py + view_radius) / cell)
-
-		local drawn = 0
-
-		for gx = cx0, cx1 do
-			for gy = cy0, cy1 do
-				local ids = cell_ids(map, gx .. ":" .. gy)
-
-				if ids then
-					for k = 1, #ids do
-						local idx = ids[k]
-
-						if seen[idx] ~= frame then
-							seen[idx] = frame
-
-							if draw_map_tri(idx, false) then
-								drawn = drawn + 1
-
-								if drawn >= MAX_TRIS_PER_FRAME then
-									break
-								end
-							end
-						end
-					end
-				end
-
-				if drawn >= MAX_TRIS_PER_FRAME then
-					break
-				end
-			end
-
-			if drawn >= MAX_TRIS_PER_FRAME then
-				break
+				draw_tri_clipped(gui, scale, cx, cy, x0, y0, x1, y1, left, top, right, bottom, layer0 + 5, colour)
 			end
 		end
 
-		-- If the baked cell index or floor-height band misses the player's
-		-- current runtime position, keep the mod useful by scanning nearby
-		-- triangles directly. Markers still use live positions; this fallback
-		-- restores the actual floor plan instead of leaving an empty frame.
-		if drawn < 8 then
-			-- The full-mesh sweep is O(tri_count); cache its result and only
-			-- rescan after the player moves, instead of paying it every frame.
-			local fb = self._fallback
-			local moved_sq = fb and ((px - fb.x) * (px - fb.x) + (py - fb.y) * (py - fb.y)) or math.huge
+		local ex, ey = cx + math.cos(angle) * reach, cy + math.sin(angle) * reach
+		local ax, ay, bx, by
 
-			if not fb or fb.map ~= map or moved_sq > 36 or fb.radius < view_radius then
-				fb = { map = map, x = px, y = py, radius = view_radius, ids = {} }
-
-				local ids = fb.ids
-				local n = 0
-				local margin = view_radius + 8
-				local radius_sq = margin * margin
-
-				for idx = 1, map.tri_count do
-					local base = (idx - 1) * 7
-					local mx = (tris[base + 1] + tris[base + 3] + tris[base + 5]) / 3
-					local my = (tris[base + 2] + tris[base + 4] + tris[base + 6]) / 3
-					local dx = mx - px
-					local dy = my - py
-
-					if dx * dx + dy * dy <= radius_sq then
-						n = n + 1
-						ids[n] = idx
-					end
-				end
-
-				self._fallback = fb
-			end
-
-			local ids = fb.ids
-
-			for i = 1, #ids do
-				if draw_map_tri(ids[i], true) then
-					drawn = drawn + 1
-
-					if drawn >= MAX_TRIS_PER_FRAME then
-						break
-					end
-				end
-			end
+		if round_layout then
+			ax, ay, bx, by = clip_line_circle(cx, cy, ex, ey, cx, cy, clip_r)
+		else
+			ax, ay, bx, by = clip_line_rect(cx, cy, ex, ey, left, top, right, bottom)
 		end
 
-		-- Only unmatched navmesh edges are actual walkable-surface contours;
-		-- shared triangle edges stay hidden. Upper decks use a thin continuous
-		-- outline, while lower decks use short broken segments to recede.
-		if tactical_floors then
-			local edge_count = 0
-			local tier_caps = { current = 55, above = 55, below = 75, far_below = 25 }
-			local tier_order = { "current", "above", "below", "far_below" }
-
-			for tindex = 1, #tier_order do
-				local wanted_tier = tier_order[tindex]
-				local tier_count = 0
-
-				for i = 1, #boundary_list do
-					local edge = boundary_list[i]
-
-					if edge.count == 1 and edge.tier == wanted_tier
-						and tier_count < tier_caps[wanted_tier] and edge_count < FLOOR_EDGE_CAP then
-						local rgb = TACTICAL_FLOOR_RGB[edge.tier] or TACTICAL_FLOOR_RGB.current
-						local alpha = (edge.alpha or 180) * am
-
-						if edge.tier == "below" or edge.tier == "far_below" then
-							local sx, sy = edge.x2 - edge.x1, edge.y2 - edge.y1
-
-							-- One short segment per boundary edge; the gaps between
-							-- neighbouring segments form a stable dotted/broken contour.
-							draw_line(gui, scale, edge.x1 + sx * 0.16, edge.y1 + sy * 0.16,
-								edge.x1 + sx * 0.52, edge.y1 + sy * 0.52, 1.2, layer0 + 6,
-								Color(alpha, rgb[1], rgb[2], rgb[3]))
-						else
-							draw_line(gui, scale, edge.x1, edge.y1, edge.x2, edge.y2,
-								edge.tier == "current" and 1.45 or 1.1, layer0 + 6,
-								Color(alpha, rgb[1], rgb[2], rgb[3]))
-						end
-
-						tier_count = tier_count + 1
-						edge_count = edge_count + 1
-					end
-				end
-			end
+		if ax then
+			draw_line(gui, scale, ax, ay, bx, by, 1, layer0 + 5, Color(70 * am, text_rgb[1], text_rgb[2], text_rgb[3]))
 		end
-
-		mod._last_geometry_drawn = drawn
 	end
 
 	-- -----------------------------------------------------------------------
-	-- Rear fade + player lamp glow: panel-space overlays above the floor plan
-	-- (layer0+8) and below every marker (+9). Screen-anchored, so the static
-	-- cartography never pops while walking - explicitly NOT fog of war. The
-	-- ground ahead stays bright; covered ground rolls off toward the rim, and
-	-- a warm lamp sits on the panel centre where the player always is.
-	-- Stacked low-alpha passes build the smooth ramp: Gui.triangle has no
-	-- gradients, and the dropshadow materials were never confirmed rendering
-	-- at panel size (ghost-veil precedent).
+	-- Floor stack: when floors stack where you stand, a column of pips on
+	-- the left rim shows how many and which one is yours.
 	-- -----------------------------------------------------------------------
-	if map and map.t and setting("show_veil", true) ~= false and effects_quality() ~= "off" then
-		-- Behind = opposite the facing: screen-down while the map rotates
-		-- with the camera, opposite the heading arrow when north-locked.
-		local bxv, byv
+	local stack = self._floor_stack
 
-		if rotate then
-			bxv, byv = 0, 1
-		else
-			bxv, byv = -math.sin(yaw), math.cos(yaw)
-		end
+	if stack and #stack >= 2 and theme ~= "ghost" then
+		local n = math.min(#stack, 6)
+		local gap = 8
+		local sx = round_layout and (cx - R) or left
+		local sy0 = cy + (n - 1) * gap * 0.5
 
-		local pxv, pyv = -byv, bxv
-		local reach = size * 0.72
-		local d0 = size * 0.06
-		local d1 = size * 0.5
-		-- Fewer, proportionally denser slices: same ramp, half the triangles.
-		local veil_steps = math.max(4, math.floor(REAR_VEIL_STEPS * effects_scale()))
-		local veil_color = Color(REAR_VEIL_STEP_ALPHA * am * (REAR_VEIL_STEPS / veil_steps),
-			REAR_VEIL_RGB[1], REAR_VEIL_RGB[2], REAR_VEIL_RGB[3])
+		draw_pill(gui, scale, sx, cy, 15, (n - 1) * gap + 15, layer0 + 14, Color(235 * am, bg[1], bg[2], bg[3]))
 
-		for i = 0, veil_steps - 1 do
-			local f = (i / veil_steps) ^ 1.35
-			local d = d0 + (d1 - d0) * f
-			local ax0 = cx + bxv * d - pxv * reach
-			local ay0 = cy + byv * d - pyv * reach
-			local ax1 = cx + bxv * d + pxv * reach
-			local ay1 = cy + byv * d + pyv * reach
-			local ex0 = cx + bxv * reach - pxv * reach
-			local ey0 = cy + byv * reach - pyv * reach
-			local ex1 = cx + bxv * reach + pxv * reach
-			local ey1 = cy + byv * reach + pyv * reach
+		for i = 1, n do
+			local lid = stack[i]
+			local yy = sy0 - (i - 1) * gap
 
-			if round_layout then
-				draw_tri_clipped_circle(gui, scale, ax0, ay0, ax1, ay1, ex1, ey1,
-					cx, cy, R - 1, layer0 + 8, veil_color)
-				draw_tri_clipped_circle(gui, scale, ax0, ay0, ex1, ey1, ex0, ey0,
-					cx, cy, R - 1, layer0 + 8, veil_color)
+			if lid == self._current_level then
+				draw_circle_fill(gui, scale, sx, yy, 3.2, 12, layer0 + 15, Color(245 * am, text_rgb[1], text_rgb[2], text_rgb[3]))
 			else
-				draw_tri_clipped(gui, scale, ax0, ay0, ax1, ay1, ex1, ey1,
-					left, top, right, bottom, layer0 + 8, veil_color)
-				draw_tri_clipped(gui, scale, ax0, ay0, ex1, ey1, ex0, ey0,
-					left, top, right, bottom, layer0 + 8, veil_color)
+				draw_ring(gui, scale, sx, yy, 1.9, 3, 12, layer0 + 15, Color(190 * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
 			end
 		end
-
-		local glow_r = size * GLOW_RADIUS_FRAC
-		local glow_steps = math.max(4, math.floor(GLOW_STEPS * effects_scale()))
-		local glow_segs = effects_scale() < 1 and 12 or 20
-		local glow_color = Color(GLOW_STEP_ALPHA * am * (GLOW_STEPS / glow_steps),
-			GLOW_RGB[1], GLOW_RGB[2], GLOW_RGB[3])
-
-		for i = 0, glow_steps - 1 do
-			-- linear radii: even, fine steps read as one smooth lamp falloff
-			local gr = glow_r * (1 - i / glow_steps)
-
-			draw_circle_fill(gui, scale, cx, cy, gr, glow_segs, layer0 + 8, glow_color)
-		end
 	end
 
 	-- -----------------------------------------------------------------------
-	-- Scanner/radar treatment: subtle enough to keep the floor plan readable.
-	-- Terminal gets the crosshair grid + boxes, Auspex gets range rings; clean
-	-- and ghost stay untreated.
+	-- North: a small tab riding the frame, always pointing at world north.
 	-- -----------------------------------------------------------------------
-	if theme == "terminal" or auspex then
-		local grid_col_soft = Color(22 * am, 96, 205, 186)
+	local nx, ny = -s, -c
+	local north_x, north_y
 
-		if auspex then
-			draw_circle_outline(gui, scale, cx, cy, R * 0.33, 1, 24, layer0 + 5, grid_col_soft)
-			draw_circle_outline(gui, scale, cx, cy, R * 0.66, 1, 24, layer0 + 5, grid_col_soft)
-			draw_line(gui, scale, cx, cy - R + 8, cx, cy + R - 8, 1, layer0 + 5, grid_col_soft)
-			draw_line(gui, scale, cx - R + 8, cy, cx + R - 8, cy, 1, layer0 + 5, grid_col_soft)
-		else
-			local grid_inset = 14
+	if theme == "ghost" then
+		north_x, north_y = cx + nx * (R - 11), cy + ny * (R - 11)
+	elseif round_layout then
+		north_x, north_y = cx + nx * (R + 1), cy + ny * (R + 1)
+	else
+		local reach = math.min(math.abs(nx) > 0.001 and R / math.abs(nx) or math.huge,
+			math.abs(ny) > 0.001 and R / math.abs(ny) or math.huge)
 
-			draw_line(gui, scale, cx, top + grid_inset, cx, bottom - grid_inset, 1, layer0 + 5, grid_col_soft)
-			draw_line(gui, scale, left + grid_inset, cy, right - grid_inset, cy, 1, layer0 + 5, grid_col_soft)
-
-			for i = 1, 3 do
-				local box = size * i * 0.24
-				draw_rect_outline(gui, scale, cx - box * 0.5, cy - box * 0.5, box, box, 1, layer0 + 5, grid_col_soft)
-			end
-		end
-
-		if setting("show_scanner_sweep", true) ~= false then
-			local scan_radius = auspex and R * 0.94 or size * 0.48
-			local scan_angle = ((t or 0) * 1.85) % (math.pi * 2)
-			local scan_width = 0.32
-			local sx1 = cx + math.cos(scan_angle) * scan_radius
-			local sy1 = cy + math.sin(scan_angle) * scan_radius
-			local sx2 = cx + math.cos(scan_angle - scan_width) * scan_radius
-			local sy2 = cy + math.sin(scan_angle - scan_width) * scan_radius
-
-			draw_tri(gui, scale, cx, cy, sx1, sy1, sx2, sy2, layer0 + 6, Color(24 * am, 120, 255, 210))
-			draw_line(gui, scale, cx, cy, sx1, sy1, 2, layer0 + 7, Color(78 * am, 155, 255, 225))
-			-- triangle-drawn: ui_portrait_frame_base shows a portrait plate even small
-			draw_circle_outline(gui, scale, cx, cy, 13, 1.2, 16, layer0 + 8, Color(85 * am, 145, 235, 215))
-		end
+		north_x, north_y = cx + nx * reach, cy + ny * reach
 	end
 
-	-- -----------------------------------------------------------------------
-	-- Orientation + scale readouts
-	-- -----------------------------------------------------------------------
-	-- North indicator: world +Y projected into panel space, pinned inside the
-	-- frame. Keeps you oriented while the map rotates with the camera.
-	local north_x = cx + (-s) * (R - 17)
-	local north_y = cy + (-c) * (R - 17)
+	draw_circle_fill(gui, scale, north_x, north_y, 9.5, 20, layer0 + 14, Color(240 * am, bg[1], bg[2], bg[3]))
+	draw_ring(gui, scale, north_x, north_y, 8.5, 9.8, 20, layer0 + 15,
+		Color(225 * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
+	self:_queue_text("N", north_x, north_y + 0.5, 20, 16, 13, text_rgb, 245 * am, ICON_LAYER + 14)
 
-	if not round_layout then
-		north_x = math.max(left + 17, math.min(right - 17, north_x))
-		north_y = math.max(top + 17, math.min(bottom - 17, north_y))
+	-- -----------------------------------------------------------------------
+	-- Zoom: a readout that appears while the zoom changes, then gets out of
+	-- the way.
+	-- -----------------------------------------------------------------------
+	local zoom_key = math.floor(target_zoom + 0.5)
+
+	if self._zoom_label_key ~= zoom_key then
+		if self._zoom_label_key then
+			self._zoom_label_until = (t or 0) + 1.6
+		end
+
+		self._zoom_label_key = zoom_key
 	end
 
-	draw_diamond(gui, scale, north_x, north_y, 9, layer0 + 9, Color(120 * am, 12, 22, 22))
-	self:_queue_text("N", north_x, north_y, 24, 18, 15, { 178, 232, 214 }, 215 * am)
+	local zoom_left = (self._zoom_label_until or 0) - (t or 0)
 
-	-- Current zoom span (updates live with the zoom keybinds); centred at the
-	-- bottom for circular panels, bottom-left for square ones.
-	self:_queue_text(string.format("%d M", math.floor(zoom + 0.5)),
-		round_layout and cx or left + 33, bottom - 17, 60, 14, 12, { 150, 220, 202 }, 135 * am)
+	if zoom_left > 0 then
+		local za = math.min(1, zoom_left / 0.35) * am
+		local zy = round_layout and cy + R * 0.74 or bottom - 16
+
+		draw_pill(gui, scale, cx, zy, 58, 18, layer0 + 14, Color(225 * za, bg[1], bg[2], bg[3]))
+		self:_queue_text(hud_text("hud_span", zoom_key), cx, zy, 58, 16, 12, text_rgb, 240 * za, ICON_LAYER + 14)
+	end
 
 	if not map then
 		self:_queue_text(no_map_text(), cx, cy + size * 0.30, size - 36, 16, 12, { 165, 205, 196 }, 150 * am)
@@ -3407,6 +3285,13 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 		local below = corner == "top_left" or corner == "top_right"
 			or corner == "top_center" or corner == "center"
 		local gap = theme == "terminal" and 10 or 6
+		-- Offsets can move a top anchor near the bottom edge (or vice versa).
+		-- Attach objectives on whichever side still fits on the actual screen.
+		if below and bottom + gap + strip_h > vh - 8 then
+			below = false
+		elseif not below and top - strip_h - gap < 8 then
+			below = true
+		end
 		local sy0 = below and (bottom + gap) or (top - strip_h - gap)
 
 		if theme ~= "ghost" then
@@ -3443,15 +3328,248 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 	end
 
 	-- -----------------------------------------------------------------------
-	-- Point markers. project() maps a world position into panel px; clamps to
-	-- the panel edge when requested (returns clamped flag for dimming).
+	-- Markers + the player arrow (a separate method: this function is already
+	-- close to LuaJIT's per-function upvalue limit).
+	-- -----------------------------------------------------------------------
+	self:_draw_markers({
+		gui = gui,
+		scale = scale,
+		state = state,
+		t = t,
+		px = px,
+		py = py,
+		pz = pz,
+		yaw = yaw,
+		c = c,
+		s = s,
+		ppm = ppm,
+		left = left,
+		top = top,
+		right = right,
+		bottom = bottom,
+		cx = cx,
+		cy = cy,
+		R = R,
+		size = size,
+		round_layout = round_layout,
+		layer0 = layer0,
+		am = am,
+		player = player,
+		player_manager = player_manager,
+		view_unit = view_unit,
+		theme = theme,
+		corner = corner,
+		palette = pal,
+	})
+end
+
+-- ---------------------------------------------------------------------------
+-- Minimap markers. Icons come from a fixed pool, so they are queued in
+-- priority order: objectives, monsters, specialists, elites, stations,
+-- teammates and pings, then the horde, then loose pickups.
+-- ---------------------------------------------------------------------------
+local THREAT_PULSE_TIME = 0.7
+local TAG_TIME = 2.4         -- seconds a new specialist carries its name
+local EDGE_ALERT_TIME = 3    -- seconds an edge-pinned new threat pulses
+local MAX_EDGE_PINS = 10
+
+-- Size multiplier from a percentage option.
+local function percent(value, lo, hi)
+	return math.max(lo or 0.5, math.min(hi or 2.5, (tonumber(value) or 100) / 100))
+end
+
+-- Enemy category defaults: marker, colour, base size (px) and base alpha.
+local ENEMY_CATEGORIES = {
+	monster = { show = "show_monsters", icon = "boss", colour = "red", size = 24, alpha = 245 },
+	special = { show = "show_specials", icon = "triangle", colour = "yellow", size = 18, alpha = 240 },
+	elite = { show = "show_elites", icon = "diamond", colour = "orange", size = 16, alpha = 230 },
+	horde = { show = "show_horde", icon = "dot", colour = "red", size = 12, alpha = 200 },
+}
+
+-- Per-frame style resolution shared by the corner map and the full map, so
+-- an enemy looks the same in both.
+local function new_enemy_styles()
+	return {
+		categories = {},
+		types = {},
+		overrides = setting("enemy_type_overrides", false) == true,
+	}
+end
+
+local function enemy_category_style(styles, name)
+	local cat = styles.categories[name]
+
+	if not cat then
+		local def = ENEMY_CATEGORIES[name] or ENEMY_CATEGORIES.horde
+
+		cat = {
+			visible = setting(def.show, true) ~= false,
+			style = setting(name .. "_icon", def.icon),
+			rgb = colour_setting(name .. "_color", def.colour),
+			scale = percent(setting(name .. "_scale", 100), 0.5, 2),
+			colour = def.colour,
+			size = def.size,
+			alpha = def.alpha,
+		}
+		styles.categories[name] = cat
+	end
+
+	return cat
+end
+
+-- style, rgb, size multiplier for one enemy: its own style when Per-Enemy
+-- Styles is on and that enemy is ticked, otherwise its group's.
+local function enemy_style(styles, enemy, cat)
+	local enemy_type = styles.overrides and enemy and enemy.enemy_type
+
+	if enemy_type then
+		local cached = styles.types[enemy_type]
+
+		if cached == nil then
+			local prefix = "enemy_type_" .. enemy_type
+
+			if setting(prefix, false) == true then
+				local defaults = Shared.ENEMY_TYPE_BY_KEY[enemy_type]
+
+				cached = {
+					style = setting(prefix .. "_icon", defaults and defaults.icon or cat.style),
+					rgb = colour_setting(prefix .. "_color", defaults and defaults.color or cat.colour),
+					scale = percent(setting(prefix .. "_scale", 100), 0.5, 2.5),
+				}
+			else
+				cached = false
+			end
+
+			styles.types[enemy_type] = cached
+		end
+
+		if cached then
+			return cached.style, cached.rgb, cached.scale
+		end
+	end
+
+	return cat.style, cat.rgb, 1
+end
+
+local function slot_rgb(player)
+	local slot_colors = UISettings and UISettings.player_slot_colors
+	local slot = player and player.slot and select(2, pcall(player.slot, player))
+	local slot_color = slot_colors and type(slot) == "number" and slot_colors[slot]
+
+	if type(slot_color) == "table" and #slot_color >= 4 then
+		return { slot_color[2], slot_color[3], slot_color[4] }
+	end
+
+	return nil
+end
+
+-- Eight-pointed star for heretic idols: drawn from triangles, so it needs no
+-- texture and reads clearly at any size.
+local function draw_idol_star(gui, scale, mx, my, r, layer, alpha, rgb)
+	draw_circle_fill(gui, scale, mx, my, r * 0.62, 12, layer, Color(alpha * 0.55, 6, 4, 6))
+
+	local colour = Color(alpha, rgb[1], rgb[2], rgb[3])
+	local inner = r * 0.34
+
+	for k = 0, 7 do
+		local a = k * math.pi * 0.25
+		local spread = 0.36
+
+		draw_tri(gui, scale,
+			mx + math.sin(a) * r, my - math.cos(a) * r,
+			mx + math.sin(a + spread) * inner, my - math.cos(a + spread) * inner,
+			mx + math.sin(a - spread) * inner, my - math.cos(a - spread) * inner,
+			layer + 1, colour)
+	end
+
+	draw_circle_fill(gui, scale, mx, my, inner * 0.9, 10, layer + 2, colour)
+	draw_circle_fill(gui, scale, mx, my, inner * 0.42, 8, layer + 3, Color(alpha, 12, 6, 10))
+end
+
+-- The horde as soft density blobs: positions are binned on a screen grid and
+-- each occupied cell draws a soft disc, sized and deepened by its count. A
+-- wave reads as a wave, and the crisp specialist symbols sit on top.
+local function draw_horde_blobs(self, gui, scale, list, cat, am, layer, cell_px, size_mult, ox, oy, project, fade_of, dim_of,
+		quality)
+	local index = self._blob_index or {}
+	local bx, by, bw = self._blob_x or {}, self._blob_y or {}, self._blob_w or {}
+	local n = 0
+
+	self._blob_index, self._blob_x, self._blob_y, self._blob_w = index, bx, by, bw
+
+	for k in pairs(index) do
+		index[k] = nil
+	end
+
+	for i = 1, #list do
+		local e = list[i]
+		local fade = fade_of(e)
+
+		if fade > 0 then
+			local mx, my = project(e.x, e.y, e.z)
+
+			if mx then
+				local gx = math.floor((mx - ox) / cell_px + 0.5) + 2048
+				local gy = math.floor((my - oy) / cell_px + 0.5) + 2048
+				local key = gx * 4096 + gy
+				local slot = index[key]
+				local w = fade * dim_of(1, e.z)
+
+				if not slot then
+					n = n + 1
+					slot = n
+					index[key] = slot
+					bx[slot], by[slot], bw[slot] = 0, 0, 0
+				end
+
+				bx[slot] = bx[slot] + mx * w
+				by[slot] = by[slot] + my * w
+				bw[slot] = bw[slot] + w
+			end
+		end
+	end
+
+	local rgb = cat.rgb
+	local base = cat.alpha * am
+
+	for i = 1, math.min(n, 160) do
+		local w = bw[i]
+		local x, y = bx[i] / w, by[i] / w
+		local density = math.min(1, w / 3)
+		local r = (6.5 + 5 * density) * cat.scale * size_mult
+
+		if quality == "high" then
+			draw_circle_fill(gui, scale, x, y, r * 1.55, 12, layer, Color(base * (0.14 + 0.14 * density), rgb[1], rgb[2], rgb[3]))
+		end
+
+		draw_circle_fill(gui, scale, x, y, r, quality == "high" and 12 or quality == "low" and 10 or 8, layer + 1,
+			Color(base * (0.42 + 0.38 * density), rgb[1], rgb[2], rgb[3]))
+	end
+end
+
+function StrikemapElement:_draw_markers(ctx)
+	local gui, scale, state, t = ctx.gui, ctx.scale, ctx.state, ctx.t
+	local px, py, pz, yaw = ctx.px, ctx.py, ctx.pz, ctx.yaw
+	local c, s, ppm = ctx.c, ctx.s, ctx.ppm
+	local left, top, right, bottom = ctx.left, ctx.top, ctx.right, ctx.bottom
+	local cx, cy, R, size = ctx.cx, ctx.cy, ctx.R, ctx.size
+	local round_layout, layer0, am = ctx.round_layout, ctx.layer0, ctx.am
+	local player, player_manager = ctx.player, ctx.player_manager
+	local pal = ctx.palette
+	local now = state.mission_time or 0
+	local text_rgb, bg = pal.text, pal.void
+	local clip_r = R - 1
+
+	-- -----------------------------------------------------------------------
+	-- project() maps a world position into panel px; with clamp it pins the
+	-- point to the panel edge and reports that it did.
 	-- -----------------------------------------------------------------------
 	local function project(wx, wy, clamp)
 		local dx, dy = wx - px, wy - py
 		local mx = cx + (dx * c - dy * s) * ppm
 		local my = cy - (dx * s + dy * c) * ppm
 		local clamped = false
-		local pad = 12
+		local pad = 13
 
 		if round_layout then
 			local ox, oy = mx - cx, my - cy
@@ -3483,6 +3601,57 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 		return mx, my, clamped
 	end
 
+	-- A line clipped to the panel.
+	local function draw_clipped(x1, y1, x2, y2, thickness, layer, color)
+		local ax, ay, bx, by
+
+		if round_layout then
+			ax, ay, bx, by = clip_line_circle(x1, y1, x2, y2, cx, cy, clip_r)
+		else
+			ax, ay, bx, by = clip_line_rect(x1, y1, x2, y2, left, top, right, bottom)
+		end
+
+		if ax then
+			draw_line(gui, scale, ax, ay, bx, by, thickness, layer, color)
+		end
+	end
+
+	local function draw_dashed_line(x1, y1, x2, y2, dash, gap, thickness, layer, color)
+		local dx, dy = x2 - x1, y2 - y1
+		local len = math.sqrt(dx * dx + dy * dy)
+
+		if len < 0.5 then
+			return
+		end
+
+		dx, dy = dx / len, dy / len
+
+		local d = 0
+
+		while d < len do
+			local e = math.min(len, d + dash)
+
+			draw_clipped(x1 + dx * d, y1 + dy * d, x1 + dx * e, y1 + dy * e, thickness, layer, color)
+			d = d + dash + gap
+		end
+	end
+
+	-- A dashed circle (hazard and coherency rings), clipped to the panel.
+	local function draw_dashed_circle(ox, oy, radius, thickness, layer, color, dashes)
+		local step = math.pi * 2 / dashes
+
+		for k = 0, dashes - 1 do
+			local a0 = k * step
+			local a1 = a0 + step * 0.55
+			local am2 = (a0 + a1) * 0.5
+
+			draw_clipped(ox + math.cos(a0) * radius, oy + math.sin(a0) * radius,
+				ox + math.cos(am2) * radius, oy + math.sin(am2) * radius, thickness, layer, color)
+			draw_clipped(ox + math.cos(am2) * radius, oy + math.sin(am2) * radius,
+				ox + math.cos(a1) * radius, oy + math.sin(a1) * radius, thickness, layer, color)
+		end
+	end
+
 	local function dim_for_dz(base_alpha, wz)
 		if wz and math.abs(wz - pz) > MARKER_DIM_DZ then
 			return base_alpha * 0.5
@@ -3491,100 +3660,143 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 		return base_alpha
 	end
 
-	local sight_mode = setting("marker_visibility_mode", "team_los")
+	local sight_mode = setting("marker_visibility_mode", "sensor")
 	local sight_filter = sight_mode ~= "all"
+	local show_height = setting("show_height_arrows", true) ~= false
+	local show_pulse = setting("pulse_new_threats", true) ~= false
+	local show_pins = setting("show_offscreen_threats", true) ~= false
+	local show_tags = setting("show_special_tags", true) ~= false
+	local show_alerts = setting("show_edge_alerts", true) ~= false
+	local horde_blobs = setting("horde_style", "blobs") ~= "dots"
+	local icon_pickups = setting("pickup_style", "symbols") == "icons"
+	-- Performance -> Effects Quality: fewer fans, dashes and halos, no pulses.
+	local quality = effects_quality()
 
-	local function marker_visible(entry)
-		return not sight_filter or entry == nil or entry.visible_by_sight ~= false
+	-- 1 in sight, easing down while the memory runs out, 0 when hidden.
+	local function sight_fade(entry)
+		if not sight_filter or entry == nil then
+			return 1
+		end
+
+		local a = entry.sight_alpha
+
+		if a == nil then
+			return entry.visible_by_sight == false and 0 or 1
+		end
+
+		return a
 	end
 
-	local function draw_sight_cone(observer, rgb, alpha)
-		if not observer or type(observer.x) ~= "number" or type(observer.y) ~= "number" then
-			return
-		end
+	-- Heading in panel space: straight up while the map rotates with you.
+	local hx, hy = math.sin(yaw), math.cos(yaw)
+	local dirx = hx * c - hy * s
+	local diry = -(hx * s + hy * c)
 
-		local ox, oy = project(observer.x, observer.y, false)
+	-- -----------------------------------------------------------------------
+	-- View wedge: four nested soft fans, no edge lines, under the walls.
+	-- -----------------------------------------------------------------------
+	if setting("show_sight_cones", true) ~= false then
+		local reach = R * 0.62
+		local colour = Color(7 * am, text_rgb[1], text_rgb[2], text_rgb[3])
 
-		if not ox then
-			return
-		end
+		local fans = quality == "high" and 4 or quality == "low" and 2 or 0
 
-		local fx, fy = observer.fx, observer.fy
+		for k = 1, fans do
+			local half = (20 + k * 9) * math.pi / 180
+			local segs = quality == "high" and 6 or 4
+			local prev_x, prev_y
 
-		if observer.is_local then
-			fx, fy = math.sin(yaw), math.cos(yaw)
-		end
+			for i = 0, segs do
+				local a = -half + half * 2 * i / segs
+				local ca, sa = math.cos(a), math.sin(a)
+				local ex = cx + (dirx * ca - diry * sa) * reach
+				local ey = cy + (dirx * sa + diry * ca) * reach
 
-		local fl = fx and fy and math.sqrt(fx * fx + fy * fy) or 0
-
-		if fl <= 0.001 then
-			return
-		end
-
-		fx, fy = fx / fl, fy / fl
-
-		local prev_x, prev_y
-		local first_x, first_y
-
-		for i = 0, SIGHT_CONE_SEGMENTS do
-			local a = -SIGHT_CONE_HALF_ANGLE + (SIGHT_CONE_HALF_ANGLE * 2) * (i / SIGHT_CONE_SEGMENTS)
-			local ca, sa = math.cos(a), math.sin(a)
-			local dx = fx * ca - fy * sa
-			local dy = fx * sa + fy * ca
-			local ex = observer.x + dx * SIGHT_CONE_RANGE
-			local ey = observer.y + dy * SIGHT_CONE_RANGE
-			local sx, sy = project(ex, ey, true)
-
-			if sx then
 				if prev_x then
-					draw_tri(gui, scale, ox, oy, prev_x, prev_y, sx, sy, layer0 + 6, Color(alpha, rgb[1], rgb[2], rgb[3]))
-					draw_line(gui, scale, prev_x, prev_y, sx, sy, 1, layer0 + 7, Color(alpha * 1.7, rgb[1], rgb[2], rgb[3]))
-				else
-					first_x, first_y = sx, sy
+					if round_layout then
+						draw_tri_clipped_circle(gui, scale, cx, cy, prev_x, prev_y, ex, ey, cx, cy, clip_r, layer0 + 5, colour)
+					else
+						draw_tri_clipped(gui, scale, cx, cy, prev_x, prev_y, ex, ey, left, top, right, bottom, layer0 + 5, colour)
+					end
 				end
 
-				prev_x, prev_y = sx, sy
-			else
-				prev_x, prev_y = nil, nil
+				prev_x, prev_y = ex, ey
 			end
-		end
-
-		if first_x and prev_x then
-			draw_line(gui, scale, ox, oy, first_x, first_y, 1.2, layer0 + 7, Color(alpha * 2.2, rgb[1], rgb[2], rgb[3]))
-			draw_line(gui, scale, ox, oy, prev_x, prev_y, 1.2, layer0 + 7, Color(alpha * 2.2, rgb[1], rgb[2], rgb[3]))
 		end
 	end
 
-	if sight_filter and setting("show_sight_cones", true) ~= false then
-		local observers = state.sight_observers
+	-- -----------------------------------------------------------------------
+	-- Coherency: the game's toughness-regen radius around you, and whether
+	-- each teammate is inside it (the game's own answer when its extension
+	-- reports one, else plain distance).
+	-- -----------------------------------------------------------------------
+	local show_coherency = setting("show_coherency", true) ~= false
+	local coherency_radius = tonumber(setting("coherency_radius", 10)) or 10
+	local coherent_units
+	local view_unit = ctx.view_unit
 
-		if observers and #observers > 0 then
-			for i = 1, #observers do
-				local observer = observers[i]
-				local rgb = observer.is_local and { 255, 236, 182 } or { 110, 214, 235 }
-				local alpha = (observer.is_local and 26 or 18) * am
+	if show_coherency and view_unit then
+		pcall(function()
+			local ext = ScriptUnit.has_extension(view_unit, "coherency_system")
 
-				draw_sight_cone(observer, rgb, alpha)
+			if ext then
+				local r = ext._coherency_radius or ext._radius
+					or (ext.coherency_radius and ext:coherency_radius())
+
+				if type(r) == "number" and r > 1 then
+					coherency_radius = r
+				end
+
+				if ext.in_coherence_units then
+					coherent_units = ext:in_coherence_units()
+				end
 			end
-		else
-			draw_sight_cone({ x = px, y = py, z = pz, fx = math.sin(yaw), fy = math.cos(yaw), is_local = true },
-				{ 255, 236, 182 }, 26 * am)
-		end
+		end)
+
+		draw_dashed_circle(cx, cy, coherency_radius * ppm, 1, layer0 + 7,
+			Color(46 * am, text_rgb[1], text_rgb[2], text_rgb[3]), quality == "high" and 24 or quality == "low" and 12 or 8)
 	end
 
-	-- Live mission topology: objective locks and tunnel-routing doors are
-	-- barriers on the map, with short pulses when their state changes.
+	local function in_coherency(unit, wx, wy, wz)
+		if not show_coherency then
+			return true
+		end
+
+		if type(coherent_units) == "table" then
+			return coherent_units[unit] ~= nil
+		end
+
+		local dx, dy, dz = wx - px, wy - py, (wz or pz) - pz
+
+		return dx * dx + dy * dy + dz * dz <= coherency_radius * coherency_radius
+	end
+
+	-- Live mission topology: objective locks and route doors are barriers on
+	-- the map, with a callout when the mission opens or seals a route. Only
+	-- the lit floor's doors show: nothing above is drawn, and the silhouette
+	-- below has no walls for a door to sit in. They cross-fade with the plan.
 	if setting("show_live_gates", true) ~= false and state.gates then
+		local lit = self._lit_levels
+
 		for i = 1, #state.gates do
 			local gate = state.gates[i]
-			local gate_am = dim_for_dz(1, gate.z) * am
-			local lx, ly, label, rgb, label_alpha = draw_live_gate(gui, scale, gate, state.mission_time,
-				function(wx, wy)
-					return project(wx, wy, false)
-				end, layer0 + 12, gate_am)
+			local weight
 
-			if label and lx then
-				self:_queue_text(label, lx, ly, 116, 15, 11, rgb, label_alpha, ICON_LAYER + 8)
+			if gate.level and lit then
+				weight = lit[gate.level] or 0
+			else
+				weight = math.abs((gate.z or pz) - pz) <= 2.5 and 1 or 0
+			end
+
+			if weight > 0.05 then
+				local lx, ly, label, rgb, label_alpha = draw_live_gate(gui, scale, gate, state.mission_time,
+					function(wx, wy)
+						return project(wx, wy, false)
+					end, layer0 + 12, weight * am)
+
+				if label and lx then
+					self:_queue_text(event_text(label), lx, ly, 116, 15, 11, rgb, label_alpha * weight, ICON_LAYER + 8)
+				end
 			end
 		end
 	end
@@ -3598,14 +3810,13 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 				end, layer0 + 18, dim_for_dz(1, event.z) * am)
 
 			if label and lx then
-				self:_queue_text(label, lx, ly, 132, 16, 11, rgb, label_alpha, ICON_LAYER + 10)
+				self:_queue_text(event_text(label), lx, ly, 132, 16, 11, rgb, label_alpha, ICON_LAYER + 10)
 			end
 		end
 	end
 
-	-- Small chevron on edge-clamped markers pointing off-map, so a pinned icon
-	-- reads as "further that way" instead of "right at the wall".
-	local function draw_clamp_pointer(mx, my, alpha)
+	-- A chevron on edge-pinned markers pointing off-map: "further that way".
+	local function draw_clamp_pointer(mx, my, alpha, rgb, reach)
 		local dx, dy = mx - cx, my - cy
 		local len = math.sqrt(dx * dx + dy * dy)
 
@@ -3615,385 +3826,481 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 
 		dx, dy = dx / len, dy / len
 
-		local bx, by = mx + dx * 10, my + dy * 10
+		local bx, by = mx + dx * (reach or 11), my + dy * (reach or 11)
 		local qx, qy = -dy, dx
 
-		draw_tri(gui, scale,
-			bx + dx * 6, by + dy * 6,
-			bx + qx * 4.5, by + qy * 4.5,
-			bx - qx * 4.5, by - qy * 4.5,
-			layer0 + 9, Color(alpha, 224, 238, 232))
+		rgb = rgb or text_rgb
+		draw_tri(gui, scale, bx + dx * 6.8, by + dy * 6.8, bx + qx * 5.4 - dx * 0.8, by + qy * 5.4 - dy * 0.8,
+			bx - qx * 5.4 - dx * 0.8, by - qy * 5.4 - dy * 0.8, layer0 + 9, Color(alpha * 0.9, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+		draw_tri(gui, scale, bx + dx * 5, by + dy * 5, bx + qx * 3.6, by + qy * 3.6, bx - qx * 3.6, by - qy * 3.6,
+			layer0 + 10, Color(alpha, rgb[1], rgb[2], rgb[3]))
 	end
 
-	-- Draw one marker in the chosen style: game-material icon or flat shape.
-	local function draw_marker(style_name, mx, my, msize, rgb, alpha, ring_material)
-		if style_name == "dot" then
-			draw_diamond(gui, scale, mx, my, msize * 0.28, layer0 + 8, Color(alpha, rgb[1], rgb[2], rgb[3]))
-		elseif style_name == "diamond" then
-			draw_diamond(gui, scale, mx, my, msize * 0.45, layer0 + 8, Color(60 * am, 0, 0, 0))
-			draw_diamond(gui, scale, mx, my, msize * 0.34, layer0 + 8, Color(alpha, rgb[1], rgb[2], rgb[3]))
-		elseif style_name == "square" then
-			local r = msize * 0.34
-			draw_rect(gui, scale, mx - r - 1.5, my - r - 1.5, r * 2 + 3, r * 2 + 3, layer0 + 8, Color(60 * am, 0, 0, 0))
-			draw_rect(gui, scale, mx - r, my - r, r * 2, r * 2, layer0 + 8, Color(alpha, rgb[1], rgb[2], rgb[3]))
-		elseif style_name == "triangle" then
-			draw_tri(gui, scale,
-				mx, my - msize * 0.50,
-				mx + msize * 0.46, my + msize * 0.38,
-				mx - msize * 0.46, my + msize * 0.38,
-				layer0 + 8, Color(60 * am, 0, 0, 0))
-			draw_tri(gui, scale,
-				mx, my - msize * 0.38,
-				mx + msize * 0.34, my + msize * 0.28,
-				mx - msize * 0.34, my + msize * 0.28,
-				layer0 + 8, Color(alpha, rgb[1], rgb[2], rgb[3]))
-		elseif style_name == "cross" then
-			local arm = msize * 0.28
-			local bar = msize * 0.14
-			local col = Color(alpha, rgb[1], rgb[2], rgb[3])
-			draw_rect(gui, scale, mx - arm, my - bar, arm * 2, bar * 2, layer0 + 8, col)
-			draw_rect(gui, scale, mx - bar, my - arm, bar * 2, arm * 2, layer0 + 8, col)
-		elseif style_name == "ring" then
-			draw_circle_outline(gui, scale, mx, my, msize * 0.42, math.max(1.5, msize * 0.12), 12,
-				layer0 + 8, Color(alpha, rgb[1], rgb[2], rgb[3]))
-		elseif style_name == "skull" then
-			self:_queue_icon(MAT.skull, mx, my, msize, rgb, alpha)
+	-- One marker in the chosen style: a map symbol, or one of the game's icons.
+	local function draw_marker(style_name, mx, my, msize, rgb, alpha, icon_layer)
+		if draw_symbol(gui, scale, style_name, mx, my, msize, rgb, alpha, layer0 + 9) then
+			return
+		end
+
+		if style_name == "skull" then
+			self:_queue_icon(MAT.skull, mx, my, msize, rgb, alpha, icon_layer or ENEMY_ICON_LAYER)
 		elseif style_name == "enemy_priority" then
-			self:_queue_icon(MAT.enemy_priority, mx, my, msize, rgb, alpha)
-		else -- "enemy" and any unknown value: enemy silhouette icon
-			self:_queue_icon(MAT.enemy, mx, my, msize, rgb, alpha)
+			self:_queue_icon(MAT.enemy_priority, mx, my, msize, rgb, alpha, icon_layer or ENEMY_ICON_LAYER)
+		elseif style_name == "enemy" then
+			self:_queue_icon(MAT.enemy, mx, my, msize, rgb, alpha, icon_layer or ENEMY_ICON_LAYER)
+		else
+			draw_symbol(gui, scale, "diamond", mx, my, msize, rgb, alpha, layer0 + 9)
 		end
 	end
 
+	-- A small up/down chevron beside markers on another floor.
+	local function draw_height_arrow(mx, my, msize, wz, rgb, alpha)
+		if not show_height or not wz then
+			return
+		end
+
+		local dz = wz - pz
+
+		if dz <= MARKER_DIM_DZ and dz >= -MARKER_DIM_DZ then
+			return
+		end
+
+		local ax, ay = mx + msize * 0.42 + 3.5, my - msize * 0.42
+		local h = 3.4
+		local dir = dz > 0 and -1 or 1
+
+		draw_tri(gui, scale, ax, ay + dir * (h + 1.3), ax + h + 1.4, ay - dir * (h * 0.7 + 1),
+			ax - h - 1.4, ay - dir * (h * 0.7 + 1), layer0 + 12, Color(alpha * 0.85, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+		draw_tri(gui, scale, ax, ay + dir * h, ax + h, ay - dir * h * 0.7,
+			ax - h, ay - dir * h * 0.7, layer0 + 13, Color(alpha, rgb[1], rgb[2], rgb[3]))
+	end
+
+	-- One quick ring the moment a threat first shows up.
+	local function draw_new_contact(mx, my, first_seen, rgb, alpha, radius)
+		if not show_pulse or quality == "off" or not first_seen then
+			return
+		end
+
+		local age = now - first_seen
+
+		if age < 0 or age > THREAT_PULSE_TIME then
+			return
+		end
+
+		local p = age / THREAT_PULSE_TIME
+		local r = radius + 1 + p * 9
+
+		draw_ring(gui, scale, mx, my, r, r + 1.6, 20, layer0 + 11, Color(alpha * (1 - p), rgb[1], rgb[2], rgb[3]))
+	end
+
+	-- A label above a marker (the name of a newly detected specialist).
+	local function draw_tag(text, mx, my, rgb, alpha)
+		local w = 10 + #text * 5.6
+		local ty = my - 16
+
+		draw_pill(gui, scale, mx, ty, w, 13, layer0 + 12, Color(alpha * 0.85, bg[1], bg[2], bg[3]))
+		self:_queue_text(text, mx, ty, w, 12, 10, rgb, alpha, ICON_LAYER + 12)
+	end
+
+	-- Player pings: one slow ripple in the pinger's colour around the item.
 	local function draw_player_ping(mx, my, rgb, alpha, radius)
 		if alpha <= 1 then
 			return
 		end
 
-		local base_phase = ((t or 0) * 1.65) % 1
-		local inner = radius * 0.28
+		local p = ((t or 0) * 0.8) % 1
+		local r = radius * (0.3 + 0.7 * p)
 
-		for i = 0, 2 do
-			local p = (base_phase + i / 3) % 1
-			local r = radius - p * (radius - inner)
-			local end_fade = p > 0.82 and (1 - (p - 0.82) / 0.18) or 1
-			local ring_alpha = alpha * (0.32 + 0.58 * p) * end_fade
-
-			draw_circle_outline(gui, scale, mx, my, r, math.max(1.15, radius * 0.055), 18,
-				layer0 + 10, Color(ring_alpha, rgb[1], rgb[2], rgb[3]))
-		end
-
-		draw_diamond(gui, scale, mx, my, math.max(3.5, radius * 0.15), layer0 + 11,
-			Color(alpha * 0.88, rgb[1], rgb[2], rgb[3]))
+		draw_ring(gui, scale, mx, my, r, r + 1.5, 20, layer0 + 10, Color(alpha * (1 - p) * 0.85, rgb[1], rgb[2], rgb[3]))
+		draw_ring(gui, scale, mx, my, radius * 0.3, radius * 0.3 + 1.2, 16, layer0 + 10, Color(alpha * 0.5, rgb[1], rgb[2], rgb[3]))
 	end
 
 	local function draw_ping_item(kind, mx, my, alpha)
 		local visual = kind and PING_KIND_VISUALS[kind]
 
 		if not visual then
+			draw_symbol(gui, scale, "dot", mx, my, 10, text_rgb, alpha, layer0 + 11)
+
 			return
 		end
 
 		local item_rgb = palette_rgb(visual.color, "white")
-		local item_alpha = math.min(255, alpha * 1.08)
 
-		if visual.material then
-			self:_queue_icon(visual.material, mx, my, visual.size or 18, item_rgb, item_alpha, ICON_LAYER + 4)
+		if icon_pickups and visual.material then
+			self:_queue_icon(visual.material, mx, my, visual.size or 18, item_rgb, math.min(255, alpha * 1.08), ICON_LAYER + 9)
 		else
-			draw_marker(visual.style or "dot", mx, my, visual.size or 14, item_rgb, item_alpha)
+			draw_symbol(gui, scale, visual.symbol or "dot", mx, my, visual.size or 14, item_rgb, alpha, layer0 + 11)
 		end
 	end
 
-	-- Objectives (game world-marker mirror)
+	-- -----------------------------------------------------------------------
+	-- 1. Objectives (game world-marker mirror)
+	-- -----------------------------------------------------------------------
 	if setting("show_objectives", true) ~= false and state.objectives then
-		local o_style = setting("objective_style", "icon")
-		local rgb = palette_rgb(setting("objective_color", "gold"), "gold")
+		local o_style = setting("objective_style", "diamond")
+		local rgb = colour_setting("objective_color", "gold")
 
 		for i = 1, #state.objectives do
 			local o = state.objectives[i]
 			local mx, my, clamped = project(o.x, o.y, true)
 
-			if marker_visible(o) and mx then
-				local alpha = (clamped and 150 or 245) * am
+			if mx then
+				local alpha = (clamped and 170 or 245) * am
 
 				if o_style == "icon" then
-					self:_queue_icon(MAT.objective, mx, my, 24, rgb, alpha)
+					self:_queue_icon(MAT.objective, mx, my, clamped and 18 or 24, rgb, alpha, ICON_LAYER + 8)
 				else
-					draw_diamond(gui, scale, mx, my, 10, layer0 + 7, Color(alpha, rgb[1], rgb[2], rgb[3]))
-					draw_diamond(gui, scale, mx, my, 5, layer0 + 7, Color(alpha, 30, 26, 16))
+					draw_symbol(gui, scale, "objective", mx, my, clamped and 15 or 20, rgb, alpha, layer0 + 9)
 				end
 
 				if clamped then
-					draw_clamp_pointer(mx, my, 170 * am)
+					draw_clamp_pointer(mx, my, 200 * am, rgb)
+				else
+					draw_height_arrow(mx, my, 20, o.z, rgb, alpha)
 				end
 			end
 		end
 	end
 
-	-- Medicae stations
+	-- -----------------------------------------------------------------------
+	-- 1b. Respawns: where the next dead teammate comes back, the seconds until
+	-- the game lets them, and a warning when guards will be waiting there.
+	-- -----------------------------------------------------------------------
+	local respawn = state.respawn
+
+	if respawn then
+		local rgb = colour_setting("respawn_color", "mint")
+		local pick = setting("show_respawn", true) ~= false and respawn.count > 0 and respawn.beacon or nil
+
+		if setting("show_all_beacons", false) == true and respawn.beacons then
+			for i = 1, #respawn.beacons do
+				local beacon = respawn.beacons[i]
+
+				if not pick or pick.unit ~= beacon.unit then
+					local mx, my = project(beacon.x, beacon.y, false)
+
+					if mx then
+						draw_symbol(gui, scale, "respawn", mx, my, 13, rgb, dim_for_dz(130, beacon.z) * am, layer0 + 8)
+					end
+				end
+			end
+		end
+
+		if pick then
+			local mx, my, clamped = project(pick.x, pick.y, true)
+
+			if mx then
+				local alpha = dim_for_dz(clamped and 205 or 245, pick.z) * am
+				local p = ((t or 0) * 0.5) % 1
+				local seconds
+
+				for i = 1, respawn.count do
+					local left = respawn.waiting[i].seconds
+
+					if left and (not seconds or left < seconds) then
+						seconds = left
+					end
+				end
+
+				local key = pick.guarded and (seconds and "hud_respawn_guarded" or "hud_respawn_guarded_now")
+					or (seconds and "hud_respawn_in" or "hud_respawn_now")
+				local text = seconds and hud_text(key, seconds) or hud_text(key)
+				local label_rgb = pick.guarded and { 255, 120, 100 } or rgb
+
+				draw_ring(gui, scale, mx, my, 9 + p * 11, 10.4 + p * 11, 22, layer0 + 9,
+					Color(alpha * (1 - p) * 0.7, rgb[1], rgb[2], rgb[3]))
+				draw_symbol(gui, scale, "respawn", mx, my, clamped and 16 or 20, rgb, alpha, layer0 + 10)
+
+				-- Label above the glyph; below it when that would touch the top
+				-- rim (and the N tab), pushed inward when pinned to the edge.
+				local lx, ly = mx, my - 20
+
+				if clamped then
+					local dx, dy = cx - mx, cy - my
+					local len = math.sqrt(dx * dx + dy * dy)
+
+					if len > 1 then
+						lx, ly = mx + dx / len * 28, my + dy / len * 28
+					end
+				elseif ly < top + 18 then
+					ly = my + 21
+				end
+
+				local w = 12 + #text * 6
+
+				draw_pill(gui, scale, lx, ly, w, 14, layer0 + 12, Color(alpha * 0.85, bg[1], bg[2], bg[3]))
+				self:_queue_text(text, lx, ly, w, 13, 10, label_rgb, alpha, ICON_LAYER + 12)
+
+				-- Second line: who has to fall back, and how far, for the earlier
+				-- beacon (drawn faintly) to be chosen - or a hold warning when
+				-- the lead is about to push the point on to the next one.
+				local who = respawn.lead_is_local and hud_text("hud_you") or string.upper(tostring(respawn.lead_name or "?"))
+				local hint, hint_rgb
+
+				if respawn.forward and respawn.forward <= 10 then
+					hint, hint_rgb = hud_text("hud_respawn_hold", who, respawn.forward), { 255, 190, 70 }
+				elseif respawn.back and respawn.back <= 80 then
+					hint, hint_rgb = hud_text("hud_respawn_back", who, respawn.back), rgb
+				end
+
+				if hint then
+					local hw = 12 + #hint * 6
+					local hy = ly + 15
+
+					draw_pill(gui, scale, lx, hy, hw, 14, layer0 + 12, Color(alpha * 0.8, bg[1], bg[2], bg[3]))
+					self:_queue_text(hint, lx, hy, hw, 13, 10, hint_rgb, alpha * 0.95, ICON_LAYER + 12)
+				end
+
+				local alt = respawn.back_beacon
+
+				if alt and respawn.back and respawn.back <= 80 then
+					local ax, ay = project(alt.x, alt.y, false)
+
+					if ax then
+						draw_symbol(gui, scale, "respawn", ax, ay, 14, rgb, dim_for_dz(150, alt.z) * am, layer0 + 8)
+					end
+				end
+
+				if clamped then
+					draw_clamp_pointer(mx, my, 210 * am, rgb, 12)
+				else
+					draw_height_arrow(mx, my, 20, pick.z, rgb, alpha)
+				end
+			end
+		end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- 2. Hazards: a sleeping daemonhost's wake radius, dashed, so nobody
+	-- walks into it. Only while it still sleeps (the tracker drops it once
+	-- it wakes).
+	-- -----------------------------------------------------------------------
+	if state.hazards and #state.hazards > 0 then
+		local hz_rgb = { 232, 96, 118 }
+
+		for i = 1, #state.hazards do
+			local hz = state.hazards[i]
+			local fade = sight_fade(hz.entry)
+
+			if fade > 0 then
+				local dx, dy = hz.x - px, hz.y - py
+				local mx = cx + (dx * c - dy * s) * ppm
+				local my = cy - (dx * s + dy * c) * ppm
+				local radius = (hz.radius or 10) * ppm
+				local alpha = dim_for_dz(150, hz.z) * am * fade
+				local pulse = 0.75 + 0.25 * math.sin((t or 0) * 2.2)
+
+				draw_dashed_circle(mx, my, radius, 1.4, layer0 + 8, Color(alpha * pulse, hz_rgb[1], hz_rgb[2], hz_rgb[3]), 28)
+				draw_dashed_circle(mx, my, radius * 0.5, 1, layer0 + 8, Color(alpha * 0.45, hz_rgb[1], hz_rgb[2], hz_rgb[3]), 14)
+			end
+		end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- 3. Enemies by category (horde later: it is the bulk of every wave)
+	-- -----------------------------------------------------------------------
+	local enemies = state.enemies
+	local styles = new_enemy_styles()
+	local pins_left = MAX_EDGE_PINS
+	local tags, tag_count = self._tag_queue or {}, 0
+
+	self._tag_queue = tags
+
+	local function draw_enemies(name, threat)
+		local list = enemies and enemies[name]
+		local cat = enemy_category_style(styles, name)
+
+		if not list or not cat.visible then
+			return
+		end
+
+		local pin = threat and show_pins
+
+		for i = 1, #list do
+			local e = list[i]
+			local fade = sight_fade(e)
+
+			if fade > 0 then
+				local mx, my, clamped = project(e.x, e.y, pin and pins_left > 0)
+
+				if mx then
+					local style_name, rgb, type_scale = enemy_style(styles, e, cat)
+					local msize = cat.size * cat.scale * type_scale
+					local alpha = dim_for_dz(cat.alpha, e.z) * am * fade
+					local age = e.first_seen and (now - e.first_seen) or math.huge
+
+					if clamped then
+						-- Detected, but past the edge: a smaller pin and a chevron,
+						-- both pulsing for the first seconds after detection.
+						pins_left = pins_left - 1
+
+						local pulse = (show_alerts and age < EDGE_ALERT_TIME) and (0.55 + 0.45 * math.sin(now * 9)) or 1
+
+						draw_marker(style_name, mx, my, msize * 0.75, rgb, alpha * 0.9 * pulse)
+						draw_clamp_pointer(mx, my, 215 * am * fade * pulse, rgb, msize * 0.42 + 5)
+					else
+						draw_marker(style_name, mx, my, msize, rgb, alpha)
+
+						if threat or name == "elite" then
+							draw_height_arrow(mx, my, msize, e.z, rgb, alpha)
+						end
+
+						if threat then
+							draw_new_contact(mx, my, e.first_seen, rgb, alpha, msize * 0.5)
+
+							if show_tags and age < TAG_TIME then
+								tag_count = tag_count + 1
+								local tag = tags[tag_count] or {}
+
+								tag.x, tag.y, tag.age, tag.rgb, tag.alpha, tag.enemy = mx, my, age, rgb, alpha, e
+								tags[tag_count] = tag
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	draw_enemies("monster", true)
+	draw_enemies("special", true)
+	draw_enemies("elite", false)
+
+	-- Name tags for the newest detections, newest first, at most four.
+	if tag_count > 0 then
+		for i = #tags, tag_count + 1, -1 do
+			tags[i] = nil
+		end
+
+		table.sort(tags, function(a, b)
+			return a.age < b.age
+		end)
+
+		local label_of = mod.strikemap_enemy_label
+
+		for i = 1, math.min(4, tag_count) do
+			local tag = tags[i]
+			local ok, label = pcall(label_of, tag.enemy)
+
+			if ok and type(label) == "string" and label ~= "" then
+				local fade = tag.age > TAG_TIME - 0.5 and (TAG_TIME - tag.age) / 0.5 or 1
+
+				draw_tag(string.upper(label), tag.x, tag.y, tag.rgb, tag.alpha * fade)
+			end
+		end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- 4. Medicae stations
+	-- -----------------------------------------------------------------------
 	if setting("show_medicae", true) ~= false and state.medicae then
-		local m_style = setting("medicae_style", "icon")
-		local rgb = palette_rgb(setting("medicae_color", "green"), "green")
+		local m_style = setting("medicae_style", "cross")
+		local rgb = colour_setting("medicae_color", "green")
 
 		for i = 1, #state.medicae do
 			local m = state.medicae[i]
+			local fade = sight_fade(m)
 			local mx, my, clamped = project(m.x, m.y, true)
 
-			if marker_visible(m) and mx then
-				local alpha = dim_for_dz(clamped and 130 or 235, m.z) * am
+			if fade > 0 and mx then
+				local alpha = dim_for_dz(clamped and 140 or 235, m.z) * am * fade
 
 				if m_style == "icon" then
-					self:_queue_icon(MAT.medicae, mx, my, 22, rgb, alpha)
+					self:_queue_icon(MAT.medicae, mx, my, clamped and 16 or 22, rgb, alpha, PICKUP_ICON_LAYER + 1)
 				else
-					local col = Color(alpha, rgb[1], rgb[2], rgb[3])
-					draw_rect(gui, scale, mx - 7, my - 2.5, 14, 5, layer0 + 6, col)
-					draw_rect(gui, scale, mx - 2.5, my - 7, 5, 14, layer0 + 6, col)
+					draw_symbol(gui, scale, "medicae", mx, my, clamped and 12 or 17, rgb, alpha, layer0 + 9)
 				end
 
 				-- Remaining charge count, live from the station extension.
-				if setting("show_medicae_charges", true) ~= false and m.charges then
-					if m.charges > 0 then
-						self:_queue_text(tostring(m.charges), mx + 11, my - 9, 18, 13, 12, rgb, alpha)
-					else
-						self:_queue_text("0", mx + 11, my - 9, 18, 13, 12, { 255, 110, 96 }, alpha)
-					end
+				if setting("show_medicae_charges", true) ~= false and m.charges and not clamped then
+					local crgb = m.charges > 0 and rgb or { 255, 110, 96 }
+
+					draw_pill(gui, scale, mx + 11, my - 9, 14, 11, layer0 + 12, Color(alpha * 0.85, bg[1], bg[2], bg[3]))
+					self:_queue_text(tostring(m.charges), mx + 11, my - 9, 14, 11, 10, crgb, alpha, ICON_LAYER + 12)
 				end
 
 				if clamped then
-					draw_clamp_pointer(mx, my, 140 * am)
+					draw_clamp_pointer(mx, my, 150 * am, rgb, 9)
 				end
 			end
 		end
 	end
 
-	-- Containers/books/materials use compact shapes; actionable pickups keep
-	-- their game icons so ammo, grenades, crates and stimms read at a glance.
-	local function draw_station_group(list, style_name, rgb, msize, base_alpha)
-		for i = 1, #list do
-			local u = list[i]
-			local mx, my, clamped = project(u.x, u.y, true)
-
-			if marker_visible(u) and mx and not clamped then
-				draw_marker(style_name, mx, my, msize, rgb, dim_for_dz(base_alpha, u.z) * am)
-			end
-		end
-	end
-
-	local function draw_pickup_icon_group(list, material, color_setting, fallback_color, size, base_alpha)
-		local rgb = palette_rgb(setting(color_setting, fallback_color), fallback_color)
-
-		for i = 1, #list do
-			local item = list[i]
-			local mx, my, clamped = project(item.x, item.y, true)
-
-			if marker_visible(item) and mx and not clamped then
-				self:_queue_icon(material, mx, my, size, rgb, dim_for_dz(base_alpha, item.z) * am, ICON_LAYER + 3)
-			end
-		end
-	end
-
-	local function draw_stimms(list)
-		local color_setting = setting("stimms_color", "by_type")
-
-		for i = 1, #list do
-			local item = list[i]
-			local visual = PING_KIND_VISUALS[item.kind] or PING_KIND_VISUALS.pickup
-			local mx, my, clamped = project(item.x, item.y, true)
-
-			if marker_visible(item) and mx and not clamped then
-				local color_name = color_setting == "by_type" and visual.color or color_setting
-				local rgb = palette_rgb(color_name, visual.color or "cyan")
-				self:_queue_icon(visual.material or MAT.pickup, mx, my, visual.size or 19, rgb,
-					dim_for_dz(235, item.z) * am, ICON_LAYER + 3)
-			end
-		end
-	end
-
-	if setting("show_supplies", true) ~= false and state.supplies then
-		draw_station_group(state.supplies, "square", palette_rgb(setting("supplies_color", "amber"), "amber"), 13, 225)
-	end
-
-	if setting("show_books", true) ~= false and state.books then
-		draw_station_group(state.books, "diamond", palette_rgb(setting("books_color", "violet"), "violet"), 16, 240)
-	end
-
-	if setting("show_ammo_pickups", true) ~= false and state.ammo then
-		draw_pickup_icon_group(state.ammo, MAT.ammo, "ammo_pickups_color", "amber", 17, 230)
-	end
-
-	if setting("show_grenades", true) ~= false and state.grenades then
-		draw_pickup_icon_group(state.grenades, MAT.grenade, "grenades_color", "orange", 18, 235)
-	end
-
-	if setting("show_ammo_crates", true) ~= false and state.ammo_crates then
-		draw_pickup_icon_group(state.ammo_crates, MAT.ammo_crate, "ammo_crates_color", "amber", 21, 240)
-	end
-
-	if setting("show_med_crates", true) ~= false and state.med_crates then
-		draw_pickup_icon_group(state.med_crates, MAT.med_crate, "med_crates_color", "green", 21, 240)
-	end
-
-	if setting("show_stimms", true) ~= false and state.stimms then
-		draw_stimms(state.stimms)
-	end
-
-	if setting("show_materials", false) == true and state.materials then
-		draw_station_group(state.materials, "dot", palette_rgb(setting("materials_color", "steel"), "steel"), 11, 170)
-	end
-
-	-- Enemies (in view range only, never clamped to the edge)
-	local enemies = state.enemies
-
-	if enemies then
-		local use_type_overrides = setting("enemy_type_overrides", false) ~= false
-		local enemy_visual_cache = {}
-
-		local function enemy_visual(enemy, fallback_style, fallback_rgb, fallback_color_name)
-			local enemy_type = use_type_overrides and enemy and enemy.enemy_type
-
-			if enemy_type then
-				local cached = enemy_visual_cache[enemy_type]
-
-				if cached then
-					return cached.style, cached.rgb, cached.scale
-				end
-
-				local defaults = ENEMY_TYPE_DEFAULTS[enemy_type]
-				local default_style = (defaults and defaults.icon) or fallback_style
-				local default_color = (defaults and defaults.color) or auto_enemy_color_name(enemy_type, fallback_color_name)
-				local prefix = "enemy_type_" .. enemy_type
-				local style_name = setting(prefix .. "_icon", default_style)
-				local rgb = palette_rgb(setting(prefix .. "_color", default_color), default_color)
-				local marker_scale = math.max(0.5,
-					math.min(2.5, (tonumber(setting(prefix .. "_scale", 100)) or 100) / 100))
-
-				cached = { style = style_name, rgb = rgb, scale = marker_scale }
-				enemy_visual_cache[enemy_type] = cached
-
-				return style_name, rgb, marker_scale
-			end
-
-			return fallback_style, fallback_rgb, 1
-		end
-
-		if setting("show_monsters", true) ~= false and enemies.monster then
-			local e_style = setting("monster_icon", "enemy_priority")
-			local rgb = palette_rgb(setting("monster_color", "red"), "red")
-
-			for i = 1, #enemies.monster do
-				local e = enemies.monster[i]
-				local mx, my = project(e.x, e.y, false)
-
-				if marker_visible(e) and mx then
-					local style_name, marker_rgb, marker_scale = enemy_visual(e, e_style, rgb, "red")
-
-					draw_marker(style_name, mx, my, 26 * marker_scale, marker_rgb, dim_for_dz(245, e.z) * am)
-				end
-			end
-		end
-
-		if setting("show_specials", true) ~= false and enemies.special then
-			local e_style = setting("special_icon", "enemy_priority")
-			local rgb = palette_rgb(setting("special_color", "yellow"), "yellow")
-
-			for i = 1, #enemies.special do
-				local e = enemies.special[i]
-				local mx, my = project(e.x, e.y, false)
-
-				if marker_visible(e) and mx then
-					local style_name, marker_rgb, marker_scale = enemy_visual(e, e_style, rgb, "yellow")
-
-					draw_marker(style_name, mx, my, 19 * marker_scale, marker_rgb, dim_for_dz(235, e.z) * am)
-				end
-			end
-		end
-
-		if setting("show_elites", true) ~= false and enemies.elite then
-			local e_style = setting("elite_icon", "enemy")
-			local rgb = palette_rgb(setting("elite_color", "orange"), "orange")
-
-			for i = 1, #enemies.elite do
-				local e = enemies.elite[i]
-				local mx, my = project(e.x, e.y, false)
-
-				if marker_visible(e) and mx then
-					local style_name, marker_rgb, marker_scale = enemy_visual(e, e_style, rgb, "orange")
-
-					draw_marker(style_name, mx, my, 18 * marker_scale, marker_rgb, dim_for_dz(225, e.z) * am)
-				end
-			end
-		end
-
-		if setting("show_horde", true) ~= false and enemies.horde then
-			local e_style = setting("horde_icon", "dot")
-			local rgb = palette_rgb(setting("horde_color", "red"), "red")
-
-			for i = 1, #enemies.horde do
-				local e = enemies.horde[i]
-				local mx, my = project(e.x, e.y, false)
-
-				if marker_visible(e) and mx then
-					local style_name, marker_rgb, marker_scale = enemy_visual(e, e_style, rgb, "red")
-
-					draw_marker(style_name, mx, my, 12 * marker_scale, marker_rgb, dim_for_dz(190, e.z) * am)
-				end
-			end
-		end
-	end
-
-	-- Teammates
+	-- -----------------------------------------------------------------------
+	-- 5. Teammates and their companions
+	-- -----------------------------------------------------------------------
 	if setting("show_teammates", true) ~= false and player_manager then
 		local a_style = setting("ally_style", "class_icon")
 		local color_mode = setting("ally_color_mode", "slot_colors")
-		local fixed_rgb = palette_rgb(setting("ally_color", "cyan"), "cyan")
-		local slot_colors = UISettings.player_slot_colors
-
+		local fixed_rgb = colour_setting("ally_color", "cyan")
+		local show_names = setting("show_ally_names", false) == true
+		local show_tethers = setting("show_rescue_tethers", true) ~= false
 		local players = player_manager:players()
 
 		for _, other in pairs(players) do
-			if other ~= player then
-				local unit = other.player_unit
+			local unit = other.player_unit
 
-				if unit and Unit.alive(unit) then
-					local pos = Unit.world_position(unit, 1)
-					local mx, my, clamped = project(pos.x, pos.y, true)
+			if unit and unit ~= view_unit and Unit.alive(unit) then
+				local pos = Unit.world_position(unit, 1)
+				local mx, my, clamped = project(pos.x, pos.y, true)
 
-					if mx then
-						local rgb = fixed_rgb
-						local status = teammate_live_status(unit)
+				if mx then
+					local rgb = color_mode == "slot_colors" and slot_rgb(other) or fixed_rgb
+					local status = teammate_live_status(unit, t)
+					local alpha = (clamped and 150 or 240) * am
+					local class_icon = a_style == "class_icon" and player_archetype_icon(other)
+					local coherent = in_coherency(unit, pos.x, pos.y, pos.z)
 
-						if color_mode == "slot_colors" and slot_colors then
-							local slot = other.slot and other:slot()
-							local slot_color = slot and slot_colors[slot]
+					if class_icon then
+						-- Dark disc keeps the thin class glyph legible on any floor.
+						draw_circle_fill(gui, scale, mx, my, 9.2, 16, layer0 + 8, Color(alpha * 0.8, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+						self:_queue_text(class_icon, mx, my - 0.5, 24, 24, 20, rgb, alpha, layer0 + 10)
+					else
+						draw_marker(a_style == "class_icon" and "diamond" or a_style, mx, my, 17, rgb, alpha)
+					end
 
-							if type(slot_color) == "table" and #slot_color >= 4 then
-								rgb = { slot_color[2], slot_color[3], slot_color[4] }
+					local fdx = status.fx * c - status.fy * s
+					local fdy = -(status.fx * s + status.fy * c)
+					local status_am = clamped and 0.6 * am or am
+
+					draw_ally_status(gui, scale, mx, my, status, rgb, fdx, fdy, t, layer0 + 9, status_am, 10.5, not coherent)
+					draw_ally_badges(self, gui, scale, mx, my, status.badges, ICON_LAYER + 6, status_am)
+
+					-- Needs help: a "!" badge, and a tether to whatever has them
+					-- (trapper net, hound, mutant, daemonhost).
+					if status.downed then
+						local bx, by = mx - 10, my - 10
+
+						draw_circle_fill(gui, scale, bx, by, 6, 12, layer0 + 12, Color(240 * status_am, 255, 62, 48))
+						draw_circle_fill(gui, scale, bx, by, 6.9, 12, layer0 + 11, Color(230 * status_am, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+						self:_queue_text("!", bx, by + 0.5, 12, 12, 11, { 255, 246, 236 }, 250 * status_am, ICON_LAYER + 12)
+
+						if show_tethers and status.captor and Unit.alive(status.captor) then
+							local ok, cpos = pcall(Unit.world_position, status.captor, 1)
+
+							if ok and cpos then
+								local tx, ty = project(cpos.x, cpos.y, true)
+
+								if tx then
+									draw_dashed_line(mx, my, tx, ty, 4, 3, 1.4, layer0 + 8, Color(210 * status_am, 255, 92, 74))
+								end
 							end
 						end
+					end
 
-						local alpha = (clamped and 140 or 240) * am
-						local class_icon = a_style == "class_icon" and player_archetype_icon(other)
+					if clamped then
+						draw_clamp_pointer(mx, my, 160 * am, rgb)
+					else
+						draw_height_arrow(mx, my, 22, pos.z, rgb, alpha)
 
-						if class_icon then
-							-- Dark underlay keeps thin class glyphs legible over every
-							-- elevation colour; the party-slot ring preserves identity.
-							draw_circle_fill(gui, scale, mx, my, 9.5, 14, layer0 + 8, Color(alpha * 0.72, 5, 8, 8))
-							self:_queue_text(class_icon, mx, my - 0.5, 24, 24, 20, rgb, alpha, layer0 + 10)
-						else
-							draw_marker(a_style == "class_icon" and "diamond" or a_style,
-								mx, my, 18, rgb, alpha, MAT.ring)
-						end
+						if show_names then
+							local ok, name = pcall(function()
+								return other.name and other:name()
+							end)
 
-						local dirx = status.fx * c - status.fy * s
-						local diry = -(status.fx * s + status.fy * c)
-
-						draw_ally_status(gui, scale, mx, my, status, rgb, dirx, diry, t,
-							layer0 + 9, clamped and 0.58 * am or am, 10.5)
-						draw_ally_badges(self, gui, scale, mx, my, status.badges, ICON_LAYER + 6,
-							clamped and 0.58 * am or am)
-
-						if clamped then
-							draw_clamp_pointer(mx, my, 150 * am)
+							if ok and type(name) == "string" and name ~= "" then
+								self:_queue_text(name, mx, my + 19, 120, 13, 11, rgb, alpha * 0.92)
+							end
 						end
 					end
 				end
@@ -4001,47 +4308,215 @@ function StrikemapElement:_draw_map(ui_renderer, render_settings, t)
 		end
 	end
 
-	-- Player pings from Darktide's smart-tag system.
+	if setting("show_companions", true) ~= false and state.companions then
+		local fallback_rgb = colour_setting("companions_color", "silver")
+
+		for i = 1, #state.companions do
+			local comp = state.companions[i]
+			local mx, my = project(comp.x, comp.y, false)
+
+			if mx then
+				local rgb = slot_rgb(comp.owner) or fallback_rgb
+				local alpha = dim_for_dz(220, comp.z) * am
+				local fx, fy = comp.fx or 0, comp.fy or 1
+				local cdx = fx * c - fy * s
+				local cdy = -(fx * s + fy * c)
+
+				draw_symbol(gui, scale, "ring", mx, my, 11, rgb, alpha, layer0 + 8)
+				draw_line(gui, scale, mx + cdx * 5.5, my + cdy * 5.5, mx + cdx * 8.5, my + cdy * 8.5, 1.6,
+					layer0 + 9, Color(alpha, rgb[1], rgb[2], rgb[3]))
+			end
+		end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- 6. Player pings from Darktide's smart-tag system
+	-- -----------------------------------------------------------------------
 	if setting("show_player_pings", true) ~= false and state.pings then
 		for i = 1, #state.pings do
 			local ping = state.pings[i]
 			local mx, my, clamped = project(ping.x, ping.y, true)
 
-			if marker_visible(ping) and mx then
+			if mx then
 				local rgb = ping.rgb or PALETTE.cyan
 				local fade = ping.fade or 1
 				local alpha = dim_for_dz(clamped and 150 or 245, ping.z) * am * fade
 
-				draw_player_ping(mx, my, rgb, alpha, clamped and 22 or 28)
+				draw_player_ping(mx, my, rgb, alpha, clamped and 16 or 22)
 				draw_ping_item(ping.kind, mx, my, alpha)
 
 				if clamped then
-					draw_clamp_pointer(mx, my, 150 * am * fade)
+					draw_clamp_pointer(mx, my, 150 * am * fade, rgb)
 				end
 			end
 		end
 	end
 
 	-- -----------------------------------------------------------------------
-	-- Local player arrow (screen direction of world heading h = (sin yaw, cos yaw))
+	-- 7. The horde: soft density blobs by default (a wave reads as a wave,
+	-- and specialists stay crisp on top), or one dot per enemy.
 	-- -----------------------------------------------------------------------
-	local hx, hy = math.sin(yaw), math.cos(yaw)
-	local dirx = hx * c - hy * s
-	local diry = -(hx * s + hy * c)
+	if horde_blobs then
+		local list = enemies and enemies.horde
+		local cat = enemy_category_style(styles, "horde")
+
+		if list and #list > 0 and cat.visible then
+			draw_horde_blobs(self, gui, scale, list, cat, am, layer0 + 7, 9, 1, cx, cy,
+				function(wx, wy)
+					return project(wx, wy, false)
+				end, sight_fade, dim_for_dz, quality)
+		end
+	else
+		draw_enemies("horde", false)
+	end
+
+	-- -----------------------------------------------------------------------
+	-- 8. Loose pickups and collectibles (lowest priority): map symbols, or
+	-- the game's icons when Pickups -> Marker Style says so.
+	-- -----------------------------------------------------------------------
+	local function draw_item_group(list, kind, colour_id, base_alpha)
+		local visual = PING_KIND_VISUALS[kind] or PING_KIND_VISUALS.pickup
+		local rgb = colour_setting(colour_id)
+		local use_icon = icon_pickups and visual.material
+
+		for i = 1, #list do
+			local item = list[i]
+			local fade = sight_fade(item)
+
+			if fade > 0 then
+				local mx, my, clamped = project(item.x, item.y, true)
+
+				if mx and not clamped then
+					local alpha = dim_for_dz(base_alpha, item.z) * am * fade
+
+					if use_icon then
+						self:_queue_icon(visual.material, mx, my, (visual.size or 16) + 3, rgb, alpha, PICKUP_ICON_LAYER)
+					else
+						draw_symbol(gui, scale, visual.symbol or "dot", mx, my, visual.size or 14, rgb, alpha, layer0 + 8)
+					end
+				end
+			end
+		end
+	end
+
+	if setting("show_idols", true) ~= false and state.idols then
+		local rgb = colour_setting("idols_color", "magenta")
+
+		for i = 1, #state.idols do
+			local idol = state.idols[i]
+			local fade = sight_fade(idol)
+
+			if fade > 0 then
+				local mx, my, clamped = project(idol.x, idol.y, true)
+
+				if mx and not clamped then
+					draw_idol_star(gui, scale, mx, my, 7.5, layer0 + 8, dim_for_dz(240, idol.z) * am * fade, rgb)
+				end
+			end
+		end
+	end
+
+	if setting("show_books", true) ~= false and state.books then
+		draw_item_group(state.books, "book", "books_color", 235)
+	end
+
+	if setting("show_supplies", true) ~= false and state.supplies then
+		draw_item_group(state.supplies, "luggable", "supplies_color", 220)
+	end
+
+	if setting("show_ammo_crates", true) ~= false and state.ammo_crates then
+		draw_item_group(state.ammo_crates, "ammo_crate", "ammo_crates_color", 235)
+	end
+
+	if setting("show_med_crates", true) ~= false and state.med_crates then
+		draw_item_group(state.med_crates, "med_crate", "med_crates_color", 235)
+	end
+
+	if setting("show_grenades", true) ~= false and state.grenades then
+		draw_item_group(state.grenades, "grenade", "grenades_color", 225)
+	end
+
+	if setting("show_ammo_pickups", true) ~= false and state.ammo then
+		draw_item_group(state.ammo, "ammo", "ammo_pickups_color", 220)
+	end
+
+	if setting("show_stimms", true) ~= false and state.stimms then
+		local one_colour = setting("stimms_color_mode", "by_type") == "custom"
+		local custom_rgb = one_colour and colour_setting("stimms_color", "cyan")
+
+		for i = 1, #state.stimms do
+			local item = state.stimms[i]
+			local fade = sight_fade(item)
+
+			if fade > 0 then
+				local visual = PING_KIND_VISUALS[item.kind] or PING_KIND_VISUALS.pickup
+				local mx, my, clamped = project(item.x, item.y, true)
+
+				if mx and not clamped then
+					local rgb = custom_rgb or palette_rgb(visual.color, "cyan")
+					local alpha = dim_for_dz(230, item.z) * am * fade
+
+					if icon_pickups and visual.material then
+						self:_queue_icon(visual.material, mx, my, visual.size or 19, rgb, alpha, PICKUP_ICON_LAYER)
+					else
+						draw_symbol(gui, scale, "stimm", mx, my, visual.size or 16, rgb, alpha, layer0 + 8)
+					end
+				end
+			end
+		end
+	end
+
+	if setting("show_materials", false) == true and state.materials then
+		draw_item_group(state.materials, "material", "materials_color", 170)
+	end
+
+	-- -----------------------------------------------------------------------
+	-- 9. Captions live OUTSIDE the panel: who you are watching, and the
+	-- tracking status line when it is switched on.
+	-- -----------------------------------------------------------------------
+	local corner = ctx.corner or "top_right"
+	local above = corner == "bottom_left" or corner == "bottom_right" or corner == "bottom_center"
+	local caption_y = above and (top - 16) or (bottom + 16)
+	local view = state.view
+
+	if view and view.spectating then
+		local caption = hud_text("hud_spectating", view.spectated_name or "?")
+		local w = math.min(size, 26 + #caption * 7)
+
+		draw_pill(gui, scale, cx, caption_y, w, 18, layer0 + 14, Color(215 * am, bg[1], bg[2], bg[3]))
+		self:_queue_text(caption, cx, caption_y, w - 10, 16, 11, { 160, 226, 255 }, 240 * am, ICON_LAYER + 14)
+		caption_y = caption_y + (above and -20 or 20)
+	end
+
+	if setting("show_scan_status", false) == true and mod.strikemap_scan_status then
+		local ok, line = pcall(mod.strikemap_scan_status)
+
+		if ok and type(line) == "string" then
+			draw_pill(gui, scale, cx, caption_y, size, 16, layer0 + 14, Color(200 * am, bg[1], bg[2], bg[3]))
+			self:_queue_text(line, cx, caption_y, size - 12, 14, 10, { 168, 214, 200 }, 215 * am, ICON_LAYER + 14)
+		end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- You: a bold white arrow with a dark keyline, dead centre. Tinted cool
+	-- while you are watching a teammate rather than playing.
+	-- -----------------------------------------------------------------------
 	local perpx, perpy = -diry, dirx
+	local arrow_rgb = view and view.spectating and { 160, 226, 255 } or { 250, 246, 232 }
+	local tip, back, half, notch = 16, 10, 9.5, 4.5
 
-	local tipx, tipy = cx + dirx * 13, cy + diry * 13
-	local blx, bly = cx - dirx * 8 + perpx * 8, cy - diry * 8 + perpy * 8
-	local brx, bry = cx - dirx * 8 - perpx * 8, cy - diry * 8 - perpy * 8
-	local notchx, notchy = cx - dirx * 3, cy - diry * 3
+	draw_tri(gui, scale, cx + dirx * (tip + 3), cy + diry * (tip + 3),
+		cx - dirx * (back + 2.4) + perpx * (half + 3), cy - diry * (back + 2.4) + perpy * (half + 3),
+		cx - dirx * (back + 2.4) - perpx * (half + 3), cy - diry * (back + 2.4) - perpy * (half + 3),
+		layer0 + 13, Color(230 * am, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
 
-	-- dark outline, then two-half fill meeting at a rear notch
-	draw_tri(gui, scale, cx + dirx * 16, cy + diry * 16,
-		cx - dirx * 11 + perpx * 11, cy - diry * 11 + perpy * 11,
-		cx - dirx * 11 - perpx * 11, cy - diry * 11 - perpy * 11,
-		layer0 + 9, Color(150 * am, 10, 10, 12))
-	draw_tri(gui, scale, tipx, tipy, blx, bly, notchx, notchy, layer0 + 9, Color(235 * am, 255, 234, 180))
-	draw_tri(gui, scale, tipx, tipy, notchx, notchy, brx, bry, layer0 + 9, Color(235 * am, 255, 234, 180))
+	local tipx, tipy = cx + dirx * tip, cy + diry * tip
+	local notchx, notchy = cx - dirx * notch, cy - diry * notch
+
+	draw_tri(gui, scale, tipx, tipy, cx - dirx * back + perpx * half, cy - diry * back + perpy * half, notchx, notchy,
+		layer0 + 14, Color(245 * am, arrow_rgb[1], arrow_rgb[2], arrow_rgb[3]))
+	draw_tri(gui, scale, tipx, tipy, notchx, notchy, cx - dirx * back - perpx * half, cy - diry * back - perpy * half,
+		layer0 + 14, Color(245 * am, arrow_rgb[1], arrow_rgb[2], arrow_rgb[3]))
 end
 
 -- ---------------------------------------------------------------------------
@@ -4095,187 +4570,285 @@ function StrikemapElement:_draw_fullmap_empty(ui_renderer, render_settings, stat
 	local sw, sh = virtual_screen_size(scale)
 
 	draw_rect(gui, scale, 0, 0, sw, sh, layer0, Color(212 * am, 3, 5, 6))
-	self:_queue_text("++ TACTICAL AUSPEX ++", sw * 0.5, sh * 0.5 - 14, 600, 34, 26,
+	self:_queue_text(hud_text("hud_fullmap_title"), sw * 0.5, sh * 0.5 - 14, 600, 34, 26,
 		{ 214, 236, 228 }, 240 * am, layer0 + 100)
 	self:_queue_text(no_map_text(), sw * 0.5, sh * 0.5 + 18, 600, 20, 15,
 		{ 150, 190, 182 }, 175 * am, layer0 + 100)
 end
 
-function StrikemapElement:_draw_tactical_fullmap_geometry(gui, scale, now, map, px, py, pz,
-		proj, z0, z_range, layer0, am, shade_top, shade_bottom)
-	ensure_floor_vectors(map)
+-- ---------------------------------------------------------------------------
+-- Full-screen map: the whole mission as flat silhouettes with ONE floor lit
+-- in the minimap's language - yours, or one stepped up or down with the
+-- floor keys. The tilted perspectives lift floors by their height on top of
+-- the same drawing, so the floor you are reading never changes meaning.
+-- ---------------------------------------------------------------------------
+local FM_VIEW_TEXT = { "hud_view_top_down", "hud_view_tactical", "hud_view_low" }
+local FM_FLOOR_STEP = 3.5 -- metres per floor step on maps without baked levels
 
-	local tris = map.t
-	local target_floor_z = current_floor_reference(map, tris, map.grid_cell or 16, px, py, pz)
-	local floor_z = smoothed_floor_reference(self, map, target_floor_z, now)
-	local ramp_ids = nearby_ramp_transitions(map, px, py)
-	local drawn = 0
-	-- Declared before draw_full_shaded_surface so the closure captures it.
-	local low_fidelity = setting("perf_fullmap_fidelity", "high") == "low"
+-- The levels within reach of the viewer, lowest first (what the floor keys
+-- step through). Cached per 8 m cell.
+function StrikemapElement:_fullmap_candidates(map, px, py)
+	local key = math.floor(px / 8) .. ":" .. math.floor(py / 8)
+	local cache = self._fm_candidates
 
-	local function draw_full_shaded_surface(ax, ay, bx, by, cx, cy, layer,
-			r, g, b, alpha, current_weight)
-		local function shade(y)
-			local p = math.max(0, math.min(1, (y - shade_top) / math.max(1, shade_bottom - shade_top)))
-			return 1.20 - p * 0.42, 1.15 - p * 0.34, 1.06 - p * 0.20
-		end
+	if cache and cache.map == map and cache.key == key then
+		return cache.list
+	end
 
-		local rf, gf, bf = shade((ay + by + cy) / 3)
-		draw_tri(gui, scale, ax, ay, bx, by, cx, cy, layer,
-			Color(alpha, math.min(255, r * rf), math.min(255, g * gf), math.min(255, b * bf)))
+	local cell = map.grid_cell or 16
+	local ids = collect_indexed_ids(map.cells, map.cell_cache, cell, px - 36, py - 36, px + 36, py + 36)
+	local tl, levels = map.tl, map.levels
+	local seen, list = {}, {}
 
-		local area2 = math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay))
-		if not low_fidelity and current_weight > 0.18 and area2 > 180 then
-			local x12, y12 = (ax + bx) * 0.5, (ay + by) * 0.5
-			local x23, y23 = (bx + cx) * 0.5, (by + cy) * 0.5
-			local x31, y31 = (cx + ax) * 0.5, (cy + ay) * 0.5
-			local facets = {
-				{ ax, ay, x12, y12, x31, y31 },
-				{ x12, y12, bx, by, x23, y23 },
-				{ x31, y31, x23, y23, cx, cy },
-				{ x12, y12, x23, y23, x31, y31 },
-			}
+	for i = 1, #ids do
+		local lid = tl[ids[i]]
 
-			for i = 1, 4 do
-				local f = facets[i]
-				local fy = (f[2] + f[4] + f[6]) / 3
-				local p = math.max(0, math.min(1, (fy - shade_top) / math.max(1, shade_bottom - shade_top)))
-				local signed = 0.5 - p
-				local overlay_alpha = math.abs(signed) * 108 * current_weight * am
-				local or_, og, ob = 34, 45, 46
-
-				if signed > 0 then or_, og, ob = 236, 229, 199 end
-				draw_tri(gui, scale, f[1], f[2], f[3], f[4], f[5], f[6], layer + 1,
-					Color(overlay_alpha, or_, og, ob))
-			end
+		if not seen[lid] then
+			seen[lid] = true
+			list[#list + 1] = lid
 		end
 	end
 
-	-- This walked EVERY triangle in the level with no ceiling; the classic path
-	-- has always been capped. Low fidelity also drops the drop-shadow pass and
-	-- the per-triangle relief facets, which together are most of the cost.
-	local fm_cap = low_fidelity and 6000 or MAX_FULLMAP_TRIS
-	local fm_count = math.min(map.tri_count, fm_cap)
-	local fm_stride = map.tri_count > fm_count and (map.tri_count / fm_count) or 1
-	local fm_pos = 1
+	table.sort(list, function(a, b)
+		return levels[(a - 1) * 3 + 1] + levels[(a - 1) * 3 + 2] < levels[(b - 1) * 3 + 1] + levels[(b - 1) * 3 + 2]
+	end)
 
-	for _ = 1, fm_count do
-		local idx = fm_stride > 1 and math.floor(fm_pos) or fm_pos
-		fm_pos = fm_pos + fm_stride
+	self._fm_candidates = { map = map, key = key, list = list }
+
+	return list
+end
+
+-- Which floor the full map lights: the lit set of levels (nil on maps with
+-- no levels), the height everything is measured from, and the floor offset
+-- actually applied (the keys cannot step past the top or bottom).
+function StrikemapElement:_fullmap_selection(map, state, px, py, pz)
+	local offset = state.fullmap_floor or 0
+
+	if not (map.tl and map.levels) then
+		local base = current_floor_reference(map, map.t, map.grid_cell or 16, px, py, pz)
+
+		return nil, base + offset * FM_FLOOR_STEP, offset
+	end
+
+	local lit = self._fm_lit or {}
+	local stack = self._fm_stack or {}
+
+	self._fm_lit, self._fm_stack = lit, stack
+
+	for k in pairs(lit) do
+		lit[k] = nil
+	end
+
+	local current, under_z = level_under(map, px, py, pz, self._current_level, stack)
+
+	current = current or self._current_level
+
+	local list = self:_fullmap_candidates(map, px, py)
+	local index
+
+	for i = 1, #list do
+		if list[i] == current then
+			index = i
+		end
+	end
+
+	local selected = current
+
+	if index then
+		local j = math.max(1, math.min(#list, index + offset))
+
+		selected, offset = list[j], j - index
+	else
+		offset = 0
+	end
+
+	local sel_z = under_z or pz
+
+	if selected then
+		lit[selected] = true
+
+		local companions = map.companions and map.companions[selected]
+
+		if companions then
+			for i = 1, #companions do
+				lit[companions[i]] = true
+			end
+		end
+
+		if selected ~= current then
+			local o = (selected - 1) * 3
+
+			sel_z = (map.levels[o + 1] + map.levels[o + 2]) * 0.5
+		end
+	end
+
+	return lit, sel_z, offset
+end
+
+function StrikemapElement:_draw_fullmap_floor(f)
+	local gui, scale, map, am, proj = f.gui, f.scale, f.map, f.am, f.proj
+	local pal, layer0, lit, sel_z = f.pal, f.layer0, f.lit, f.sel_z
+	local lift, z0, rc, rsin, tilt = f.lift, f.z0, f.rc, f.rsin, f.tilt
+	local tris, tl, levels, cl = map.t, map.tl, map.levels, map.cl
+	local leveled = lit ~= nil
+
+	if not leveled then
+		ensure_floor_vectors(map)
+	end
+
+	local n = map.tri_count
+	local cap = f.budget
+	local count = math.min(n, cap)
+	local stride = n > count and (n / count) or 1
+	local pos = 1
+	local floor_rgb, below_rgb = pal.floor, pal.below
+	local lit_c = Color(236 * am, floor_rgb[1], floor_rgb[2], floor_rgb[3])
+	local below_c = Color(108 * am, below_rgb[1], below_rgb[2], below_rgb[3])
+	local above_c = Color(52 * am, floor_rgb[1], floor_rgb[2], floor_rgb[3])
+	local drawn = 0
+
+	for _ = 1, count do
+		local idx = stride > 1 and math.floor(pos) or pos
+
+		pos = pos + stride
 
 		local o = (idx - 1) * 7
 		local tz = tris[o + 7]
-		local mx = (tris[o + 1] + tris[o + 3] + tris[o + 5]) / 3
-		local my = (tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3
-		local dz = ramp_adjusted_dz(map, ramp_ids, mx, my, tz, px, py, floor_z)
-		local current_weight = tactical_floor_blend(dz)
-		local tier = elevation_tier(dz)
-		local band = math.max(0, math.min(FM_MAX_BAND, math.floor((tz - z0) / FM_BAND)))
-		local layer = layer0 + 4 + band * 3
+		local colour, lit_tri, above
+
+		if leveled then
+			local lid = tl[idx]
+
+			if lit[lid] then
+				colour, lit_tri = lit_c, true
+			else
+				local lo = (lid - 1) * 3
+
+				if levels[lo + 2] < sel_z - 1 then
+					colour = below_c
+				elseif levels[lo + 1] > sel_z + 1 then
+					colour, above = above_c, true
+				else
+					colour = below_c
+				end
+			end
+		else
+			local dz = tz - sel_z
+
+			if dz >= -1.8 and dz <= 1.8 then
+				colour, lit_tri = lit_c, true
+			elseif dz < 0 then
+				colour = below_c
+			else
+				colour, above = above_c, true
+			end
+		end
+
+		local layer
+
+		if lift > 0 then
+			local band = math.max(0, math.min(FM_MAX_BAND, math.floor((tz - z0) / FM_BAND)))
+
+			layer = layer0 + 4 + band * 3 + (lit_tri and 1 or 0)
+		else
+			layer = layer0 + (lit_tri and 8 or above and 5 or 4)
+		end
+
 		local ax, ay = proj(tris[o + 1], tris[o + 2], tz)
 		local bx, by = proj(tris[o + 3], tris[o + 4], tz)
 		local cx, cy = proj(tris[o + 5], tris[o + 6], tz)
 
-		if current_weight > 0.015 then
-			if not low_fidelity then
-				draw_tri(gui, scale, ax + 1.5, ay + 5, bx + 1.5, by + 5, cx + 1.5, cy + 5, layer,
-					Color(155 * current_weight * am, 6, 9, 9))
-			end
-
-			draw_tri(gui, scale, ax, ay, bx, by, cx, cy, layer + 1,
-				Color(88 * current_weight * am, 19, 22, 20))
-
-			local other = 1 - current_weight
-			local accent = dz < 0 and TACTICAL_FLOOR_RGB.below or TACTICAL_FLOOR_RGB.above
-			draw_full_shaded_surface(ax, ay, bx, by, cx, cy, layer + 2,
-				TACTICAL_FLOOR_RGB.current[1] * current_weight + accent[1] * other,
-				TACTICAL_FLOOR_RGB.current[2] * current_weight + accent[2] * other,
-				TACTICAL_FLOOR_RGB.current[3] * current_weight + accent[3] * other,
-				(210 * current_weight + 14 * other) * am, current_weight)
-		elseif tier ~= "far_below" then
-			local rgb = TACTICAL_FLOOR_RGB[tier]
-			draw_tri(gui, scale, ax, ay, bx, by, cx, cy, layer + 1,
-				Color((tier == "below" and 20 or 12) * am, rgb[1], rgb[2], rgb[3]))
-		end
-
+		draw_tri(gui, scale, ax, ay, bx, by, cx, cy, layer, colour)
 		drawn = drawn + 1
 	end
 
-	for idx = 1, map.stair_count or 0 do
-		local o = (idx - 1) * 6
-		local wx1, wy1, wx2, wy2 = map.s[o + 1], map.s[o + 2], map.s[o + 3], map.s[o + 4]
-		local z1, z2 = map.s[o + 5], map.s[o + 6]
-		local zmid = (z1 + z2) * 0.5
-		local dz = ramp_adjusted_dz(map, ramp_ids, (wx1 + wx2) * 0.5, (wy1 + wy2) * 0.5,
-			zmid, px, py, floor_z)
-		local weight = math.max(tactical_floor_blend(z1 - floor_z), tactical_floor_blend(z2 - floor_z))
-
-		if weight > 0.08 and dz >= -12 and dz <= 8 then
-			local x1, y1 = proj(wx1, wy1, zmid)
-			local x2, y2 = proj(wx2, wy2, zmid)
-			draw_line(gui, scale, x1, y1, x2, y2, 2.25, layer0 + 72,
-				Color((58 + 62 * weight) * am, 20, 26, 24))
-			draw_line(gui, scale, x1, y1, x2, y2, 0.86, layer0 + 73,
-				Color((88 + 112 * weight) * am, 216, 210, 182))
-		end
-	end
-
-	for idx = 1, map.hatch_count or 0 do
-		local o = (idx - 1) * 5
-		local wx1, wy1, wx2, wy2, tz = map.h[o + 1], map.h[o + 2], map.h[o + 3], map.h[o + 4], map.h[o + 5]
-		local dz = ramp_adjusted_dz(map, ramp_ids, (wx1 + wx2) * 0.5, (wy1 + wy2) * 0.5, tz, px, py, floor_z)
-		local weight = dz > 0 and 1 - tactical_floor_blend(dz) or 0
-
-		if weight > 0.08 then
-			local x1, y1 = proj(wx1, wy1, tz)
-			local x2, y2 = proj(wx2, wy2, tz)
-			draw_line(gui, scale, x1, y1, x2, y2, 0.72, layer0 + 73,
-				Color((82 + 112 * weight) * am,
-					TACTICAL_FLOOR_RGB.above[1], TACTICAL_FLOOR_RGB.above[2], TACTICAL_FLOOR_RGB.above[3]))
-		end
-	end
+	-- Walls, ledges and doorways of the lit floor only.
+	local wall_rgb = pal.wall
+	local wall_c = Color(238 * am, wall_rgb[1], wall_rgb[2], wall_rgb[3])
+	local ledge_c = Color(120 * am, wall_rgb[1], wall_rgb[2], wall_rgb[3])
+	local cv = map.c
+	local dead = map.contour_dead
+	local classes = map.contour_class
 
 	for idx = 1, map.contour_count or 0 do
 		local o = (idx - 1) * 5
-		local wx1, wy1, wx2, wy2, tz = map.c[o + 1], map.c[o + 2], map.c[o + 3], map.c[o + 4], map.c[o + 5]
-		local dz = ramp_adjusted_dz(map, ramp_ids, (wx1 + wx2) * 0.5, (wy1 + wy2) * 0.5, tz, px, py, floor_z)
-		local weight = tactical_floor_blend(dz)
-		local tier = weight >= 0.5 and "current" or elevation_tier(dz)
-		local rgb = TACTICAL_FLOOR_RGB[tier]
-		local length = math.sqrt((wx2 - wx1) * (wx2 - wx1) + (wy2 - wy1) * (wy2 - wy1))
+		local tz = cv[o + 5]
+		local show, ledge
 
-		if tier == "below" or tier == "far_below" then
-			local period, dash = 1.35, 0.46
-			local phase = math.abs(wx1 * 0.754877666 + wy1 * 0.569840291) % period
-			local distance = -phase
+		if leveled then
+			local m = (idx - 1) * 3
+			local lid, outside = cl[m + 1], cl[m + 3]
 
-			while length > 0.01 and distance < length do
-				local a, b = math.max(0, distance), math.min(length, distance + dash)
+			show = lit[lid] and cl[m + 2] ~= 2
 
-				if b > a then
-					local u0, u1 = a / length, b / length
-					local x1, y1 = proj(wx1 + (wx2 - wx1) * u0, wy1 + (wy2 - wy1) * u0, tz)
-					local x2, y2 = proj(wx1 + (wx2 - wx1) * u1, wy1 + (wy2 - wy1) * u1, tz)
-					draw_line(gui, scale, x1, y1, x2, y2, 1.05, layer0 + 75,
-						Color((tier == "below" and 184 or 112) * am, rgb[1], rgb[2], rgb[3]))
+			if show and outside > 0 then
+				if lit[outside] then
+					show = false
+				elseif levels[(outside - 1) * 3 + 2] < tz - 0.5 then
+					ledge = true
 				end
-
-				distance = distance + period
 			end
 		else
-			local x1, y1 = proj(wx1, wy1, tz)
-			local x2, y2 = proj(wx2, wy2, tz)
-			draw_line(gui, scale, x1, y1, x2, y2, tier == "current" and 3.1 or 1.9, layer0 + 74,
-				Color((tier == "current" and 138 or 92) * am, 17, 22, 21))
-			draw_line(gui, scale, x1, y1, x2, y2, tier == "current" and 1.25 or 0.8, layer0 + 75,
-				Color((tier == "current" and 234 or 190) * am,
-					tier == "current" and 222 or rgb[1],
-					tier == "current" and 219 or rgb[2],
-					tier == "current" and 193 or rgb[3]))
+			show = not (dead and dead[idx]) and (not classes or classes[idx] ~= 0)
+				and tz >= sel_z - 1.8 and tz <= sel_z + 1.8
+		end
+
+		if show then
+			local x1, y1 = proj(cv[o + 1], cv[o + 2], tz)
+			local x2, y2 = proj(cv[o + 3], cv[o + 4], tz)
+			local layer = lift > 0
+				and layer0 + 6 + math.max(0, math.min(FM_MAX_BAND, math.floor((tz - z0) / FM_BAND))) * 3
+				or layer0 + 9
+
+			draw_line(gui, scale, x1, y1, x2, y2, ledge and 0.9 or 1.3, layer, ledge and ledge_c or wall_c)
+		end
+	end
+
+	-- Stair glyphs on the lit floor.
+	if leveled and map.f then
+		local fv = map.f
+		local key = Color(190 * am, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3])
+		local ink = Color(215 * am, wall_rgb[1], wall_rgb[2], wall_rgb[3])
+
+		for i = 1, map.flight_count or 0 do
+			local o = (i - 1) * 7
+
+			if lit[fv[o + 7]] then
+				local gx, gy = proj(fv[o + 1], fv[o + 2], (fv[o + 5] + fv[o + 6]) * 0.5)
+				local dx, dy = fv[o + 3], fv[o + 4]
+				local ux, uy = dx * rc - dy * rsin, -(dx * rsin + dy * rc) * tilt
+				local ul = math.sqrt(ux * ux + uy * uy)
+
+				if ul < 0.5 then
+					ux, uy = 0, -1
+				else
+					ux, uy = ux / ul, uy / ul
+				end
+
+				local vx, vy = -uy, ux
+				local layer = layer0 + 10
+
+				for k = -1, 1 do
+					local bx, by = gx + ux * k * 2.2, gy + uy * k * 2.2
+
+					draw_line(gui, scale, bx - vx * 3.6, by - vy * 3.6, bx + vx * 3.6, by + vy * 3.6, 2.4, layer, key)
+					draw_line(gui, scale, bx - vx * 3, by - vy * 3, bx + vx * 3, by + vy * 3, 1, layer + 1, ink)
+				end
+
+				if dx ~= 0 or dy ~= 0 then
+					local tx, ty = gx + ux * 5.8, gy + uy * 5.8
+
+					draw_tri(gui, scale, tx + ux * 1.4, ty + uy * 1.4, tx - ux * 2.4 + vx * 3.8, ty - uy * 2.4 + vy * 3.8,
+						tx - ux * 2.4 - vx * 3.8, ty - uy * 2.4 - vy * 3.8, layer, key)
+					draw_tri(gui, scale, tx, ty, tx - ux * 2.2 + vx * 2.5, ty - uy * 2.2 + vy * 2.5,
+						tx - ux * 2.2 - vx * 2.5, ty - uy * 2.2 - vy * 2.5, layer + 1, ink)
+				end
+			end
 		end
 	end
 
 	mod._last_geometry_drawn = drawn
+
 	return drawn
 end
 
@@ -4285,34 +4858,18 @@ function StrikemapElement:_draw_fullmap(ui_renderer, render_settings, t, map, st
 	local am = render_settings and render_settings.alpha_multiplier or 1
 	local layer0 = (render_settings and render_settings.start_layer or 0) + BASE_LAYER
 	local sw, sh = virtual_screen_size(scale)
+	local pal = palette()
 
-	-- Player view (computed independently of the corner-strikemap path).
-	local parent = self._parent
-	local camera = parent and parent.player_camera and parent:player_camera()
-	local player = Managers.player and Managers.player:local_player(1)
-	local unit = player and player.player_unit
-	local px, py, pz
+	-- Same view as the corner map: you, the teammate you are spectating, or
+	-- the camera.
+	local px, py, pz, yaw, unit = self:_resolve_view(state)
 
-	if unit and Unit.alive(unit) then
-		local p = Unit.world_position(unit, 1)
-		px, py, pz = p.x, p.y, p.z
-	elseif camera then
-		local p = Camera.local_position(camera)
-		px, py, pz = p.x, p.y, p.z
-	end
-
-	local yaw = 0
-
-	if camera then
-		local f = Quaternion.forward(Camera.local_rotation(camera))
-		yaw = math.atan2(f.x, f.y)
-	end
-
+	yaw = yaw or 0
 	mod._camera_forward_x = math.sin(yaw)
 	mod._camera_forward_y = math.cos(yaw)
 
 	-- Backdrop dims the game behind the overview.
-	draw_rect(gui, scale, 0, 0, sw, sh, layer0, Color(214 * am, 3, 5, 6))
+	draw_rect(gui, scale, 0, 0, sw, sh, layer0, Color(218 * am, pal.void[1], pal.void[2], pal.void[3]))
 
 	local b = self:_fullmap_bounds(map)
 	local mcx, mcy = (b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5
@@ -4327,7 +4884,7 @@ function StrikemapElement:_draw_fullmap(ui_renderer, render_settings, t, map, st
 		rc, rsin = math.cos(yaw), math.sin(yaw)
 	end
 
-	local preset = FM_PITCH_PRESETS[state.fullmap_pitch_idx or 2] or FM_PITCH_PRESETS[2]
+	local preset = FM_PITCH_PRESETS[state.fullmap_pitch_idx or 1] or FM_PITCH_PRESETS[1]
 	local tilt, lift = preset.tilt, preset.lift
 	local zoom = state.fullmap_zoom or 1
 	local region_w = sw - 2 * FM_MARGIN
@@ -4350,316 +4907,255 @@ function StrikemapElement:_draw_fullmap(ui_renderer, render_settings, t, map, st
 			center_y - ry * fit * tilt - (wz - b.z0) * fit * lift
 	end
 
-	-- Geometry: the selected floor language is shared with every corner frame.
-	-- Classic keeps the original shaded slab model; Tactical Contours anchors
-	-- its solid/high/low treatment to the player's current walkable floor.
-	local tris = map.t
-	local base_layer = layer0 + 4
-	local drawn = 0
-	local requested_tactical = setting("floor_style", "tactical") ~= "classic" and px ~= nil
+	local lit, sel_z, offset
 
-	if requested_tactical then
-		drawn = self:_draw_tactical_fullmap_geometry(gui, scale, t, map, px, py, pz,
-			proj, b.z0, z_range, layer0, am, FM_MARGIN + FM_TITLE_H, sh - FM_MARGIN)
+	if px then
+		lit, sel_z, offset = self:_fullmap_selection(map, state, px, py, pz)
+	else
+		lit, sel_z, offset = nil, b.z0, 0
 	end
 
-	-- The legacy loop below is retained solely for Classic. Giving Tactical a
-	-- zero-length legacy pass guarantees it cannot fall back to triangle-local
-	-- hatches or viewport-derived outlines.
-	local n = requested_tactical and 0 or math.min(map.tri_count, MAX_FULLMAP_TRIS)
-	local fullmap_tactical = false
-	local floor_z = px and current_floor_reference(map, tris, map.grid_cell or 16, px, py, pz) or nil
-	local fullmap_hatches = 0
-	local fm_edge_by_key = {}
-	local fm_edge_list = {}
+	local low_fidelity = setting("perf_fullmap_fidelity", "high") == "low"
 
-	local function fm_edge_key(ax, ay, bx, by)
-		local a = math.floor(ax * 100 + 0.5) .. ":" .. math.floor(ay * 100 + 0.5)
-		local bkey = math.floor(bx * 100 + 0.5) .. ":" .. math.floor(by * 100 + 0.5)
+	self:_draw_fullmap_floor({
+		gui = gui,
+		scale = scale,
+		map = map,
+		am = am,
+		proj = proj,
+		pal = pal,
+		layer0 = layer0,
+		lit = lit,
+		sel_z = sel_z,
+		lift = lift,
+		tilt = tilt,
+		rc = rc,
+		rsin = rsin,
+		z0 = b.z0,
+		budget = low_fidelity and 6000 or MAX_FULLMAP_TRIS,
+	})
 
-		return a < bkey and a .. "|" .. bkey or bkey .. "|" .. a
+	local ctx = {
+		gui = gui,
+		scale = scale,
+		state = state,
+		t = t,
+		px = px,
+		py = py,
+		pz = pz,
+		yaw = yaw,
+		unit = unit,
+		proj = proj,
+		b = b,
+		fit = fit,
+		tilt = tilt,
+		lift = lift,
+		rc = rc,
+		rsin = rsin,
+		zoom = zoom,
+		preset = preset,
+		center_x = center_x,
+		sw = sw,
+		sh = sh,
+		layer0 = layer0,
+		am = am,
+		pal = pal,
+		sel_z = sel_z,
+		floor_offset = offset,
+	}
+
+	self:_draw_fullmap_markers(ctx)
+	self:_draw_fullmap_chrome(ctx)
+end
+
+-- The mission's display name ("Silo Cluster 18-66/a"), cached per mission id.
+local _mission_titles = {}
+
+local function mission_title(mission)
+	if type(mission) ~= "string" then
+		return ""
 	end
 
-	local function fm_remember_edge(wax, way, wbx, wby, ax, ay, bx, by, tier)
-		local key = fm_edge_key(wax, way, wbx, wby)
-		local edge = fm_edge_by_key[key]
+	local cached = _mission_titles[mission]
 
-		if edge then
-			edge.count = edge.count + 1
-			return
-		end
-
-		edge = { x1 = ax, y1 = ay, x2 = bx, y2 = by, tier = tier, count = 1 }
-		fm_edge_by_key[key] = edge
-		fm_edge_list[#fm_edge_list + 1] = edge
+	if cached then
+		return cached
 	end
 
-	for i = 0, n - 1 do
-		local o = i * 7
-		local tz = tris[o + 7]
-		local ax, ay = proj(tris[o + 1], tris[o + 2], tz)
-		local bx2, by2 = proj(tris[o + 3], tris[o + 4], tz)
-		local cx2, cy2 = proj(tris[o + 5], tris[o + 6], tz)
+	local ok, title = pcall(function()
+		local templates = require("scripts/settings/mission/mission_templates")
+		local template = templates and templates[mission]
+		local key = template and template.mission_name
+		local text = key and Localize(key)
 
-		local band = math.floor((tz - b.z0) / FM_BAND)
-
-		if band < 0 then
-			band = 0
-		elseif band > FM_MAX_BAND then
-			band = FM_MAX_BAND
+		if type(text) == "string" and text ~= "" and text ~= key and not text:find("^<") then
+			return text
 		end
 
-		local layer = base_layer + band * 3
+		return nil
+	end)
 
-		-- shade: higher floors brighter; the far (north) side falls into shadow
-		local th = z_range > 0 and (tz - b.z0) / z_range or 0
-		local ny = ((tris[o + 2] + tris[o + 4] + tris[o + 6]) / 3 - mcy) / map_h
-		local lit = (0.74 + th * 0.42) * (1 - ny * 0.28)
+	cached = ok and title or mission:gsub("_", " ")
+	cached = cached:upper()
+	_mission_titles[mission] = cached
 
-		if lit < 0.35 then
-			lit = 0.35
-		elseif lit > 1.25 then
-			lit = 1.25
-		end
+	return cached
+end
 
-		if fullmap_tactical and floor_z then
-			local dz = tz - floor_z
-			local tier = elevation_tier(dz)
-			local current_weight = tactical_floor_blend(dz)
-			local line_tier = current_weight >= 0.5 and "current" or tier
-			local surface_color
+-- "[CTRL+M]" for a keybind option, or the unbound marker.
+local function keybind_label(setting_id)
+	local keys = setting(setting_id, nil)
 
-			if tier == "far_below" then
-				surface_color = nil
-			elseif dz < 0 then
-				local lower_weight = 1 - current_weight
-				local cr, cg, cb = TACTICAL_FLOOR_RGB.current[1], TACTICAL_FLOOR_RGB.current[2], TACTICAL_FLOOR_RGB.current[3]
-				local lr, lg, lb = TACTICAL_FLOOR_RGB.below[1], TACTICAL_FLOOR_RGB.below[2], TACTICAL_FLOOR_RGB.below[3]
-
-				if current_weight > 0.02 then
-					surface_color = Color(205 * current_weight * am,
-						lr * lower_weight + cr * current_weight,
-						lg * lower_weight + cg * current_weight,
-						lb * lower_weight + cb * current_weight)
-				end
-			else
-				local upper_weight = 1 - current_weight
-
-				if current_weight > 0.02 then
-					surface_color = Color(205 * current_weight * am,
-						TACTICAL_FLOOR_RGB.current[1] * current_weight + TACTICAL_FLOOR_RGB.above[1] * upper_weight,
-						TACTICAL_FLOOR_RGB.current[2] * current_weight + TACTICAL_FLOOR_RGB.above[2] * upper_weight,
-						TACTICAL_FLOOR_RGB.current[3] * current_weight + TACTICAL_FLOOR_RGB.above[3] * upper_weight)
-				end
-			end
-
-			-- Only the active part of a transition receives slab depth. Separate
-			-- upper/lower decks are deliberately reduced to line language.
-			if current_weight > 0.02 then
-				draw_tri(gui, scale, ax + 2, ay + 7, bx2 + 2, by2 + 7, cx2 + 2, cy2 + 7, layer,
-					Color(185 * current_weight * am, 9, 12, 12))
-			end
-
-			if surface_color then
-				draw_tri(gui, scale, ax, ay, bx2, by2, cx2, cy2, layer + 1, surface_color)
-			end
-
-			if dz > 0 and 1 - current_weight > 0.08 and fullmap_hatches < 280 then
-				local added = draw_triangle_hatches(gui, scale, ax, ay, bx2, by2, cx2, cy2,
-					10, layer + 2,
-					Color((135 + 75 * (1 - current_weight)) * am,
-						TACTICAL_FLOOR_RGB.above[1], TACTICAL_FLOOR_RGB.above[2], TACTICAL_FLOOR_RGB.above[3]),
-					280 - fullmap_hatches)
-
-				fullmap_hatches = fullmap_hatches + added
-			end
-
-			fm_remember_edge(tris[o + 1], tris[o + 2], tris[o + 3], tris[o + 4], ax, ay, bx2, by2, line_tier)
-			fm_remember_edge(tris[o + 3], tris[o + 4], tris[o + 5], tris[o + 6], bx2, by2, cx2, cy2, line_tier)
-			fm_remember_edge(tris[o + 5], tris[o + 6], tris[o + 1], tris[o + 2], cx2, cy2, ax, ay, line_tier)
-		else
-			-- Classic auspex depth palette: hive murk below, pale phosphor above.
-			draw_tri(gui, scale, ax + 2, ay + 7, bx2 + 2, by2 + 7, cx2 + 2, cy2 + 7, layer,
-				Color(238 * am, 10 + band, 16 + band, 15 + band))
-			draw_tri(gui, scale, ax, ay, bx2, by2, cx2, cy2, layer + 1,
-				Color(242 * am, math.min(255, (56 + 96 * th) * lit), math.min(255, (72 + 116 * th) * lit),
-					math.min(255, (68 + 100 * th) * lit)))
-		end
-
-		drawn = drawn + 1
+	if type(keys) ~= "table" or not keys[1] then
+		return hud_text("hud_unbound")
 	end
 
-	if fullmap_tactical and floor_z then
-		local rendered_edges = 0
+	local parts = {}
 
-		for i = 1, #fm_edge_list do
-			local edge = fm_edge_list[i]
-
-			if edge.count == 1 and rendered_edges < 500 then
-				local rgb = TACTICAL_FLOOR_RGB[edge.tier] or TACTICAL_FLOOR_RGB.current
-
-				if edge.tier == "below" or edge.tier == "far_below" then
-					local sx, sy = edge.x2 - edge.x1, edge.y2 - edge.y1
-
-					draw_line(gui, scale, edge.x1 + sx * 0.16, edge.y1 + sy * 0.16,
-						edge.x1 + sx * 0.52, edge.y1 + sy * 0.52, 1.2, layer0 + 74,
-						Color(165 * am, rgb[1], rgb[2], rgb[3]))
-				else
-					draw_line(gui, scale, edge.x1, edge.y1, edge.x2, edge.y2,
-						edge.tier == "current" and 1.45 or 1.1, layer0 + 74,
-						Color(edge.tier == "current" and 230 * am or 195 * am, rgb[1], rgb[2], rgb[3]))
-				end
-
-				rendered_edges = rendered_edges + 1
-			end
-		end
+	for i = 2, #keys do
+		parts[#parts + 1] = tostring(keys[i])
 	end
 
-	mod._last_geometry_drawn = drawn
+	parts[#parts + 1] = tostring(keys[1])
 
+	return "[" .. table.concat(parts, "+"):gsub("_", " "):upper() .. "]"
+end
+
+function StrikemapElement:_draw_fullmap_markers(ctx)
+	local gui, scale, state, t = ctx.gui, ctx.scale, ctx.state, ctx.t
+	local px, py, pz, yaw, unit = ctx.px, ctx.py, ctx.pz, ctx.yaw, ctx.unit
+	local proj, b, fit, tilt, lift = ctx.proj, ctx.b, ctx.fit, ctx.tilt, ctx.lift
+	local rc, rsin = ctx.rc, ctx.rsin
+	local sw, sh = ctx.sw, ctx.sh
+	local layer0, am, pal, sel_z = ctx.layer0, ctx.am, ctx.pal, ctx.sel_z
 	local mlayer = layer0 + 90
 	local ilayer = layer0 + 95
 	local tlayer = layer0 + 100
+	local now = state.mission_time or 0
+	local text_rgb, bg = pal.text, pal.void
+	local left, top = FM_MARGIN - 10, FM_MARGIN + FM_TITLE_H - 6
+	local right, bottom = sw - FM_MARGIN + 10, sh - FM_MARGIN + 6
+	local icon_pickups = setting("pickup_style", "symbols") == "icons"
+	local horde_blobs = setting("horde_style", "blobs") ~= "dots"
+	local show_tags = setting("show_special_tags", true) ~= false
 
-	-- ground pin: shows a lifted marker's height without dropping a full line
-	-- to the map's lowest point (that reads as a curtain on tall levels)
-	local function fm_stem(wx, wy, wz, rgb, a)
+	-- Markers on another floor than the one shown are dimmed and get an arrow.
+	local function dim(alpha, wz)
+		if wz and math.abs(wz - sel_z) > MARKER_DIM_DZ then
+			return alpha * 0.5
+		end
+
+		return alpha
+	end
+
+	local function height_arrow(mx, my, msize, wz, rgb, alpha)
+		if not wz or setting("show_height_arrows", true) == false then
+			return
+		end
+
+		local dz = wz - sel_z
+
+		if dz <= MARKER_DIM_DZ and dz >= -MARKER_DIM_DZ then
+			return
+		end
+
+		local ax, ay = mx + msize * 0.42 + 4, my - msize * 0.42
+		local h = 3.6
+		local dir = dz > 0 and -1 or 1
+
+		draw_tri(gui, scale, ax, ay + dir * (h + 1.3), ax + h + 1.4, ay - dir * (h * 0.7 + 1),
+			ax - h - 1.4, ay - dir * (h * 0.7 + 1), mlayer + 2, Color(alpha * 0.85, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+		draw_tri(gui, scale, ax, ay + dir * h, ax + h, ay - dir * h * 0.7,
+			ax - h, ay - dir * h * 0.7, mlayer + 3, Color(alpha, rgb[1], rgb[2], rgb[3]))
+	end
+
+	-- Ground pin for lifted markers in the tilted perspectives.
+	local function stem(wx, wy, wz, rgb, a)
+		if lift <= 0 then
+			return
+		end
+
 		local mx, my = proj(wx, wy, wz)
 		local _, gy = proj(wx, wy, b.z0)
 		local drop = gy - my
 
 		if drop > 12 then
-			local pin = math.min(drop, 40)
-
-			draw_line(gui, scale, mx, my, mx, my + pin, 1.2, mlayer - 2, Color(a * 0.38, rgb[1], rgb[2], rgb[3]))
-
-			if pin >= drop - 1 then
-				draw_diamond(gui, scale, mx, gy, 2.2, mlayer - 2, Color(a * 0.5, rgb[1], rgb[2], rgb[3]))
-			end
+			draw_line(gui, scale, mx, my, mx, my + math.min(drop, 40), 1.2, mlayer - 2, Color(a * 0.38, rgb[1], rgb[2], rgb[3]))
 		end
 	end
 
-	local function fm_diamond(wx, wy, wz, r, rgb, a)
-		local mx, my = proj(wx, wy, wz)
+	local function clipped(x1, y1, x2, y2, thickness, layer, color)
+		local ax, ay, bx, by = clip_line_rect(x1, y1, x2, y2, left, top, right, bottom)
 
-		fm_stem(wx, wy, wz, rgb, a)
-		draw_diamond(gui, scale, mx, my, r + 1.5, mlayer, Color(130 * am, 0, 0, 0))
-		draw_diamond(gui, scale, mx, my, r, mlayer + 1, Color(a, rgb[1], rgb[2], rgb[3]))
+		if ax then
+			draw_line(gui, scale, ax, ay, bx, by, thickness, layer, color)
+		end
 	end
 
-	local function fm_ping(wx, wy, wz, rgb, a)
-		if a <= 1 then
+	local function dashed_circle(ox, oy, radius, thickness, layer, color, dashes)
+		local step = math.pi * 2 / dashes
+
+		for k = 0, dashes - 1 do
+			local a0 = k * step
+			local a1 = a0 + step * 0.55
+			local a2 = (a0 + a1) * 0.5
+
+			clipped(ox + math.cos(a0) * radius, oy + math.sin(a0) * radius * tilt,
+				ox + math.cos(a2) * radius, oy + math.sin(a2) * radius * tilt, thickness, layer, color)
+			clipped(ox + math.cos(a2) * radius, oy + math.sin(a2) * radius * tilt,
+				ox + math.cos(a1) * radius, oy + math.sin(a1) * radius * tilt, thickness, layer, color)
+		end
+	end
+
+	local function dashed_line(x1, y1, x2, y2, dash, gap, thickness, layer, color)
+		local dx, dy = x2 - x1, y2 - y1
+		local len = math.sqrt(dx * dx + dy * dy)
+
+		if len < 0.5 then
 			return
 		end
 
-		local mx, my = proj(wx, wy, wz)
-		local radius = 34
-		local inner = 8
-		local base_phase = ((t or 0) * 1.65) % 1
+		dx, dy = dx / len, dy / len
 
-		for i = 0, 2 do
-			local p = (base_phase + i / 3) % 1
-			local r = radius - p * (radius - inner)
-			local end_fade = p > 0.82 and (1 - (p - 0.82) / 0.18) or 1
-			local ring_alpha = a * (0.30 + 0.56 * p) * end_fade
+		local d = 0
 
-			draw_circle_outline(gui, scale, mx, my, r, 2.1, 22, mlayer + 4,
-				Color(ring_alpha, rgb[1], rgb[2], rgb[3]))
-		end
+		while d < len do
+			local e = math.min(len, d + dash)
 
-		draw_diamond(gui, scale, mx, my, 5.5, mlayer + 5, Color(a * 0.90, rgb[1], rgb[2], rgb[3]))
-	end
-
-	local function fm_ping_item(kind, wx, wy, wz, a)
-		local visual = kind and PING_KIND_VISUALS[kind]
-
-		if not visual then
-			return
-		end
-
-		local mx, my = proj(wx, wy, wz)
-		local item_rgb = palette_rgb(visual.color, "white")
-		local item_alpha = math.min(255, a * 1.05)
-
-		if visual.material then
-			self:_queue_icon(visual.material, mx, my, (visual.size or 18) + 4, item_rgb, item_alpha, ilayer + 6)
-		elseif visual.style == "square" then
-			draw_rect(gui, scale, mx - 5.5, my - 5.5, 11, 11, mlayer + 6,
-				Color(item_alpha, item_rgb[1], item_rgb[2], item_rgb[3]))
-		else
-			draw_diamond(gui, scale, mx, my, visual.style == "dot" and 4.5 or 8, mlayer + 6,
-				Color(item_alpha, item_rgb[1], item_rgb[2], item_rgb[3]))
+			clipped(x1 + dx * d, y1 + dy * d, x1 + dx * e, y1 + dy * e, thickness, layer, color)
+			d = d + dash + gap
 		end
 	end
 
-	local sight_mode = setting("marker_visibility_mode", "team_los")
+	local sight_mode = setting("marker_visibility_mode", "sensor")
 	local sight_filter = sight_mode ~= "all"
 
-	local function marker_visible(entry)
-		return not sight_filter or entry == nil or entry.visible_by_sight ~= false
+	local function sight_fade(entry)
+		if not sight_filter or entry == nil then
+			return 1
+		end
+
+		local a = entry.sight_alpha
+
+		if a == nil then
+			return entry.visible_by_sight == false and 0 or 1
+		end
+
+		return a
 	end
 
-	local function fm_sight_cone(observer, rgb, alpha)
-		if not observer or type(observer.x) ~= "number" or type(observer.y) ~= "number" then
+	local function marker(style_name, mx, my, msize, rgb, alpha)
+		if draw_symbol(gui, scale, style_name, mx, my, msize, rgb, alpha, mlayer) then
 			return
 		end
 
-		local ox, oy = proj(observer.x, observer.y, observer.z or pz or 0)
-		local fx, fy = observer.fx, observer.fy
+		local material = style_name == "skull" and MAT.skull or style_name == "enemy" and MAT.enemy
+			or style_name == "enemy_priority" and MAT.enemy_priority
 
-		if observer.is_local then
-			fx, fy = math.sin(yaw), math.cos(yaw)
-		end
-
-		local fl = fx and fy and math.sqrt(fx * fx + fy * fy) or 0
-
-		if fl <= 0.001 then
-			return
-		end
-
-		fx, fy = fx / fl, fy / fl
-
-		local prev_x, prev_y
-		local first_x, first_y
-		local wz = observer.z or pz or 0
-
-		for i = 0, SIGHT_CONE_SEGMENTS do
-			local a = -SIGHT_CONE_HALF_ANGLE + (SIGHT_CONE_HALF_ANGLE * 2) * (i / SIGHT_CONE_SEGMENTS)
-			local ca, sa = math.cos(a), math.sin(a)
-			local dx = fx * ca - fy * sa
-			local dy = fx * sa + fy * ca
-			local sx, sy = proj(observer.x + dx * SIGHT_CONE_RANGE, observer.y + dy * SIGHT_CONE_RANGE, wz)
-
-			if prev_x then
-				draw_tri(gui, scale, ox, oy, prev_x, prev_y, sx, sy, mlayer - 4, Color(alpha, rgb[1], rgb[2], rgb[3]))
-				draw_line(gui, scale, prev_x, prev_y, sx, sy, 1.1, mlayer - 3, Color(alpha * 1.6, rgb[1], rgb[2], rgb[3]))
-			else
-				first_x, first_y = sx, sy
-			end
-
-			prev_x, prev_y = sx, sy
-		end
-
-		if first_x and prev_x then
-			draw_line(gui, scale, ox, oy, first_x, first_y, 1.4, mlayer - 3, Color(alpha * 2, rgb[1], rgb[2], rgb[3]))
-			draw_line(gui, scale, ox, oy, prev_x, prev_y, 1.4, mlayer - 3, Color(alpha * 2, rgb[1], rgb[2], rgb[3]))
-		end
-	end
-
-	if sight_filter and setting("show_sight_cones", true) ~= false then
-		local observers = state.sight_observers
-
-		if observers and #observers > 0 then
-			for i = 1, #observers do
-				local observer = observers[i]
-				local rgb = observer.is_local and { 255, 236, 182 } or { 110, 214, 235 }
-				local alpha = (observer.is_local and 30 or 22) * am
-
-				fm_sight_cone(observer, rgb, alpha)
-			end
-		elseif px then
-			fm_sight_cone({ x = px, y = py, z = pz, fx = math.sin(yaw), fy = math.cos(yaw), is_local = true },
-				{ 255, 236, 182 }, 30 * am)
+		if material then
+			self:_queue_icon(material, mx, my, msize, rgb, alpha, ilayer + 3)
+		else
+			draw_symbol(gui, scale, "diamond", mx, my, msize, rgb, alpha, mlayer)
 		end
 	end
 
@@ -4672,7 +5168,7 @@ function StrikemapElement:_draw_fullmap(ui_renderer, render_settings, t, map, st
 				end, mlayer + 8, am)
 
 			if label and lx then
-				self:_queue_text(label, lx, ly - 3, 150, 18, 13, rgb, label_alpha, tlayer + 4)
+				self:_queue_text(event_text(label), lx, ly - 3, 150, 18, 13, rgb, label_alpha, tlayer + 4)
 			end
 		end
 	end
@@ -4686,237 +5182,463 @@ function StrikemapElement:_draw_fullmap(ui_renderer, render_settings, t, map, st
 				end, mlayer + 14, am)
 
 			if label and lx then
-				self:_queue_text(label, lx, ly - 3, 180, 20, 14, rgb, label_alpha, tlayer + 6)
+				self:_queue_text(event_text(label), lx, ly - 3, 180, 20, 14, rgb, label_alpha, tlayer + 6)
 			end
 		end
 	end
 
-	-- Objectives + medicae (with charges) as game-material icons.
+	-- Objectives.
 	if setting("show_objectives", true) ~= false and state.objectives then
-		local rgb = palette_rgb(setting("objective_color", "gold"), "gold")
+		local rgb = colour_setting("objective_color", "gold")
+		local o_style = setting("objective_style", "diamond")
 
 		for i = 1, #state.objectives do
 			local ob = state.objectives[i]
+			local mx, my = proj(ob.x, ob.y, ob.z)
+			local alpha = dim(245, ob.z) * am
 
-			if marker_visible(ob) then
-				local mx, my = proj(ob.x, ob.y, ob.z)
+			stem(ob.x, ob.y, ob.z, rgb, alpha)
 
-				fm_stem(ob.x, ob.y, ob.z, rgb, 245 * am)
-				self:_queue_icon(MAT.objective, mx, my, 30, rgb, 245 * am, ilayer)
+			if o_style == "icon" then
+				self:_queue_icon(MAT.objective, mx, my, 30, rgb, alpha, ilayer + 4)
+			else
+				draw_symbol(gui, scale, "objective", mx, my, 24, rgb, alpha, mlayer + 1)
 			end
+
+			height_arrow(mx, my, 24, ob.z, rgb, alpha)
 		end
 	end
 
-	if setting("show_medicae", true) ~= false and state.medicae then
-		local rgb = palette_rgb(setting("medicae_color", "green"), "green")
+	-- Respawns: the predicted beacon with its countdown, and, when asked
+	-- for, every beacon in the mission.
+	local respawn = state.respawn
 
-		for i = 1, #state.medicae do
-			local m = state.medicae[i]
+	if respawn then
+		local rgb = colour_setting("respawn_color", "mint")
+		local pick = setting("show_respawn", true) ~= false and respawn.count > 0 and respawn.beacon or nil
 
-			if marker_visible(m) then
-				local mx, my = proj(m.x, m.y, m.z)
+		if setting("show_all_beacons", false) == true and respawn.beacons then
+			for i = 1, #respawn.beacons do
+				local beacon = respawn.beacons[i]
 
-				fm_stem(m.x, m.y, m.z, rgb, 235 * am)
-				self:_queue_icon(MAT.medicae, mx, my, 26, rgb, 235 * am, ilayer)
+				if not pick or pick.unit ~= beacon.unit then
+					local mx, my = proj(beacon.x, beacon.y, beacon.z)
 
-				if setting("show_medicae_charges", true) ~= false and m.charges then
-					local crgb = m.charges > 0 and rgb or { 255, 110, 96 }
-
-					self:_queue_text(tostring(m.charges), mx + 13, my - 11, 20, 14, 13, crgb, 240 * am, tlayer)
+					draw_symbol(gui, scale, "respawn", mx, my, 15, rgb, dim(140, beacon.z) * am, mlayer)
 				end
 			end
 		end
+
+		if pick then
+			local mx, my = proj(pick.x, pick.y, pick.z)
+			local alpha = dim(245, pick.z) * am
+			local p = ((t or 0) * 0.5) % 1
+			local seconds
+
+			for i = 1, respawn.count do
+				local left = respawn.waiting[i].seconds
+
+				if left and (not seconds or left < seconds) then
+					seconds = left
+				end
+			end
+
+			local key = pick.guarded and (seconds and "hud_respawn_guarded" or "hud_respawn_guarded_now")
+				or (seconds and "hud_respawn_in" or "hud_respawn_now")
+			local text = seconds and hud_text(key, seconds) or hud_text(key)
+			local w = 14 + #text * 6.4
+
+			stem(pick.x, pick.y, pick.z, rgb, alpha)
+			draw_ring(gui, scale, mx, my, 11 + p * 12, 12.6 + p * 12, 24, mlayer + 1,
+				Color(alpha * (1 - p) * 0.7, rgb[1], rgb[2], rgb[3]))
+			draw_symbol(gui, scale, "respawn", mx, my, 24, rgb, alpha, mlayer + 2)
+			draw_pill(gui, scale, mx, my - 24, w, 15, mlayer + 6, Color(alpha * 0.85, bg[1], bg[2], bg[3]))
+			self:_queue_text(text, mx, my - 24, w, 14, 11, pick.guarded and { 255, 120, 100 } or rgb, alpha, tlayer)
+
+			local who = respawn.lead_is_local and hud_text("hud_you") or string.upper(tostring(respawn.lead_name or "?"))
+			local hint, hint_rgb
+
+			if respawn.forward and respawn.forward <= 10 then
+				hint, hint_rgb = hud_text("hud_respawn_hold", who, respawn.forward), { 255, 190, 70 }
+			elseif respawn.back and respawn.back <= 80 then
+				hint, hint_rgb = hud_text("hud_respawn_back", who, respawn.back), rgb
+			end
+
+			if hint then
+				local hw = 14 + #hint * 6.4
+
+				draw_pill(gui, scale, mx, my + 22, hw, 15, mlayer + 6, Color(alpha * 0.8, bg[1], bg[2], bg[3]))
+				self:_queue_text(hint, mx, my + 22, hw, 14, 11, hint_rgb, alpha * 0.95, tlayer)
+			end
+
+			local alt = respawn.back_beacon
+
+			if alt and respawn.back and respawn.back <= 80 then
+				local ax, ay = proj(alt.x, alt.y, alt.z)
+
+				draw_symbol(gui, scale, "respawn", ax, ay, 17, rgb, dim(160, alt.z) * am, mlayer)
+			end
+			height_arrow(mx, my, 24, pick.z, rgb, alpha)
+		end
 	end
 
-	local function fm_pickup_icon_group(list, material, color_setting, fallback_color, size, alpha)
-		local rgb = palette_rgb(setting(color_setting, fallback_color), fallback_color)
+	-- Sleeping daemonhosts: wake radius.
+	if state.hazards then
+		local hz_rgb = { 232, 96, 118 }
 
-		for i = 1, #list do
-			local item = list[i]
+		for i = 1, #state.hazards do
+			local hz = state.hazards[i]
+			local fade = sight_fade(hz.entry)
 
-			if marker_visible(item) then
-				local mx, my = proj(item.x, item.y, item.z)
-				self:_queue_icon(material, mx, my, size, rgb, alpha * am, ilayer + 2)
+			if fade > 0 then
+				local mx, my = proj(hz.x, hz.y, hz.z)
+				local pulse = 0.75 + 0.25 * math.sin((t or 0) * 2.2)
+
+				dashed_circle(mx, my, (hz.radius or 10) * fit, 1.4, mlayer - 1,
+					Color(dim(150, hz.z) * am * fade * pulse, hz_rgb[1], hz_rgb[2], hz_rgb[3]), 28)
 			end
 		end
 	end
 
-	local function fm_stimms(list)
-		local color_setting = setting("stimms_color", "by_type")
-
-		for i = 1, #list do
-			local item = list[i]
-			local visual = PING_KIND_VISUALS[item.kind] or PING_KIND_VISUALS.pickup
-
-			if marker_visible(item) then
-				local mx, my = proj(item.x, item.y, item.z)
-				local color_name = color_setting == "by_type" and visual.color or color_setting
-				local rgb = palette_rgb(color_name, visual.color or "cyan")
-
-				self:_queue_icon(visual.material or MAT.pickup, mx, my, (visual.size or 19) + 3,
-					rgb, 245 * am, ilayer + 2)
-			end
-		end
-	end
-
-	if setting("show_books", true) ~= false and state.books then
-		local rgb = palette_rgb(setting("books_color", "violet"), "violet")
-
-		for i = 1, #state.books do
-			local book = state.books[i]
-
-			if marker_visible(book) then
-				fm_diamond(book.x, book.y, book.z, 8, rgb, 245 * am)
-			end
-		end
-	end
-
-	if setting("show_ammo_pickups", true) ~= false and state.ammo then
-		fm_pickup_icon_group(state.ammo, MAT.ammo, "ammo_pickups_color", "amber", 21, 240)
-	end
-
-	if setting("show_grenades", true) ~= false and state.grenades then
-		fm_pickup_icon_group(state.grenades, MAT.grenade, "grenades_color", "orange", 22, 245)
-	end
-
-	if setting("show_ammo_crates", true) ~= false and state.ammo_crates then
-		fm_pickup_icon_group(state.ammo_crates, MAT.ammo_crate, "ammo_crates_color", "amber", 25, 245)
-	end
-
-	if setting("show_med_crates", true) ~= false and state.med_crates then
-		fm_pickup_icon_group(state.med_crates, MAT.med_crate, "med_crates_color", "green", 25, 245)
-	end
-
-	if setting("show_stimms", true) ~= false and state.stimms then
-		fm_stimms(state.stimms)
-	end
-
-	if setting("show_materials", false) == true and state.materials then
-		local rgb = palette_rgb(setting("materials_color", "steel"), "steel")
-
-		for i = 1, #state.materials do
-			local item = state.materials[i]
-
-			if marker_visible(item) then
-				fm_diamond(item.x, item.y, item.z, 3.5, rgb, 210 * am)
-			end
-		end
-	end
-
-	if setting("show_supplies", true) ~= false and state.supplies then
-		local rgb = palette_rgb(setting("supplies_color", "amber"), "amber")
-
-		for i = 1, #state.supplies do
-			local s = state.supplies[i]
-
-			if marker_visible(s) then
-				local mx, my = proj(s.x, s.y, s.z)
-
-				draw_rect(gui, scale, mx - 4.5, my - 4.5, 9, 9, mlayer, Color(60 * am, 0, 0, 0))
-				draw_rect(gui, scale, mx - 3, my - 3, 6, 6, mlayer + 1, Color(232 * am, rgb[1], rgb[2], rgb[3]))
-			end
-		end
-	end
-
-	-- Enemies as compact dots per category (kept simple so the map stays clean).
+	-- Enemies in the corner map's styles, horde last.
 	local enemies = state.enemies
+	local styles = new_enemy_styles()
+	local tags, tag_count = {}, 0
 
 	if enemies then
-		local cats = {
-			{ enemies.monster, "monster_color", "red", 8 },
-			{ enemies.special, "special_color", "yellow", 6 },
-			{ enemies.elite, "elite_color", "orange", 6 },
-			{ enemies.horde, "horde_color", "red", 4 },
-		}
+		local order = { "monster", "special", "elite" }
 
-		for c = 1, #cats do
-			local list = cats[c][1]
+		for c = 1, #order do
+			local name = order[c]
+			local list = enemies[name]
+			local cat = enemy_category_style(styles, name)
 
-			if list then
-				local rgb = palette_rgb(setting(cats[c][2], cats[c][3]), cats[c][3])
-				local r = cats[c][4]
-
+			if list and cat.visible then
 				for i = 1, #list do
 					local e = list[i]
+					local fade = sight_fade(e)
 
-					if marker_visible(e) then
+					if fade > 0 then
+						local style_name, rgb, type_scale = enemy_style(styles, e, cat)
 						local mx, my = proj(e.x, e.y, e.z)
+						local alpha = dim(cat.alpha, e.z) * am * fade
+						local msize = cat.size * cat.scale * type_scale * 0.9
+						local age = e.first_seen and (now - e.first_seen) or math.huge
 
-						-- stems for the threats worth tracking; horde would be noise
 						if c <= 2 then
-							fm_stem(e.x, e.y, e.z, rgb, 225 * am)
+							stem(e.x, e.y, e.z, rgb, alpha)
 						end
 
-						draw_diamond(gui, scale, mx, my, r, mlayer, Color(225 * am, rgb[1], rgb[2], rgb[3]))
+						marker(style_name, mx, my, msize, rgb, alpha)
+						height_arrow(mx, my, msize, e.z, rgb, alpha)
+
+						if c <= 2 then
+							if age <= THREAT_PULSE_TIME and setting("pulse_new_threats", true) ~= false then
+								local p = age / THREAT_PULSE_TIME
+								local r = msize * 0.5 + 1 + p * 12
+
+								draw_ring(gui, scale, mx, my, r, r + 1.8, 22, mlayer + 2, Color(alpha * (1 - p), rgb[1], rgb[2], rgb[3]))
+							end
+
+							if show_tags and age < TAG_TIME then
+								tag_count = tag_count + 1
+								tags[tag_count] = { x = mx, y = my, age = age, rgb = rgb, alpha = alpha, enemy = e }
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local horde = enemies.horde
+		local cat = enemy_category_style(styles, "horde")
+
+		if horde and cat.visible then
+			if horde_blobs then
+				draw_horde_blobs(self, gui, scale, horde, cat, am, mlayer - 3, 7, 0.7, 0, 0,
+					function(wx, wy, wz)
+						return proj(wx, wy, wz)
+					end, sight_fade, dim, effects_quality())
+			else
+				for i = 1, #horde do
+					local e = horde[i]
+					local fade = sight_fade(e)
+
+					if fade > 0 then
+						local style_name, rgb, type_scale = enemy_style(styles, e, cat)
+						local mx, my = proj(e.x, e.y, e.z)
+
+						marker(style_name, mx, my, cat.size * cat.scale * type_scale * 0.8, rgb, dim(cat.alpha, e.z) * am * fade)
 					end
 				end
 			end
 		end
 	end
 
-	-- Teammates use the same class glyph + party-colour treatment as the
-	-- corner map. Legacy shape styles remain available in Mod Options.
+	if tag_count > 0 then
+		table.sort(tags, function(a, b)
+			return a.age < b.age
+		end)
+
+		local labels = self._tag_labels or {}
+
+		self._tag_labels = labels
+
+		for i = 1, math.min(6, tag_count) do
+			local tag = tags[i]
+			local key = tag.enemy.enemy_type or "?"
+			local label = labels[key]
+
+			if label == nil then
+				local ok, text = pcall(mod.strikemap_entry_label, tag.enemy)
+
+				label = ok and type(text) == "string" and text ~= "" and string.upper(text) or false
+				labels[key] = label
+			end
+
+			if label then
+				local fade = tag.age > TAG_TIME - 0.5 and (TAG_TIME - tag.age) / 0.5 or 1
+				local w = 12 + #label * 6.4
+				local ty = tag.y - 18
+
+				draw_pill(gui, scale, tag.x, ty, w, 15, mlayer + 6, Color(tag.alpha * fade * 0.85, bg[1], bg[2], bg[3]))
+				self:_queue_text(label, tag.x, ty, w, 14, 11, tag.rgb, tag.alpha * fade, tlayer)
+			end
+		end
+	end
+
+	if setting("show_medicae", true) ~= false and state.medicae then
+		local rgb = colour_setting("medicae_color", "green")
+		local m_style = setting("medicae_style", "cross")
+
+		for i = 1, #state.medicae do
+			local m = state.medicae[i]
+			local fade = sight_fade(m)
+
+			if fade > 0 then
+				local mx, my = proj(m.x, m.y, m.z)
+				local alpha = dim(235, m.z) * am * fade
+
+				stem(m.x, m.y, m.z, rgb, alpha)
+
+				if m_style == "icon" then
+					self:_queue_icon(MAT.medicae, mx, my, 26, rgb, alpha, ilayer + 1)
+				else
+					draw_symbol(gui, scale, "medicae", mx, my, 20, rgb, alpha, mlayer + 1)
+				end
+
+				if setting("show_medicae_charges", true) ~= false and m.charges then
+					local crgb = m.charges > 0 and rgb or { 255, 110, 96 }
+
+					draw_pill(gui, scale, mx + 13, my - 11, 16, 13, mlayer + 4, Color(alpha * 0.85, bg[1], bg[2], bg[3]))
+					self:_queue_text(tostring(m.charges), mx + 13, my - 11, 16, 13, 12, crgb, alpha, tlayer)
+				end
+			end
+		end
+	end
+
+	-- Teammates: the corner map's glyph, ring, badges, help badge and tether.
 	if setting("show_teammates", true) ~= false and Managers.player then
-		local slot_colors = UISettings.player_slot_colors
 		local a_style = setting("ally_style", "class_icon")
 		local color_mode = setting("ally_color_mode", "slot_colors")
+		local fixed_rgb = colour_setting("ally_color", "cyan")
+		local show_names = setting("show_ally_names", false) == true
+		local show_tethers = setting("show_rescue_tethers", true) ~= false
 
 		for _, other in pairs(Managers.player:players()) do
 			local ou = other and other.player_unit
 
 			if ou and ou ~= unit and Unit.alive(ou) then
 				local p = Unit.world_position(ou, 1)
-				local rgb = palette_rgb(setting("ally_color", "cyan"), "cyan")
-
-				if color_mode == "slot_colors" and slot_colors and other.slot then
-					local sc = slot_colors[other:slot()]
-
-					if type(sc) == "table" and #sc >= 4 then
-						rgb = { sc[2], sc[3], sc[4] }
-					end
-				end
-
+				local rgb = color_mode == "slot_colors" and slot_rgb(other) or fixed_rgb
 				local class_icon = a_style == "class_icon" and player_archetype_icon(other)
-				local status = teammate_live_status(ou)
+				local status = teammate_live_status(ou, t)
 				local mx, my = proj(p.x, p.y, p.z)
+				local alpha = dim(245, p.z) * am
+
+				stem(p.x, p.y, p.z, rgb, alpha)
 
 				if class_icon then
-					fm_stem(p.x, p.y, p.z, rgb, 245 * am)
-					draw_circle_fill(gui, scale, mx, my, 10.5, 14, mlayer, Color(190 * am, 5, 8, 8))
-					self:_queue_text(class_icon, mx, my - 0.5, 26, 26, 22, rgb, 250 * am, tlayer)
+					draw_circle_fill(gui, scale, mx, my, 10.5, 16, mlayer, Color(alpha * 0.8, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+					self:_queue_text(class_icon, mx, my - 0.5, 26, 26, 22, rgb, alpha, tlayer)
 				else
-					fm_diamond(p.x, p.y, p.z, 9, rgb, 245 * am)
+					marker(a_style == "class_icon" and "diamond" or a_style, mx, my, 19, rgb, alpha)
 				end
 
 				local rhx = status.fx * rc - status.fy * rsin
 				local rhy = status.fx * rsin + status.fy * rc
 
-				draw_ally_status(gui, scale, mx, my, status, rgb, rhx, -rhy * tilt, t,
-					mlayer + 1, am, 11.5)
+				draw_ally_status(gui, scale, mx, my, status, rgb, rhx, -rhy * tilt, t, mlayer + 1, am, 12)
 				draw_ally_badges(self, gui, scale, mx, my, status.badges, ilayer + 8, am)
+				height_arrow(mx + 4, my, 24, p.z, rgb, alpha)
+
+				if status.downed then
+					local bx, by = mx - 12, my - 12
+
+					draw_circle_fill(gui, scale, bx, by, 7.6, 12, mlayer + 3, Color(230 * am, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+					draw_circle_fill(gui, scale, bx, by, 6.6, 12, mlayer + 4, Color(240 * am, 255, 62, 48))
+					self:_queue_text("!", bx, by + 0.5, 14, 14, 12, { 255, 246, 236 }, 250 * am, tlayer)
+
+					if show_tethers and status.captor and Unit.alive(status.captor) then
+						local ok, cpos = pcall(Unit.world_position, status.captor, 1)
+
+						if ok and cpos then
+							local tx, ty = proj(cpos.x, cpos.y, cpos.z)
+
+							dashed_line(mx, my, tx, ty, 5, 4, 1.5, mlayer - 1, Color(210 * am, 255, 92, 74))
+						end
+					end
+				end
+
+				if show_names then
+					local ok, name = pcall(function()
+						return other.name and other:name()
+					end)
+
+					if ok and type(name) == "string" and name ~= "" then
+						self:_queue_text(name, mx, my + 22, 140, 14, 12, rgb, 230 * am, tlayer)
+					end
+				end
 			end
 		end
+	end
+
+	if setting("show_companions", true) ~= false and state.companions then
+		local fallback_rgb = colour_setting("companions_color", "silver")
+
+		for i = 1, #state.companions do
+			local comp = state.companions[i]
+			local rgb = slot_rgb(comp.owner) or fallback_rgb
+			local mx, my = proj(comp.x, comp.y, comp.z)
+
+			draw_symbol(gui, scale, "ring", mx, my, 12, rgb, dim(230, comp.z) * am, mlayer)
+		end
+	end
+
+	-- Pickups: symbols, or the game's icons.
+	local function item_group(list, kind, colour_id, base_alpha)
+		local visual = PING_KIND_VISUALS[kind] or PING_KIND_VISUALS.pickup
+		local rgb = colour_setting(colour_id)
+		local use_icon = icon_pickups and visual.material
+
+		for i = 1, #list do
+			local item = list[i]
+			local fade = sight_fade(item)
+
+			if fade > 0 then
+				local mx, my = proj(item.x, item.y, item.z)
+				local alpha = dim(base_alpha, item.z) * am * fade
+
+				if use_icon then
+					self:_queue_icon(visual.material, mx, my, (visual.size or 16) + 6, rgb, alpha, ilayer)
+				else
+					draw_symbol(gui, scale, visual.symbol or "dot", mx, my, (visual.size or 14) + 2, rgb, alpha, mlayer)
+				end
+			end
+		end
+	end
+
+	if setting("show_idols", true) ~= false and state.idols then
+		local rgb = colour_setting("idols_color", "magenta")
+
+		for i = 1, #state.idols do
+			local idol = state.idols[i]
+			local fade = sight_fade(idol)
+
+			if fade > 0 then
+				local mx, my = proj(idol.x, idol.y, idol.z)
+
+				draw_idol_star(gui, scale, mx, my, 9, mlayer, dim(245, idol.z) * am * fade, rgb)
+			end
+		end
+	end
+
+	if setting("show_books", true) ~= false and state.books then
+		item_group(state.books, "book", "books_color", 240)
+	end
+
+	if setting("show_supplies", true) ~= false and state.supplies then
+		item_group(state.supplies, "luggable", "supplies_color", 225)
+	end
+
+	if setting("show_ammo_crates", true) ~= false and state.ammo_crates then
+		item_group(state.ammo_crates, "ammo_crate", "ammo_crates_color", 240)
+	end
+
+	if setting("show_med_crates", true) ~= false and state.med_crates then
+		item_group(state.med_crates, "med_crate", "med_crates_color", 240)
+	end
+
+	if setting("show_grenades", true) ~= false and state.grenades then
+		item_group(state.grenades, "grenade", "grenades_color", 230)
+	end
+
+	if setting("show_ammo_pickups", true) ~= false and state.ammo then
+		item_group(state.ammo, "ammo", "ammo_pickups_color", 225)
+	end
+
+	if setting("show_stimms", true) ~= false and state.stimms then
+		local one_colour = setting("stimms_color_mode", "by_type") == "custom"
+		local custom_rgb = one_colour and colour_setting("stimms_color", "cyan")
+
+		for i = 1, #state.stimms do
+			local item = state.stimms[i]
+			local fade = sight_fade(item)
+
+			if fade > 0 then
+				local visual = PING_KIND_VISUALS[item.kind] or PING_KIND_VISUALS.pickup
+				local mx, my = proj(item.x, item.y, item.z)
+				local rgb = custom_rgb or palette_rgb(visual.color, "cyan")
+				local alpha = dim(235, item.z) * am * fade
+
+				if icon_pickups and visual.material then
+					self:_queue_icon(visual.material, mx, my, (visual.size or 19) + 3, rgb, alpha, ilayer)
+				else
+					draw_symbol(gui, scale, "stimm", mx, my, (visual.size or 16) + 2, rgb, alpha, mlayer)
+				end
+			end
+		end
+	end
+
+	if setting("show_materials", false) == true and state.materials then
+		item_group(state.materials, "material", "materials_color", 180)
 	end
 
 	if setting("show_player_pings", true) ~= false and state.pings then
 		for i = 1, #state.pings do
 			local ping = state.pings[i]
+			local rgb = ping.rgb or PALETTE.cyan
+			local alpha = 245 * am * (ping.fade or 1)
+			local mx, my = proj(ping.x, ping.y, ping.z)
+			local p = ((t or 0) * 0.8) % 1
+			local r = 30 * (0.3 + 0.7 * p)
 
-			if marker_visible(ping) then
-				local rgb = ping.rgb or PALETTE.cyan
-				local fade = ping.fade or 1
+			draw_ring(gui, scale, mx, my, r, r + 1.8, 24, mlayer + 4, Color(alpha * (1 - p) * 0.85, rgb[1], rgb[2], rgb[3]))
+			draw_ring(gui, scale, mx, my, 9, 10.4, 18, mlayer + 4, Color(alpha * 0.5, rgb[1], rgb[2], rgb[3]))
 
-				fm_ping(ping.x, ping.y, ping.z, rgb, 245 * am * fade)
-				fm_ping_item(ping.kind, ping.x, ping.y, ping.z, 245 * am * fade)
+			local visual = ping.kind and PING_KIND_VISUALS[ping.kind]
+
+			if visual then
+				local item_rgb = palette_rgb(visual.color, "white")
+
+				if icon_pickups and visual.material then
+					self:_queue_icon(visual.material, mx, my, (visual.size or 18) + 4, item_rgb, alpha, ilayer + 6)
+				else
+					draw_symbol(gui, scale, visual.symbol or "dot", mx, my, (visual.size or 14) + 2, item_rgb, alpha, mlayer + 5)
+				end
+			else
+				draw_symbol(gui, scale, "dot", mx, my, 11, text_rgb, alpha, mlayer + 5)
 			end
 		end
 	end
 
-	-- Local player arrow.
+	-- Your arrow (or the spectated teammate's, in blue).
 	if px then
 		local mx, my = proj(px, py, pz)
+		local spectating = state.view and state.view.spectating
+		local arrow_rgb = spectating and { 160, 226, 255 } or { 250, 246, 232 }
 
-		fm_stem(px, py, pz, { 255, 236, 182 }, 246 * am)
+		stem(px, py, pz, arrow_rgb, 246 * am)
 
 		local hx, hy = math.sin(yaw), math.cos(yaw)
 		local rhx = hx * rc - hy * rsin
@@ -4929,73 +5651,118 @@ function StrikemapElement:_draw_fullmap(ui_renderer, render_settings, t, map, st
 		end
 
 		local perpx, perpy = -diry, dirx
+		local tip, back, half, notch = 17, 11, 10, 5
 
-		draw_tri(gui, scale,
-			mx + dirx * 20, my + diry * 20,
-			mx - dirx * 13 + perpx * 13, my - diry * 13 + perpy * 13,
-			mx - dirx * 13 - perpx * 13, my - diry * 13 - perpy * 13,
-			mlayer + 3, Color(165 * am, 8, 10, 12))
-		draw_tri(gui, scale,
-			mx + dirx * 16, my + diry * 16,
-			mx - dirx * 10 + perpx * 10, my - diry * 10 + perpy * 10,
-			mx - dirx * 3, my - diry * 3,
-			mlayer + 4, Color(246 * am, 255, 236, 182))
-		draw_tri(gui, scale,
-			mx + dirx * 16, my + diry * 16,
-			mx - dirx * 3, my - diry * 3,
-			mx - dirx * 10 - perpx * 10, my - diry * 10 - perpy * 10,
-			mlayer + 4, Color(246 * am, 255, 236, 182))
+		draw_tri(gui, scale, mx + dirx * (tip + 3), my + diry * (tip + 3),
+			mx - dirx * (back + 2.4) + perpx * (half + 3), my - diry * (back + 2.4) + perpy * (half + 3),
+			mx - dirx * (back + 2.4) - perpx * (half + 3), my - diry * (back + 2.4) - perpy * (half + 3),
+			mlayer + 3, Color(230 * am, KEY_RGB[1], KEY_RGB[2], KEY_RGB[3]))
+		draw_tri(gui, scale, mx + dirx * tip, my + diry * tip,
+			mx - dirx * back + perpx * half, my - diry * back + perpy * half,
+			mx - dirx * notch, my - diry * notch,
+			mlayer + 4, Color(246 * am, arrow_rgb[1], arrow_rgb[2], arrow_rgb[3]))
+		draw_tri(gui, scale, mx + dirx * tip, my + diry * tip,
+			mx - dirx * notch, my - diry * notch,
+			mx - dirx * back - perpx * half, my - diry * back - perpy * half,
+			mlayer + 4, Color(246 * am, arrow_rgb[1], arrow_rgb[2], arrow_rgb[3]))
+	end
+end
+
+-- Title, frame, compass, readouts, scale bar and key hints.
+function StrikemapElement:_draw_fullmap_chrome(ctx)
+	local gui, scale, state = ctx.gui, ctx.scale, ctx.state
+	local rc, rsin, zoom, fit, tilt = ctx.rc, ctx.rsin, ctx.zoom, ctx.fit, ctx.tilt
+	local center_x, sw, sh = ctx.center_x, ctx.sw, ctx.sh
+	local layer0, am, pal = ctx.layer0, ctx.am, ctx.pal
+	local tlayer = layer0 + 100
+	local frame_rgb, text_rgb, bg = pal.frame, pal.text, pal.void
+	local dim_rgb = { text_rgb[1] * 0.72, text_rgb[2] * 0.72, text_rgb[3] * 0.72 }
+	local region_top = FM_MARGIN + FM_TITLE_H
+	local region_left, region_w = FM_MARGIN - 10, sw - 2 * FM_MARGIN + 20
+	local region_h = sh - region_top - FM_MARGIN + 12
+
+	-- Frame and title rule.
+	draw_rect_outline(gui, scale, region_left, region_top - 6, region_w, region_h, 1, layer0 + 92,
+		Color(120 * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
+	draw_rect(gui, scale, FM_MARGIN, region_top - 16, sw - 2 * FM_MARGIN, 1, layer0 + 92,
+		Color(140 * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
+	self:_queue_text(mission_title(state.mission), center_x, FM_MARGIN + 18, 900, 34, 26, text_rgb, 242 * am, tlayer)
+
+	local subtitle = hud_text("hud_fullmap_title")
+
+	if state.view and state.view.spectating then
+		subtitle = subtitle .. "   -   " .. hud_text("hud_spectating", state.view.spectated_name or "?")
 	end
 
-	-- Chrome: title rule, corner brackets, compass, zoom readout and scale bar.
-	local accent = Color(150 * am, 200, 230, 220)
-	local region_top = FM_MARGIN + FM_TITLE_H
+	self:_queue_text(subtitle, center_x, FM_MARGIN + 44, 700, 20, 14, dim_rgb, 200 * am, tlayer)
 
-	draw_rect(gui, scale, FM_MARGIN, FM_MARGIN + FM_TITLE_H - 16, sw - 2 * FM_MARGIN, 1.5, layer0 + 92, accent)
-	draw_brackets(gui, scale, FM_MARGIN - 10, region_top - 6, sw - 2 * FM_MARGIN + 20, sh - region_top - FM_MARGIN + 12,
-		26, 2.5, layer0 + 92, Color(190 * am, 170, 220, 205))
-	self:_queue_text("++ TACTICAL AUSPEX ++", center_x, FM_MARGIN + 18, 600, 34, 26, { 214, 236, 228 }, 242 * am, tlayer)
-	self:_queue_text((tostring(state.mission or ""):upper():gsub("_", " ")), center_x, FM_MARGIN + 44, 600, 20, 14,
-		{ 150, 190, 182 }, 175 * am, tlayer)
-
-	-- compass: points at true north even when the map rotates with the camera
-	local comp_x = sw - FM_MARGIN - 26
-	local comp_y = region_top + 26
-	local ndx, ndy = -rsin, -rc * FM_TILT
+	-- Compass: an N tab that points at true north even when the map rotates.
+	local comp_x = sw - FM_MARGIN - 22
+	local comp_y = region_top + 22
+	local ndx, ndy = -rsin, -rc * tilt
 	local ndl = math.sqrt(ndx * ndx + ndy * ndy)
 
 	if ndl > 0.001 then
 		ndx, ndy = ndx / ndl, ndy / ndl
 	end
 
-	draw_circle_outline(gui, scale, comp_x, comp_y, 15, 1.5, 18, layer0 + 92, Color(150 * am, 170, 214, 200))
-	draw_line(gui, scale, comp_x - ndx * 10, comp_y - ndy * 10, comp_x + ndx * 10, comp_y + ndy * 10, 2,
-		layer0 + 93, Color(220 * am, 255, 234, 180))
-	draw_tri(gui, scale,
-		comp_x + ndx * 14, comp_y + ndy * 14,
-		comp_x + ndx * 6 - ndy * 5, comp_y + ndy * 6 + ndx * 5,
-		comp_x + ndx * 6 + ndy * 5, comp_y + ndy * 6 - ndx * 5,
-		layer0 + 93, Color(235 * am, 255, 234, 180))
-	self:_queue_text("N", comp_x + ndx * 26, comp_y + ndy * 26, 20, 14, 12, { 255, 240, 190 }, 220 * am, tlayer)
+	draw_circle_fill(gui, scale, comp_x, comp_y, 15, 24, layer0 + 92, Color(235 * am, bg[1], bg[2], bg[3]))
+	draw_ring(gui, scale, comp_x, comp_y, 14, 15.4, 24, layer0 + 93, Color(220 * am, frame_rgb[1], frame_rgb[2], frame_rgb[3]))
+	draw_tri(gui, scale, comp_x + ndx * 12, comp_y + ndy * 12,
+		comp_x + ndx * 3 - ndy * 4.5, comp_y + ndy * 3 + ndx * 4.5,
+		comp_x + ndx * 3 + ndy * 4.5, comp_y + ndy * 3 - ndx * 4.5,
+		layer0 + 93, Color(240 * am, text_rgb[1], text_rgb[2], text_rgb[3]))
+	self:_queue_text("N", comp_x - ndx * 6, comp_y - ndy * 6 + 0.5, 16, 14, 11, text_rgb, 230 * am, tlayer)
 
-	-- zoom + pitch readout under the compass
-	self:_queue_text(string.format("ZOOM %.1fx", zoom), comp_x - 8, comp_y + 44, 90, 14, 11,
-		{ 150, 220, 202 }, 175 * am, tlayer)
-	self:_queue_text(preset.label, comp_x - 8, comp_y + 60, 110, 14, 11, { 150, 220, 202 }, 175 * am, tlayer)
+	-- Readouts under the compass: floor, perspective, zoom.
+	local offset = ctx.floor_offset or 0
+	local floor_text
 
+	if offset > 0 then
+		floor_text = hud_text("hud_floor_up", offset)
+	elseif offset < 0 then
+		floor_text = hud_text("hud_floor_down", -offset)
+	else
+		floor_text = hud_text("hud_floor_yours")
+	end
+
+	local ry = comp_y + 32
+
+	if offset ~= 0 then
+		draw_pill(gui, scale, comp_x - 36, ry, 96, 18, layer0 + 92, Color(230 * am, text_rgb[1], text_rgb[2], text_rgb[3]))
+		self:_queue_text(floor_text, comp_x - 36, ry, 96, 16, 12, bg, 250 * am, tlayer)
+	else
+		self:_queue_text(floor_text, comp_x - 36, ry, 120, 16, 12, dim_rgb, 200 * am, tlayer)
+	end
+
+	self:_queue_text(hud_text(FM_VIEW_TEXT[state.fullmap_pitch_idx or 1] or "hud_view_top_down"),
+		comp_x - 36, ry + 18, 120, 14, 11, dim_rgb, 170 * am, tlayer)
+
+	if math.abs(zoom - 1) > 0.01 then
+		self:_queue_text(hud_text("hud_zoom", string.format("%.1f", zoom)), comp_x - 36, ry + 34, 120, 14, 11,
+			dim_rgb, 170 * am, tlayer)
+	end
+
+	-- Scale bar, bottom-left.
 	local bar_m = 20
 	local bar_px = bar_m * fit
 	local barx = FM_MARGIN + 6
 	local bary = sh - FM_MARGIN + 8
+	local bar_c = Color(170 * am, frame_rgb[1], frame_rgb[2], frame_rgb[3])
 
-	draw_rect(gui, scale, barx, bary, bar_px, 2, layer0 + 92, accent)
-	draw_rect(gui, scale, barx, bary - 4, 2, 9, layer0 + 92, accent)
-	draw_rect(gui, scale, barx + bar_px, bary - 4, 2, 9, layer0 + 92, accent)
-	self:_queue_text(bar_m .. " M", barx + bar_px * 0.5, bary - 15, 60, 14, 12, { 150, 220, 202 }, 165 * am, tlayer)
+	draw_rect(gui, scale, barx, bary, bar_px, 2, layer0 + 92, bar_c)
+	draw_rect(gui, scale, barx, bary - 4, 2, 9, layer0 + 92, bar_c)
+	draw_rect(gui, scale, barx + bar_px, bary - 4, 2, 9, layer0 + 92, bar_c)
+	self:_queue_text(hud_text("hud_span", bar_m), barx + bar_px * 0.5, bary - 15, 60, 14, 12, dim_rgb, 190 * am, tlayer)
 
-	-- control hints, bottom-right
-	self:_queue_text("ZOOM -/+     STRIKEMAP KEY: PITCH     FULL MAP KEY: CLOSE", sw - FM_MARGIN - 230, bary - 15,
-		460, 14, 11, { 140, 186, 176 }, 150 * am, tlayer)
+	-- Key hints with the keys actually bound, bottom-right.
+	local close_key = state.fullmap_peek and keybind_label("kb_peek_fullmap") or keybind_label("kb_toggle_fullmap")
+	local hints = hud_text("hud_hint_close", close_key)
+		.. "     " .. hud_text("hud_hint_zoom", keybind_label("kb_zoom_in"), keybind_label("kb_zoom_out"))
+		.. "     " .. hud_text("hud_hint_floor", keybind_label("kb_fullmap_floor_up"), keybind_label("kb_fullmap_floor_down"))
+		.. "     " .. hud_text("hud_hint_view", keybind_label("kb_toggle_strikemap"))
+
+	self:_queue_text(hints, sw - FM_MARGIN - 380, bary - 15, 760, 14, 11, dim_rgb, 180 * am, tlayer)
 end
 
 return StrikemapElement

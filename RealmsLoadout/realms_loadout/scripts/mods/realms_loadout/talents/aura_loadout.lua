@@ -49,7 +49,7 @@ function AuraLoadout.build(func, profile, destination, force_base, talents, mute
 			if buff then
 				if i > 1 then destination.coherency[name] = { buff } end
 				if destination.buff_template_tiers and not destination.buff_template_tiers[buff] then
-					destination.buff_template_tiers[buff] = talents[name]
+					destination.buff_template_tiers[buff] = talents[name].tier
 				end
 			end
 		end

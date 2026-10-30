@@ -1,20 +1,17 @@
 -- File: RingHud/scripts/mods/RingHud/features/peril_feature.lua
-
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
 local UIWidget                 = require("scripts/managers/ui/ui_widget")
 local RingHudUtils             = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
 local U                        = RingHudUtils
-local ColorUtilities           = require("scripts/utilities/ui/colors")
 local Notch                    = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
 local PlayerCharacterConstants = require("scripts/settings/player_character/player_character_constants")
-local UIFontSettings           = require("scripts/managers/ui/ui_font_settings")
 
 local PerilFeature             = {}
 
-local PERIL_ARC_BOTTOM        = 0.01
-local PERIL_ARC_TOP           = 0.495
+local PERIL_ARC_BOTTOM         = 0.01
+local PERIL_ARC_TOP            = 0.495
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Cross-file helpers for PERIL/OVERHEAT (exposed on `mod.*`)
@@ -42,6 +39,72 @@ function mod.peril_read_slot_overheat(unit_data_comp_access_point, slot_name)
     if not mod.peril_slot_is_weapon(slot_name) then return 0 end
     local comp = unit_data_comp_access_point and unit_data_comp_access_point:read_component(slot_name)
     return (comp and comp.overheat_current_percentage) or 0
+end
+
+-- Populates hud_state peril fields (warp vs overheat). Called from RingHud_state_player.lua.
+function mod.peril_update_state(unit_data, inv_comp, weapon_ext, hud_state)
+    local peril_data = hud_state and hud_state.peril_data
+    if not (unit_data and peril_data) then
+        return
+    end
+
+    local warp_charge_comp = unit_data:read_component("warp_charge")
+    local warp_level       = warp_charge_comp and warp_charge_comp.current_percentage or 0
+
+    local wielded_slot     = inv_comp and inv_comp.wielded_slot
+    local current_template = weapon_ext and weapon_ext:weapon_template()
+
+    local overheat_source  = "overheat:none"
+    local overheat_level   = 0
+
+    if mod.peril_slot_is_weapon(wielded_slot) and mod.peril_template_generates_overheat(current_template) then
+        overheat_level  = mod.peril_read_slot_overheat(unit_data, wielded_slot)
+        overheat_source = "overheat:wielded"
+    else
+        local primary_heat   = mod.peril_read_slot_overheat(unit_data, "slot_primary")
+        local secondary_heat = mod.peril_read_slot_overheat(unit_data, "slot_secondary")
+
+        if primary_heat >= secondary_heat then
+            overheat_level  = primary_heat
+            overheat_source = "overheat:slot_primary"
+        else
+            overheat_level  = secondary_heat
+            overheat_source = "overheat:slot_secondary"
+        end
+    end
+
+    local driven_by_warp                = warp_level > overheat_level
+    hud_state.is_peril_driven_by_warp   = driven_by_warp
+    hud_state.peril_fraction            = driven_by_warp and warp_level or overheat_level
+    peril_data.value                    = hud_state.peril_fraction
+    peril_data.source                   = driven_by_warp and "warp" or overheat_source
+    peril_data.other_overheat_fraction  = 0
+    peril_data.other_overheat_slot_name = nil
+
+    if driven_by_warp then
+        return
+    end
+
+    local current_slot_name
+    if overheat_source == "overheat:slot_primary" then
+        current_slot_name = "slot_primary"
+    elseif overheat_source == "overheat:slot_secondary" then
+        current_slot_name = "slot_secondary"
+    elseif overheat_source == "overheat:wielded"
+        and (wielded_slot == "slot_primary" or wielded_slot == "slot_secondary")
+    then
+        current_slot_name = wielded_slot
+    end
+
+    if current_slot_name then
+        local other_slot = current_slot_name == "slot_primary" and "slot_secondary" or "slot_primary"
+        local other_heat = mod.peril_read_slot_overheat(unit_data, other_slot)
+
+        if (other_heat or 0) > 0 then
+            peril_data.other_overheat_fraction  = math.clamp(other_heat, 0, 1)
+            peril_data.other_overheat_slot_name = other_slot
+        end
+    end
 end
 
 local peril_color_steps = { 0.2125, 0.425, 0.6375, 0.834, 0.984, 1.0 }
@@ -85,8 +148,8 @@ end
 function PerilFeature.update(hud_element, widgets, hud_state, hotkey_override)
     if not widgets then return end
 
-    local widget                          = widgets.peril_bar
-    local text_widget                     = widgets.peril_text_display_widget
+    local widget      = widgets.peril_bar
+    local text_widget = widgets.peril_text_display_widget
 
     if not widget or not widget.style then return end
 
@@ -96,7 +159,6 @@ function PerilFeature.update(hud_element, widgets, hud_state, hotkey_override)
     local other_edge_style = style.peril_other_edge
     local label_style      = text_widget and text_widget.style and text_widget.style.percent_text_style
 
-    -- Only require the bar pieces; label is optional
     if not (base_style and base_style.material_values and edge_style and edge_style.material_values) then
         return
     end
@@ -104,7 +166,6 @@ function PerilFeature.update(hud_element, widgets, hud_state, hotkey_override)
     local fraction          = (hud_state.peril_data and hud_state.peril_data.value) or hud_state.peril_fraction or 0
     mod.is_peril_driven     = hud_state.is_peril_driven_by_warp
 
-    -- Color stepper (cache & only recompute when peril moves)
     local previous_fraction = hud_element._previous_peril_fraction or -1
     if math.abs(fraction - previous_fraction) > 0.001 then
         local new_color_argb = mod.PALETTE_ARGB255.peril_color_spectrum[1]
@@ -131,7 +192,6 @@ function PerilFeature.update(hud_element, widgets, hud_state, hotkey_override)
         or mod.PALETTE_RGBA1.peril_color_spectrum[1]
 
     -- Crosshair override mirrors existing behavior
-    -- OPTIMIZATION: Pre-allocated reusable color tables instead of table.clone per change
     if mod._settings.peril_crosshair_enabled and fraction > 0 then
         local last = mod._last_crosshair_override_argb
         local cur  = current_peril_color_argb
@@ -290,9 +350,9 @@ end
 -- Widget factory
 -- ─────────────────────────────────────────────────────────────────────────────
 function PerilFeature.add_widgets(dst, styles, metrics, colors)
-    local size                            = (metrics and metrics.size) or { 240, 240 }
-    local ARGB                            = (colors and colors.ARGB) or (mod.PALETTE_ARGB255 or {})
-    local RGBA1                           = (colors and colors.RGBA1) or (mod.PALETTE_RGBA1 or {})
+    local size  = (metrics and metrics.size) or { 240, 240 }
+    local ARGB  = (colors and colors.ARGB) or (mod.PALETTE_ARGB255 or {})
+    local RGBA1 = (colors and colors.RGBA1) or (mod.PALETTE_RGBA1 or {})
     setmetatable(ARGB, { __index = function() return { 255, 255, 255, 255 } end })
     setmetatable(RGBA1, { __index = function() return { 1, 1, 1, 1 } end })
 

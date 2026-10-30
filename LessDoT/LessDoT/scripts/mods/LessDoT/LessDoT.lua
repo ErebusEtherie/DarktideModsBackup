@@ -7,6 +7,7 @@ BREEDS = {
     special = true,
     monster = true,
     captain = true,
+    ritualist = true,
 }
 local EFFECTS = {
     bleed = {
@@ -19,9 +20,20 @@ local EFFECTS = {
             buff_burning_stack_lvl02 = true,
             buff_burning_stack_lvl03 = true,
             buff_burning_stack_lvl04 = true,
+            buff_bleeding_fire_01 = true, -- technically is bleed, but in source code is grouped as a burn effect
             buff_burning_green = true,
-            buff_warpfire = true,
         },
+        BREEDS = table.clone(BREEDS),
+    },
+    soulblaze = {
+        KEYWORDS = { buff_warpfire = true },
+        BREEDS = table.clone(BREEDS),
+    },
+    toxin = {
+        KEYWORDS = { 
+            buff_toxin_broker = true,
+            buff_toxin_brittle_broker = true
+         },
         BREEDS = table.clone(BREEDS),
     },
     lightning = {
@@ -59,6 +71,8 @@ mod.on_setting_changed = function(setting)
         EFFECTS[setting_category].BREEDS["roamer"] = mod:get(setting)
     elseif setting_breed == "monster" then
         EFFECTS[setting_category].BREEDS["captain"] = mod:get(setting)
+    elseif setting_breed == "special" then
+        EFFECTS[setting_category].BREEDS["ritualist"] = mod:get(setting)
     end
 end
 

@@ -28,8 +28,8 @@ return {
 		ru = "Включить авто-атаку",
 	},
 	auto_enabled_desc = {
-		en = "Master toggle: the mod periodically orders your companion — the servo-skull or the cyber-mastiff — onto the highest-priority enemy (same as double-tagging it yourself). Each companion can additionally be switched off individually in its own tab.",
-		ru = "Общий тумблер: мод периодически приказывает вашему компаньону — сервочерепу или кибермастифу — атаковать самую приоритетную цель (то же самое, что двойная метка вручную). Каждого компаньона можно дополнительно выключить отдельно в его вкладке.",
+		en = "Master toggle: the mod periodically orders your companion — the servo-skull or the cyber-mastiff — onto the highest-priority enemy (same as double-tagging it yourself). Since game update 1.13 the server only accepts an order on an enemy you are looking at (roughly under the crosshair), so the priority pick is made among the enemies under your aim; a target you look away from keeps its placed order but gets no re-orders. Each companion can additionally be switched off individually in its own tab.",
+		ru = "Общий тумблер: мод периодически приказывает вашему компаньону — сервочерепу или кибермастифу — атаковать самую приоритетную цель (то же самое, что двойная метка вручную). С обновления игры 1.13 сервер принимает приказ только по врагу, на которого вы смотрите (примерно под прицелом), поэтому приоритетная цель выбирается среди врагов под прицелом; цель, от которой вы отвернулись, сохраняет уже отданный приказ, но не получает повторных. Каждого компаньона можно дополнительно выключить отдельно в его вкладке.",
 	},
 	order_key = {
 		en = "Attack order key (order at the crosshair)",
@@ -672,8 +672,8 @@ return {
 		ru = "Держать зарядов",
 	},
 	gate_charges_desc = {
-		en = "Whole-charge part of the reserve to keep. Auto-attack runs while (charges + recharge progress) >= (this + percent/100). Minimum possible reserve = 0 charges + 1%%. 4 and 5 are for extra-charge builds (Redline / Power Generation): the threshold is always clamped to your actual maximum, so picking more charges than your talents grant simply means 'keep a full bar' instead of switching auto-attack off forever.",
-		ru = "Целые заряды запаса, который держать. Авто-атака работает, пока (заряды + прогресс восстановления) >= (это + процент/100). Минимально возможный запас = 0 зарядов + 1%%. Варианты 4 и 5 — для билдов с доп. зарядами (Redline / Power Generation): порог всегда ограничивается вашим реальным максимумом, поэтому выбор большего числа зарядов, чем дают таланты, означает просто «держать полную шкалу», а не выключает авто-атаку навсегда.",
+		en = "Whole-charge part of the reserve to keep. Auto-attack runs while (charges + recharge progress) >= (this + percent/100). The reserve never drops below 30%% of a charge: under that the game refuses to shoot and the order is lost. 4 and 5 are for extra-charge builds (Redline / Power Generation): the threshold is always clamped to your actual maximum, so picking more charges than your talents grant simply means 'keep a full bar' instead of switching auto-attack off forever.",
+		ru = "Целые заряды запаса, который держать. Авто-атака работает, пока (заряды + прогресс восстановления) >= (это + процент/100). Запас никогда не опускается ниже 30%% заряда: ниже игра отказывается стрелять и приказ пропадает. Варианты 4 и 5 — для билдов с доп. зарядами (Redline / Power Generation): порог всегда ограничивается вашим реальным максимумом, поэтому выбор большего числа зарядов, чем дают таланты, означает просто «держать полную шкалу», а не выключает авто-атаку навсегда.",
 	},
 	gate_charges_0 = { en = "0", ru = "0" },
 	gate_charges_1 = { en = "1", ru = "1" },
@@ -686,8 +686,8 @@ return {
 		ru = "Доп. доля заряда (%%)",
 	},
 	gate_percent_desc = {
-		en = "Fractional part added on top of the charges above. Example: charges=1, 50%% means keep at least 1.5 charges. Minimum: charges=0, 1%%.",
-		ru = "Дробная часть поверх зарядов выше. Пример: зарядов=1, 50%% — держать минимум 1.5 заряда. Минимум: зарядов=0, 1%%.",
+		en = "Fractional part added on top of the charges above. Example: charges=1, 50%% means keep at least 1.5 charges. Anything under 30%% of a charge (charges=0 with less than 30%%) acts as 30%%: an order below that is refused by the game.",
+		ru = "Дробная часть поверх зарядов выше. Пример: зарядов=1, 50%% — держать минимум 1.5 заряда. Всё, что меньше 30%% заряда (зарядов=0 и меньше 30%%), работает как 30%%: приказ ниже этого игра отклоняет.",
 	},
 	gate_override_disablers = {
 		en = "Ignore the gate for disablers in range",

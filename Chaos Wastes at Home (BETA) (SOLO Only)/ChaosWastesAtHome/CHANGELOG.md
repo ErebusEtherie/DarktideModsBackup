@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.3
+
+Realms players should update every participant to 1.5.3.
+
+- Fix a crash while loading any mission with Saints shrines enabled on Darktide
+  1.13.3, which now activates gameplay mutators in a later loading step.
+
+## 1.5.2
+
+Realms players should update every participant to 1.5.2.
+
+- Restore normal difficulty selection and progression on Darktide 1.13 by
+  reading the new nested danger-level array, while retaining older-format support.
+
 ## 1.5.1
 
 Realms players should update every participant to 1.5.1. Matching buff packs

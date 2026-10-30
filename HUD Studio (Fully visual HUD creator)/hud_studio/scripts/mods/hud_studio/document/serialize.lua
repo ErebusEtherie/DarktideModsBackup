@@ -11,8 +11,18 @@ local Serialize = {}
 local string_format = string.format
 local table_concat = table.concat
 
+local RESERVED = {}
+for word in
+	string.gmatch(
+		"and break do else elseif end false for function goto if in local nil not or repeat return then true until while",
+		"%a+"
+	)
+do
+	RESERVED[word] = true
+end
+
 local function is_identifier(key)
-	return type(key) == "string" and string.match(key, "^[%a_][%w_]*$") ~= nil
+	return type(key) == "string" and string.match(key, "^[%a_][%w_]*$") ~= nil and not RESERVED[key]
 end
 
 local path = {}

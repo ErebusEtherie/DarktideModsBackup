@@ -129,6 +129,15 @@ local options = {
 						type          = "checkbox",
 						default_value = false,
 					},
+					{
+						setting_id      = "charge_cancel_keybind",
+						type            = "keybind",
+						default_value   = {},
+						keybind_global  = false,
+						keybind_trigger = "pressed",
+						keybind_type    = "function_call",
+						function_name   = "_kb_cancel_charge",
+					},
 				},
 			},
 			-- ───────────────────── ❀ ─────────────────────

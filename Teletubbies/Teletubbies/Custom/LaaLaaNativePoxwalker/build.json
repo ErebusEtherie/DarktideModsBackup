@@ -1,0 +1,1322 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough",
+    "material:3:specular_to_metalrough",
+    "material:4:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_bc"
+      },
+      "profile": "substance_basic_bc_static_control_bc1_srgb",
+      "source_width": 256,
+      "source_height": 256,
+      "stored_width": 512,
+      "stored_height": 512
+    }
+  ],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_native/laalaa_poxwalker"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_bones"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_bones.bones",
+      "size": 2804
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_0_bc.texture",
+      "size": 27581
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/68a7421251a971fa.stream",
+      "size": 273122
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/7471deae5cb99818.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/21455aa39c3847b3.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/de3124b8b8bb534c",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_1_bc.texture",
+      "size": 308
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/789c9bc1504f4ee0.stream",
+      "size": 12
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/fd97b0b3e50db0e3.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/f25c366450ffa1f2.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/435db3f2f0879208",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_2_bc.texture",
+      "size": 41525
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/8e9cb96523bf906a.stream",
+      "size": 126158
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/63e89501066bf897.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/38ec5d46498b4eb7.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/e8794699d7687a5a",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_3_bc.texture",
+      "size": 30998
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_bc"
+      },
+      "role": "stream",
+      "path": "data/am/2242586cc68092a0.stream",
+      "size": 316297
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_3_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_nm"
+      },
+      "role": "stream",
+      "path": "data/am/eb763c37d9fdff3a.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_3_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_orm"
+      },
+      "role": "stream",
+      "path": "data/am/ca4b19dff8476996.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_3.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3"
+      },
+      "role": "stream",
+      "path": "data/am/1457ac3391290202",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_4_bc.texture",
+      "size": 26536
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_bc"
+      },
+      "role": "stream",
+      "path": "data/am/3866bee1b89a9090.stream",
+      "size": 52708
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_4_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_nm"
+      },
+      "role": "stream",
+      "path": "data/am/5ccec67fdb81dbcd.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_4_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_orm"
+      },
+      "role": "stream",
+      "path": "data/am/175b7ca14342a538.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker_material_4.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4"
+      },
+      "role": "stream",
+      "path": "data/am/640d13f8ad7233c3",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker"
+      },
+      "role": "primary",
+      "path": "laalaa_poxwalker.unit",
+      "size": 153669
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_bones"
+      },
+      "name_hash": "1ae49fe514a91655",
+      "file": {
+        "path": "laalaa_poxwalker_bones.bones",
+        "size": 2804,
+        "crc32": "535823b3"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_bc"
+      },
+      "name_hash": "8f317e35e5f1aec5",
+      "file": {
+        "path": "laalaa_poxwalker_material_0_bc.texture",
+        "size": 27581,
+        "crc32": "9972dc94"
+      },
+      "stream": {
+        "name": "data/am/68a7421251a971fa.stream",
+        "file": {
+          "path": "data/am/68a7421251a971fa.stream",
+          "size": 273122,
+          "crc32": "78fe78af"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_nm"
+      },
+      "name_hash": "791db9204788d7fa",
+      "file": {
+        "path": "laalaa_poxwalker_material_0_nm.texture",
+        "size": 357,
+        "crc32": "f1e0371b"
+      },
+      "stream": {
+        "name": "data/am/7471deae5cb99818.stream",
+        "file": {
+          "path": "data/am/7471deae5cb99818.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_orm"
+      },
+      "name_hash": "e92110d675bff86d",
+      "file": {
+        "path": "laalaa_poxwalker_material_0_orm.texture",
+        "size": 349,
+        "crc32": "cafdb455"
+      },
+      "stream": {
+        "name": "data/am/21455aa39c3847b3.stream",
+        "file": {
+          "path": "data/am/21455aa39c3847b3.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0"
+      },
+      "name_hash": "c6d79b595a1eb4fa",
+      "file": {
+        "path": "laalaa_poxwalker_material_0.material",
+        "size": 68,
+        "crc32": "e9b4027f"
+      },
+      "stream": {
+        "name": "data/am/de3124b8b8bb534c",
+        "file": {
+          "path": "data/am/de3124b8b8bb534c",
+          "size": 760,
+          "crc32": "237623d8"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_bc"
+      },
+      "name_hash": "e786929391a21c77",
+      "file": {
+        "path": "laalaa_poxwalker_material_1_bc.texture",
+        "size": 308,
+        "crc32": "f6a64a9b"
+      },
+      "stream": {
+        "name": "data/am/789c9bc1504f4ee0.stream",
+        "file": {
+          "path": "data/am/789c9bc1504f4ee0.stream",
+          "size": 12,
+          "crc32": "2d2cefbc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_nm"
+      },
+      "name_hash": "776fa04ad1ea0d8b",
+      "file": {
+        "path": "laalaa_poxwalker_material_1_nm.texture",
+        "size": 357,
+        "crc32": "98b1dc3b"
+      },
+      "stream": {
+        "name": "data/am/fd97b0b3e50db0e3.stream",
+        "file": {
+          "path": "data/am/fd97b0b3e50db0e3.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_orm"
+      },
+      "name_hash": "b78907b8550691a0",
+      "file": {
+        "path": "laalaa_poxwalker_material_1_orm.texture",
+        "size": 349,
+        "crc32": "fbeb6781"
+      },
+      "stream": {
+        "name": "data/am/f25c366450ffa1f2.stream",
+        "file": {
+          "path": "data/am/f25c366450ffa1f2.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1"
+      },
+      "name_hash": "dfa1e33381d8d530",
+      "file": {
+        "path": "laalaa_poxwalker_material_1.material",
+        "size": 68,
+        "crc32": "d1e9c722"
+      },
+      "stream": {
+        "name": "data/am/435db3f2f0879208",
+        "file": {
+          "path": "data/am/435db3f2f0879208",
+          "size": 760,
+          "crc32": "d1603034"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_bc"
+      },
+      "name_hash": "566ea661a3b47c45",
+      "file": {
+        "path": "laalaa_poxwalker_material_2_bc.texture",
+        "size": 41525,
+        "crc32": "dc95f1ed"
+      },
+      "stream": {
+        "name": "data/am/8e9cb96523bf906a.stream",
+        "file": {
+          "path": "data/am/8e9cb96523bf906a.stream",
+          "size": 126158,
+          "crc32": "65b94bdc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_nm"
+      },
+      "name_hash": "d238f68acf1bd676",
+      "file": {
+        "path": "laalaa_poxwalker_material_2_nm.texture",
+        "size": 357,
+        "crc32": "47cf4fb1"
+      },
+      "stream": {
+        "name": "data/am/63e89501066bf897.stream",
+        "file": {
+          "path": "data/am/63e89501066bf897.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_orm"
+      },
+      "name_hash": "ab930b5f092aa9b7",
+      "file": {
+        "path": "laalaa_poxwalker_material_2_orm.texture",
+        "size": 349,
+        "crc32": "d3c903ae"
+      },
+      "stream": {
+        "name": "data/am/38ec5d46498b4eb7.stream",
+        "file": {
+          "path": "data/am/38ec5d46498b4eb7.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2"
+      },
+      "name_hash": "6a8a0613f34adf9b",
+      "file": {
+        "path": "laalaa_poxwalker_material_2.material",
+        "size": 68,
+        "crc32": "c86049cc"
+      },
+      "stream": {
+        "name": "data/am/e8794699d7687a5a",
+        "file": {
+          "path": "data/am/e8794699d7687a5a",
+          "size": 760,
+          "crc32": "b67a0f42"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_bc"
+      },
+      "name_hash": "7a33656a857321ad",
+      "file": {
+        "path": "laalaa_poxwalker_material_3_bc.texture",
+        "size": 30998,
+        "crc32": "1525c234"
+      },
+      "stream": {
+        "name": "data/am/2242586cc68092a0.stream",
+        "file": {
+          "path": "data/am/2242586cc68092a0.stream",
+          "size": 316297,
+          "crc32": "e36937c0"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_nm"
+      },
+      "name_hash": "03ee006bcf44c799",
+      "file": {
+        "path": "laalaa_poxwalker_material_3_nm.texture",
+        "size": 357,
+        "crc32": "9a179af2"
+      },
+      "stream": {
+        "name": "data/am/eb763c37d9fdff3a.stream",
+        "file": {
+          "path": "data/am/eb763c37d9fdff3a.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_orm"
+      },
+      "name_hash": "f626f4856be27efe",
+      "file": {
+        "path": "laalaa_poxwalker_material_3_orm.texture",
+        "size": 349,
+        "crc32": "8d1c53ed"
+      },
+      "stream": {
+        "name": "data/am/ca4b19dff8476996.stream",
+        "file": {
+          "path": "data/am/ca4b19dff8476996.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3"
+      },
+      "name_hash": "a62edb0df6df7495",
+      "file": {
+        "path": "laalaa_poxwalker_material_3.material",
+        "size": 68,
+        "crc32": "d6c132a8"
+      },
+      "stream": {
+        "name": "data/am/1457ac3391290202",
+        "file": {
+          "path": "data/am/1457ac3391290202",
+          "size": 760,
+          "crc32": "a17a8412"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_bc"
+      },
+      "name_hash": "0067c93f08663111",
+      "file": {
+        "path": "laalaa_poxwalker_material_4_bc.texture",
+        "size": 26536,
+        "crc32": "a7d67384"
+      },
+      "stream": {
+        "name": "data/am/3866bee1b89a9090.stream",
+        "file": {
+          "path": "data/am/3866bee1b89a9090.stream",
+          "size": 52708,
+          "crc32": "afb03507"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_nm"
+      },
+      "name_hash": "98003a7b8109ec78",
+      "file": {
+        "path": "laalaa_poxwalker_material_4_nm.texture",
+        "size": 357,
+        "crc32": "fac45442"
+      },
+      "stream": {
+        "name": "data/am/5ccec67fdb81dbcd.stream",
+        "file": {
+          "path": "data/am/5ccec67fdb81dbcd.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_orm"
+      },
+      "name_hash": "afbedadbd71bf5d9",
+      "file": {
+        "path": "laalaa_poxwalker_material_4_orm.texture",
+        "size": 349,
+        "crc32": "3086f769"
+      },
+      "stream": {
+        "name": "data/am/175b7ca14342a538.stream",
+        "file": {
+          "path": "data/am/175b7ca14342a538.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4"
+      },
+      "name_hash": "17742d2bc03f9a1c",
+      "file": {
+        "path": "laalaa_poxwalker_material_4.material",
+        "size": 68,
+        "crc32": "310b0fc4"
+      },
+      "stream": {
+        "name": "data/am/640d13f8ad7233c3",
+        "file": {
+          "path": "data/am/640d13f8ad7233c3",
+          "size": 760,
+          "crc32": "a853320b"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_native/laalaa_poxwalker"
+      },
+      "name_hash": "994ac07fc6a16cbf",
+      "file": {
+        "path": "laalaa_poxwalker.unit",
+        "size": 153669,
+        "crc32": "8f6f4472"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_2"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_3"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/laalaa_poxwalker_material_4"
+        },
+        {
+          "type": "material",
+          "name": "#ID[213bf6c76d71db74]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[25d04d84ed77da44]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[365ea051cdf53ac8]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[4ddb0491c07af985]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[e6481945702287a1]"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[213bf6c76d71db74]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[25d04d84ed77da44]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[365ea051cdf53ac8]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[4ddb0491c07af985]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[e6481945702287a1]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ],
+  "outline_unit_profile": "Five native layers; 80-byte binding table only; renderer flags, geometry, skeleton and body materials unchanged",
+  "d4_partition": {
+    "schema": 1,
+    "renderer_count": 17,
+    "mesh_indices": {
+      "lower_left_arm": [
+        1
+      ],
+      "upper_left_arm": [
+        1,
+        9
+      ],
+      "lower_right_arm": [
+        4
+      ],
+      "upper_right_arm": [
+        4,
+        12
+      ],
+      "lower_left_leg": [
+        2,
+        3
+      ],
+      "upper_left_leg": [
+        2,
+        3,
+        11
+      ],
+      "lower_right_leg": [
+        5,
+        6
+      ],
+      "upper_right_leg": [
+        5,
+        6,
+        14
+      ]
+    },
+    "body_subtree_scaling": false,
+    "ownership_threshold": 0.5,
+    "bounds_radius_m": 2.9971732849260286,
+    "abdomen_retained_meshes": [
+      10,
+      13
+    ],
+    "authored_hip_seals": true
+  },
+  "weighted_skin_palette_r6": {
+    "matrices": 23,
+    "full_scene_graph_and_bones_preserved": true,
+    "gpu_acceptance": "PENDING_USER_TEST"
+  },
+  "intact_merge_opt1": {
+    "intact_meshes": [
+      8,
+      15,
+      16,
+      18,
+      19
+    ],
+    "partitioned_meshes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "total_meshes": 19,
+    "test_build": true
+  }
+}

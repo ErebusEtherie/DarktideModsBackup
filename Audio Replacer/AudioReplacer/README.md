@@ -326,9 +326,33 @@ Added the following hooks:
 Achyls Heavy Stubber Firing SFX
 
 
-1.29
+2.0
+
+Scripting overhaul with fixes for the latest update, location calculations, volume distance curve, Player sound sources, a Global Volume slider, and fuzzy paths for numbered sound files.
+
+Main script file segmented into smaller files for easier modifying.
+
+Thanks, Alf!
 
 Added the following hooks:
 
 Hive Scum Dual Stub Pistols Firing SFX
 Hive Scum Dual Stub Pistols Special Firing SFX
+
+
+2.1
+
+Added a keybind to silence ongoing sounds, for rare cases where start/stop sounds did not end properly.  Thanks, Alf!
+
+Added the following hooks:
+
+Medium Lasgun Firing SFX
+
+
+2.2
+
+Updated the majority of older soundlists to accept non-specific entries, you can freely add or remove sounds using the same naming pattern without breaking anything.
+
+Added the following hooks:
+
+Agripinaa Shotgun Firing SFX

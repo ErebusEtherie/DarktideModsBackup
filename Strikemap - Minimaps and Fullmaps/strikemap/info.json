@@ -1,5 +1,11 @@
 {
   "name": "Strikemap",
-  "description": "Live tactical floor plans, markers, and Mission Debriefs for Darktide.",
-  "version": "2.2.0"
+  "description": "A live minimap built from each mission's real floor plan, with teammates, enemies, pickups and objectives, a full-screen map and replayable Mission Debriefs.",
+  "version": "3.0.0",
+  "author": "HereticEater",
+  "localization": {
+    "zh-cn": {
+      "description": "基于每张任务真实地形的实时小地图，显示队友、敌人、拾取物和任务目标，另有全屏地图与可回放的任务复盘。"
+    }
+  }
 }

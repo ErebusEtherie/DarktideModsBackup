@@ -1,7 +1,7 @@
 local mod = get_mod("HavocQuickplay")
 local TaskbarFlash = require("scripts/utilities/taskbar_flash")
 
-mod.VERSION = "2.13.0"
+mod.VERSION = "2.15.2"
 
 mod.C = {
 	MAX_HAVOC_RANK      = 40,
@@ -30,6 +30,13 @@ mod.C = {
 	BLACKLIST_DEF_MIN   = 5,
 	FLASH_COUNT         = 3,
 	FLASH_TIMEOUT       = 300,
+	SCAN_TIMEOUT        = 5,
+	SCAN_COOLDOWN       = 120,
+	SCAN_POLL           = 0.25,
+	MODIFIER_NONE       = "none",
+	MODIFIER_NONE_NAME  = "loc_setting_notification_type_none",
+	GEAR_PACKAGE        = "packages/ui/views/system_view/system_view",
+	GEAR_ICON           = "content/ui/materials/icons/system/escape/settings",
 }
 
 mod.STATE = {
@@ -51,12 +58,23 @@ mod.S = {
 	unlock_status      = nil,
 	cadence_active     = nil,
 
-	stream_id          = nil,
+	streams            = {},
+	stream_snap        = {},
 	listings           = {},
+
+	regions            = nil,
+	regions_pending    = false,
+	pool               = {},
+	scan               = nil,
+	scan_at            = nil,
+	gear_ready         = false,
+	gear_package_id    = nil,
 
 	offers             = {},
 	countdown_ends_at  = nil,
 	requested          = {},
+	q_accepted         = {},
+	q_declined         = {},
 
 	declines           = {},
 	declines_character = nil,
@@ -353,6 +371,7 @@ local BASE = "HavocQuickplay/scripts/mods/HavocQuickplay/"
 
 mod:io_dofile(BASE .. "HavocQuickplay_order")
 mod:io_dofile(BASE .. "HavocQuickplay_host")
+mod:io_dofile(BASE .. "HavocQuickplay_filters")
 mod:io_dofile(BASE .. "HavocQuickplay_queue")
 mod:io_dofile(BASE .. "HavocQuickplay_ui")
 
@@ -361,6 +380,10 @@ mod.update = function(dt)
 
 	if S.state ~= mod.STATE.IDLE then
 		mod.queue_update(dt)
+	end
+
+	if S.scan then
+		mod.scan_update()
 	end
 
 	local timer = S.sweep_timer + dt
@@ -407,11 +430,15 @@ end
 mod.on_disabled = function()
 	mod.cancel_queue(nil)
 	mod.stop_host()
+	mod.stop_scan()
+	mod.release_gear_package()
 end
 
 mod.on_unload = function()
 	mod.cancel_queue(nil)
 	mod.stop_host()
+	mod.stop_scan()
+	mod.release_gear_package()
 end
 
 mod.on_all_mods_loaded = function()

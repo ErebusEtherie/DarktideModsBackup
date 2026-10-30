@@ -27,6 +27,36 @@ local _weapon_action_logging
 local _weapon_action_shoot
 local _weapon_action_voidblast
 local _missing_shoot_extension_warned = {}
+local _wrap_engine_field
+local _wrap_fallback_warned = false
+
+-- Overheat.slot_percentage is replaced outright instead of hooked, so DMF's
+-- hooks_unload leaves our wrapper in place across a reload. The registry behind
+-- this dep unwraps back to what we originally wrapped (#116).
+local function _wrap(target, key, make_wrapper)
+	if _wrap_engine_field then
+		return _wrap_engine_field(target, key, make_wrapper)
+	end
+
+	if not _wrap_fallback_warned then
+		_wrap_fallback_warned = true
+		if _mod and _mod.warning then
+			_mod:warning("BetterBots: weapon_action missing wrap_engine_field dep; reload safety disabled")
+		end
+	end
+
+	local original = target[key]
+	if original == nil then
+		return nil
+	end
+
+	local wrapper = make_wrapper(original)
+	if type(wrapper) == "function" then
+		target[key] = wrapper
+	end
+
+	return original
+end
 
 local OVERHEAT_PATCH_SENTINEL = "__bb_overheat_slot_percentage_installed"
 local SHOOT_ACTION_PATCH_SENTINEL = "__bb_weapon_action_bt_bot_shoot_action_installed"
@@ -67,6 +97,7 @@ function M.init(deps)
 	_debug_enabled = deps.debug_enabled
 	_fixed_time = deps.fixed_time
 	_perf = deps.perf
+	_wrap_engine_field = deps.wrap_engine_field
 	_is_enabled = deps.is_enabled
 	_close_range_ranged_policy = deps.close_range_ranged_policy
 	_warp_weapon_peril_threshold = deps.warp_weapon_peril_threshold
@@ -128,34 +159,37 @@ function M.register_hooks(deps)
 	-- warp_charge.current_percentage so should_vent_overheat triggers for peril.
 	-- Also guards against plasma-style nested thresholds that crash vanilla.
 	_hook_require_now("scripts/utilities/overheat", function(Overheat)
-		if not Overheat or rawget(Overheat, OVERHEAT_PATCH_SENTINEL) then
+		if not Overheat or rawget(Overheat, OVERHEAT_PATCH_SENTINEL) == M then
 			return
 		end
-		Overheat[OVERHEAT_PATCH_SENTINEL] = true
+		Overheat[OVERHEAT_PATCH_SENTINEL] = M
 
-		local _orig_slot_percentage = Overheat.slot_percentage
-		Overheat.slot_percentage = function(unit, slot_name, threshold_type)
-			local vis_ext = ScriptUnit.has_extension(unit, "visual_loadout_system")
-			if vis_ext then
-				local cfg = Overheat.configuration(vis_ext, slot_name)
-				if cfg and not cfg[threshold_type] then
-					return 0
-				end
-				if not cfg then
-					local ude = ScriptUnit.has_extension(unit, "unit_data_system")
-					if ude then
-						local tweaks = ude:read_component("weapon_tweak_templates")
-						if tweaks and tweaks.warp_charge_template_name ~= "none" then
-							local warp = ude:read_component("warp_charge")
-							if warp then
-								return warp.current_percentage
+		-- Raw replacement, not a DMF hook: a reload leaves our old wrapper in
+		-- place, so unwrap back to the function we originally wrapped (#116).
+		_wrap(Overheat, "slot_percentage", function(orig_slot_percentage)
+			return function(unit, slot_name, threshold_type)
+				local vis_ext = ScriptUnit.has_extension(unit, "visual_loadout_system")
+				if vis_ext then
+					local cfg = Overheat.configuration(vis_ext, slot_name)
+					if cfg and not cfg[threshold_type] then
+						return 0
+					end
+					if not cfg then
+						local ude = ScriptUnit.has_extension(unit, "unit_data_system")
+						if ude then
+							local tweaks = ude:read_component("weapon_tweak_templates")
+							if tweaks and tweaks.warp_charge_template_name ~= "none" then
+								local warp = ude:read_component("warp_charge")
+								if warp then
+									return warp.current_percentage
+								end
 							end
 						end
 					end
 				end
+				return orig_slot_percentage(unit, slot_name, threshold_type)
 			end
-			return _orig_slot_percentage(unit, slot_name, threshold_type)
-		end
+		end)
 	end)
 
 	-- Shoot-action hooks: weakspot handoff, scratchpad cleanup, close-range ADS
@@ -171,11 +205,11 @@ function M.register_hooks(deps)
 				end
 				return
 			end
-			if _shoot_action_hooks_installed or rawget(BtBotShootAction, SHOOT_ACTION_PATCH_SENTINEL) then
+			if _shoot_action_hooks_installed or rawget(BtBotShootAction, SHOOT_ACTION_PATCH_SENTINEL) == M then
 				return
 			end
 			_shoot_action_hooks_installed = true
-			BtBotShootAction[SHOOT_ACTION_PATCH_SENTINEL] = true
+			BtBotShootAction[SHOOT_ACTION_PATCH_SENTINEL] = M
 
 			local PlayerUnitVisualLoadout =
 				require("scripts/extension_systems/visual_loadout/utilities/player_unit_visual_loadout")
@@ -611,12 +645,12 @@ function M.register_hooks(deps)
 		function(PlayerUnitActionInputExtension)
 			if
 				not PlayerUnitActionInputExtension
-				or rawget(PlayerUnitActionInputExtension, ACTION_INPUT_PATCH_SENTINEL)
+				or rawget(PlayerUnitActionInputExtension, ACTION_INPUT_PATCH_SENTINEL) == M
 			then
 				return
 			end
 
-			PlayerUnitActionInputExtension[ACTION_INPUT_PATCH_SENTINEL] = true
+			PlayerUnitActionInputExtension[ACTION_INPUT_PATCH_SENTINEL] = M
 
 			_mod:hook_safe(PlayerUnitActionInputExtension, "extensions_ready", function(self, _world, unit)
 				self._betterbots_player_unit = unit
@@ -633,7 +667,7 @@ function M.register_hooks(deps)
 					local unit = self._betterbots_player_unit
 					local original_action_input = action_input
 					if unit and id == "weapon_action" and action_input == "wield" then
-						local should_block, ability_name = should_block_wield_input(unit)
+						local should_block, ability_name = should_block_wield_input(unit, raw_input)
 						if should_block then
 							if _debug_enabled() then
 								local fixed_t = _fixed_time()
@@ -805,11 +839,11 @@ function M.register_hooks(deps)
 	_hook_require_now(
 		"scripts/extension_systems/visual_loadout/utilities/player_unit_visual_loadout",
 		function(PlayerUnitVisualLoadout)
-			if not PlayerUnitVisualLoadout or rawget(PlayerUnitVisualLoadout, VISUAL_LOADOUT_PATCH_SENTINEL) then
+			if not PlayerUnitVisualLoadout or rawget(PlayerUnitVisualLoadout, VISUAL_LOADOUT_PATCH_SENTINEL) == M then
 				return
 			end
 
-			PlayerUnitVisualLoadout[VISUAL_LOADOUT_PATCH_SENTINEL] = true
+			PlayerUnitVisualLoadout[VISUAL_LOADOUT_PATCH_SENTINEL] = M
 
 			_mod:hook(
 				PlayerUnitVisualLoadout,
@@ -878,11 +912,11 @@ function M.register_hooks(deps)
 	-- WeaponSystem.queue_perils_of_the_warp_elite_kills_achievement calls
 	-- player:account_id() unconditionally; bot-backed player objects can return nil.
 	_hook_require_now("scripts/extension_systems/weapon/weapon_system", function(WeaponSystem)
-		if not WeaponSystem or rawget(WeaponSystem, WEAPON_SYSTEM_PATCH_SENTINEL) then
+		if not WeaponSystem or rawget(WeaponSystem, WEAPON_SYSTEM_PATCH_SENTINEL) == M then
 			return
 		end
 
-		WeaponSystem[WEAPON_SYSTEM_PATCH_SENTINEL] = true
+		WeaponSystem[WEAPON_SYSTEM_PATCH_SENTINEL] = M
 
 		_mod:hook(
 			WeaponSystem,

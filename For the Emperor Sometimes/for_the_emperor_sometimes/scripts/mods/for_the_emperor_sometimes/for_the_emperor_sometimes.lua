@@ -11,18 +11,26 @@ local REPLY_TYPES = {
     com_wheel_vo_thank_you = { setting = "reply_thanks_chance", distance_squared = 25 },
 }
 
-local PRIORITY = { reply_emperor_chance = 15, reply_thanks_chance = 14, last_standing_chance = 13, boss_encounter_chance = 12, horde_chance = 11, rescued_chance = 10, boss_chance = 9, assist_chance = 8, teammate_down_chance = 7, elevator_chance = 6, deployable_chance = 5, grenade_chance = 4, stimm_chance = 3, ability_chance = 2, killstreak_chance = 1 }
+local PRIORITY = { reply_emperor_chance = 15, reply_thanks_chance = 14, last_standing_chance = 13, boss_encounter_chance = 12, horde_chance = 11, rescued_chance = 10, boss_chance = 9, assist_chance = 8, teammate_down_chance = 7, elevator_chance = 6, deployable_chance = 5, grenade_chance = 4, stimm_chance = 3, ability_chance = 2, killstreak_chance = 1, mission_join_chance = 0 }
 local RESCUE_TYPES = { revive = true, rescue = true, remove_net = true, pull_up = true }
 local HORDE_WARNINGS = {
     ["wwise/events/minions/play_signal_horde_poxwalkers_2d"] = true,
     ["wwise/events/minions/play_minion_horde_poxwalker_ambush_2d"] = true,
 }
 local MISSION_MODES = { coop_complete_objective = true, expedition = true, survival = true }
+local PAIRED_SHOUTS = { adamant = true, ogryn = true, psyker = true, veteran = true, zealot = true }
+
+local function is_gameplay_state()
+    local manager = Managers.ui
+    return manager and not rawget(manager, "__deleted") and manager:get_current_state_name() == "StateGameplay" or false
+end
+
 local settings = {}
 local TEAMMATE_CHECK_INTERVAL = 0.5
 local clock, next_voice_at = 0, 0
+local mission_join_pending
 local teammate_check_elapsed = TEAMMATE_CHECK_INTERVAL
-local enabled, gameplay = true, true
+local gameplay = is_gameplay_state()
 local watched_unit, candidate, last_ability_at
 local awaiting_voice, pending_cheer
 local candidate_reply, pending_reply
@@ -80,7 +88,9 @@ local function refresh_settings()
     candidate_reply, pending_reply = nil, nil
     recovery = nil
     for key in pairs(PRIORITY) do settings[key] = mod:get(key) end
+    if settings.mission_join_chance <= 0 then mission_join_pending = nil end
     settings.cooldown = mod:get("cooldown")
+    settings.emperor_preference_chance = mod:get("emperor_preference_chance")
     last_teammate_states = weak_keys()
     had_standing_teammates = false
     teammate_check_elapsed = TEAMMATE_CHECK_INTERVAL
@@ -90,11 +100,17 @@ local function refresh_settings()
 end
 
 refresh_settings()
-mod.on_setting_changed = refresh_settings
+function mod.on_setting_changed(setting_id)
+    if setting_id == "emperor_preference_chance" or setting_id == "cooldown" then
+        settings[setting_id] = mod:get(setting_id)
+    elseif setting_id ~= "keybind_emperor" then
+        refresh_settings()
+    end
+end
 mod.on_settings_reset = refresh_settings
 
 local function local_unit()
-    if not enabled or not gameplay then
+    if not gameplay then
         return nil
     end
     local manager = Managers.player
@@ -148,7 +164,7 @@ end
 
 hook_require("scripts/extension_systems/interaction/player_interactee_extension", function(class)
     mod:hook_safe(class, "started", function(self, interactor)
-        if not enabled or not gameplay or settings.rescued_chance <= 0 then return end
+        if not gameplay or settings.rescued_chance <= 0 then return end
         local player = Managers.player and Managers.player:local_player_safe(1)
         if not player or self._unit ~= player.player_unit then
             return
@@ -185,7 +201,7 @@ hook_require("scripts/extension_systems/moveable_platform/moveable_platform_exte
         if unit and self._passenger_units and self._passenger_units[unit] then offer("elevator_chance") end
     end
     local function direction_changed(func, self, direction)
-        if not enabled or not gameplay or settings.elevator_chance <= 0 then return func(self, direction) end
+        if not gameplay or settings.elevator_chance <= 0 then return func(self, direction) end
         local ok, previous = pcall(current_direction, self)
         local result = func(self, direction)
         if ok then pcall(report_arrival, self, previous) end
@@ -196,7 +212,7 @@ hook_require("scripts/extension_systems/moveable_platform/moveable_platform_exte
 end)
 
 local function horde_warning(event_name)
-    if not enabled or not gameplay or settings.horde_chance <= 0 or not HORDE_WARNINGS[event_name] then return end
+    if not gameplay or settings.horde_chance <= 0 or not HORDE_WARNINGS[event_name] then return end
     local unit = local_unit()
     if not unit then return end
     offer("horde_chance")
@@ -204,11 +220,11 @@ end
 
 hook_require("scripts/extension_systems/fx/fx_system", function(class)
     mod:hook_safe(class, "rpc_trigger_wwise_event", function(self, channel_id, event_id)
-        if not enabled or not gameplay or settings.horde_chance <= 0 then return end
+        if not gameplay or settings.horde_chance <= 0 then return end
         horde_warning(NetworkLookup.sound_events[event_id])
     end)
     mod:hook_safe(class, "rpc_trigger_2d_wwise_event", function(self, channel_id, event_id)
-        if not enabled or not gameplay or settings.horde_chance <= 0 then return end
+        if not gameplay or settings.horde_chance <= 0 then return end
         horde_warning(NetworkLookup.sound_events_2d[event_id])
     end)
 end)
@@ -229,7 +245,7 @@ local function send_voice(unit)
 end
 
 local function observe_reply(extension, event, event_id)
-    if not enabled or not gameplay or awaiting_voice or pending_cheer or pending_reply or clock < next_voice_at then return end
+    if not gameplay or awaiting_voice or pending_cheer or pending_reply or clock < next_voice_at then return end
     if settings.reply_emperor_chance <= 0 and settings.reply_thanks_chance <= 0 then return end
     if event.type ~= "vorbis_external" or type(event_id) ~= "number" or event_id <= 0 then return end
     local sound = event.sound_event
@@ -372,14 +388,20 @@ hook_require("scripts/extension_systems/character_state_machine/character_states
     mod:hook_safe(class, "on_enter", teammate_knocked_down)
 end)
 
+local function unregister_event_listeners()
+    local manager = event_manager
+    event_manager = nil
+    if not manager or rawget(manager, "__deleted") then return end
+    manager:unregister(mod, "event_combat_feed_kill")
+    manager:unregister(mod, "boss_encounter_start")
+    manager:unregister(mod, "left_safe_zone")
+end
+
 local function sync_event_listeners()
-    local manager = enabled and gameplay and Managers.event or nil
+    local manager = gameplay and Managers.event or nil
+    if manager and rawget(manager, "__deleted") then manager = nil end
     if manager == event_manager then return end
-    if event_manager then
-        event_manager:unregister(mod, "event_combat_feed_kill")
-        event_manager:unregister(mod, "boss_encounter_start")
-        event_manager:unregister(mod, "left_safe_zone")
-    end
+    unregister_event_listeners()
     event_manager = manager
     if manager then
         manager:register(mod, "event_combat_feed_kill", "on_combat_feed_kill")
@@ -388,11 +410,76 @@ local function sync_event_listeners()
     end
 end
 
+hook_require("scripts/managers/event/event_manager", function(class)
+    mod:hook(class, "destroy", function(func, self, ...)
+        if self == event_manager then unregister_event_listeners() end
+        return func(self, ...)
+    end)
+end)
+
+hook_require("scripts/game_states/game/gameplay_sub_states/gameplay_state_run", function(class)
+    mod:hook_safe(class, "on_enter", function()
+        local mode = Managers.state and Managers.state.game_mode
+        local mode_name = mode and mode:game_mode_name()
+        mission_join_pending = gameplay and settings.mission_join_chance > 0
+            and MISSION_MODES[mode_name] and {} or nil
+    end)
+end)
+
+local function update_mission_join(unit)
+    local pending = mission_join_pending
+    if not pending then return end
+    if settings.mission_join_chance <= 0 then
+        mission_join_pending = nil
+        return
+    end
+    if not unit then
+        pending.unit, pending.ready_at = nil, nil
+        local player = Managers.player and Managers.player:local_player_safe(1)
+        local current = player and player.player_unit
+        if current then
+            if not ALIVE[current] then
+                mission_join_pending = nil
+                return
+            end
+            local data = ScriptUnit.has_extension(current, "unit_data_system")
+            local health = ScriptUnit.has_extension(current, "health_system")
+            local state = data and data:read_component("character_state")
+            if (health and not health:is_alive()) or (state and (state.state_name == "dead"
+                or state.state_name == "hogtied" or PlayerUnitStatus.is_disabled(state))) then
+                mission_join_pending = nil
+            end
+        end
+        return
+    end
+    local state = Managers.state
+    local spawner = state and state.unit_spawner
+    local camera = state and state.camera
+    local cinematic = state and state.cinematic
+    if not spawner or not spawner:fully_hot_join_synced()
+        or not camera or not camera:has_proper_3d_camera()
+        or not ScriptUnit.has_extension(unit, "dialogue_system") or not cinematic
+        or not cinematic:mission_intro_played() or cinematic:is_playing()
+        or cinematic:has_queued_stories() then
+        pending.unit, pending.ready_at = nil, nil
+        return
+    end
+    if pending.unit ~= unit then
+        pending.unit = unit
+        pending.ready_at = clock + 2
+        return
+    end
+    if clock < pending.ready_at then return end
+    mission_join_pending = nil
+    offer("mission_join_chance")
+end
+
 function mod.update(dt)
     sync_event_listeners()
     clock = clock + dt
     if manual_request and clock > manual_request.expires_at then manual_request = nil end
     local unit = local_unit()
+    if mission_join_pending then update_mission_join(unit) end
     if not unit then
         candidate_reply, pending_reply = nil, nil
         awaiting_voice = nil
@@ -464,7 +551,10 @@ function mod.update(dt)
 end
 
 function mod.keybind_emperor()
-    if not enabled then return end
+    local input = Managers.input
+    local ui = Managers.ui
+    if input and input.cursor_active and input:cursor_active() then return end
+    if ui and ui.using_input and ui:using_input(true) then return end
     local player = Managers.player and Managers.player:local_player_safe(1)
     local unit = player and player.player_unit
     if not unit or not ALIVE[unit] then return end
@@ -505,11 +595,27 @@ local function confirm_voice(extension, event, event_id)
     end
 end
 
-local function select_shout(sound_event)
-    if math.random() >= 0.8 then return end
+local function select_shout(sound_event, choice)
+    local chance = settings.emperor_preference_chance
+    if chance <= 0 or (chance < 100 and math.random() >= chance / 100) then return end
     local personality = sound_event and sound_event:match("^loc_([%w_]+)__")
-    if not personality then return end
-    return "loc_" .. personality .. "__com_wheel_vo_for_the_emperor_01"
+    local sounds = choice and choice.sound_events
+    if not personality or not sounds then return end
+    local prefix = "loc_" .. personality .. "__com_wheel_vo_for_the_emperor_"
+    local allow_second = PAIRED_SHOUTS[personality:match("^([^_]+)")]
+    local first, second
+    for i = 1, #sounds do
+        if sounds[i] == prefix .. "01" then
+            first = i
+        elseif allow_second and sounds[i] == prefix .. "02" then
+            second = i
+        end
+    end
+    local index = first
+    if second and (not first or math.random(2) == 2) then index = second end
+    if index then
+        return sounds[index], choice.sound_events_duration and choice.sound_events_duration[index]
+    end
 end
 
 local function scoped_shout(extension, sound_event)
@@ -525,28 +631,22 @@ local function scoped_shout(extension, sound_event)
         return
     end
     if is_manual then manual.selected = true else shout_request = nil end
-    local shout = select_shout(sound_event)
+    local choice = extension._vo_choice and extension._vo_choice.com_wheel_vo_for_the_emperor
+    local shout, duration = select_shout(sound_event, choice)
     if is_manual then
         manual.sound = sound_event
         manual.expires_at = clock + 1
     elseif manual and manual.sound == sound_event then
         manual_request = nil
     end
-    local choice = extension._vo_choice and extension._vo_choice.com_wheel_vo_for_the_emperor
-    local sounds = choice and choice.sound_events
-    local durations = choice and choice.sound_events_duration
-    if not shout or not sounds then return end
-    for i = 1, #sounds do
-        if sounds[i] == shout then
-            if is_manual then
-                manual.sound = shout
-                manual.expires_at = clock + 1
-            elseif manual and manual.sound == shout then
-                manual_request = nil
-            end
-            return shout, durations and durations[i]
-        end
+    if not shout then return end
+    if is_manual then
+        manual.sound = shout
+        manual.expires_at = clock + 1
+    elseif manual and manual.sound == shout then
+        manual_request = nil
     end
+    return shout, duration
 end
 
 local function select_dialogue_shout(extension, dialogue_name, sound_event)
@@ -575,6 +675,9 @@ hook_require("scripts/extension_systems/dialogue/dialogue_extension", function(c
     if type(class.get_dialogue_event) == "function" then
         mod:hook(class, "get_dialogue_event", function(func, self, dialogue_name, dialogue_index)
             local sound_event, subtitles_event, duration = func(self, dialogue_name, dialogue_index)
+            if not shout_request and not manual_request then
+                return sound_event, subtitles_event, duration
+            end
             local ok, shout, shout_duration = pcall(select_dialogue_shout, self, dialogue_name, sound_event)
             if ok and shout then
                 return shout, shout, shout_duration or duration
@@ -599,24 +702,18 @@ end)
 function mod.on_game_state_changed(status, state_name)
     if state_name == "StateGameplay" then
         gameplay = status == "enter"
+        mission_join_pending = nil
         reset()
         sync_event_listeners()
     end
 end
 
-function mod.on_enabled()
-    enabled = true
+function mod.on_unload()
+    gameplay = false
+    mission_join_pending = nil
     reset()
-    sync_event_listeners()
+    unregister_event_listeners()
 end
-
-function mod.on_disabled()
-    enabled = false
-    reset()
-    sync_event_listeners()
-end
-
-mod.on_unload = mod.on_disabled
 
 local function assist_completed(self, world, interactor, component, t, result)
     if settings.assist_chance <= 0 or result ~= InteractionSettings.results.success then
@@ -646,7 +743,7 @@ for _, name in ipairs({ "revive_interaction", "rescue_interaction", "remove_net_
 end
 
 function mod:on_left_safe_zone()
-    if not enabled or not gameplay or settings.elevator_chance <= 0 then return end
+    if not gameplay or settings.elevator_chance <= 0 then return end
     local mode = Managers.state and Managers.state.game_mode
     if not mode or mode:game_mode_name() ~= "expedition" then return end
     local unit = local_unit()
@@ -655,7 +752,7 @@ function mod:on_left_safe_zone()
 end
 
 function mod:on_boss_encounter_start(unit)
-    if not enabled or not gameplay or settings.boss_encounter_chance <= 0 then return end
+    if not gameplay or settings.boss_encounter_chance <= 0 then return end
     if not unit or not ALIVE[unit] then return end
     local current_unit = local_unit()
     if not current_unit then return end
@@ -663,7 +760,7 @@ function mod:on_boss_encounter_start(unit)
 end
 
 function mod:on_combat_feed_kill(attacker, target)
-    if not enabled or not gameplay then return end
+    if not gameplay then return end
     if settings.boss_chance <= 0 and settings.killstreak_chance <= 0 then return end
     if not target or not ALIVE[target] or dead_targets[target] then
         return
@@ -714,12 +811,14 @@ hook_require("scripts/extension_systems/ability/player_unit_ability_extension", 
             offer("ability_chance")
         end
     end
-    mod:hook(class, "use_ability_charge", function(func, self, kind, ...)
-        local amount = func(self, kind, ...)
-        if enabled and gameplay and settings.ability_chance > 0 then
-            pcall(report_ability, self, kind, amount)
+    local function report_usage_cost(self, kind, ...)
+        if gameplay and settings.ability_chance > 0 then
+            pcall(report_ability, self, kind, ...)
         end
-        return amount
+        return ...
+    end
+    mod:hook(class, "consume_ability_usage_cost", function(func, self, kind, ...)
+        return report_usage_cost(self, kind, func(self, kind, ...))
     end)
 end)
 
@@ -799,7 +898,7 @@ hook_require("scripts/extension_systems/weapon/actions/action_place_base", funct
         else pickup_placed(self, action_settings) end
     end
     mod:hook(class, "fixed_update", function(func, self, dt, t, time_in_action)
-        if not enabled or not gameplay or settings.deployable_chance <= 0 or reported_placements[self] then
+        if not gameplay or settings.deployable_chance <= 0 or reported_placements[self] then
             return func(self, dt, t, time_in_action)
         end
         local ok, placed, action_settings = pcall(placement_trigger, self, dt, t, time_in_action)
@@ -820,7 +919,7 @@ hook_require("scripts/extension_systems/weapon/actions/action_throw_grenade", fu
         if unit and self._player_unit == unit then offer("grenade_chance") end
     end
     mod:hook(class, "fixed_update", function(func, self, dt, t, time_in_action)
-        if not enabled or not gameplay or settings.grenade_chance <= 0 then
+        if not gameplay or settings.grenade_chance <= 0 or self._spawn_at_time == nil then
             return func(self, dt, t, time_in_action)
         end
         local ok, pending_throw = pcall(pending_grenade, self)

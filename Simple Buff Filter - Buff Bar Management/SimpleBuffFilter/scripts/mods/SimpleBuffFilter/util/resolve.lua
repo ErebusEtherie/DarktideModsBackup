@@ -81,7 +81,7 @@ local function _to_skeleton(str)
         :gsub("proc", ""):gsub("effect", "")
 end
 
--- Lightweight caches to avoid repeated pcall(require, ...) + table lookups
+-- Lightweight caches to avoid repeated require calls + table lookups
 mod._arch_data_cache                      = mod._arch_data_cache or
     {}                                                                                       -- [arch] -> archetype data table
 mod._talents_table_cache                  = mod._talents_table_cache or
@@ -270,6 +270,15 @@ end
 
 function M.talent_display_name_loc(archetype, talent_id)
     if not (archetype and talent_id) then return nil end
+
+    local indexed = mod._talent_index and mod.talent_index and mod.talent_index.lookup_talent(talent_id)
+    if indexed and indexed.archetype == archetype then
+        local indexed_key = indexed.display_name
+        if type(indexed_key) == "string" and indexed_key ~= "" and indexed_key ~= "-" then
+            return indexed_key
+        end
+    end
+
     local bank = _talent_bank_for(archetype)
     if not bank then return nil end
     local entry = _find_talent_entry(bank, talent_id)
@@ -278,6 +287,17 @@ function M.talent_display_name_loc(archetype, talent_id)
         return key
     end
     return nil
+end
+
+-- Exact talent evidence from the canonical talent/layout index.
+function M.indexed_talent_from_template_key(template_name, archetype_hint)
+    local TalentIndex = mod.talent_index
+    if not TalentIndex or not TalentIndex.lookup_template then return nil end
+    local record = TalentIndex.lookup_template(template_name, archetype_hint)
+    if not record then return nil end
+    local disp = record.display_name
+    if type(disp) ~= "string" or disp == "" or disp == "-" then return nil end
+    return record.archetype, record.talent_id, disp, record
 end
 
 -- ===== suffix-stripping for buff→talent fallback matching =====
@@ -330,6 +350,14 @@ function M.talent_from_template_key(t, key)
     if memo ~= nil then
         if memo == false then return nil end
         return memo[1], memo[2], (memo[3] ~= false and memo[3] or nil)
+    end
+
+    -- Exact indexed evidence precedes source related_talents and heuristic matching.
+    local hint = M.archetype_from_talent_id(raw)
+    local indexed_arch, indexed_tid, indexed_disp = M.indexed_talent_from_template_key(raw, hint)
+    if indexed_arch and indexed_tid and indexed_disp then
+        mod._template_to_talent_cache[raw] = { indexed_arch, indexed_tid, indexed_disp }
+        return indexed_arch, indexed_tid, indexed_disp
     end
 
     local rel = t.related_talents or t.realted_talents or t.related_talent
@@ -803,14 +831,21 @@ local HARDCODED_BUFF_LOCS = {
     -- Misc
     ["player_spawn_grace"] = "loc_interrogator_a__mission_core_objective_02_a_01",
     ["syringe_broker_buff"] = "loc_broker_stimm_builder_view_display_name",
+
     ["windup_increases_power_default_parent"] = "loc_weapon_family_crowbar_p1_m1",
-    ["expedition_sand_vortex_move_speed"] = "loc_expeditions_modifier_environment_sand_vortex",
+    ["windup_increases_power_default_three_steps_parent"] = "loc_weapon_keyword_heavy_windup",
+    ["windup_increases_power_default_four_steps_parent"] = "loc_weapon_keyword_heavy_windup",
     ["melee_power_bonus_scaled_on_special_charges"] = "loc_weapon_keyword_melee_power_bonus_scaled_on_special_charges",
     ["windup_increases_special_power_default_parent"] = "loc_weapon_keyword_heavy_special_windup",
+
+    ["expedition_sand_vortex_move_speed"] = "loc_expeditions_modifier_environment_sand_vortex",
+    ["spillway_wizard_toughness_reduction_stacking"] = "loc_breed_display_name_renegade_wizard_spillway",
+    ["spillway_wizard_warp_lightning"] = "loc_breed_display_name_renegade_wizard_spillway",
 
     -- Fixes for incorrect related_talents in source
     ["veteran_melee_crits_increase_damage"] = "loc_talent_veteran_crits_rend",
     ["zealot_stamina_cost_multiplier_aura"] = "loc_talent_zealot_stamina_cost_multiplier_aura",
+    ["zealot_weakspot_backstab_hit_cooldown_cooldown_buff"] = "loc_talent_zealot_backstab_kills_restore_cd",
     ["ogryn_ranged_stance"] = "loc_talent_ogryn_combat_ability_special_ammo",              -- PBB
 
     ["cryptic_redline_toughness"] = "loc_talent_cryptic_power_generation_one_more_charge", -- They even mixed the loc key up

@@ -23,11 +23,17 @@ function Cache.item(player, visual_loadout, slot)
 
 	local items = items_by_player[player]
 
+	local profile = Player.profile(player)
+	if items and profile and items.seen_under_profile ~= profile then
+		items = nil
+		items_by_player[player] = nil
+	end
+
 	if visual_loadout then
 		local ok, item = pcall(visual_loadout.item_from_slot, visual_loadout, slot)
 		if ok and item then
 			if not items then
-				items = {}
+				items = { seen_under_profile = profile }
 				items_by_player[player] = items
 			end
 			items[slot] = item
@@ -40,7 +46,6 @@ function Cache.item(player, visual_loadout, slot)
 		return item
 	end
 
-	local profile = Player.profile(player)
 	local loadout = profile and profile.loadout or nil
 	return loadout and loadout[slot] or nil
 end

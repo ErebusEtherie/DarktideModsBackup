@@ -466,6 +466,10 @@ local MARKER_DROPDOWN_PRESENTATIONS = {
         icon = "content/ui/materials/hud/interactions/icons/pocketable_medkit",
         icon_colour = RadarColorSettings.default_marker_color("medical_crate_deployable"),
     },
+    show_stimm_supply_deployable = {
+        icon = "content/ui/materials/icons/circumstances/havoc/havoc_mutator_stimmed_minions",
+        icon_colour = RadarColorSettings.default_marker_color("broker_stimm_field_crate_deployable"),
+    },
     show_monstrosities = {
         icon = "content/ui/materials/icons/presets/preset_05",
         icon_colour = DROPDOWN_ICON_COLOUR_RED,
@@ -517,6 +521,14 @@ local MARKER_DROPDOWN_PRESENTATIONS = {
     show_respawn_practice_line = {
         icon_glyph = "\238\128\135", -- U+E007, Darktide run-back point glyph
         icon_colour = RadarColorSettings.default_marker_color("respawn_practice_line"),
+    },
+    show_saferoute_safe = {
+        icon = "content/ui/materials/hud/interactions/icons/location",
+        icon_colour = RadarColorSettings.default_marker_color("saferoute_safe"),
+    },
+    show_saferoute_wrong = {
+        icon = "content/ui/materials/hud/interactions/icons/attention",
+        icon_colour = RadarColorSettings.default_marker_color("saferoute_wrong"),
     },
     show_unknown_pickups = {
         icon = "content/ui/materials/icons/traits/empty",
@@ -801,6 +813,14 @@ local COLOR_LABEL_SUFFIX_BY_ROLE = {
     background = {
         key = "color_option_background_suffix",
         fallback = " background color",
+    },
+    frame = {
+        key = "color_option_frame_suffix",
+        fallback = " frame color",
+    },
+    plate = {
+        key = "color_option_plate_suffix",
+        fallback = " backplate color",
     },
 }
 
@@ -1188,6 +1208,26 @@ local function _insert_color_settings(widgets)
     end
 end
 
+--- Builds the highlight markers / outlines / off dropdown of a group's nearby highlights.
+-- Outlines are the default. A value saved by the checkbox it replaced is converted first, a
+-- ticked box becoming outlines and an unticked one staying off.
+-- string: setting_id setting id
+-- treturn: tab widget
+local function _nearby_highlight_mode_dropdown(setting_id)
+    _migrate_checkbox_display_mode_setting(setting_id, "outline")
+
+    return {
+        setting_id = setting_id,
+        type = "dropdown",
+        default_value = "outline",
+        options = {
+            _dropdown_option("nearby_highlight_mode_highlight", "highlight"),
+            _dropdown_option("nearby_highlight_mode_outline", "outline"),
+            _dropdown_option("radar_outline_off", "off"),
+        },
+    }
+end
+
 --- Builds the checkbox that shows nearby highlight distance text on the radar for a group.
 local function _nearby_highlight_radar_distance_text_checkbox(setting_id)
     return {
@@ -1434,9 +1474,56 @@ local function _migrate_map_geometry_source_setting()
     end
 end
 
+--- Hides the Stimm Supply marker while it was never saved and the Medical Crate marker is hidden.
+-- Stimm Supply crates used to be drawn as Medical Crates, so a profile that hid those keeps not
+-- seeing them. Runs before DMF saves the dropdown's default over the unset setting.
+local function _migrate_stimm_supply_deployable_setting()
+    if mod:get("show_stimm_supply_deployable") ~= nil then
+        return
+    end
+
+    local medical_crate_value = mod:get("show_medical_crate_deployable")
+
+    if medical_crate_value == false or medical_crate_value == "off" then
+        mod:set("show_stimm_supply_deployable", "off")
+    end
+end
+
+--- Nearby highlight settings that were checkboxes up to 3.1.0, before each became a dropdown.
+local NEARBY_HIGHLIGHT_CHECKBOX_SETTINGS = {
+    "nearby_highlight_common_pickups",
+    "nearby_highlight_materials",
+    "nearby_highlight_environment",
+    "nearby_highlight_mission_objective",
+    "nearby_highlight_primary_objective",
+    "nearby_highlight_secondary_objective",
+    "nearby_highlight_martyr_s_skull",
+    "nearby_highlight_event",
+    "nearby_highlight_expeditions_specific",
+}
+
+--- Switches Deployed Items highlights off while they were never saved on a profile that still has the checkboxes.
+-- Such a profile keeps every group it had not ticked switched off. Deployed Items had no
+-- checkbox to tick, so it does not take the new Outlines default either. Runs before any
+-- checkbox is converted, and before DMF saves the dropdown's default over the unset setting.
+local function _migrate_nearby_highlight_deployables_setting()
+    if mod:get("nearby_highlight_deployables") ~= nil then
+        return
+    end
+
+    for i = 1, #NEARBY_HIGHLIGHT_CHECKBOX_SETTINGS do
+        if type(mod:get(NEARBY_HIGHLIGHT_CHECKBOX_SETTINGS[i])) == "boolean" then
+            mod:set("nearby_highlight_deployables", "off")
+            return
+        end
+    end
+end
+
 -- Settings DMF would otherwise initialise with their defaults take their saved older form first.
 RadarColorSettings.migrate_channel_settings(mod)
 _migrate_map_geometry_source_setting()
+_migrate_stimm_supply_deployable_setting()
+_migrate_nearby_highlight_deployables_setting()
 
 --- The DMF mod data table.
 return {
@@ -1885,6 +1972,11 @@ return {
                                     decimals_number = 0,
                                     step_size_value = 1,
                                 },
+                                {
+                                    setting_id = "nearby_highlight_visible_only",
+                                    type = "checkbox",
+                                    default_value = false,
+                                },
                             },
                         },
                     },
@@ -1899,11 +1991,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("common_pickups_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_common_pickups",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_common_pickups"),
                                 _nearby_highlight_radar_distance_text_checkbox("nearby_highlight_distance_text_common_pickups"),
                                 _artwork_icon_off_dropdown("show_crates"),
                                 {
@@ -1958,11 +2046,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("materials_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_materials",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_materials"),
                                 _nearby_highlight_radar_distance_text_checkbox("nearby_highlight_distance_text_materials"),
                                 _artwork_icon_off_dropdown("show_diamantine"),
                                 _artwork_icon_off_dropdown("show_plasteel"),
@@ -1973,11 +2057,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("environment_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_environment",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_environment"),
                                 _nearby_highlight_radar_distance_text_checkbox("nearby_highlight_distance_text_environment"),
                                 _icon_distance_off_dropdown("show_explosive_barrels", "icon_only"),
                                 _icon_distance_off_dropdown("show_fire_barrels", "icon_only"),
@@ -2010,6 +2090,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("deployables_icon_scale"),
+                                _nearby_highlight_mode_dropdown("nearby_highlight_deployables"),
                                 _nearby_highlight_radar_distance_text_checkbox("nearby_highlight_distance_text_deployables"),
                                 {
                                     setting_id = "show_ammo_crate_deployable",
@@ -2028,6 +2109,11 @@ return {
                                     type = "checkbox",
                                     default_value = true,
                                 },
+                                {
+                                    setting_id = "show_stimm_supply_deployable",
+                                    type = "checkbox",
+                                    default_value = true,
+                                },
                             },
                         },
                     },
@@ -2042,11 +2128,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("mission_objective_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_mission_objective",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_mission_objective"),
                                 _nearby_highlight_radar_distance_text_checkbox(
                                     "nearby_highlight_distance_text_mission_objective"),
                                 _icon_distance_off_dropdown("show_mission_objective_scanner", "icon_only"),
@@ -2062,11 +2144,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("primary_objective_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_primary_objective",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_primary_objective"),
                                 _nearby_highlight_radar_distance_text_checkbox(
                                     "nearby_highlight_distance_text_primary_objective"),
                                 {
@@ -2116,11 +2194,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("secondary_objective_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_secondary_objective",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_secondary_objective"),
                                 _nearby_highlight_radar_distance_text_checkbox(
                                     "nearby_highlight_distance_text_secondary_objective"),
                                 {
@@ -2140,11 +2214,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("martyr_s_skull_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_martyr_s_skull",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_martyr_s_skull"),
                                 _nearby_highlight_radar_distance_text_checkbox("nearby_highlight_distance_text_martyr_s_skull"),
                                 {
                                     setting_id = "show_martyr_skull",
@@ -2168,11 +2238,7 @@ return {
                             type = "group",
                             sub_widgets = {
                                 _icon_scale_slider("event_icon_scale", nil),
-                                {
-                                    setting_id = "nearby_highlight_event",
-                                    type = "checkbox",
-                                    default_value = false,
-                                },
+                                _nearby_highlight_mode_dropdown("nearby_highlight_event"),
                                 _nearby_highlight_radar_distance_text_checkbox("nearby_highlight_distance_text_event"),
                                 _artwork_icon_off_dropdown("show_tainted_skull", "artwork"),
                                 {
@@ -2271,11 +2337,7 @@ return {
                                     type = "group",
                                     sub_widgets = {
                                         _icon_scale_slider("expeditions_specific_icon_scale", nil),
-                                        {
-                                            setting_id = "nearby_highlight_expeditions_specific",
-                                            type = "checkbox",
-                                            default_value = false,
-                                        },
+                                        _nearby_highlight_mode_dropdown("nearby_highlight_expeditions_specific"),
                                         _nearby_highlight_radar_distance_text_checkbox(
                                             "nearby_highlight_distance_text_expeditions_specific"),
                                         _artwork_icon_off_dropdown("show_expeditions_currency"),
@@ -2584,6 +2646,16 @@ return {
                             type = "checkbox",
                             default_value = true,
                         },
+                    },
+                },
+                {
+                    setting_id = "saferoute_group",
+                    title = "tab_saferoute",
+                    type = "group",
+                    sub_widgets = {
+                        _icon_scale_slider("saferoute_icon_scale", nil),
+                        _icon_distance_off_dropdown("show_saferoute_safe", "icon_only"),
+                        _icon_distance_off_dropdown("show_saferoute_wrong", "icon_only"),
                     },
                 },
                 {

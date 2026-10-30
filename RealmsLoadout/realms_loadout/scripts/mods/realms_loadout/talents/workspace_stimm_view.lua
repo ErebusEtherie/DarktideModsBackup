@@ -57,7 +57,7 @@ function View:_publish()
     or parent and parent.__deleted or root and (root.__deleted or root._workspace_invalid or root._workspace_closing) then return end
   mod.workspace_stimm_save(self._preview_player, self._node_widget_tiers, self._preset_key)
 end
-function View:_max_node_points() return mod.workspace_stimm_cap(self._preview_player:profile()) end
+function View:_max_layout_points() return mod.workspace_stimm_cap(self._preview_player:profile()) end
 function View:on_exit() return NodeBase.on_exit(self) end
 function View:update(dt, t, input_service)
   if mod:is_enabled() and self._active_layout and not self._loading then
@@ -74,8 +74,8 @@ View._remove_node_point_on_widget = function (self, widget)
 	self._save_talent_changes = true
 end
 
-View._add_node_point_on_widget = function (self, widget, amount_to_add)
-	local success = NodeBase._add_node_point_on_widget(self, widget, amount_to_add)
+View._add_node_point_on_widget = function (self, widget, amount_to_add, optional_choice)
+	local success = NodeBase._add_node_point_on_widget(self, widget, amount_to_add, optional_choice)
 
 	if success then
 		self._save_talent_changes = true
@@ -133,7 +133,7 @@ View.clear_node_points = function (self)
 end
 
 View._update_center_progress = function (self, dt, t)
-	local max_points = self:_max_node_points()
+	local max_points = self:_max_layout_points()
 	local available_points = self:_points_available()
 	local target_fill = max_points == 0 and 0 or available_points / max_points
 	local start_node = self:start_node()
@@ -177,9 +177,9 @@ View._update_center_progress = function (self, dt, t)
 			self._temp_profile = temp_profile
 			temp_profile.selected_nodes = self._node_widget_tiers
 			temp_profile.archetype = profile.archetype
-			temp_profile.expertise_points = self:_max_node_points()
+			temp_profile.expertise_points = self:_max_layout_points()
 
-			local cooldown = syringe_ability.cooldown_lerp_func(self._temp_profile, lerp_cooldown.min, lerp_cooldown.max, 1 - current_fill)
+			local cooldown = syringe_ability.resource_cost_per_charge_lerp_func(self._temp_profile, lerp_cooldown.min, lerp_cooldown.max, 1 - current_fill)
 
 			widgets_by_name.summary_header.content.cooldown_text = string.format("%ss", cooldown)
 		end

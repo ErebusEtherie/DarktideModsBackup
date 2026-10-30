@@ -131,22 +131,33 @@ if mod._aar_present then
             -- combat_ability falls back to COALESCE_TTL
         }
 
-        local function _norm_key(ability_type)
-            local k = ability_type
-            if k == nil then k = "combat_ability" end
-            if type(k) ~= "string" then k = tostring(k) end
-            return string.lower(k)
-        end
+        -- "Is this ability type grenade-like?" memoised per key (ability types are a handful of
+        -- lowercase game constants such as "combat_ability" / "grenade_ability").
+        local _grenade_like_by_key = {}
 
         local function _is_grenade_like(key)
-            if key == "grenade_ability" or key == "blitz_ability" then return true end
-            if string.find(key, "grenade", 1, true) then return true end
-            return false
+            local v = _grenade_like_by_key[key]
+            if v == nil then
+                v = key == "grenade_ability" or key == "blitz_ability"
+                    or (type(key) == "string" and string.find(string.lower(key), "grenade", 1, true) ~= nil)
+                _grenade_like_by_key[key] = v
+            end
+            return v
         end
 
-        mod:hook(CLASS.PlayerUnitAbilityExtension, "remaining_ability_cooldown",
+        -- True when the extension belongs to the local player (only their recharge should play the sound).
+        -- If the extension exposes no _unit field, fall back to the previous behaviour (play).
+        local function _is_local_ext(self_ext)
+            local ext_unit = rawget(self_ext, "_unit")
+            if ext_unit == nil then return true end
+            local pm     = Managers.player
+            local player = pm and pm:local_player_safe(1)
+            return player ~= nil and player.player_unit == ext_unit
+        end
+
+        mod:hook(CLASS.PlayerUnitAbilityExtension, "get_ability_resource_regen_progress",
             function(func, self_ext, ability_type, ...)
-                local key = _norm_key(ability_type)
+                local key = ability_type or "combat_ability"
                 local now = _now()
 
                 local st = state[self_ext]
@@ -157,22 +168,25 @@ if mod._aar_present then
 
                 -- ---------- Debounce ----------
                 local entry = st.cache[key]
-                if not (entry and entry.expires_at and now < entry.expires_at) then
-                    local v       = func(self_ext, ability_type, ...)
-                    local ttl     = PER_TYPE_TTL[key] or COALESCE_TTL
-                    entry         = { v = v, expires_at = now + ttl }
+                if not entry then
+                    entry         = { v = 0, expires_at = 0 }
                     st.cache[key] = entry
                 end
+                if now >= entry.expires_at then
+                    entry.v          = func(self_ext, ability_type, ...)
+                    entry.expires_at = now + (PER_TYPE_TTL[key] or COALESCE_TTL)
+                end
 
-                local remaining_time = entry.v
+                local regen_progress = entry.v or 0
 
                 -- ---------- Edge detection (combat ability only) ----------
                 if not _is_grenade_like(key) then
                     local was_ready = st.ready[key] == true
-                    local is_ready  = (remaining_time or 0) <= 0
+                    local is_ready  = regen_progress >= 1
 
-                    if is_ready and not was_ready then
-                        -- Choose AAR’s event based on charges (1 vs 2)
+                    -- Local player only: RingHud_state_team also reads teammates' ability extensions.
+                    -- The check runs only on a not-ready -> ready edge, so its cost is negligible.
+                    if is_ready and not was_ready and _is_local_ext(self_ext) then
                         local event = mod._aar_sound_1
                         local charges = nil
                         if type(self_ext.remaining_ability_charges) == "function" then
@@ -189,7 +203,7 @@ if mod._aar_present then
                     st.ready[key] = is_ready
                 end
 
-                return remaining_time
+                return regen_progress
             end)
 
         mod._aar_hook_installed = true

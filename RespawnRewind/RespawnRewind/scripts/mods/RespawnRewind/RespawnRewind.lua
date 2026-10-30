@@ -3,6 +3,8 @@ local mod = get_mod("RespawnRewind")
 local BASE = "RespawnRewind/scripts/mods/RespawnRewind/"
 local Beacons = mod:io_dofile(BASE .. "beacons")
 local Markers = mod:io_dofile(BASE .. "markers")
+local Announce = mod:io_dofile(BASE .. "announce")
+Markers.use_beacons(Beacons)
 
 local TICK_INTERVAL = 0.3
 local cooldown = 0.0
@@ -97,35 +99,14 @@ local function player_awaiting_respawn(player)
 	return not (unit and Unit.alive(unit))
 end
 
--- The game's own answer to "is anyone actually waiting to spawn". This is the exact condition the
--- respawn beacon system gates on (fixed_update: should_be_active = not block_spawning and
--- has_players_waiting_to_spawn()), so when it is readable it is strictly better than inferring the
--- state from missing player units.
+-- Show only during a real mid-mission respawn wait: somebody awaiting respawn (see
+-- player_awaiting_respawn) and somebody still up. The second half rejects the pre-spawn window and a full
+-- wipe, where no-live-unit would otherwise read as awaiting-respawn for everyone.
 --
--- Returns true, false, or nil for unreadable. nil means "no opinion" and the caller falls back.
-local function game_says_waiting_to_spawn()
-	local spawn_manager = Managers.state and Managers.state.player_unit_spawn
-	if not spawn_manager or not spawn_manager.has_players_waiting_to_spawn then
-		return nil
-	end
-	local ok, waiting = pcall(spawn_manager.has_players_waiting_to_spawn, spawn_manager)
-	if not ok then
-		return nil
-	end
-	return waiting and true or false
-end
-
--- Show only during a real mid-mission respawn wait.
---
--- The unit-based test below is an INFERENCE: it reads "player object with no live unit" as "awaiting
--- respawn". That is not the same thing. A player who leaves the mission also stops having a unit, and
--- reported behaviour is that the markers then stayed up for the rest of the run, until the slot was
--- reclaimed by a new human. Bots cannot be excluded to fix it either, since a dead bot is a real
--- respawn the mod exists to mark.
---
--- So the game's own signal is asked first and the inference is only a fallback for when it cannot be
--- read. The "at least one player still up" half is kept in both paths: it rejects the pre-spawn window
--- and a full wipe, where no-live-unit would otherwise read as awaiting-respawn for everyone.
+-- The game's own count, PlayerUnitSpawnManager.has_players_waiting_to_spawn, is not used. It is written
+-- only in a fixed_update that returns at once when not is_server, so on a client in a live mission it is
+-- always false. It came true only in solo play, where this machine is the server, which made solo show
+-- markers that a live mission would not.
 local function should_show()
 	local players = Managers.player and Managers.player:players()
 	if not players then
@@ -143,36 +124,69 @@ local function should_show()
 	if not alive then
 		return false
 	end
-
-	-- Precedence is deliberately lopsided while the signal is unproven. It has been confirmed READABLE
-	-- on a live client, but only ever observed returning false with nobody dead, so it is not yet known
-	-- to flip true on a client when someone is actually awaiting respawn.
-	--
-	-- The two failure modes are not equally bad. Trusting a client-blind signal means the mod draws
-	-- nothing, ever, which is exactly how 1.0.0 shipped broken and went unnoticed. Trusting the old
-	-- inference means the leaver bug persists: markers up for a slot nobody occupies. A cosmetic bug
-	-- beats a silent one, so either source saying yes wins until a run with a real death settles it.
-	--
-	-- rr_players prints both, so one dump taken while a teammate is dead resolves this: signal true
-	-- means drop the inference, signal false with awaiting true means the signal is server-only and the
-	-- leaver case needs a different discriminator.
-	local waiting = game_says_waiting_to_spawn()
-	if waiting then
-		return true
-	end
 	return awaiting
 end
 
-local function teardown_all()
+-- What the player sees: every marker and a pending chat announcement. Switching the mod off only hides
+-- these. The model behind them keeps running (see mod.update), so switching it back on mid-mission picks
+-- up where it was rather than from an empty history.
+local function hide_output()
 	Markers.teardown_all()
-	Beacons.teardown()
-	seen_alive = {}
+	Announce.end_episode()
 end
 
+-- Everything, the per-mission model included. Only when leaving gameplay and on unload.
+local function teardown_all()
+	hide_output()
+	Beacons.teardown()
+	seen_alive = {}
+	awaiting_last = {}
+	episode_active = false
+	last_predicted = nil
+end
+
+-- The names of everyone awaiting respawn, for the chat announcement.
+local function awaiting_names()
+	local names = {}
+	local players = Managers.player and Managers.player:players()
+	if not players then
+		return names
+	end
+	for _, player in pairs(players) do
+		if player_awaiting_respawn(player) then
+			local ok, name = pcall(function()
+				return player:name()
+			end)
+			if ok and type(name) == "string" and name ~= "" then
+				names[#names + 1] = name
+			end
+		end
+	end
+	table.sort(names)
+	return names
+end
+
+-- Whether the last update was in gameplay, so the mission-end reset runs once, on the way out.
+local was_in_gameplay = false
+-- Whether markers may be on screen, so switching off hides them once rather than every frame.
+local output_live = false
+
 mod.update = function(dt)
-	if not mod:is_enabled() or not in_gameplay() then
-		teardown_all()
+	-- DMF calls update on a disabled mod too, so "not in gameplay" and "disabled" are handled apart.
+	-- Leaving gameplay resets the whole model. Being switched off only hides what is on screen.
+	if not in_gameplay() then
+		if was_in_gameplay then
+			was_in_gameplay = false
+			output_live = false
+			teardown_all()
+		end
 		return
+	end
+	was_in_gameplay = true
+	local enabled = mod:is_enabled()
+	if not enabled and output_live then
+		output_live = false
+		hide_output()
 	end
 	if cooldown > 0 then
 		cooldown = cooldown - dt
@@ -195,8 +209,13 @@ mod.update = function(dt)
 	-- Sample player progress every tick, BEFORE the should_show gate. Markers only appear while someone
 	-- is awaiting respawn, but the progress history behind them has to be continuous: if it only accrued
 	-- while a marker was up, the first sample after a death could land while the team is inside a locked
-	-- objective room and credit exactly the projection this rejects.
+	-- objective room and credit exactly the projection this rejects. Runs while switched off too, for
+	-- the same reason.
 	Beacons.track()
+	if not enabled then
+		return
+	end
+	output_live = true
 
 	-- Watch for a player reappearing, and measure the model against what the game actually did.
 	--
@@ -212,10 +231,13 @@ mod.update = function(dt)
 				if unit and Unit.alive(unit) then
 					local ok, pos = pcall(Unit.world_position, unit, 1)
 					if ok then
-						local m = Beacons.measure_respawn(pos)
+						-- observe_respawn also latches to the beacon the player actually appeared at, so
+						-- a second death while this player is still hogtied goes to the same one, as it
+						-- does in the game. shown= is what the marker said; compare THAT with actual=.
+						local m = Beacons.observe_respawn(pos)
 						if m then
-							mod:info("RR respawn: actual=%s predicted=%s ahead=%s margin=%s implied_margin=%s off_beacon=%s",
-								tostring(m.actual), tostring(m.predicted),
+							mod:info("RR respawn: actual=%s shown=%s predicted=%s ahead=%s margin=%s implied_margin=%s off_beacon=%s",
+								tostring(m.actual), tostring(m.shown), tostring(m.predicted),
 								m.ahead and string.format("%.1f", m.ahead) or "nil",
 								tostring(m.margin),
 								m.implied and string.format("%+.1f", m.implied) or "agreed",
@@ -241,6 +263,7 @@ mod.update = function(dt)
 		-- End of the respawn episode. The game drops its own latched beacon here, so drop ours or the
 		-- next death would inherit the previous episode's answer.
 		Beacons.end_episode()
+		Announce.end_episode()
 		Markers.teardown_live()
 		return
 	end
@@ -269,12 +292,12 @@ mod.update = function(dt)
 	end
 	last_predicted = active_distance
 
+	Announce.update(model, Beacons.ahead_snapshot(), awaiting_names(), TICK_INTERVAL)
 	Markers.sync(model)
 end
 
 mod.on_setting_changed = function()
 	if not mod:is_enabled() then
-		teardown_all()
 		return
 	end
 	Markers.on_setting_changed()
@@ -284,8 +307,10 @@ mod.on_unload = function()
 	teardown_all()
 end
 
+-- Hides the markers at once. The model is kept, for the reason given at hide_output.
 mod.on_disabled = function()
-	teardown_all()
+	output_live = false
+	hide_output()
 end
 
 -- Diagnostic. The 1.0.0 bug was invisible: every main-path call returned nil on a client, the mod
@@ -301,9 +326,12 @@ pcall(function()
 	-- Report to BOTH the chat echo and the console log. mod:echo reaches the in-game chat only, so
 	-- diagnostic output run in a live mission is unreadable afterwards; mod:info lands in
 	-- %APPDATA%/Fatshark/Darktide/console_logs and can be read after the fact.
+	-- Through "%s": DMF formats the first argument, so a finished line containing a percent sign would be
+	-- dropped or raise an error. And with no percent sign in the line at all: see mod.log_text.
 	local function report(line)
-		mod:echo(line)
-		mod:info(line)
+		line = mod.log_text(line)
+		mod:echo("%s", line)
+		mod:info("%s", line)
 	end
 
 	-- Dump of everything should_show() looks at. Run this while the markers are wrongly up: it says
@@ -317,7 +345,7 @@ pcall(function()
 			signal = ok and tostring(waiting and true or false) or "call failed"
 		end
 		report("RR players: has_players_waiting_to_spawn=" .. signal ..
-			"  (a value here means the mod is using it and ignoring the unit inference)")
+			"  (server-only: always false in a live mission, true only in solo play; the mod does not use it)")
 
 		local players = Managers.player and Managers.player:players()
 		if not players then
@@ -351,8 +379,8 @@ pcall(function()
 	mod:command("rr_practice", "RespawnRewind: why the map-practice markers are or are not showing", function()
 		local d = Beacons.practice_debug()
 		report(string.format("RR practice: setting=%s want_safe_zone=%s", tostring(mod:get("practice_enabled")), tostring(d.want_safe_zone)))
-		report(string.format("RR practice: module=%s path_registered=%s position_from_distance=%s",
-			tostring(d.module), tostring(d.path_registered), tostring(d.has_position_from_distance)))
+		report(string.format("RR practice: module=%s path_type=%s path_registered=%s position_from_distance=%s",
+			tostring(d.module), tostring(d.path_type), tostring(d.path_registered), tostring(d.has_position_from_distance)))
 		report(string.format("RR practice: beacons=%d matching_safe_zone=%d points=%d with_line=%d",
 			d.total_beacons, d.matching, d.points, d.lines))
 		local slots, placed, with_id = Markers.practice_state()
@@ -450,8 +478,9 @@ pcall(function()
 		-- else is the euclidean midpoint rule and produces no hold-back marker. safe_zone is the class
 		-- the game is selecting from. latched means the beacon is being held for this episode rather
 		-- than recomputed, which is what the game does.
-		report(string.format("RR: path_type=%s safe_zone=%s latched=%s latch_in_force=%s",
-			tostring(d.path_type), tostring(d.safe_zone), tostring(d.latched), tostring(d.latch_in_force)))
+		report(string.format("RR: path_type=%s safe_zone=%s latched=%s latch_in_force=%s respawn_blocked=%s",
+			tostring(d.path_type), tostring(d.safe_zone), tostring(d.latched), tostring(d.latch_in_force),
+			tostring(d.respawn_blocked)))
 		-- Who is holding the ahead-distance. If this is not you, running back yourself will not move the
 		-- respawn, and that is the game's rule rather than a mod bug.
 		-- Your own projection against what the mod actually credits you. A credited value stuck above
@@ -468,11 +497,12 @@ pcall(function()
 		local owner, is_local = Beacons.ahead_owner()
 		report(string.format("RR: ahead set by %s%s", tostring(owner),
 			is_local and " (you)" or " (NOT you: retreating alone will not move the respawn)"))
-		if not d.path_registered then
+		local linear = d.path_type == nil or d.path_type == "linear"
+		if linear and not d.path_registered then
 			report("RR: main path not registered. Markers cannot compute.")
 		elseif d.beacon_count == 0 then
 			report("RR: no beacons resolved. This is the 1.0.0 client failure signature.")
-		elseif not d.ahead then
+		elseif linear and not d.ahead then
 			report("RR: no ahead distance. No living player unit projected onto the path.")
 		else
 			report("RR: path model is resolving on this client.")

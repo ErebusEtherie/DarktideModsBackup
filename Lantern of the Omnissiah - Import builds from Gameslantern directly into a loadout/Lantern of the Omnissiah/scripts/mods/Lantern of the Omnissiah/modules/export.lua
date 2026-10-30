@@ -69,7 +69,7 @@ function M._resolve(selected_widgets, layout_index, class_nodes)
 			mod.dbg("[export] no GL node for widget %s (talent=%s)", tostring(wn), tostring(entry and entry.talent))
 		else
 			local node = best_node(entry, candidates)
-			if node.tree_type == "broker_stimm" then
+			if node.tree_type == "broker_stimm_tree" then
 				ids_stimm[#ids_stimm + 1] = node.uuid
 			else
 				ids_default[#ids_default + 1] = node.uuid
@@ -182,7 +182,6 @@ function M._curio_entry(r, maps)
 			if sub then uuid = u; break end
 		end
 	end
-	if not uuid then local _, any = next(maps.CURIOS); uuid = any end
 	if not uuid then return nil, nk end
 	local trait = (r.stat_keyword and maps.CURIO_TRAITS[r.stat_keyword]) or M.NULL
 	return { id = uuid, quality = r.rarity, trait = trait, modifiers = M._modifiers(r.perk_effects or {}, maps.CURIO_MODIFIERS or {}, 3) }
@@ -216,11 +215,14 @@ function M.assemble(opts)
 	for _, w in ipairs(opts.weapons or {}) do ws[#ws + 1] = weapon_json(w) end
 	local cs = {}
 	for _, c in ipairs(opts.curios or {}) do cs[#cs + 1] = curio_json(c) end
+	local patch_id = tonumber(opts.patch_id)
+	local patch_seg = patch_id and ('"patchId":' .. tostring(patch_id) .. ',') or ''
 	local json = table.concat({
 		'{',
 		'"name":', json_str(opts.name), ',',
 		'"description":null,"image":null,"youtube":null,',
 		'"classId":', json_str(opts.class_id), ',',
+		patch_seg,
 		'"roles":[],"threatLevelId":null,"visibility":1,',
 		'"abilities":[', abilities, '],',
 		'"weapons":[' .. table.concat(ws, ",") .. '],"curios":[' .. table.concat(cs, ",") .. ']',

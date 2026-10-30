@@ -1,7 +1,6 @@
 local mod = get_mod("no_more_overloads")
 
--- Widget order is display order, and sub_widgets indent under their parent.
--- Reads top-to-bottom as the mod's pipeline: block -> recover -> report.
+-- Widget order is display order.
 return {
 	name = mod:localize("mod_name"),
 	description = mod:localize("mod_description"),
@@ -17,8 +16,8 @@ return {
 						type = "dropdown",
 						default_value = "relaxed",
 						options = {
-							{ text = "opt_blocking_relaxed", value = "relaxed", show_widgets = { 1, 2, 3, 4, 5 } },
-							{ text = "opt_blocking_strict",  value = "strict",  show_widgets = { 1, 2, 3, 4, 5 } },
+							{ text = "opt_blocking_relaxed", value = "relaxed", show_widgets = { 1, 2, 3, 4, 5, 6 } },
+							{ text = "opt_blocking_strict",  value = "strict",  show_widgets = { 1, 2, 3, 4, 5, 6 } },
 						},
 						sub_widgets = {
 							{
@@ -33,6 +32,11 @@ return {
 							},
 							{
 								setting_id = "block_force_swords",
+								type = "checkbox",
+								default_value = true,
+							},
+							{
+								setting_id = "block_force_greatswords",
 								type = "checkbox",
 								default_value = true,
 							},
@@ -82,16 +86,33 @@ return {
 								decimals_number = 1,
 							},
 							{
-								setting_id = "auto_quell_interrupt",
+								setting_id = "auto_quell_interrupt_offensive",
+								type = "checkbox",
+								default_value = true,
+							},
+							{
+								setting_id = "auto_quell_interrupt_other",
 								type = "checkbox",
 								default_value = true,
 							},
 							{
 								setting_id = "auto_quell_hold",
 								type = "numeric",
-								default_value = 0.0,
+								default_value = 0.3,
 								range = { 0, 5 },
 								decimals_number = 1,
+							},
+							{
+								setting_id = "auto_quell_scriers",
+								type = "checkbox",
+								default_value = false,
+							},
+							{
+								setting_id = "auto_quell_scriers_stacks",
+								type = "numeric",
+								default_value = 30,
+								range = { 0, 30 },
+								decimals_number = 0,
 							},
 						},
 					},

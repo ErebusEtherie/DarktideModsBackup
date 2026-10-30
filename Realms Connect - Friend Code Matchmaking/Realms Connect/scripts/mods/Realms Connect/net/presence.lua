@@ -28,10 +28,15 @@ end
 local ref_key = load_sibling("util/ref").key
 
 local ENVELOPE_OVERHEAD_BYTES = 19
+local READ_INTERVAL = 0.1
 
 local M = {}
 
 local function noop() end
+
+local function nothing()
+    return nil
+end
 
 function M.new(deps)
     deps = deps or {}
@@ -40,6 +45,7 @@ function M.new(deps)
     local protocol = deps.protocol
     local id = deps.id
     local log = deps.log or noop
+    local clock = deps.clock
 
     local p = {}
 
@@ -47,6 +53,7 @@ function M.new(deps)
     local watched_refs = {}
     local temp_refs = {}
     local warned_version = {}
+    local next_read_at
 
     local function version_text()
         return tostring(mod and mod.version or "")
@@ -285,6 +292,14 @@ function M.new(deps)
     end
 
     function p.read_all()
+        if clock then
+            local now = clock()
+            if next_read_at and now < next_read_at then
+                return nothing
+            end
+            next_read_at = now + READ_INTERVAL
+        end
+
         local handles = manifold and manifold.watched(id) or {}
         local i = 0
         return function()

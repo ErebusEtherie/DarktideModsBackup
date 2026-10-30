@@ -12,13 +12,14 @@
 --]]
 
 local mod = get_mod("uptime"); if not mod then return end
-mod.version = "Uptime2 v2.14"
+mod.version = "Uptime2 v2.16"
 
 local view_name = "uptime_view"
 
 local TRACK_DAMAGE_OFF = "off"
 local TRACK_DAMAGE_VIEW = "view"
 local TRACK_DAMAGE_VIEW_AND_TACTICAL = "view_and_tactical"
+local TRACK_DAMAGE_VIEW_END = "view_end"
 local TRACK_DAMAGE_VIEW_TACTICAL_END = "view_tactical_end"
 local TRACK_DAMAGE_DEFAULT = TRACK_DAMAGE_VIEW_AND_TACTICAL
 
@@ -26,6 +27,7 @@ local VALID_TRACK_DAMAGE_MODES = {
     [TRACK_DAMAGE_OFF] = true,
     [TRACK_DAMAGE_VIEW] = true,
     [TRACK_DAMAGE_VIEW_AND_TACTICAL] = true,
+    [TRACK_DAMAGE_VIEW_END] = true,
     [TRACK_DAMAGE_VIEW_TACTICAL_END] = true,
 }
 
@@ -92,6 +94,7 @@ end
 function mod.scoreboard_tracking_enabled()
     return mod.track_damage_mode == TRACK_DAMAGE_VIEW
         or mod.track_damage_mode == TRACK_DAMAGE_VIEW_AND_TACTICAL
+        or mod.track_damage_mode == TRACK_DAMAGE_VIEW_END
         or mod.track_damage_mode == TRACK_DAMAGE_VIEW_TACTICAL_END
 end
 
@@ -101,7 +104,8 @@ function mod.tactical_scoreboard_enabled()
 end
 
 function mod.end_view_scoreboard_enabled()
-    return mod.track_damage_mode == TRACK_DAMAGE_VIEW_TACTICAL_END
+    return mod.track_damage_mode == TRACK_DAMAGE_VIEW_END
+        or mod.track_damage_mode == TRACK_DAMAGE_VIEW_TACTICAL_END
 end
 
 mod.cache_uptime_settings()

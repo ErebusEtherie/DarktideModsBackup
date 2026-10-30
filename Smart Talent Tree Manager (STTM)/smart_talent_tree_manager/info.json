@@ -1,0 +1,21 @@
+{
+	"name": "Smart Talent Tree Manager",
+	"description": "Visual talent tree enhancer with real-time stat simulation, search/filter, and graphical build analysis.",
+	"version": "1.5",
+	"author": "e371",
+	"order": {
+		"require": [],
+		"this_after": [],
+		"this_before": []
+	},
+	"localization": {
+		"ru": {
+			"name": "Умный менеджер талантов",
+			"description": "Визуальный улучшитель дерева талантов с реалтайм-симуляцией статов, поиском/фильтрами и графическим анализом билдов."
+		},
+		"zh": {
+			"name": "智能天赋树管理器",
+			"description": "可视化天赋树增强器，支持实时属性模拟、搜索/过滤和图形化配置分析。"
+		}
+	}
+}

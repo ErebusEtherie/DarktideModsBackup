@@ -14,9 +14,10 @@ end
 return {
     name = mod:localize("mod_name"),
     description = mod:localize("mod_description"),
-    is_togglable = true,
+    is_togglable = false,
     options = {
         widgets = {
+            chance("mission_join_chance", 100),
             chance("reply_emperor_chance", 100),
             chance("reply_thanks_chance", 100),
             chance("last_standing_chance", 100),
@@ -40,6 +41,7 @@ return {
                 step_size_value = 1,
                 decimals_number = 0,
             },
+            chance("emperor_preference_chance", 80),
             {
                 setting_id = "keybind_emperor",
                 type = "keybind",

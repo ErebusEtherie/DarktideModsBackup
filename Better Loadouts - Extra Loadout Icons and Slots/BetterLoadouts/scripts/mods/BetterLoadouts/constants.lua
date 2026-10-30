@@ -9,7 +9,7 @@ mod.BL = mod.BL or {}
 -- ---------------------------------------------------------------------------
 -- Version / misc
 -- ---------------------------------------------------------------------------
-mod.BL.VERSION = "1.8.0"
+mod.BL.VERSION = "1.9.0"
 
 -- Trait/blessing master-item fields to check (in order) when resolving icons.
 mod.BL.ICON_FIELDS = {
@@ -200,5 +200,3 @@ end
 function mod.BL.layout()
     return mod.BL.layout_for_limit(mod.preset_limit or 28)
 end
-
-

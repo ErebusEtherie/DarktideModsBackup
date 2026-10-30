@@ -98,6 +98,46 @@ return function(mod)
 		return { { (1 - w) * 0.5, (1 - h) * 0.5 }, { (1 + w) * 0.5, (1 + h) * 0.5 } }
 	end
 
+	---@param frac number fraction of width to keep, centred
+	---@return number[][]
+	function UV.clip_center_x(frac)
+		return UV.clip_center(frac, 1)
+	end
+
+	---@param frac number fraction of height to keep, centred
+	---@return number[][]
+	function UV.clip_center_y(frac)
+		return UV.clip_center(1, frac)
+	end
+
+	---@param w number width fraction to keep
+	---@param h number height fraction to keep
+	---@return number[][]
+	function UV.clip_top_center(w, h)
+		return { { (1 - w) * 0.5, 0 }, { (1 + w) * 0.5, h } }
+	end
+
+	---@param w number width fraction to keep
+	---@param h number height fraction to keep
+	---@return number[][]
+	function UV.clip_bottom_center(w, h)
+		return { { (1 - w) * 0.5, 1 - h }, { (1 + w) * 0.5, 1 } }
+	end
+
+	---@param w number width fraction to keep
+	---@param h number height fraction to keep
+	---@return number[][]
+	function UV.clip_left_center(w, h)
+		return { { 0, (1 - h) * 0.5 }, { w, (1 + h) * 0.5 } }
+	end
+
+	---@param w number width fraction to keep
+	---@param h number height fraction to keep
+	---@return number[][]
+	function UV.clip_right_center(w, h)
+		return { { 1 - w, (1 - h) * 0.5 }, { 1, (1 + h) * 0.5 } }
+	end
+
 	---@param x number fraction to trim off the left and right edges
 	---@param y? number fraction to trim off the top and bottom edges (defaults to x)
 	---@return number[][]

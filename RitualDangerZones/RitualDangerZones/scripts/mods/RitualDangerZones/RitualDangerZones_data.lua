@@ -19,7 +19,8 @@ return {
 	is_togglable = true,
 	options = {
 		widgets = {
-			{ setting_id = "enabled", type = "checkbox", default_value = true },
+			-- No "Enabled" checkbox. The switch in the DMF mod list is the real one; a setting named "enabled"
+			-- means nothing to DMF and nothing here read it, so unticking it changed nothing (removed in 1.4.1).
 
 			-- Applies to ALL rings, so it sits above the per-ring toggles. Listed after them it read as
 			-- a speedup-only setting, because DMF renders a flat list and only the colours are grouped.
@@ -33,11 +34,14 @@ return {
 
 			-- Magenta at alpha 4 for both rings. See ring_renderer.lua RING_DEFAULT_RGBA for why.
 			-- Keep these two in sync with that table: it is the fallback when a setting is unset.
-			-- Off by default since 1.3.0: these describe euclidean distance from the daemonhost, and
-			-- the game measures main-path distance instead. Kept as an opt-in site locator.
-			{ setting_id = "ring_start_enabled",    type = "checkbox", default_value = false },
+			-- On by default again as of the game's 1.13.0 update, which made these radii part of the
+			-- real rule: anyone within 30m flat on the daemonhost's floor starts the ritual ticking, within
+			-- 15m sends it to full speed. 1.3.0 had switched them off because 1.12 measured route
+			-- distance only. The settings migration in RitualDangerZones.lua turns them back on for
+			-- existing installs that the 1.3.0 migration had switched off.
+			{ setting_id = "ring_start_enabled",    type = "checkbox", default_value = true },
 			rgba("ring_start_color", 90, 0, 90, 4),
-			{ setting_id = "ring_speedup_enabled",  type = "checkbox", default_value = false },
+			{ setting_id = "ring_speedup_enabled",  type = "checkbox", default_value = true },
 			rgba("ring_speedup_color", 90, 0, 90, 4),
 
 			-- Tripwires: the points ON THE MAIN PATH where crossing actually changes the ritual.

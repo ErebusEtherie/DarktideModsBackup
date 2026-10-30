@@ -168,6 +168,61 @@ mod:hook(_G, "dofile", function(func, path)
 	return instance
 end)
 
+local function first_active_buff(buff_extension, buff_names)
+	if type(buff_names) ~= "table" then
+		return buff_extension:current_stacks(buff_names) > 0 and buff_names or nil
+	end
+	for ii = 1, #buff_names do
+		if buff_extension:current_stacks(buff_names[ii]) > 0 then
+			return buff_names[ii]
+		end
+	end
+	return nil
+end
+
+-- The two flags the game derives from the ability's pause_cooldown_settings (same logic
+-- as HudElementPlayerAbility.update): the progress currently being the active ability's
+-- own duration, and a buff that forces the cooldown look.
+local function ability_duration_state(element)
+	local parent = element._parent
+	local player = element._data and element._data.player
+	if not parent or not player then
+		return false, false
+	end
+	local ability_extension = parent:get_player_extension(player, "ability_system")
+	local ability_type = element._ability_type or element._ability_id
+	local settings = ability_extension and ability_type
+		and ability_extension:ability_pause_cooldown_settings(ability_type)
+	local buff_extension = settings and parent:get_player_extension(player, "buff_system")
+	if not buff_extension then
+		return false, false
+	end
+
+	local in_duration = false
+	local duration_buff = settings.duration_tracking_buff
+		and first_active_buff(buff_extension, settings.duration_tracking_buff)
+	if duration_buff then
+		in_duration = buff_extension:buff_duration_progress(duration_buff) > 0
+	end
+	local forced = settings.on_cooldown_tracking_buff ~= nil
+		and first_active_buff(buff_extension, settings.on_cooldown_tracking_buff) ~= nil
+
+	return in_duration, forced
+end
+
+-- Since 1.13 the game only flags an ability as on cooldown (self._on_cooldown) while it
+-- cannot be used at all, i.e. at 0 charges - with a charge in hand the next one is still
+-- filling but the flag reads false, which hid the percent from the first charge on. This
+-- is the pre-1.13 test instead: recharging whenever progress towards the next charge is
+-- short of full.
+local function ability_recharging(element, progress)
+	local ok, in_duration, forced = pcall(ability_duration_state, element)
+	if not ok then
+		in_duration, forced = false, false
+	end
+	return progress < 1 and not in_duration or forced
+end
+
 mod:hook_safe("HudElementPlayerAbility", "update", function(self)
 	if not percent_active() then
 		return
@@ -180,7 +235,7 @@ mod:hook_safe("HudElementPlayerAbility", "update", function(self)
 	end
 
 	local progress = self._ability_progress or 1
-	local on_cooldown = self._on_cooldown
+	local recharging = ability_recharging(self, progress)
 	local position = mod:get("ability_percent_position") or "icon"
 
 	local style = text_widget.style and text_widget.style.text
@@ -202,7 +257,7 @@ mod:hook_safe("HudElementPlayerAbility", "update", function(self)
 		end
 	end
 
-	if not on_cooldown or progress >= 1 then
+	if not recharging or progress >= 1 then
 		text_widget.content.text = " "
 	else
 		local percent = math.floor(progress * 100)
@@ -802,11 +857,12 @@ mod:hook_safe("HudElementWeaponCounter", "_draw_widgets", function(self, dt, t, 
 end)
 
 -- Standalone "order servo-skull to attack the aimed enemy" keybind. This is the
--- game's own companion-tag ("companion_order") action, re-implemented on a private
--- key so it works regardless of the vanilla "Companion Command" tag setting and of
--- any other mod. The normal tag key keeps its usual behaviour, and this bind issues
--- the order directly through the smart-tag system. The branch logic mirrors
--- HudElementSmartTagging._on_tag_stop_callback's companion path.
+-- game's own companion double-tag action, re-implemented on a private key so it works
+-- regardless of the vanilla "Companion Command" tag setting and of any other mod. The
+-- normal tag key keeps its usual behaviour, and this bind issues the order directly
+-- through the smart-tag system. The branch logic mirrors
+-- HudElementSmartTagging._on_tag_stop_callback's companion path (1.13: an is_double_tag
+-- flag instead of the old "companion_order" template override).
 --
 -- We deliberately do NOT route through the HUD element's methods: doing so ran the
 -- order through other mods' tag hooks (e.g. ServoSkullCommander's block), which made
@@ -1183,12 +1239,14 @@ local function order_block_reason(player_unit, companion_spawner_extension, targ
 	return ok and reason or nil
 end
 
+local IS_DOUBLE_TAG = true
+
 local function send_contextual_order(player_unit, smart_tag_system, target_unit)
-	smart_tag_system:set_contextual_unit_tag(player_unit, target_unit, "companion_order")
+	smart_tag_system:set_contextual_unit_tag(player_unit, target_unit, IS_DOUBLE_TAG)
 end
 
 local function send_interaction_order(player_unit, smart_tag_system, tag_id, target_unit)
-	smart_tag_system:trigger_tag_interaction(tag_id, player_unit, target_unit, "companion_order")
+	smart_tag_system:trigger_tag_interaction(tag_id, player_unit, target_unit, IS_DOUBLE_TAG)
 end
 
 mod.order_skull_target = function()
@@ -1226,10 +1284,12 @@ mod.order_skull_target = function()
 		end
 	end
 
-	-- The game's own gate: companion present and its breed accepts tag orders.
+	-- The game's own gate (cryptic_double_tag_settings.resolve since 1.13, which replaced
+	-- CompanionSpawnerExtension.companion_can_tag_order): an order resolves only while a
+	-- companion is spawned. Without one the double tag would fall back to a plain ping.
 	local companion_spawner_extension = ScriptUnit.has_extension(player_unit, "companion_spawner_system")
-	local can_tag_order = companion_spawner_extension and companion_spawner_extension:companion_can_tag_order()
-	if not can_tag_order then
+	local companions = companion_spawner_extension and companion_spawner_extension:companion_units()
+	if not companions or #companions == 0 then
 		order_debug("skipped: no servo-skull that can take orders")
 		return
 	end
@@ -1249,10 +1309,7 @@ mod.order_skull_target = function()
 
 	local tag_id = smart_tag_system:unit_tag_id(target_unit)
 	local tag = smart_tag_system:unit_tag(target_unit)
-	local tag_template = tag and tag:template()
-	local companion_tag = tag_template and tag_template.companion_order
 	local we_already_tagged = tag and tag:tagger_player() == player
-	local other_already_tagged = tag and not we_already_tagged
 
 	-- Obstacle guard. The skull can't shoot through a psyker force field (sphere dome or
 	-- flat wall) or a veteran smoke cloud, so refuse the order. If an obstacle now blocks
@@ -1270,14 +1327,10 @@ mod.order_skull_target = function()
 		return
 	end
 
-	if we_already_tagged then
+	-- Any existing tag (ours or a teammate's) is taken over through the interaction path:
+	-- the companion template can_override, so the game replaces the tag with the order.
+	if tag then
 		send_interaction_order(player_unit, smart_tag_system, tag_id, target_unit)
-	elseif other_already_tagged then
-		if companion_tag then
-			send_contextual_order(player_unit, smart_tag_system, target_unit)
-		else
-			send_interaction_order(player_unit, smart_tag_system, tag_id, target_unit)
-		end
 	else
 		send_contextual_order(player_unit, smart_tag_system, target_unit)
 	end

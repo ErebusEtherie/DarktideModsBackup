@@ -10,8 +10,10 @@ local TextUtilities = mod:original_require("scripts/utilities/ui/text")
 local ViewElementInputLegend = mod:original_require("scripts/ui/view_elements/view_element_input_legend/view_element_input_legend")
 local ViewElementPlayerSocialPopup = mod:original_require("scripts/ui/view_elements/view_element_player_social_popup/view_element_player_social_popup")
 local SocialMenuRosterView = mod:original_require("scripts/ui/views/social_menu_roster_view/social_menu_roster_view")
+local ScoreboardViewSettings = mod:io_dofile("scores/scripts/mods/scores/views/scoreboard/scoreboard_view_settings")
 
 local ScoreboardHistoryView = class("ScoreboardHistoryView", "BaseView")
+local max_players = ScoreboardViewSettings.scoreboard_max_players or 4
 
 local function short_datetime(value)
 	local text = tostring(value or "")
@@ -260,7 +262,7 @@ end
 
 ScoreboardHistoryView._preview_players = function(self, entry, file_name)
 	local players = {}
-	for player_index = 1, 4 do
+	for player_index = 1, max_players do
 		local player_data = entry.players and entry.players[tostring(player_index)]
 		if player_data then
 			local account_id = player_data.account_id

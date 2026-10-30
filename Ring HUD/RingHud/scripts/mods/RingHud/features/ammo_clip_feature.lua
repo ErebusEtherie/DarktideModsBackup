@@ -4,10 +4,18 @@ if not mod then return {} end
 
 local U                     = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
 local Ammo                  = require("scripts/utilities/ammo")
-local NetworkConstants      = require("scripts/network_lookup/network_constants")
 
-local MAX_CLIPS             = (NetworkConstants.ammunition_clip_array
-    and NetworkConstants.ammunition_clip_array.max_size) or 1
+-- network_constants reads the engine's network type info when it is first loaded, which fails if it is
+-- required at game start (the advanced editor's preview builds the player definitions, and so loads this
+-- file, before the network is set up). It is resolved on first use in a mission instead.
+local MAX_CLIPS             = nil
+
+local function _resolve_max_clips()
+    local NetworkConstants = require("scripts/network_lookup/network_constants")
+    local clip_array       = NetworkConstants and NetworkConstants.ammunition_clip_array
+    MAX_CLIPS              = (clip_array and clip_array.max_size) or 1
+    return MAX_CLIPS
+end
 
 local AmmoClipFeature       = {}
 
@@ -16,7 +24,7 @@ local AMMO_CLIP_ARC_MIN     = 0.49
 local AMMO_CLIP_ARC_MAX     = 0.98
 local MAX_LOW_COUNT_DISPLAY = mod.MAX_AMMO_CLIP_LOW_COUNT_DISPLAY or 30
 
-local _multi_style_keys = {}
+local _multi_style_keys     = {}
 for i = 1, MAX_LOW_COUNT_DISPLAY do
     _multi_style_keys[i] = "ammo_clip_filled_multi_" .. i
 end
@@ -59,6 +67,11 @@ local RGBA_MED_H   = mod.PALETTE_RGBA1.AMMO_BAR_COLOR_MEDIUM_H
 local RGBA_MED_L   = mod.PALETTE_RGBA1.AMMO_BAR_COLOR_MEDIUM_L
 local RGBA_LOW     = mod.PALETTE_RGBA1.AMMO_BAR_COLOR_LOW
 local RGBA_CRIT    = mod.PALETTE_RGBA1.AMMO_BAR_COLOR_CRITICAL
+local RGBA_LUCKY_PREDICTED        = mod.PALETTE_RGBA1.NEEDLE_SPECIAL_ACTIVE      -- Cyan, loaded clip
+local RGBA_LUCKY_GUARANTEED       = mod.PALETTE_RGBA1.NEEDLE_SPECIAL_INACTIVE    -- Yellow, loaded clip
+local RGBA_LUCKY_EMPTY_PREDICTED  = mod.PALETTE_RGBA1.TOUGHNESS_TEAL             -- Muted cyan, empty clip
+local RGBA_LUCKY_EMPTY_GUARANTEED = mod.PALETTE_RGBA1.dodge_color_positive_rgba -- Muted yellow, empty clip
+local RGBA_UNFILLED = { 0.3, 0.3, 0.3, 0.8 }
 
 local function _has_any_latched_clip_data(hud_element)
     return hud_element
@@ -69,7 +82,7 @@ end
 -- STATE (clip) ---------------------------------------------------------------
 function AmmoClipFeature.update_state(secondary_comp, secondary_weapon_template, inv_comp, ammo_data_out, archetype_name)
     if not ammo_data_out then
-        return
+        return 0
     end
 
     local wielded_slot              = (inv_comp and inv_comp.wielded_slot) or "none"
@@ -83,6 +96,8 @@ function AmmoClipFeature.update_state(secondary_comp, secondary_weapon_template,
     local template_name             = secondary_weapon_template and secondary_weapon_template.name
     local hud_configuration         = secondary_weapon_template and secondary_weapon_template.hud_configuration
     local uses_ammo                 = hud_configuration and hud_configuration.uses_ammunition == true or false
+    local uses_special_charges      = hud_configuration and hud_configuration.uses_weapon_special_charges == true or
+        false
 
     if archetype_name == "broker"
         and type(template_name) == "string"
@@ -96,7 +111,7 @@ function AmmoClipFeature.update_state(secondary_comp, secondary_weapon_template,
         local max_values     = secondary_comp.max_ammunition_clip
 
         if type(current_values) == "table" and type(max_values) == "table" then
-            for i = 1, MAX_CLIPS do
+            for i = 1, MAX_CLIPS or _resolve_max_clips() do
                 if Ammo.clip_in_use(secondary_comp, i) then
                     current_clip = current_clip + (current_values[i] or 0)
                     max_clip     = max_clip + (max_values[i] or 0)
@@ -113,15 +128,48 @@ function AmmoClipFeature.update_state(secondary_comp, secondary_weapon_template,
     end
 
     -- The component values are authoritative if template data is temporarily absent.
-    if max_clip > 0 then
+    -- If the template explicitly uses weapon-special charges, those charges are the
+    -- authoritative HUD counter and ordinary clip values must not drive RingHud ammo.
+    if max_clip > 0 and not uses_special_charges then
         uses_ammo = true
     end
 
-    ammo_data_out.uses_ammo        = uses_ammo
-    ammo_data_out.current_clip     = current_clip
-    ammo_data_out.max_clip         = max_clip
-    ammo_data_out.is_needle_pistol = is_needle_pistol
-    ammo_data_out.special_active   = special_active
+    uses_ammo                                 = uses_ammo and not uses_special_charges
+
+    ammo_data_out.uses_ammo                   = uses_ammo
+    ammo_data_out.current_clip                = current_clip
+    ammo_data_out.max_clip                    = max_clip
+    ammo_data_out.weapon_template_name        = template_name
+    ammo_data_out.uses_weapon_special_charges = uses_special_charges
+    ammo_data_out.is_needle_pistol            = is_needle_pistol
+    ammo_data_out.special_active              = special_active
+
+    -- Forecast: learn the clip cost of one shot while the ranged weapon is wielded.
+    -- Learned costs stay in mod.ammo_forecast_shot_cost_by_weapon for the mission
+    -- (cleared by RingHud.lua on StateGameplay enter).
+    local cost_by_weapon                      = mod.ammo_forecast_shot_cost_by_weapon
+
+    if not (cost_by_weapon and wielded_slot == "slot_secondary" and uses_ammo and template_name) then
+        mod.ammo_forecast_prev_weapon_key = nil
+        mod.ammo_forecast_prev_clip       = nil
+
+        return 0
+    end
+
+    -- A newly wielded/detected weapon establishes its own clip baseline.
+    if mod.ammo_forecast_prev_weapon_key ~= template_name then
+        mod.ammo_forecast_prev_weapon_key = template_name
+    else
+        local previous_clip = mod.ammo_forecast_prev_clip
+
+        if previous_clip and current_clip < previous_clip and (current_clip > 0 or max_clip == 1) then
+            cost_by_weapon[template_name] = previous_clip - current_clip
+        end
+    end
+
+    mod.ammo_forecast_prev_clip = current_clip
+
+    return cost_by_weapon[template_name] or 0
 end
 
 -- Expose to mod so RingHud_state_player.lua can call: mod.ammo_clip_update_state(...)
@@ -187,7 +235,9 @@ local function _bar_output_is_unchanged(
     arc_min,
     arc_max,
     is_needle_pistol,
-    special_active
+    special_active,
+    lucky_bullet_state,
+    reload_progress
 )
     local cache = hud_element and hud_element._ammo_clip_bar_output_cache
 
@@ -208,6 +258,8 @@ local function _bar_output_is_unchanged(
         and cache.arc_max == arc_max
         and cache.is_needle_pistol == is_needle_pistol
         and cache.special_active == special_active
+        and cache.lucky_bullet_state == lucky_bullet_state
+        and cache.reload_progress == reload_progress
 end
 
 local function _store_bar_output(
@@ -219,7 +271,9 @@ local function _store_bar_output(
     arc_min,
     arc_max,
     is_needle_pistol,
-    special_active
+    special_active,
+    lucky_bullet_state,
+    reload_progress
 )
     if not hud_element then
         return
@@ -240,6 +294,8 @@ local function _store_bar_output(
     cache.arc_max          = arc_max
     cache.is_needle_pistol = is_needle_pistol
     cache.special_active   = special_active
+    cache.lucky_bullet_state = lucky_bullet_state
+    cache.reload_progress = reload_progress
 end
 
 local function _text_output_is_unchanged(hud_element, widget, visible, display_number, text_color)
@@ -365,6 +421,7 @@ end
 
 -- BAR (ring) ------------------------------------------------------------------
 function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_override)
+    mod.lucky_bullet_force_visible = false
     if not widget or not widget.style then
         return
     end
@@ -372,6 +429,26 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
     local style          = widget.style
     local dropdown_value = mod._settings.ammo_clip_dropdown
     local mode           = BAR_MODES[dropdown_value]
+    local data           = hud_state and hud_state.ammo_data
+
+    -- A free-shot highlight can show the ring even if its normal bar mode is
+    -- disabled, text-only, ADS-only, or hidden while the ranged slot is stowed.
+    -- Data is populated only for the base Leadbelcher talent and a
+    -- single-round secondary weapon, including an empty magazine.
+    local single_round_lucky = data and data.uses_ammo == true
+        and data.max_clip == 1
+        and data.lucky_bullet_chance ~= nil
+    local lucky_bullet_state = single_round_lucky
+        and ((data.lucky_bullet_colour_state or 0) > 0 and data.lucky_bullet_colour_state or -1)
+        or 0
+    local lucky_enabled = mod._settings.timer_buff_dropdown == "all"
+        or dropdown_value ~= "ammo_clip_disabled"
+    local force_lucky_visible = lucky_enabled and lucky_bullet_state > 0
+
+    mod.lucky_bullet_force_visible = force_lucky_visible
+    if not mode and force_lucky_visible then
+        mode = "standard"
+    end
 
     if not mode then
         if _bar_output_is_unchanged(
@@ -382,6 +459,7 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
                 0,
                 0,
                 0,
+                false,
                 false,
                 false
             ) then
@@ -414,6 +492,8 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
             end
         end
 
+        U.latch_widget_hidden(widget)
+
         _store_bar_output(
             hud_element,
             widget,
@@ -422,6 +502,7 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
             0,
             0,
             0,
+            false,
             false,
             false
         )
@@ -433,8 +514,6 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
         return
     end
 
-    local data = hud_state.ammo_data
-
     local visible, current_clip, max_clip, is_needle_pistol, special_active =
         _resolve_display_clip(
             hud_element,
@@ -442,6 +521,21 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
             mode,
             hotkey_override
         )
+
+    -- A predicted, confirmed, or guaranteed free shot takes precedence over
+    -- the normal magazine, wielded-slot and ADS visibility conditions.
+    -- -1 = eligible but next roll fails; 0 = ineligible (cache distinction).
+    if force_lucky_visible then
+        visible = true
+    end
+
+    -- Replace only the visible ammo-clip bar's fill while actively reloading.
+    -- Its text, scenegraph, ellipse, position and shake are unchanged.
+    local reload_progress
+    if visible and data and data.uses_ammo == true
+        and data.wielded_slot_name == "slot_secondary" then
+        reload_progress = hud_state.reload_progress
+    end
 
     local arc_min, arc_max = AMMO_CLIP_ARC_MIN, AMMO_CLIP_ARC_MAX
 
@@ -454,7 +548,9 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
             arc_min,
             arc_max,
             is_needle_pistol,
-            special_active
+            special_active,
+            lucky_bullet_state,
+            reload_progress
         ) then
         return
     end
@@ -467,12 +563,30 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
         changed = U.set_style_visible(unfilled_style, visible, changed)
 
         if visible then
-            changed = U.mv_set_arc(
-                unfilled_style.material_values,
-                arc_max,
-                arc_min,
-                changed
-            )
+            local material = unfilled_style.material_values
+            changed = U.mv_set_arc(material, arc_max, arc_min, changed)
+
+            -- When the magazine is empty, use a muted Lucky Bullet colour on
+            -- the existing background outline. Loaded magazines retain the
+            -- brighter needle-pistol colours on their filled segments.
+            local empty_lucky = current_clip <= 0 and lucky_bullet_state > 0
+            local background_colour = RGBA_UNFILLED
+            if empty_lucky then
+                background_colour = lucky_bullet_state == 3
+                    and RGBA_LUCKY_EMPTY_GUARANTEED or RGBA_LUCKY_EMPTY_PREDICTED
+            elseif reload_progress == nil and lucky_bullet_state == 3 then
+                background_colour = RGBA_LUCKY_GUARANTEED
+            end
+            changed = U.mv_set_outline(material, background_colour, changed)
+
+            -- Make the empty-magazine border as prominent as a filled segment;
+            -- revert to the normal background opacity as soon as it is loaded.
+            local opacity = material.fill_outline_opacity
+            local outline_opacity = empty_lucky and 1.3 or 0.5
+            if opacity and opacity[2] ~= outline_opacity then
+                opacity[2] = outline_opacity
+                changed = true
+            end
         end
     end
 
@@ -480,7 +594,16 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
         local clip_fraction = math.clamp(current_clip / max_clip, 0, 1)
         local border_color
 
-        if is_needle_pistol then
+        if reload_progress ~= nil then
+            border_color = RGBA_HIGH
+        elseif lucky_bullet_state == 3 then
+            border_color = RGBA_LUCKY_GUARANTEED
+        elseif lucky_bullet_state == 1 or lucky_bullet_state == 2 then
+            border_color = RGBA_LUCKY_PREDICTED
+        elseif single_round_lucky then
+            -- Neutral grey when the next Lucky Bullet roll is predicted to fail.
+            border_color = mod.PALETTE_RGBA1.default_damage_color_rgba
+        elseif is_needle_pistol then
             border_color = special_active
                 and mod.PALETTE_RGBA1.NEEDLE_SPECIAL_ACTIVE
                 or mod.PALETTE_RGBA1.NEEDLE_SPECIAL_INACTIVE
@@ -496,7 +619,23 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
             border_color = RGBA_CRIT
         end
 
-        if max_clip > MAX_LOW_COUNT_DISPLAY then
+        -- Reload uses the existing continuous-fill material, even if the ammo
+        -- bar normally uses its discrete low-count segment materials.
+        if reload_progress ~= nil then
+            if single_style then
+                changed = U.set_style_visible(single_style, true, changed)
+                changed = U.mv_set_arc(single_style.material_values,
+                    arc_min + (arc_max - arc_min) * math.clamp(reload_progress, 0, 1),
+                    arc_min, changed)
+                changed = U.mv_set_outline(single_style.material_values, border_color, changed)
+            end
+            for i = 1, MAX_LOW_COUNT_DISPLAY do
+                local segment_style = style[_multi_style_keys[i]]
+                if segment_style then
+                    changed = U.set_style_visible(segment_style, false, changed)
+                end
+            end
+        elseif max_clip > MAX_LOW_COUNT_DISPLAY then
             if single_style then
                 changed          = U.set_style_visible(single_style, true, changed)
 
@@ -577,6 +716,13 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
         end
     end
 
+    -- Skip drawing the whole widget while the bar is hidden (see U.latch_widget_hidden).
+    if visible then
+        U.unlatch_widget(widget)
+    else
+        U.latch_widget_hidden(widget)
+    end
+
     _store_bar_output(
         hud_element,
         widget,
@@ -586,7 +732,9 @@ function AmmoClipFeature.update_bar(hud_element, widget, hud_state, hotkey_overr
         arc_min,
         arc_max,
         is_needle_pistol,
-        special_active
+        special_active,
+        lucky_bullet_state,
+        reload_progress
     )
 
     if changed then
@@ -683,8 +831,6 @@ function AmmoClipFeature.update_text(hud_element, widget, hud_state, hotkey_over
         end
     end
 
-    -- Performance impact: reduced. Formatting and style writes only occur when
-    -- the rendered number, color, visibility, or widget instance changes.
     if _text_output_is_unchanged(
             hud_element,
             widget,
@@ -783,7 +929,7 @@ function AmmoClipFeature.add_widgets(widget_defs, _, layout, palettes)
                     AMMO_CLIP_ARC_MIN
                 },
                 fill_outline_opacity = { 0.7, 0.5 },
-                outline_color        = { 0.3, 0.3, 0.3, 0.8 },
+                outline_color        = table.clone(RGBA_UNFILLED),
                 SizeThicknessOutline = { 0.405, 0.027, 0.037 },
             }
 

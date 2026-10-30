@@ -39,6 +39,7 @@ local HARDCODED_MOOD_LOCS = {
     ["content/fx/particles/screenspace/screen_coherence_enter"]             = "loc_player_buff_coherency_toughness_regen",
     ["content/fx/particles/screenspace/player_heal_tick"]                   = "loc_pickup_pocketable_medical_crate_01",
     ["content/fx/particles/screenspace/screen_gardens_embrace"]             = "loc_havoc_encroaching_garden_name",
+    spillway_nurgle_transition                                              = "loc_mission_name_spillway",
 
     -- veteran
     veteran_stealth                                                         = "loc_talent_veteran_invisibility_on_combat_ability",
@@ -382,3 +383,5 @@ function mod.tbf_moods.resolve(mood_type, buff_extension)
     -- native moods and screen effects, while buff icons stay separate by group.
     return "moods", loc_key
 end
+
+

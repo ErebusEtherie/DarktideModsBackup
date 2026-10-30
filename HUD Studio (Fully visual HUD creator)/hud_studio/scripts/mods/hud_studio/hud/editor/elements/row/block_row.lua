@@ -1,11 +1,11 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.block_row_component then
-	return mod.block_row_component
+if mod.hud_studio_block_row_component then
+	return mod.hud_studio_block_row_component
 end
 
-local Row = mod:core(mod.row_component, "hud/editor/elements/row/row")
+local Row = mod:core(mod.hud_studio_row_component, "hud/editor/elements/row/row")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local Session = mod:core(mod.hud_studio_session, "document/session")
 local BlockLibrary = mod:core(mod.hud_studio_block_library, "document/block_library")
@@ -24,59 +24,40 @@ local function chip_id(store, block)
 	return id
 end
 
-local mod_tooltips = setmetatable({}, { __mode = "k" })
+local MOD_CHIP_TOOLTIP = mod:localize("block_row_mod_chip_tooltip")
 
-local function mod_tooltip(block)
-	local cached = mod_tooltips[block]
-	if cached then
-		return cached
-	end
-	local tooltip = mod:localize("block_row_mod_chip_tooltip")
-	mod_tooltips[block] = tooltip
-	return tooltip
-end
-
-function Block.draw(
-	d,
-	block,
-	x,
-	row_y,
-	w,
-	z,
-	selected,
-	hovered,
-	on_toggle,
-	on_set_state,
-	collapsed,
-	editing,
-	script_error,
-	hide_hidden,
-	show_raw_row_names,
-	is_hidden,
-	indent,
-	last
-)
+function Block.draw(d, block, x, row_y, w, z, state)
+	local indent, trashed = state.indent, state.trashed
 	Row.draw(d, x, row_y, w, z, {
-		label = Block.label(block, show_raw_row_names),
-		caret = { open = not collapsed },
-		selected = selected,
-		hovered = hovered,
-		editing = editing,
+		label = Block.label(block, state.show_raw),
+
+		caret = { open = not state.collapsed, disabled = Session.is_mod_block(block) },
+
+		lock = block.locked and not trashed and {
+			id = state.lock_id,
+			on_unlock = state.on_unlock,
+			block_index = state.block_index,
+		} or nil,
+		selected = state.selected,
+		hovered = state.hovered,
+		editing = state.editing,
 		indent = indent,
 
-		tree = (indent and indent > 0) and { last = last or false } or nil,
+		tree = (indent and indent > 0) and { last = state.last or false } or nil,
 
-		chips = Block.chips(block, hide_hidden, is_hidden),
-		eye = {
+		chips = Block.chips(block, state.hide_hidden and not trashed, state.is_hidden),
+		unsaved = Session.edited_saves(BlockLibrary.workspace_of(block))[block.save_name],
+
+		eye = not trashed and {
 			id = block,
 			is_block = true,
 			dynamic = Visibility.block_is_dynamic(block),
 			on = Visibility.block_shown(block),
 			state = Visibility.block_eye_state(block),
-			on_toggle = on_toggle,
-			on_set_state = on_set_state,
-			error = script_error,
-		},
+			on_toggle = state.on_toggle,
+			on_set_state = state.on_set_state,
+			error = state.script_error,
+		} or nil,
 	})
 end
 
@@ -96,7 +77,7 @@ function Block.chips(block, hide_hidden, is_hidden)
 		chips[#chips + 1] = {
 			id = chip_id(mod_chip_ids, block),
 			text = mod:localize("block_row_mod_chip_text"),
-			tooltip = mod_tooltip(block),
+			tooltip = MOD_CHIP_TOOLTIP,
 			show = true,
 			color = CHIP_COLORS.MOD,
 		}
@@ -127,6 +108,6 @@ function Block.label(block, show_raw)
 	return "?"
 end
 
-mod.block_row_component = Block
+mod.hud_studio_block_row_component = Block
 
 return Block

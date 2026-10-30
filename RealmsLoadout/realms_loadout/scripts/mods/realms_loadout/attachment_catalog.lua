@@ -393,11 +393,11 @@ local function make_local_attachment_instance(entry)
     end
   end
 
-  if not instance.perks and overrides.perks then
+  if overrides.perks then
     instance.perks = table.clone_instance(overrides.perks)
   end
 
-  if not instance.traits and overrides.traits then
+  if overrides.traits then
     instance.traits = table.clone_instance(overrides.traits)
   end
 
@@ -683,11 +683,76 @@ function AttachmentCatalog.local_item_instance_from_data(profile, item_data, slo
     return nil
   end
 
-  if item_data and item_data.overrides then
+  if not entry.overrides and item_data and item_data.overrides then
+    entry = table.shallow_copy(entry)
     entry.overrides = table.clone_instance(item_data.overrides)
   end
 
   return make_local_attachment_instance(entry)
+end
+
+function AttachmentCatalog.update_local_attachment(profile, source_gear_id, preview_item)
+  if not profile or type(source_gear_id) ~= "string" or type(preview_item) ~= "table" then
+    return nil, "invalid arguments"
+  end
+
+  local catalog = AttachmentCatalog.ensure_catalog(profile)
+  local entry = catalog and catalog.by_source and catalog.by_source[source_gear_id]
+
+  if not entry or entry.removed or not entry.id then
+    return nil, "local attachment unavailable"
+  end
+
+  if preview_item.__local_attachment ~= true or preview_item.source_gear_id ~= source_gear_id
+    or (preview_item.name or preview_item.id) ~= entry.id then
+    return nil, "attachment identity changed"
+  end
+
+  local current = make_local_attachment_instance(entry)
+  local max_slots = mod:get("allow_uncapped_weapon_stats") and 99 or math.max(3, #(current.perks or {}))
+  local perks = copy_selected_forge_slots(preview_item.perks)
+
+  if #perks > max_slots or #perks ~= #(preview_item.perks or {}) then
+    return nil, "invalid perks"
+  end
+
+  local updated_entry = table.clone_instance(entry)
+  local overrides = updated_entry.overrides or {}
+
+  overrides.perks = perks
+  updated_entry.overrides = overrides
+  updated_entry.perks = table.clone_instance(perks)
+
+  if type(updated_entry.__master_item) == "table" then
+    updated_entry.__master_item.perks = table.clone_instance(perks)
+  end
+
+  local updated_item = make_local_attachment_instance(updated_entry)
+
+  if not updated_item then
+    return nil, "failed to create attachment instance"
+  end
+
+  local staged = table.shallow_copy(catalog)
+  staged.items = {}
+  staged.by_source = table.shallow_copy(catalog.by_source)
+  staged.by_source[source_gear_id] = updated_entry
+  staged.generated_at = os.time()
+
+  for i = 1, #catalog.items do
+    staged.items[i] = catalog.items[i] == entry and updated_entry or catalog.items[i]
+  end
+
+  local saved = save_catalog(profile, staged)
+
+  if not saved then
+    return nil, "failed to save attachment catalog"
+  end
+
+  mod._attachment_catalog_cache = staged
+  mod._attachment_catalog_character_id = character_id(profile)
+
+  return updated_item
 end
 
 function AttachmentCatalog.add_forge_attachment(profile, preview_item)

@@ -1,10 +1,18 @@
 -- File: RingHud/scripts/mods/RingHud/features/charge_feature.lua
+-- Charge-bar renderer (update + layout). Loaded by RingHud_definitions_player.lua and
+-- HudElementRingHud_player.lua on every player HUD build.
+--  • State (hud_state.charge_* fields):         features/charge_state.lua
+--  • Widget factory (pass definitions):         features/charge_widgets.lua
+--  • Shared segment count, arcs and style ids:  features/charge_constants.lua
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
-local UIWidget                     = require("scripts/managers/ui/ui_widget")
-local Notch                        = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
-local U                            = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+local Notch         = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
+local U             = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+local CC            = mod:io_dofile("RingHud/scripts/mods/RingHud/features/charge_constants")
+local ChargeWidgets = mod:io_dofile("RingHud/scripts/mods/RingHud/features/charge_widgets")
+
+if not CC then return {} end
 
 local ChargeFeature                = {}
 
@@ -12,34 +20,26 @@ local CHARGE_MAX_STACK_SOUND_EVENT = "wwise/events/player/play_device_auspex_sca
 
 local SETTINGS                     = mod._settings
 local EPS                          = mod.NOTCH_EPSILON or 1e-4
-local MAX_CHARGE_SEGMENTS          = mod.MAX_CHARGE_SEGMENTS or 8
+local MAX_CHARGE_SEGMENTS          = CC.MAX_CHARGE_SEGMENTS
 
 local COL_DEFAULT                  = mod.PALETTE_RGBA1.GENERIC_WHITE
 local COL_DAMAGE                   = mod.PALETTE_RGBA1.default_damage_color_rgba
 
-local CHARGE_SEGMENT_GAP           = 0.03
-local CHARGE_ARC_MIN               = 0.01
-local CHARGE_ARC_MAX               = 0.495
+local CHARGE_SEGMENT_GAP           = CC.SEGMENT_GAP
+local CHARGE_ARC_MIN               = CC.ARC_MIN
+local CHARGE_ARC_MAX               = CC.ARC_MAX
+local SEG1_TOP, SEG1_BOTTOM        = CC.SEG1_TOP, CC.SEG1_BOTTOM
+local SEG2_TOP, SEG2_BOTTOM        = CC.SEG2_TOP, CC.SEG2_BOTTOM
 
-local function _charge_segment_bounds()
-    local half = (CHARGE_ARC_MAX - CHARGE_ARC_MIN - CHARGE_SEGMENT_GAP) / 2
-    local s1_bot = CHARGE_ARC_MIN
-    local s1_top = CHARGE_ARC_MIN + half
-    local s2_bot = s1_top + CHARGE_SEGMENT_GAP
-    local s2_top = CHARGE_ARC_MAX
-    return s1_top, s1_bot, s2_top, s2_bot, CHARGE_ARC_MIN, CHARGE_ARC_MAX, CHARGE_SEGMENT_GAP
-end
+local _seg_style_keys              = CC.seg_style_keys
+local _edge_style_keys             = CC.edge_style_keys
 
-local _seg_style_keys  = {}
-local _edge_style_keys = {}
-for i = 1, MAX_CHARGE_SEGMENTS do
-    _seg_style_keys[i] = "charge_seg_" .. i
-    _edge_style_keys[i] = "charge_seg_edge_" .. i
-end
-
-local _cached_arcs = {}
+local _cached_arcs                 = {}
 
 local function _fast_hide_all(widget, style)
+    -- Already fully hidden on an earlier frame: nothing to do (see U.latch_widget_hidden).
+    if U.widget_latched_hidden(widget) then return end
+
     local changed = false
     -- Standard bars
     if style.charge_bar_1 and style.charge_bar_1.visible then
@@ -68,6 +68,7 @@ local function _fast_hide_all(widget, style)
     end
 
     if changed then widget.dirty = true end
+    U.latch_widget_hidden(widget)
 end
 
 local function _hide_all_segmented_passes(style)
@@ -207,8 +208,7 @@ local function _update_segmented(widget, style, hud_state, outline_clr, is_hide_
     local num_seg = math.min(MAX_CHARGE_SEGMENTS, math.max(0, max))
 
     if num_seg > 0 then
-        local s1_top, s1_bot, s2_top, s2_bot, CHARGE_ARC_MIN, CHARGE_ARC_MAX, ARC_GAP = _charge_segment_bounds()
-        local arcs = U.get_segment_arcs(_cached_arcs, num_seg, CHARGE_ARC_MIN, CHARGE_ARC_MAX, ARC_GAP)
+        local arcs = U.get_segment_arcs(_cached_arcs, num_seg, CHARGE_ARC_MIN, CHARGE_ARC_MAX, CHARGE_SEGMENT_GAP)
 
         for i = 1, MAX_CHARGE_SEGMENTS do
             local seg_style = style[_seg_style_keys[i]]
@@ -251,12 +251,11 @@ end
 local function _update_thrust(widget, style, hud_state, outline_clr, visible_gate)
     local changed = _hide_standard_passes(style)
 
-    local s1_top, s1_bot, s2_top, s2_bot, CHARGE_ARC_MIN, CHARGE_ARC_MAX, ARC_GAP = _charge_segment_bounds()
     local stacks = hud_state.charge_thrust_stacks or 0
     local prog = hud_state.charge_thrust_progress or 0
     local max_stacks = hud_state.charge_thrust_max_stacks or 3
     local num_seg = math.min(MAX_CHARGE_SEGMENTS, math.max(1, max_stacks))
-    local arcs = U.get_segment_arcs(_cached_arcs, num_seg, CHARGE_ARC_MIN, CHARGE_ARC_MAX, ARC_GAP)
+    local arcs = U.get_segment_arcs(_cached_arcs, num_seg, CHARGE_ARC_MIN, CHARGE_ARC_MAX, CHARGE_SEGMENT_GAP)
     local total_fill = math.clamp(stacks + prog, 0, num_seg)
 
     for i = 1, MAX_CHARGE_SEGMENTS do
@@ -298,8 +297,6 @@ end
 -- Sub-update: Standard (2-segment)
 local function _update_standard(widget, style, hud_state, outline_clr, hotkey_override, visible_gate)
     local changed = _hide_all_segmented_passes(style)
-
-    local SEG1_TOP, SEG1_BOTTOM, SEG2_TOP, SEG2_BOTTOM = _charge_segment_bounds()
 
     local split_thresh = 0.5
     local fraction = hud_state.charge_fraction or 0
@@ -412,7 +409,7 @@ function ChargeFeature.update(widget, hud_state, hotkey_override)
     local other_segmented  = charge_system_type == "other_segmented"
     local is_other         = (charge_system_type == "block_passive"
         or charge_system_type == "action_module"
-        or charge_system_type == "ogryn_powermaul"
+        or charge_system_type == "powermaul_cooldown"
         or other_segmented)
 
     local show_other       = SETTINGS.charge_other_enabled
@@ -464,7 +461,7 @@ function ChargeFeature.update(widget, hud_state, hotkey_override)
         else
             displayable = cur > 0
         end
-    elseif charge_system_type == "ogryn_powermaul" and show_other then
+    elseif charge_system_type == "powermaul_cooldown" and show_other then
         displayable = true
         if is_hide_full_mode and charge_fraction >= 0.99 then
             displayable = false
@@ -476,11 +473,12 @@ function ChargeFeature.update(widget, hud_state, hotkey_override)
 
     local visible_gate = hotkey_override or displayable
 
-    -- [Perf] Fast Path: Early Exit if hidden
     if not visible_gate then
         _fast_hide_all(widget, widget.style)
         return
     end
+
+    U.unlatch_widget(widget)
 
     -- Determine Color
     local outline_clr = COL_DEFAULT
@@ -505,181 +503,6 @@ function ChargeFeature.update(widget, hud_state, hotkey_override)
     end
 end
 
--- ─────────────────────────────────────────────────────────────────────────────
--- Widget factory
--- ─────────────────────────────────────────────────────────────────────────────
-function ChargeFeature.add_widgets(dst, styles, metrics, colors)
-    local size = (metrics and metrics.size) or { 240, 240 }
-    local ARGB = (colors and colors.ARGB) or (mod.PALETTE_ARGB255 or {})
-    setmetatable(ARGB, { __index = function() return { 255, 255, 255, 255 } end })
-
-    local SEG1_TOP, SEG1_BOTTOM, SEG2_TOP, SEG2_BOTTOM, CHARGE_ARC_MIN, CHARGE_ARC_MAX = _charge_segment_bounds()
-
-    local passes = {}
-    local function _add_pass(def) passes[#passes + 1] = def end
-
-    -- Segment 1 (lower)
-    _add_pass({
-        pass_type = "rotated_texture",
-        value     = "content/ui/materials/effects/forcesword_bar",
-        style_id  = "charge_bar_1",
-        style     = {
-            uvs                  = { { 0, 0 }, { 1, 1 } },
-            horizontal_alignment = "center",
-            vertical_alignment   = "center",
-            offset               = { 0, 0, 1 },
-            size                 = size,
-            color                = ARGB.GENERIC_WHITE,
-            visible              = false,
-            pivot                = { 0, 0 },
-            angle                = 0,
-            material_values      = {
-                amount               = 0,
-                glow_on_off          = 0,
-                lightning_opacity    = 0,
-                arc_top_bottom       = { SEG1_TOP, SEG1_BOTTOM },
-                fill_outline_opacity = { 1.3, 1.3 },
-                outline_color        = { 1, 1, 1, 1 },
-                SizeThicknessOutline = { 0.45, 0.03, 0.02 },
-            },
-        },
-    })
-
-    _add_pass({
-        pass_type = "rotated_texture",
-        value     = "content/ui/materials/effects/forcesword_bar",
-        style_id  = "charge_bar_1_edge",
-        style     = {
-            uvs                  = { { 0, 0 }, { 1, 1 } },
-            horizontal_alignment = "center",
-            vertical_alignment   = "center",
-            offset               = { 0, 0, 2 },
-            size                 = size,
-            color                = ARGB.GENERIC_WHITE,
-            visible              = false,
-            pivot                = { 0, 0 },
-            angle                = 0,
-            material_values      = {
-                amount               = 0,
-                glow_on_off          = 0,
-                lightning_opacity    = 0,
-                arc_top_bottom       = { SEG1_TOP, SEG1_BOTTOM },
-                fill_outline_opacity = { 1.3, 1.3 },
-                outline_color        = { 1, 1, 1, 1 },
-                SizeThicknessOutline = { 0.45, 0.03, 0.02 },
-            },
-        },
-    })
-
-    -- Segment 2 (upper)
-    _add_pass({
-        pass_type = "rotated_texture",
-        value     = "content/ui/materials/effects/forcesword_bar",
-        style_id  = "charge_bar_2",
-        style     = {
-            uvs                  = { { 0, 0 }, { 1, 1 } },
-            horizontal_alignment = "center",
-            vertical_alignment   = "center",
-            offset               = { 0, 0, 2 },
-            size                 = size,
-            color                = ARGB.GENERIC_WHITE,
-            visible              = false,
-            pivot                = { 0, 0 },
-            angle                = 0,
-            material_values      = {
-                amount               = 0,
-                glow_on_off          = 0,
-                lightning_opacity    = 0,
-                arc_top_bottom       = { SEG2_TOP, SEG2_BOTTOM },
-                fill_outline_opacity = { 1.3, 1.3 },
-                outline_color        = { 1, 1, 1, 1 },
-                SizeThicknessOutline = { 0.45, 0.03, 0.02 },
-            },
-        },
-    })
-
-    _add_pass({
-        pass_type = "rotated_texture",
-        value     = "content/ui/materials/effects/forcesword_bar",
-        style_id  = "charge_bar_2_edge",
-        style     = {
-            uvs                  = { { 0, 0 }, { 1, 1 } },
-            horizontal_alignment = "center",
-            vertical_alignment   = "center",
-            offset               = { 0, 0, 3 },
-            size                 = size,
-            color                = ARGB.GENERIC_WHITE,
-            visible              = false,
-            pivot                = { 0, 0 },
-            angle                = 0,
-            material_values      = {
-                amount               = 0,
-                glow_on_off          = 0,
-                lightning_opacity    = 0,
-                arc_top_bottom       = { SEG2_TOP, SEG2_BOTTOM },
-                fill_outline_opacity = { 1.3, 1.3 },
-                outline_color        = { 1, 1, 1, 1 },
-                SizeThicknessOutline = { 0.45, 0.03, 0.02 },
-            },
-        },
-    })
-
-    -- Segmented passes (used by dual shivs AND thrust)
-    for i = 1, MAX_CHARGE_SEGMENTS do
-        _add_pass({
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = _seg_style_keys[i],
-            style     = {
-                uvs                  = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment = "center",
-                vertical_alignment   = "center",
-                offset               = { 0, 0, 2 },
-                size                 = size,
-                color                = ARGB.GENERIC_WHITE,
-                visible              = false,
-                pivot                = { 0, 0 },
-                angle                = 0,
-                material_values      = {
-                    amount               = 0,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { CHARGE_ARC_MAX, CHARGE_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = { 1, 1, 1, 1 },
-                    SizeThicknessOutline = { 0.45, 0.03, 0.02 },
-                },
-            },
-        })
-
-        _add_pass({
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = _edge_style_keys[i],
-            style     = {
-                uvs                  = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment = "center",
-                vertical_alignment   = "center",
-                offset               = { 0, 0, 3 },
-                size                 = size,
-                color                = ARGB.GENERIC_WHITE,
-                visible              = false,
-                pivot                = { 0, 0 },
-                angle                = 0,
-                material_values      = {
-                    amount               = 0,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { CHARGE_ARC_MAX, CHARGE_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = { 1, 1, 1, 1 },
-                    SizeThicknessOutline = { 0.45, 0.03, 0.02 },
-                },
-            },
-        })
-    end
-
-    dst.charge_bar = UIWidget.create_definition(passes, "charge_bar")
-end
+ChargeFeature.add_widgets = ChargeWidgets and ChargeWidgets.add_widgets
 
 return ChargeFeature

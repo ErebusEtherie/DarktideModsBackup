@@ -94,6 +94,14 @@ mod.debuff_styles = {
 	},
 }
 
+-- pristine group colours: load_debuff_colours overwrites mod.debuff_styles[group].colour from the
+-- saved channels, so the editor's reset / "is default" needs the values from before any of that
+mod.debuff_style_default_colours = {}
+
+for group, style in next, mod.debuff_styles do
+	mod.debuff_style_default_colours[group] = style.colour and table.clone(style.colour) or { 255, 255, 255, 255 }
+end
+
 mod.debuffs = {
 	-- Keyword debuffs (states)
 	bleeding = { name = "bleeding", type = "dot", group = "bleed" },
@@ -218,6 +226,11 @@ mod.debuffs = {
 		type = "utility",
 		group = "stagger_damage",
 	},
+	adamant_staggering_enemies_take_more_damage = {
+		name = "adamant_staggering_enemies_take_more_damage",
+		type = "utility",
+		group = "damage_taken",
+	},
 
 	-- Cryptic debuffs
 	cryptic_servo_skull_debuff = {
@@ -328,8 +341,43 @@ local healthbar_colour_presets = {
 	},
 }
 
+mod.ICON_BACKGROUND_SHAPES = {
+	hexagon = {
+		value = "content/ui/materials/frames/talents/talent_icon_container",
+		scale = 1,
+		y_offset = 0,
+		material_values = {
+			frame = "content/ui/textures/frames/horde/hex_frame_horde",
+			icon_mask = "content/ui/textures/frames/horde/hex_frame_horde_mask",
+			intensity = 0,
+			saturation = 0.65,
+		},
+	},
+	square = {
+		value = "content/ui/materials/icons/list_buttons/box",
+		scale = 1.5,
+		y_offset = 0,
+	},
+	diamond = {
+		value = "content/ui/materials/icons/difficulty/difficulty_indicator_full",
+		scale = 1.5,
+		y_offset = 0.2,
+	},
+	shield = {
+		value = "content/ui/materials/icons/presets/preset_04",
+		scale = 1.5,
+		y_offset = 2,
+	},
+	circle = {
+		value = "content/ui/materials/backgrounds/scanner/scanner_drill_circle_filled",
+		scale = 1,
+		y_offset = 0,
+	},
+}
+
 mod.ICON_COLOURS = {
-	horde = { 255, 150, 60, 60 },
+	melee_horde = { 255, 150, 60, 60 },
+	ranged_horde = { 255, 150, 60, 60 },
 	elite = { 255, 0, 120, 255 },
 	captain = { 255, 255, 140, 0 },
 	disabler = { 255, 255, 255, 0 },
@@ -337,7 +385,7 @@ mod.ICON_COLOURS = {
 	monster = { 255, 180, 0, 255 },
 	sniper = { 255, 255, 0, 0 },
 	far = { 255, 0, 255, 120 },
-	special = { 255, 255, 0, 255 },
+	special = { 255, 40, 230, 230 },
 	enemy = { 255, 200, 200, 200 },
 	glow = { 255, 200, 170, 80 },
 	glow_default = { 255, 200, 170, 80 },
@@ -345,7 +393,14 @@ mod.ICON_COLOURS = {
 }
 
 mod.ICON_SETTINGS = {
-	horde = {
+	melee_horde = {
+		enabled = false,
+		scale = 1,
+		icon_scale = 1,
+		glow_intensity = 0,
+		default_glow_intensity = 0,
+	},
+	ranged_horde = {
 		enabled = false,
 		scale = 1,
 		icon_scale = 1,
@@ -409,7 +464,7 @@ mod.ICON_SETTINGS = {
 		default_glow_intensity = 0,
 	},
 	shield = {
-		enabled = true,
+		enabled = false,
 		scale = 1,
 		icon_scale = 1,
 		glow_intensity = 0,
@@ -425,17 +480,18 @@ mod.ICON_SETTINGS = {
 }
 
 mod.OUTLINE_COLOURS = {
-	horde = { 255, 50, 10, 0 },
-	elite = { 255, 50, 10, 0 },
-	captain = { 255, 50, 10, 0 },
-	disabler = { 255, 50, 10, 0 },
-	witch = { 255, 50, 10, 0 },
-	monster = { 255, 50, 10, 0 },
-	sniper = { 255, 50, 10, 0 },
-	far = { 255, 50, 10, 0 },
-	special = { 255, 50, 10, 0 },
-	enemy = { 255, 50, 10, 0 },
-	shield = { 255, 50, 10, 0 },
+	melee_horde = { 255, 150/4, 60/4, 60/4 },
+	ranged_horde = { 255, 150/4, 60/4, 60/4 },
+	elite = { 255, 0, 120/4, 255/4 },
+	captain = { 255, 255/4, 140/4, 0 },
+	disabler = { 255, 255/4, 255/4, 0 },
+	witch = { 255, 255/4, 0, 180/4 },
+	monster = { 255, 180/4, 0, 255/4 },
+	sniper = { 255, 255/4, 0, 0 },
+	far = { 255, 0, 255/4, 120/4 },
+	special = { 255, 40/4, 230/4, 230/4 },
+	enemy = { 255, 200/4, 200/4, 200/4 },
+	shield = { 255, 50/4, 150/4, 255/4 },
 }
 
 mod.ICON_COLOURS_DEFAULT = table.clone(mod.ICON_COLOURS)
@@ -521,6 +577,21 @@ local override_options = {
 	},
 }
 
+local hb_text_alignment_options = {
+	{
+		text = "left",
+		value = "left",
+	},
+	{
+		text = "center",
+		value = "center",
+	},
+	{
+		text = "right",
+		value = "right",
+	},
+}
+
 mod.outline_types = {
 	{ text = "minion_outline", value = "minion_outline" },
 	{ text = "minion_outline_reversed_depth", value = "minion_outline_reversed_depth" },
@@ -541,6 +612,32 @@ mod.outline_types = {
 mod.settings_widgets = {}
 
 local fonts = mod._get_font_options()
+
+table.insert(mod.settings_widgets, {
+	setting_id = "editor_settings",
+	type = "group",
+	tab = "Visual Editor",
+	sub_widgets = {
+		{
+			setting_id = "open_editor",
+			tooltip = "open_editor_tooltip",
+			type = "button",
+			button_text = "open_editor_button",
+			button_trigger = "pressed",
+			function_name = "open_editor",
+		},
+		{
+			setting_id = "open_editor_keybind",
+			tooltip = "open_editor_keybind_tooltip",
+			type = "keybind",
+			default_value = {},
+			keybind_global = false,
+			keybind_trigger = "pressed",
+			keybind_type = "function_call",
+			function_name = "open_editor",
+		},
+	},
+})
 
 -- GENERAL SETTINGS
 table.insert(mod.settings_widgets, {
@@ -637,7 +734,7 @@ table.insert(mod.settings_widgets, {
 		{
 			setting_id = "spatial_culling",
 			type = "checkbox",
-			default_value = true,
+			default_value = false,
 			tooltip = "spatial_culling_tooltip",
 		},
 		{
@@ -825,6 +922,16 @@ table.insert(mod.settings_widgets, {
 			type = "group",
 			sub_widgets = {
 				{
+					setting_id = "outline_specials_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_specials_colour_tooltip",
+				},
+				{
 					setting_id = "outline_specials_colour_R",
 					type = "numeric",
 					default_value = 255,
@@ -906,6 +1013,16 @@ table.insert(mod.settings_widgets, {
 			type = "group",
 			sub_widgets = {
 				{
+					setting_id = "outline_stagger_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_stagger_colour_tooltip",
+				},
+				{
 					setting_id = "outline_stagger_colour_R",
 					type = "numeric",
 					default_value = 100,
@@ -964,6 +1081,16 @@ table.insert(mod.settings_widgets, {
 			tooltip = "outline_tagged_colour_tooltip",
 			sub_widgets = {
 				{
+					setting_id = "outline_tagged_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_tagged_colour_tooltip",
+				},
+				{
 					setting_id = "outline_tagged_colour_R",
 					type = "numeric",
 					default_value = 255,
@@ -996,6 +1123,16 @@ table.insert(mod.settings_widgets, {
 			setting_id = "outline_tagged_passive_colour",
 			type = "group",
 			sub_widgets = {
+				{
+					setting_id = "outline_tagged_passive_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_tagged_passive_colour_tooltip",
+				},
 				{
 					setting_id = "outline_tagged_passive_colour_R",
 					type = "numeric",
@@ -1030,6 +1167,16 @@ table.insert(mod.settings_widgets, {
 			type = "group",
 			sub_widgets = {
 				{
+					setting_id = "outline_companion_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_companion_colour_tooltip",
+				},
+				{
 					setting_id = "outline_companion_colour_R",
 					type = "numeric",
 					default_value = 255,
@@ -1063,6 +1210,16 @@ table.insert(mod.settings_widgets, {
 			type = "group",
 			sub_widgets = {
 				{
+					setting_id = "outline_veteran_tagged_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_veteran_tagged_colour_tooltip",
+				},
+				{
 					setting_id = "outline_veteran_tagged_colour_R",
 					type = "numeric",
 					default_value = 255,
@@ -1082,6 +1239,270 @@ table.insert(mod.settings_widgets, {
 					default_value = 100,
 					range = { 0, 255 },
 					tooltip = "outline_veteran_tagged_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "outline_special_target_enable",
+			type = "checkbox",
+			default_value = true,
+			tooltip = "outline_special_target_enable_tooltip",
+		},
+		{
+			setting_id = "outline_special_target_colour",
+			type = "group",
+			tooltip = "outline_special_target_colour_tooltip",
+			sub_widgets = {
+				{
+					setting_id = "outline_special_target_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_special_target_colour_tooltip",
+				},
+				{
+					setting_id = "outline_special_target_colour_R",
+					type = "numeric",
+					default_value = 255,
+					range = { 0, 255 },
+					tooltip = "outline_special_target_colour_tooltip",
+				},
+				{
+					setting_id = "outline_special_target_colour_G",
+					type = "numeric",
+					default_value = 160,
+					range = { 0, 255 },
+					tooltip = "outline_special_target_colour_tooltip",
+				},
+				{
+					setting_id = "outline_special_target_colour_B",
+					type = "numeric",
+					default_value = 0,
+					range = { 0, 255 },
+					tooltip = "outline_special_target_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "outline_psyker_marked_enable",
+			type = "checkbox",
+			default_value = true,
+			tooltip = "outline_psyker_marked_enable_tooltip",
+		},
+		{
+			setting_id = "outline_psyker_marked_colour",
+			type = "group",
+			tooltip = "outline_psyker_marked_colour_tooltip",
+			sub_widgets = {
+				{
+					setting_id = "outline_psyker_marked_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_psyker_marked_colour_tooltip",
+				},
+				{
+					setting_id = "outline_psyker_marked_colour_R",
+					type = "numeric",
+					default_value = 120,
+					range = { 0, 255 },
+					tooltip = "outline_psyker_marked_colour_tooltip",
+				},
+				{
+					setting_id = "outline_psyker_marked_colour_G",
+					type = "numeric",
+					default_value = 80,
+					range = { 0, 255 },
+					tooltip = "outline_psyker_marked_colour_tooltip",
+				},
+				{
+					setting_id = "outline_psyker_marked_colour_B",
+					type = "numeric",
+					default_value = 255,
+					range = { 0, 255 },
+					tooltip = "outline_psyker_marked_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "outline_adamant_mark_enable",
+			type = "checkbox",
+			default_value = true,
+			tooltip = "outline_adamant_mark_enable_tooltip",
+		},
+		{
+			setting_id = "outline_adamant_mark_colour",
+			type = "group",
+			tooltip = "outline_adamant_mark_colour_tooltip",
+			sub_widgets = {
+				{
+					setting_id = "outline_adamant_mark_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_adamant_mark_colour_tooltip",
+				},
+				{
+					setting_id = "outline_adamant_mark_colour_R",
+					type = "numeric",
+					default_value = 128,
+					range = { 0, 255 },
+					tooltip = "outline_adamant_mark_colour_tooltip",
+				},
+				{
+					setting_id = "outline_adamant_mark_colour_G",
+					type = "numeric",
+					default_value = 102,
+					range = { 0, 255 },
+					tooltip = "outline_adamant_mark_colour_tooltip",
+				},
+				{
+					setting_id = "outline_adamant_mark_colour_B",
+					type = "numeric",
+					default_value = 255,
+					range = { 0, 255 },
+					tooltip = "outline_adamant_mark_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "outline_hordes_tagged_enable",
+			type = "checkbox",
+			default_value = true,
+			tooltip = "outline_hordes_tagged_enable_tooltip",
+		},
+		{
+			setting_id = "outline_hordes_tagged_colour",
+			type = "group",
+			tooltip = "outline_hordes_tagged_colour_tooltip",
+			sub_widgets = {
+				{
+					setting_id = "outline_hordes_tagged_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_hordes_tagged_colour_tooltip",
+				},
+				{
+					setting_id = "outline_hordes_tagged_colour_R",
+					type = "numeric",
+					default_value = 0,
+					range = { 0, 255 },
+					tooltip = "outline_hordes_tagged_colour_tooltip",
+				},
+				{
+					setting_id = "outline_hordes_tagged_colour_G",
+					type = "numeric",
+					default_value = 186,
+					range = { 0, 255 },
+					tooltip = "outline_hordes_tagged_colour_tooltip",
+				},
+				{
+					setting_id = "outline_hordes_tagged_colour_B",
+					type = "numeric",
+					default_value = 255,
+					range = { 0, 255 },
+					tooltip = "outline_hordes_tagged_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "outline_broker_proximity_enable",
+			type = "checkbox",
+			default_value = true,
+			tooltip = "outline_broker_proximity_enable_tooltip",
+		},
+		{
+			setting_id = "outline_broker_proximity_colour",
+			type = "group",
+			tooltip = "outline_broker_proximity_colour_tooltip",
+			sub_widgets = {
+				{
+					setting_id = "outline_broker_proximity_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_broker_proximity_colour_tooltip",
+				},
+				{
+					setting_id = "outline_broker_proximity_colour_R",
+					type = "numeric",
+					default_value = 122,
+					range = { 0, 255 },
+					tooltip = "outline_broker_proximity_colour_tooltip",
+				},
+				{
+					setting_id = "outline_broker_proximity_colour_G",
+					type = "numeric",
+					default_value = 204,
+					range = { 0, 255 },
+					tooltip = "outline_broker_proximity_colour_tooltip",
+				},
+				{
+					setting_id = "outline_broker_proximity_colour_B",
+					type = "numeric",
+					default_value = 245,
+					range = { 0, 255 },
+					tooltip = "outline_broker_proximity_colour_tooltip",
+				},
+			},
+		},
+		{
+			setting_id = "outline_spillway_void_shield_enable",
+			type = "checkbox",
+			default_value = true,
+			tooltip = "outline_spillway_void_shield_enable_tooltip",
+		},
+		{
+			setting_id = "outline_spillway_void_shield_colour",
+			type = "group",
+			tooltip = "outline_spillway_void_shield_colour_tooltip",
+			sub_widgets = {
+				{
+					setting_id = "outline_spillway_void_shield_colour_A",
+					type = "numeric",
+					default_value = 255,
+					range = {
+						0,
+						255,
+					},
+					tooltip = "outline_spillway_void_shield_colour_tooltip",
+				},
+				{
+					setting_id = "outline_spillway_void_shield_colour_R",
+					type = "numeric",
+					default_value = 119,
+					range = { 0, 255 },
+					tooltip = "outline_spillway_void_shield_colour_tooltip",
+				},
+				{
+					setting_id = "outline_spillway_void_shield_colour_G",
+					type = "numeric",
+					default_value = 97,
+					range = { 0, 255 },
+					tooltip = "outline_spillway_void_shield_colour_tooltip",
+				},
+				{
+					setting_id = "outline_spillway_void_shield_colour_B",
+					type = "numeric",
+					default_value = 171,
+					range = { 0, 255 },
+					tooltip = "outline_spillway_void_shield_colour_tooltip",
 				},
 			},
 		},
@@ -1323,6 +1744,13 @@ table.insert(mod.settings_widgets, {
 			tooltip = "hb_text_show_damage_tooltip",
 		},
 		{
+			setting_id = "hb_text_alignment",
+			type = "dropdown",
+			options = hb_text_alignment_options,
+			default_value = "left",
+			tooltip = "hb_text_alignment_tooltip",
+		},
+		{
 			setting_id = "hb_text_show_max_health",
 			type = "checkbox",
 			default_value = true,
@@ -1454,6 +1882,7 @@ table.insert(mod.settings_widgets, {
 	type = "group",
 	tab = "Healthbar",
 	sub_widgets = {
+
 		{
 			setting_id = "healthbar_weakened_enable",
 			type = "checkbox",
@@ -1601,6 +2030,47 @@ table.insert(mod.settings_widgets, {
 			decimals_number = 1,
 			step_size_value = 0.1,
 			tooltip = "healthbar_type_icon_scale_tooltip",
+		},
+		{
+			setting_id = "healthbar_type_icon_background_shape",
+			type = "dropdown",
+			default_value = "hexagon",
+			options = {
+				{ text = "healthbar_icon_shape_hexagon", value = "hexagon" },
+				{ text = "healthbar_icon_shape_square", value = "square" },
+				{ text = "healthbar_icon_shape_diamond", value = "diamond" },
+				{ text = "healthbar_icon_shape_shield", value = "shield" },
+				{ text = "healthbar_icon_shape_circle", value = "circle" },
+			},
+			tooltip = "healthbar_type_icon_background_shape_tooltip",
+		},
+		{
+			setting_id = "healthbar_type_icon_background_colour_R",
+			type = "numeric",
+			default_value = 15,
+			range = { 0, 255 },
+			tooltip = "healthbar_type_icon_background_colour_tooltip",
+		},
+		{
+			setting_id = "healthbar_type_icon_background_colour_G",
+			type = "numeric",
+			default_value = 15,
+			range = { 0, 255 },
+			tooltip = "healthbar_type_icon_background_colour_tooltip",
+		},
+		{
+			setting_id = "healthbar_type_icon_background_colour_B",
+			type = "numeric",
+			default_value = 15,
+			range = { 0, 255 },
+			tooltip = "healthbar_type_icon_background_colour_tooltip",
+		},
+		{
+			setting_id = "healthbar_type_icon_background_colour_A",
+			type = "numeric",
+			default_value = 255,
+			range = { 0, 255 },
+			tooltip = "healthbar_type_icon_background_colour_tooltip",
 		},
 	},
 })
@@ -1820,6 +2290,18 @@ table.insert(mod.settings_widgets, {
 				3,
 			},
 			tooltip = "readable_damage_number_gap_tooltip",
+		},
+		{
+			setting_id = "readable_damage_number_x_offset",
+			type = "numeric",
+			default_value = 0,
+			decimals_number = 2,
+			step_size_value = 0.05,
+			range = {
+				-2,
+				2,
+			},
+			tooltip = "readable_damage_number_x_offset_tooltip",
 		},
 		{
 			setting_id = "damage_number_flashy_speed",
@@ -2299,7 +2781,8 @@ table.insert(mod.settings_widgets, {
 -- PER-ENEMY TYPE SELECTOR LOGIC
 mod.breed_types = {
 	{ text = "SELECT AN ENEMY TYPE", value = "select" },
-	{ text = "horde", value = "horde" },
+	{ text = "melee_horde", value = "melee_horde" },
+	{ text = "ranged_horde", value = "ranged_horde" },
 	{ text = "monster", value = "monster" },
 	{ text = "captain", value = "captain" },
 	{ text = "disabler", value = "disabler" },
@@ -2348,6 +2831,16 @@ mod.group_settings_widgets = {
 				type = "group",
 				sub_widgets = {
 					{
+						setting_id = "outline_type_colour_A",
+						type = "numeric",
+						default_value = 255,
+						range = {
+							0,
+							255,
+						},
+						tooltip = "outline_type_colour_tooltip",
+					},
+					{
 						setting_id = "outline_type_colour_R",
 						type = "numeric",
 						default_value = 50,
@@ -2394,6 +2887,15 @@ mod.group_settings_widgets = {
 				options = table.clone(override_options),
 				default_value = "dont_override",
 				tooltip = "healthbar_type_enable_tooltip",
+			},
+			{
+				setting_id = "healthbar_type_custom_name",
+				type = "text",
+				default_value = "",
+				placeholder_text = "healthbar_custom_name_placeholder",
+				max_length = 48,
+				show_length_limit = true,
+				tooltip = "healthbar_type_custom_name_tooltip",
 			},
 			{
 				setting_id = "healthbar_type_always_show",
@@ -2594,6 +3096,16 @@ mod.individual_override_settings = {
 						tooltip = "outline_individual_enable_tooltip",
 					},
 					{
+						setting_id = "outline_individual_colour_A",
+						type = "numeric",
+						default_value = 255,
+						range = {
+							0,
+							255,
+						},
+						tooltip = "outline_individual_colour_tooltip",
+					},
+					{
 						setting_id = "outline_individual_colour_R",
 						type = "numeric",
 						default_value = 50,
@@ -2638,6 +3150,15 @@ mod.individual_override_settings = {
 				options = table.clone(override_options),
 				default_value = "dont_override",
 				tooltip = "healthbar_individual_force_tooltip",
+			},
+			{
+				setting_id = "healthbar_individual_custom_name",
+				type = "text",
+				default_value = "",
+				placeholder_text = "healthbar_custom_name_placeholder",
+				max_length = 48,
+				show_length_limit = true,
+				tooltip = "healthbar_individual_custom_name_tooltip",
 			},
 			{
 				setting_id = "healthbar_individual_always_show",
@@ -2833,6 +3354,62 @@ table.insert(mod.settings_widgets, {
 		},
 	},
 })
+
+mod.setting_schema = {}
+mod.setting_defaults = {}
+
+local function index_widgets(widgets)
+	for i = 1, #widgets do
+		local widget = widgets[i]
+
+		if widget.type == "group" and widget.sub_widgets then
+			index_widgets(widget.sub_widgets)
+		elseif widget.setting_id then
+			local default_value = widget.default_value
+
+			mod.setting_schema[widget.setting_id] = widget
+			mod.setting_defaults[widget.setting_id] = type(default_value) == "table" and table.clone(default_value)
+				or default_value
+		end
+	end
+end
+
+index_widgets(mod.settings_widgets)
+
+local colour_bases = {}
+
+for id in next, mod.setting_schema do
+	local base = string.match(id, "^(.+)_R$")
+
+	if base and mod.setting_schema[base .. "_G"] and mod.setting_schema[base .. "_B"] then
+		colour_bases[#colour_bases + 1] = base
+	end
+end
+
+table.sort(colour_bases)
+
+for i = 1, #colour_bases do
+	local base = colour_bases[i]
+	local id = base .. "_rgb"
+
+	if not mod.setting_schema[id] then
+		local alpha = mod.setting_schema[base .. "_A"]
+		local default_value = {
+			alpha and alpha.default_value or 255,
+			mod.setting_defaults[base .. "_R"],
+			mod.setting_defaults[base .. "_G"],
+			mod.setting_defaults[base .. "_B"],
+		}
+
+		mod.setting_schema[id] = {
+			setting_id = id,
+			type = "color",
+			has_alpha = alpha ~= nil,
+			default_value = default_value,
+		}
+		mod.setting_defaults[id] = table.clone(default_value)
+	end
+end
 
 return {
 	name = mod:localize("mod_name"),

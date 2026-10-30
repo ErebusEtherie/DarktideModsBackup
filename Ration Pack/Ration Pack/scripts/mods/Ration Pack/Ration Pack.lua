@@ -1,9 +1,8 @@
 --[[
 Title: Ration Pack
 Author: Wobin
-Date: 20/05/2026
+Date: 30/09/2026
 Repository: https://github.com/Wobin/RationPack
-Version: 7.3
 ]] --
 
 -- ============================================================================
@@ -11,7 +10,7 @@ Version: 7.3
 -- ============================================================================
 
 local mod = get_mod("Ration Pack")
-mod.version = "7.3"
+mod.version = mod.get_metadata and mod:get_metadata("version") or "unknown"
 
 -- ============================================================================
 -- IMPORTS
@@ -19,6 +18,7 @@ mod.version = "7.3"
 
 local BuffSettings = require("scripts/settings/buff/buff_settings")
 local medical_crate_config = require("scripts/settings/deployables/templates/medical_crate")
+local MEDICAL_CRATE_RADIUS = (medical_crate_config.proximity_check_params or medical_crate_config).proximity_radius
 
 -- ============================================================================
 -- LOCAL REFERENCE
@@ -42,7 +42,6 @@ local math = math
 -- Asset paths
 local DECAL_UNIT_NAME = "content/levels/training_grounds/fx/decal_aoe_indicator"
 local PACKAGE_NAME = "content/levels/training_grounds/missions/mission_tg_basic_combat_01"
-local NUMBER_PACKAGE = "packages/ui/views/inventory_background_view/inventory_background_view"
 
 -- Visual constants
 local DECAL_Z_OFFSET = 0.1
@@ -280,7 +279,7 @@ local function get_decal_unit(unit, r, g, b)
 
   local decal_unit = World.spawn_unit_ex(world, DECAL_UNIT_NAME, nil, position + Vector3(0, 0, DECAL_Z_OFFSET))
 
-  local diameter = medical_crate_config.proximity_radius * 2 + DECAL_BASE_DIAMETER_OFFSET
+  local diameter = MEDICAL_CRATE_RADIUS * 2 + DECAL_BASE_DIAMETER_OFFSET
   Unit.set_local_scale(decal_unit, 1, Vector3(diameter, diameter, 1))
 
   set_decal_colour(decal_unit, r, g, b)
@@ -421,7 +420,6 @@ mod.on_all_mods_loaded = function()
   NumericUI = get_mod("NumericUI")
   local is_mod_loading = true
     
-Managers.package:load(NUMBER_PACKAGE, "Ration Pack Numbers")
 
   if mod:get("show_medicae_radius") then
     Managers.package:load(PACKAGE_NAME, "Ration Pack")
@@ -597,7 +595,7 @@ Managers.package:load(NUMBER_PACKAGE, "Ration Pack Numbers")
     -- reserve_cache is per-unit; a shared scalar thrashed between crates.
     if self._amount_of_damage_healed ~= reserve_cache[unit] then
       local diameter = math.lerp(
-        medical_crate_config.proximity_radius * 2 + DECAL_BASE_DIAMETER_OFFSET,
+        MEDICAL_CRATE_RADIUS * 2 + DECAL_BASE_DIAMETER_OFFSET,
         DECAL_BASE_DIAMETER_OFFSET,
         self._amount_of_damage_healed / self._heal_reserve
       )

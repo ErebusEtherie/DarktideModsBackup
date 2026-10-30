@@ -1,6 +1,7 @@
 -- File: RingHud/scripts/mods/RingHud/team/team_icon.lua
 local mod = get_mod("RingHud"); if not mod then return {} end
--- TODO Repurpose this file to handle the archetype icon and status icons
+
+local _unit_alive              = (mod.utils and mod.utils.unit_alive) or Unit.alive
 
 local PlayerUnitStatus         = require("scripts/utilities/attack/player_unit_status")
 local PlayerCharacterConstants = require("scripts/settings/player_character/player_character_constants")
@@ -13,14 +14,12 @@ local Status                   = {}
 local function _health_ext(unit)
     return unit
         and ScriptUnit.has_extension(unit, "health_system")
-        and ScriptUnit.extension(unit, "health_system")
         or nil
 end
 
 local function _uds(unit)
     return unit
         and ScriptUnit.has_extension(unit, "unit_data_system")
-        and ScriptUnit.extension(unit, "unit_data_system")
         or nil
 end
 
@@ -38,7 +37,7 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 function Status.for_unit(unit)
     -- Treat missing or non-alive unit as dead (avoid relying on HEALTH_ALIVE).
-    if not (unit and Unit.alive(unit)) then
+    if not (unit and _unit_alive(unit)) then
         return "dead"
     end
 
@@ -170,7 +169,6 @@ function Status.is_human_player_unit(unit)
     return true
 end
 
--- Also publish on mod.* so other files can reference with a `mod.` prefix if desired.
 mod.team_status = Status
 
 return Status

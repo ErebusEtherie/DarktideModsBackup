@@ -6,6 +6,7 @@ local NavQueries = require("scripts/utilities/nav_queries")
 local OutlineSettings = require("scripts/settings/outline/outline_settings")
 local PlayerUnitStatus = require("scripts/utilities/attack/player_unit_status")
 local SpecialRulesSettings = require("scripts/settings/ability/special_rules_settings")
+local TalentSettings = require("scripts/settings/talent/talent_settings")
 
 local special_rules = SpecialRulesSettings.special_rules
 local STATES = CompanionServoSkullSettings.STATES
@@ -60,6 +61,7 @@ mod._last_outline_t = 0
 mod._last_think_t = 0
 mod._current_target = nil
 mod._target_acquired_t = 0
+mod._cur_order_t = -1000
 mod._last_dbg_t = -100
 mod._last_dbg_msg = nil
 mod._pending_order = nil
@@ -444,26 +446,39 @@ local function _wall_blocked(from, to, target_unit)
 	return ok and blocked or false
 end
 
+-- Improved Tagging orders: the server refuses to start shooting below this reserve
+-- (validate_target_func_shooting_ability). The tag is still placed and marked as handled,
+-- so an order sent under it is simply lost. 0.3 of a charge since 1.13 (0.25 before).
+local function _order_min_reserve()
+	local cryptic = TalentSettings and TalentSettings.cryptic
+	local tagging = cryptic and cryptic.servo_skull_shooting_tagging
+	return tagging and tagging.minimum_capacitance or 0.3
+end
+
 local function _charge_gate_body(player_unit)
 	local ae = ScriptUnit.has_extension(player_unit, "ability_system")
 	if not ae then
 		return true
 	end
-	local charges = ae:remaining_ability_charges("combat_ability") or 0
-	local maxc = ae:max_ability_charges("combat_ability") or charges
-	local total = charges
-	if charges < maxc then
-		local rem = ae:remaining_ability_cooldown("combat_ability") or 0
-		local maxcd = ae:max_ability_cooldown("combat_ability") or 0
-		local progress = maxcd > 0 and math.clamp(1 - rem / maxcd, 0, 1) or 0
-		total = charges + progress
+	local maxc = ae:max_ability_charges("combat_ability") or 0
+	-- 1.13 turned ability cooldowns into a resource pool: the reserve in charges (whole
+	-- ones plus the part of the next one already recharged) is the pool divided by the
+	-- cost of one charge - exactly what the game's has_enough_ability_charge_percentage
+	-- compares against.
+	local per_charge = ae:get_ability_resource_cost_per_charge("combat_ability") or 0
+	local total
+	if per_charge > 0 then
+		total = (ae:remaining_ability_resource("combat_ability") or 0) / per_charge
+	else
+		total = ae:remaining_ability_charges("combat_ability") or 0
 	end
 	local wanted = (mod:get("gate_charges") or 1) + (mod:get("gate_percent") or 1) / 100
 	-- Without the extra-charge talents (Redline / Power Generation) the reserve
 	-- can never reach a threshold above the build's own maximum, which would
 	-- silence auto-attack for good. Clamp to the live max so the high options
 	-- just mean "keep a full bar" until the talent granting those charges is taken.
-	local threshold = math.min(wanted, maxc)
+	-- The floor keeps the lowest settings from sending orders the server discards.
+	local threshold = math.max(math.min(wanted, maxc), _order_min_reserve())
 	return total >= threshold, total, threshold, wanted, maxc
 end
 
@@ -1198,6 +1213,132 @@ local function _read_camera(player)
 	return nil
 end
 
+-- Server-side tag validation added in 1.13 (SmartTagSystem, _tagger_is_looking_at_target):
+-- a tag on an enemy - a companion order included - is rejected unless the tagger is
+-- looking at it: inside a flat 41 degree cone once it is 3 m away, and touched by a
+-- sphere swept along the aim whose radius is 5.2% of the distance (1 m at least). The
+-- rejection sends nothing back, so the order would just vanish. Every candidate goes
+-- through the same test here first; constants and sweep are the server's own.
+local LOOK_MIN_DISTANCE = 3
+local LOOK_MIN_DOT = 0.75
+local LOOK_SWEEP_FILTER = "filter_player_ping_target_selection"
+local LOOK_SWEEP_MAX_HITS = 64
+local LOOK_SWEEP_MIN_RADIUS = 1
+local LOOK_SWEEP_RADIUS_PER_METER = 0.052
+-- How far a unit's hit actors may reach from its root (a monster is several metres
+-- wide); only used to skip the sweep for units that cannot be near the aim line.
+local LOOK_UNIT_REACH = 5
+-- The game re-validates a placed order for its whole 25 s lifetime, so a target that
+-- slipped out of the aim is held that long without re-orders before being let go.
+local LOOK_HOLD_TIME = 20
+
+local function _level_physics_world()
+	local wm = Managers.world
+	if wm and wm:has_world("level_world") then
+		return World.physics_world(wm:world("level_world"))
+	end
+	return nil
+end
+
+-- The player's view as the server sees it (first_person component rotation). Built per
+-- call and used at once: it holds temporary vectors that are not valid past the frame.
+local function _look_view_body(player_unit)
+	local ude = ScriptUnit.has_extension(player_unit, "unit_data_system")
+	local fp_comp = ude and ude:read_component("first_person")
+	local fpe = ScriptUnit.has_extension(player_unit, "first_person_system")
+	local fp_unit = fpe and fpe:first_person_unit()
+	local physics_world = _level_physics_world()
+	if not fp_comp or not fp_unit or not physics_world then
+		return nil
+	end
+	local forward = Quaternion.forward(fp_comp.rotation)
+	return {
+		physics_world = physics_world,
+		root = Unit.world_position(player_unit, 1),
+		eye = Unit.world_position(fp_unit, 1),
+		forward = forward,
+		flat_forward = Vector3.flat(forward),
+	}
+end
+
+local function _look_view(player_unit)
+	local ok, view = pcall(_look_view_body, player_unit)
+	return ok and view or nil
+end
+
+local function _look_accepts_body(view, unit)
+	if Unit.get_data(unit, "smart_tag_target_type") ~= "breed" then
+		return true
+	end
+	local target_root = Unit.world_position(unit, 1)
+	local to_target = Vector3.flat(target_root - view.root)
+	local flat_distance = Vector3.length(to_target)
+	if flat_distance < LOOK_MIN_DISTANCE then
+		return true
+	end
+	local flat_forward = view.flat_forward
+	if Vector3.length(flat_forward) < 0.001 then
+		return true
+	end
+	if Vector3.dot(Vector3.normalize(flat_forward), to_target / flat_distance) < LOOK_MIN_DOT then
+		return false
+	end
+	local eye = view.eye
+	local forward = view.forward
+	local distance = Vector3.distance(eye, target_root)
+	local radius = math.max(LOOK_SWEEP_MIN_RADIUS, distance * LOOK_SWEEP_RADIUS_PER_METER)
+	local rel = target_root - eye
+	local off_line = Vector3.length(rel - forward * Vector3.dot(rel, forward))
+	if off_line > radius + LOOK_UNIT_REACH then
+		return false
+	end
+	local hits = PhysicsWorld.linear_sphere_sweep(view.physics_world, eye, eye + forward * (distance + radius), radius,
+		LOOK_SWEEP_MAX_HITS, "types", "both", "collision_filter", LOOK_SWEEP_FILTER, "report_initial_overlap", true)
+	for i = 1, hits and #hits or 0 do
+		if Actor.unit(hits[i].actor) == unit then
+			return true
+		end
+	end
+	return false
+end
+
+-- Fails open: if the check itself breaks, orders go out as they did before 1.13.
+local function _look_accepts(view, unit)
+	if not view then
+		return true
+	end
+	local ok, accepted = pcall(_look_accepts_body, view, unit)
+	return not ok or accepted
+end
+
+-- Drops, in place and keeping the order, every candidate the server would refuse.
+-- Returns the number left.
+local function _keep_look_accepted(ctx, list)
+	local view = _look_view(ctx.unit)
+	if not view then
+		return #list
+	end
+	local count = #list
+	local kept = 0
+	for i = 1, count do
+		local cand = list[i]
+		if _look_accepts(view, cand.unit) then
+			kept = kept + 1
+			list[kept] = cand
+		end
+	end
+	for i = count, kept + 1, -1 do
+		list[i] = nil
+	end
+	if kept == 0 then
+		local t = _now()
+		if t then
+			_dbg_slow(t, "candidates found, but none under your aim — since 1.13 the server rejects orders on enemies you are not looking at")
+		end
+	end
+	return kept
+end
+
 local function _pick_target_body(ctx, ignore_blocks, rescue, exclude_unit)
 	local side_sys = Managers.state.extension:system("side_system")
 	if not side_sys then
@@ -1291,6 +1432,9 @@ local function _pick_target_body(ctx, ignore_blocks, rescue, exclude_unit)
 		return nil
 	end
 	table.sort(list, _sort_candidates)
+	if _keep_look_accepted(ctx, list) == 0 then
+		return nil
+	end
 	-- The mastiff walks to whatever it is pointed at, so none of the shot-line checks
 	-- apply. It has its own gates instead, cheapest first, capped like the skull's:
 	-- a target pinned by another mastiff is a wasted order (the pounce token is
@@ -1440,6 +1584,9 @@ local function _pick_decoy_body(ctx)
 		return nil
 	end
 	table.sort(list, _sort_by_dist)
+	if _keep_look_accepted(ctx, list) == 0 then
+		return nil
+	end
 	if not env.check_blocks then
 		return list[1]
 	end
@@ -1902,7 +2049,7 @@ local function _auto_tick(t, ctx)
 		end
 	end
 	if not target_unit then
-		_dbg(t, "no valid target (nothing scored > 0, blocked by shield/wall, or outside view cone)")
+		_dbg(t, "no valid target (nothing scored > 0, blocked by shield/wall, outside view cone, or not under your aim)")
 		return
 	end
 	local is_new = target_unit ~= prev_target
@@ -1923,6 +2070,19 @@ local function _auto_tick(t, ctx)
 		and t - mod._last_order_t < 20 and _dog_engaged(ctx, target_unit) then
 		return
 	end
+	-- Fresh picks already passed the server's look check; this catches the targets kept
+	-- by the hold paths (current target, manual lock, own pin) after the player looked
+	-- away. The order already placed keeps working, so the target is held without
+	-- re-orders until that order is about to lapse, then let go for a re-pick.
+	if not _look_accepts(_look_view(ctx.unit), target_unit) then
+		if not is_new and t - mod._cur_order_t >= LOOK_HOLD_TIME then
+			mod._current_target = nil
+			_dbg(t, "%s: no re-order possible for %.0fs, it is not under your aim — releasing it for a re-pick", tostring(target_name), LOOK_HOLD_TIME)
+		else
+			_dbg_slow(t, "%s is not under your aim — no re-order (the server would reject it), the placed order keeps running", tostring(target_name))
+		end
+		return
+	end
 	if mod._pending_order then
 		mod._pending_stale = mod._pending_stale + 1
 		if mod._pending_stale >= 20 then
@@ -1932,6 +2092,7 @@ local function _auto_tick(t, ctx)
 		mod._pending_stale = 0
 	end
 	mod._current_target = target_unit
+	mod._cur_order_t = t
 	mod._pending_order = {
 		unit = target_unit,
 		name = target_name,
@@ -2342,8 +2503,10 @@ local function _note_manual_target(target_unit)
 	mod._manual_target = target_unit
 end
 
-mod:hook("HudElementSmartTagging", "_trigger_smart_tag_unit_contextual", function(func, self, target_unit, alternate)
-	if alternate == "companion_order" then
+-- The HUD passes is_double_tag = true for a companion order since 1.13 (it used to pass
+-- the "companion_order" override name); a plain ping passes nil.
+mod:hook("HudElementSmartTagging", "_trigger_smart_tag_unit_contextual", function(func, self, target_unit, is_double_tag)
+	if is_double_tag == true then
 		local verdict = _manual_verdict(target_unit)
 		if verdict ~= "allow" then
 			_notify_block(verdict)
@@ -2352,11 +2515,11 @@ mod:hook("HudElementSmartTagging", "_trigger_smart_tag_unit_contextual", functio
 		_note_manual_order()
 		_note_manual_target(target_unit)
 	end
-	return func(self, target_unit, alternate)
+	return func(self, target_unit, is_double_tag)
 end)
 
-mod:hook("HudElementSmartTagging", "_trigger_smart_tag_interaction", function(func, self, tag_id, target_unit, optional_override_tag_name)
-	if optional_override_tag_name == "companion_order" then
+mod:hook("HudElementSmartTagging", "_trigger_smart_tag_interaction", function(func, self, tag_id, target_unit, is_double_tag)
+	if is_double_tag == true then
 		local verdict = _manual_verdict(target_unit)
 		if verdict ~= "allow" then
 			_notify_block(verdict)
@@ -2365,7 +2528,7 @@ mod:hook("HudElementSmartTagging", "_trigger_smart_tag_interaction", function(fu
 		_note_manual_order()
 		_note_manual_target(target_unit)
 	end
-	return func(self, tag_id, target_unit, optional_override_tag_name)
+	return func(self, tag_id, target_unit, is_double_tag)
 end)
 
 mod:hook_safe(CLASS.PlayerUnitSmartTargetingExtension, "targeting_data", function(self)
@@ -2919,6 +3082,7 @@ mod.sskc_order = function()
 	end
 	mod._current_target = aimed
 	mod._target_acquired_t = t
+	mod._cur_order_t = t
 	mod._pending_order = {
 		unit = aimed,
 		name = _breed_name(aimed) or "target",
@@ -2996,6 +3160,7 @@ mod.on_game_state_changed = function(status, state_name)
 		mod._outlined = {}
 		mod._current_target = nil
 		mod._target_acquired_t = 0
+		mod._cur_order_t = -1000
 		mod._last_order_t = 0
 		mod._last_manual_t = -1000
 		mod._pending_order = nil

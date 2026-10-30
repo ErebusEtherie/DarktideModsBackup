@@ -1,40 +1,32 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.eye_toggle_component then
-	return mod.eye_toggle_component
+if mod.hud_studio_eye_toggle_component then
+	return mod.hud_studio_eye_toggle_component
 end
 
+local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
-local CursorState = mod:core(mod.cursor_state, "hud/editor/input/cursor_state")
-local Tooltip = mod:core(mod.tooltip_component, "hud/editor/elements/tooltip/tooltip")
-local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
-
-local MATERIAL = {
-	OPEN = "content/ui/materials/icons/item_types/eye_color",
-	CLOSED = "content/ui/materials/icons/circumstances/ventilation_purge_01",
-	COG = "content/ui/materials/icons/item_types/cryptic_lens_color",
-}
+local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
+local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/tooltip/tooltip")
+local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
 
 local TINT = {
-	NORMAL = { 205, 255, 255, 255 },
-
-	BADGE_OFF = { 255, 250, 190, 90 },
-	BADGE_ON = { 255, 130, 225, 140 },
-	RED = { 255, 220, 105, 105 },
-	ORANGE = { 255, 220, 145, 75 },
-	BLUE = { 255, 75, 230, 255 },
+	NORMAL = { 195, 255, 255, 255 },
+	RED = { 255, 255, 90, 90 },
+	ORANGE = C.COLOR.FORCE_HIDDEN,
+	BLUE = { 255, 100, 255, 255 },
 	GREEN = { 255, 150, 255, 180 },
 }
 
 local GEO = {
 	SIZE = 18, 
 	RIGHT_PAD = 8, 
-	BADGE = 4, 
 }
 
 local EyeToggle = {}
 
+EyeToggle.TINT = TINT
 EyeToggle.SIZE = GEO.SIZE
 EyeToggle.RIGHT_PAD = GEO.RIGHT_PAD
 
@@ -48,13 +40,16 @@ function EyeToggle.rect(x, row_y, w, row_h)
 	}
 end
 
-local DYNAMIC_LABEL = mod:localize("visibility_eye_dynamic_mode")
+local DYNAMIC_ID = "visibility_eye_dynamic_tooltip"
+---@type TooltipSpec
+local DYNAMIC_TOOLTIP = { id = DYNAMIC_ID }
+---@type TooltipSpec
+local FORCE_SHOWN_TOOLTIP = { id = DYNAMIC_ID, is_on = true, chip_id = "tooltip_chip_force_shown" }
+---@type TooltipSpec
+local FORCE_HIDDEN_TOOLTIP = { id = DYNAMIC_ID, is_on = false, chip_id = "tooltip_chip_force_hidden" }
 
-local function tooltip_label(dynamic, on, is_block, error_message, state, override)
-
-	if error_message then
-		return mod:localize("visibility_eye_script_error") .. error_message
-	end
+---@return string | TooltipSpec
+local function tooltip_label(dynamic, on, is_block, state, override)
 
 	if override then
 		return type(override) == "function" and override(on) or override
@@ -62,18 +57,18 @@ local function tooltip_label(dynamic, on, is_block, error_message, state, overri
 	if dynamic then
 
 		if state == "off" then
-			return mod:localize("visibility_eye_force_hidden") .. DYNAMIC_LABEL
+			return FORCE_HIDDEN_TOOLTIP
 		elseif state == "on" then
-			return mod:localize("visibility_eye_force_shown") .. DYNAMIC_LABEL
+			return FORCE_SHOWN_TOOLTIP
 		end
-		return DYNAMIC_LABEL
+		return DYNAMIC_TOOLTIP
 	end
 	if on then
-		return is_block and mod:localize("visibility_eye_tooltip_hide_block")
-			or mod:localize("visibility_eye_tooltip_hide_node")
+		return is_block and Tooltip.loc("visibility_eye_tooltip_hide_block")
+			or Tooltip.loc("visibility_eye_tooltip_hide_node")
 	end
-	return is_block and mod:localize("visibility_eye_tooltip_show_block")
-		or mod:localize("visibility_eye_tooltip_show_node")
+	return is_block and Tooltip.loc("visibility_eye_tooltip_show_block")
+		or Tooltip.loc("visibility_eye_tooltip_show_node")
 end
 
 function EyeToggle.draw(d, id, rect, z, opts)
@@ -86,30 +81,27 @@ function EyeToggle.draw(d, id, rect, z, opts)
 
 	local hovered, clicked = CursorState.test(d, id, rect.x, rect.y, rect.w, rect.h, z)
 
-	local material = on and MATERIAL.OPEN or MATERIAL.CLOSED
-	local tint = TINT.NORMAL
 	if opts.error then
-		tint = TINT.RED
+		EditorIcons.draw_eye_script_error_icon(d, rect.x, rect.y, z, rect.w, rect.h, TINT.RED)
 	elseif computed and not overridden then
-		tint = TINT.BLUE
-		material = MATERIAL.COG
-	elseif not on and overridden then
-		tint = TINT.ORANGE
-	elseif on and overridden then
-		tint = TINT.GREEN
-	end
-
-	if MaterialDeps.ready_to_draw(material) then
-		d:texture(material, rect.x, rect.y, z, rect.w, rect.h, tint)
-	end
-
-	if overridden then
-		local size = GEO.BADGE
-		d:rect(rect.x + rect.w - size, rect.y, z + 1, size, size, on and TINT.BADGE_ON or TINT.BADGE_OFF)
+		EditorIcons.draw_eye_dynamic_icon(d, rect.x, rect.y, z, rect.w, rect.h, TINT.BLUE)
+	elseif overridden and on then
+		EditorIcons.draw_eye_force_visible_icon(d, rect.x, rect.y, z, rect.w, rect.h, TINT.GREEN)
+	elseif overridden then
+		EditorIcons.draw_eye_force_hidden_icon(d, rect.x, rect.y, z, rect.w, rect.h, TINT.ORANGE)
+	elseif on then
+		EditorIcons.draw_eye_visible_icon(d, rect.x, rect.y, z, rect.w, rect.h, TINT.NORMAL)
+	else
+		EditorIcons.draw_eye_hidden_icon(d, rect.x, rect.y, z, rect.w, rect.h, TINT.NORMAL)
 	end
 
 	if hovered then
-		Tooltip.draw(d, tooltip_label(computed, on, opts.is_block, opts.error, state, opts.tooltip))
+
+		if opts.error then
+			Tooltip.draw(d, opts.error, false, true)
+		else
+			Tooltip.draw(d, tooltip_label(computed, on, opts.is_block, state, opts.tooltip))
+		end
 	end
 
 	if clicked then
@@ -123,6 +115,6 @@ function EyeToggle.draw(d, id, rect, z, opts)
 	end
 end
 
-mod.eye_toggle_component = EyeToggle
+mod.hud_studio_eye_toggle_component = EyeToggle
 
 return EyeToggle

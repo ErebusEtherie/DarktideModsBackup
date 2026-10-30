@@ -20,7 +20,7 @@ return {
 	},
 
 	talent_psyker_shield_simple = {
-		en = "Shield",
+		en = "Shield Wall",
 	},
 	talent_psyker_vent_shout_simple = {
 		en = "Shriek",

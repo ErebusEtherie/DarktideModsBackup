@@ -53,6 +53,18 @@ local localization = {
     ["zh-tw"] = "在領域鍛造清單與本地武器選擇清單中顯示所有人類職業武器。人類與歐格林武器仍不互通。",
     ru = "Показывать оружие всех человеческих классов в кузнице Realms и в локальном выборе оружия. Оружие людей и огринов остаётся раздельным."
   },
+  allow_same_type_weapons = {
+    en = "Allow Two Melee or Two Ranged Weapons",
+    ["zh-cn"] = "允许装备双近战／双远程",
+    ["zh-tw"] = "允許裝備雙近戰／雙遠程",
+    ru = "Разрешить два оружия одного типа"
+  },
+  allow_same_type_weapons_description = {
+    en = "Select melee or ranged weapons for either weapon slot in the RL equipment page. Only affects RL local loadouts.",
+    ["zh-cn"] = "在 RL 装备页面中，两个武器槽都可以选择近战或远程武器。仅影响 RL 本地配装。",
+    ["zh-tw"] = "在 RL 裝備頁面中，兩個武器欄位都可以選擇近戰或遠程武器。僅影響 RL 本地配裝。",
+    ru = "Выбирать оружие ближнего или дальнего боя для любого из двух слотов на странице RL. Только для локальных комплектов RL."
+  },
   allow_uncapped_weapon_stats = {
     en = "Remove Weapon/Attachment Stat Restrictions",
     ["zh-cn"] = "解除武器/附件属性限制",
@@ -263,6 +275,19 @@ local localization = {
 localization.workspace_equipment = { ["en"] = "Equipment", ["zh-cn"] = "装备", ["zh-tw"] = "裝備" }
 localization.workspace_cosmetics = { ["en"] = "Cosmetics", ["zh-cn"] = "外观", ["zh-tw"] = "外觀" }
 localization.workspace_forge = { ["en"] = "Forge", ["zh-cn"] = "锻造", ["zh-tw"] = "鍛造" }
+localization.workspace_shrine = { ["en"] = "Shrine", ["zh-cn"] = "神龛", ["zh-tw"] = "神龕" }
+localization.shrine_title = { ["en"] = "Pray to Hadron", ["zh-cn"] = "祈求海德昂", ["zh-tw"] = "祈求海德昂" }
+localization.shrine_description = { ["en"] = "Edit Realms-local weapons or curios. Back or selecting another item discards unsaved changes.", ["zh-cn"] = "修改 RL 本地武器或附件。返回或选择其他物品将放弃未保存的修改。", ["zh-tw"] = "修改 RL 本地武器或附件。返回或選擇其他物品將放棄未儲存的修改。" }
+localization.shrine_save_button = { ["en"] = "Save weapon", ["zh-cn"] = "保存武器", ["zh-tw"] = "儲存武器" }
+localization.shrine_save_attachment_button = { ["en"] = "Save curio", ["zh-cn"] = "保存附件", ["zh-tw"] = "儲存附件" }
+localization.shrine_save_success = { ["en"] = "Local weapon saved.", ["zh-cn"] = "本地武器已保存。", ["zh-tw"] = "本地武器已儲存。" }
+localization.shrine_save_submitted = { ["en"] = "Local weapon saved; equipped loadout submitted to Realms.", ["zh-cn"] = "本地武器已保存；已向 Realms 提交当前配装。", ["zh-tw"] = "本地武器已儲存；已向 Realms 提交目前配裝。" }
+localization.shrine_save_local_only = { ["en"] = "Local weapon saved. Current Realms rules do not allow applying loadout changes now.", ["zh-cn"] = "本地武器已保存；当前 Realms 规则不允许立即应用配装变更。", ["zh-tw"] = "本地武器已儲存；目前 Realms 規則不允許立即套用配裝變更。" }
+localization.shrine_save_error = { ["en"] = "Failed to save the local weapon.", ["zh-cn"] = "保存本地武器失败。", ["zh-tw"] = "儲存本地武器失敗。" }
+localization.shrine_attachment_save_success = { ["en"] = "Local curio saved.", ["zh-cn"] = "本地附件已保存。", ["zh-tw"] = "本地附件已儲存。" }
+localization.shrine_attachment_save_submitted = { ["en"] = "Local curio saved; equipped loadout submitted to Realms.", ["zh-cn"] = "本地附件已保存；已向 Realms 提交当前配装。", ["zh-tw"] = "本地附件已儲存；已向 Realms 提交目前配裝。" }
+localization.shrine_attachment_save_local_only = { ["en"] = "Local curio saved. Current Realms rules do not allow applying loadout changes now.", ["zh-cn"] = "本地附件已保存；当前 Realms 规则不允许立即应用配装变更。", ["zh-tw"] = "本地附件已儲存；目前 Realms 規則不允許立即套用配裝變更。" }
+localization.shrine_attachment_save_error = { ["en"] = "Failed to save the local curio.", ["zh-cn"] = "保存本地附件失败。", ["zh-tw"] = "儲存本地附件失敗。" }
 localization.workspace_close_native = { ["en"] = "Close the original inventory before opening the custom workspace.", ["zh-cn"] = "请先关闭原版装备界面，再打开自定义配装窗口。", ["zh-tw"] = "請先關閉原版裝備介面，再開啟自訂配裝視窗。" }
 localization.workspace_close = { ["en"] = "Close", ["zh-cn"] = "关闭", ["zh-tw"] = "關閉" }
 localization.workspace_command = { ["en"] = "Open the shared workspace: Equipment.", ["zh-cn"] = "打开统一配装窗口：配装。", ["zh-tw"] = "開啟統一配裝視窗：配裝。" }

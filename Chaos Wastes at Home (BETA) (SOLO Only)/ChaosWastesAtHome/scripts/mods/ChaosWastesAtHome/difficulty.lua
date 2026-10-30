@@ -1,6 +1,8 @@
 local mod = get_mod("ChaosWastesAtHome")
 
-local DangerSettings = require("scripts/settings/difficulty/danger_settings")
+local DangerSettingsModule = require("scripts/settings/difficulty/danger_settings")
+-- 1.13 wraps the former array alongside a name lookup.
+local DangerSettings = DangerSettingsModule.danger_levels or DangerSettingsModule
 local HavocSettings = require("scripts/settings/havoc_settings")
 local CircumstanceTemplates = require("scripts/settings/circumstance/circumstance_templates")
 local HavocCircumstances = require("scripts/settings/circumstance/templates/havoc_circumstance_template")

@@ -54,6 +54,13 @@ BarConfig.DEFAULT_DIRECTION = 'left_right'
 BarConfig.ORDER_MODES = { 'activation', 'preserved' }
 BarConfig.DEFAULT_ORDER_MODE = 'activation'
 
+-- ADS visibility. 'show' = always (default); 'hide' = hidden while aiming down
+-- sights (alternate_fire active: ranged weapons, also the auspex scan); 'only' =
+-- shown only while aiming. Value strings are save keys + loc suffixes
+-- (buff_ads_option_<value>).
+BarConfig.ADS_MODES = { 'show', 'hide', 'only' }
+BarConfig.DEFAULT_ADS_MODE = 'show'
+
 -- Approx top-left workspace position of the vanilla default buff bar. Its
 -- background is left/bottom anchored at {550, -50} in the 1080-tall UI workspace
 -- with height 80 -> top edge ~= 1080 - 50 - 80 = 950. Custom bars are top-left
@@ -72,6 +79,10 @@ end
 
 -- Buff opacity multiplier (0-1). 1 = fully opaque (default / vanilla look).
 BarConfig.DEFAULT_OPACITY = 1
+
+-- Out-of-combat fade (see hud/combat_fade.lua). Off by default. Ranges are the editor limits.
+BarConfig.FADE_DEFAULTS = { fade_timeout = 5, fade_in = 0.25, fade_out = 1, fade_opacity = 0 }
+BarConfig.FADE_RANGES = { fade_timeout = { 1, 30 }, fade_in = { 0, 5 }, fade_out = { 0, 5 }, fade_opacity = { 0, 1 } }
 
 local function _clamp01(v)
     if v < 0 then
@@ -119,7 +130,13 @@ function BarConfig.normalize(raw)
     local direction = BarConfig.DEFAULT_DIRECTION
     local order_mode = BarConfig.DEFAULT_ORDER_MODE
     local opacity = BarConfig.DEFAULT_OPACITY
+    local ads_mode = BarConfig.DEFAULT_ADS_MODE
     local classes = nil
+    local fade_enabled = false
+    local fade = {}
+    for key, default in pairs(BarConfig.FADE_DEFAULTS) do
+        fade[key] = default
+    end
 
     if type(raw) == 'table' then
         pos_x = tonumber(raw.pos_x) or 0
@@ -131,7 +148,17 @@ function BarConfig.normalize(raw)
             order_mode = raw.order_mode
         end
         opacity = _clamp01(tonumber(raw.opacity) or BarConfig.DEFAULT_OPACITY)
+        if _index_of(BarConfig.ADS_MODES, raw.ads_mode) then
+            ads_mode = raw.ads_mode
+        end
         classes = BarConfig.normalize_classes(raw.classes)
+        fade_enabled = raw.fade_enabled == true
+        for key, range in pairs(BarConfig.FADE_RANGES) do
+            local v = tonumber(raw[key])
+            if v then
+                fade[key] = math.min(range[2], math.max(range[1], v))
+            end
+        end
     end
 
     return {
@@ -140,7 +167,13 @@ function BarConfig.normalize(raw)
         direction = direction,
         order_mode = order_mode,
         opacity = opacity,
+        ads_mode = ads_mode,
         classes = classes,
+        fade_enabled = fade_enabled,
+        fade_timeout = fade.fade_timeout,
+        fade_in = fade.fade_in,
+        fade_out = fade.fade_out,
+        fade_opacity = fade.fade_opacity,
     }
 end
 

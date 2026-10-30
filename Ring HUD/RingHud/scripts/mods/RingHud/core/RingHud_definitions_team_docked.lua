@@ -5,6 +5,7 @@ local UIWorkspaceSettings = require("scripts/settings/ui/ui_workspace_settings")
 local UIFontSettings      = require("scripts/managers/ui/ui_font_settings")
 local C                   = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
 local U                   = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+mod:io_dofile("RingHud/scripts/mods/RingHud/systems/team_layout")
 
 local W                   = {}
 
@@ -64,7 +65,6 @@ local function make_tile_only_widget_def(node_name)
             style_id             = string.format("hp_seg_%d", i),
             horizontal_alignment = "center",
             vertical_alignment   = "center",
-            visibility_function  = function(c) return c[cid] end,
             style                = {
                 uvs                  = { { 0, 0 }, { 1, 1 } },
                 horizontal_alignment = "center",
@@ -72,6 +72,7 @@ local function make_tile_only_widget_def(node_name)
                 offset               = { C.ARC_SIZE / 45 + 2, -(C.ARC_SIZE * 11 / 180) + 1, 1 },
                 size                 = { C.ARC_SIZE, C.ARC_SIZE },
                 pivot                = { 0, 0 },
+                visible              = false, -- shown by team_health (S.update) once state is applied
                 angle                = 0,
                 color                = { 255, 255, 255, 255 },
                 material_values      = {
@@ -99,7 +100,6 @@ local function make_tile_only_widget_def(node_name)
             style_id             = string.format("cor_seg_%d", i),
             horizontal_alignment = "center",
             vertical_alignment   = "center",
-            visibility_function  = function(c) return c[cid] end,
             style                = {
                 uvs                  = { { 0, 0 }, { 1, 1 } },
                 horizontal_alignment = "center",
@@ -107,6 +107,7 @@ local function make_tile_only_widget_def(node_name)
                 offset               = { C.ARC_SIZE / 45 + 2, -(C.ARC_SIZE * 11 / 180) + 1, 2 },
                 size                 = { C.ARC_SIZE, C.ARC_SIZE },
                 pivot                = { 0, 0 },
+                visible              = false, -- shown by team_health (S.update) once state is applied
                 angle                = 0,
                 color                = { 255, 255, 255, 255 },
                 material_values      = {
@@ -359,6 +360,7 @@ local function make_tile_only_widget_def(node_name)
         end)()
     })
 
+    mod.team_layout.apply_all(style, "docked")
     return UIWidget.create_definition(passes, node_name, content, style)
 end
 
@@ -391,6 +393,7 @@ local function make_name_only_widget_def(node_name)
         end)()
     })
 
+    mod.team_layout.apply_all(style, "docked")
     return UIWidget.create_definition(passes, node_name, content, style)
 end
 

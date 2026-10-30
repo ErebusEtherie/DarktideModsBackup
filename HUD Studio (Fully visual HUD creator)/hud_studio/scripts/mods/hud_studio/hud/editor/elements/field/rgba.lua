@@ -5,66 +5,137 @@ if mod.hud_studio_rgba_component then
 	return mod.hud_studio_rgba_component
 end
 
-local C = mod:core(mod.editor_constants, "hud/editor/constants")
-local Tooltip = mod:core(mod.tooltip_component, "hud/editor/elements/tooltip/tooltip")
+local ColorSwatch = mod:core(mod.hud_studio_color_swatch_component, "hud/editor/elements/field/color_swatch")
+local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/tooltip/tooltip")
+local Field = mod:core(mod.hud_studio_field_component, "hud/editor/elements/field/field")
+local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
+local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
+local Band = mod:core(mod.hud_studio_layout_band, "hud/editor/elements/layout/band")
+local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
 
-local COLOR = C.COLOR
-local FONT = mod.dl.fonts.validated("proxima_nova_medium")
-local LABEL_SIZE = 13
+local lerp_color = mod.dl.colors.lerp_color
 local GAP = 6
+
+local CHANNEL_MAX_W = 70
+
+local CHANNEL_PREFIXES = { "A", "R", "G", "B" }
+local CHANNEL_TOOLTIPS = {
+	{ id = "color_channel_alpha_tooltip" },
+	{ id = "color_channel_red_tooltip" },
+	{ id = "color_channel_green_tooltip" },
+	{ id = "color_channel_blue_tooltip" },
+}
+
+local ALPHA_SLOT = 1
+local PLATE_FULL = {
+	{ 255, 255, 255, 255 },
+	{ 255, 255, 0, 0 },
+	{ 255, 0, 255, 0 },
+	{ 255, 0, 0, 255 },
+}
+
+local UNSET_BASE = { 255, 0, 0, 0 }
+local INPUT_OPTS = { placeholder = false }
 
 local Rgba = {}
 
 function Rgba.parts(x, y, w, h)
-	local paste_x = x + w - h
-	local text_x = x + h + GAP
+	local channels_x = x + h + GAP
+	local count = #CHANNEL_PREFIXES
+	local channels_w = math.min(x + w - channels_x, count * CHANNEL_MAX_W + (count - 1) * GAP)
+	local channels = {}
+	for i = 1, count do
+		local cell_x, cell_w = Band.col(channels_x, channels_w, count, GAP, i)
+		channels[i] = {
+			input = { x = cell_x, y = y, w = cell_w, h = h },
+		}
+	end
 	return {
 		swatch = { x = x, y = y, w = h, h = h },
-		text = { x = text_x, y = y, w = paste_x - GAP - text_x, h = h },
-		paste = { x = paste_x, y = y, w = h, h = h },
+		channels = channels,
 	}
 end
 
-function Rgba.draw(d, ctrl, parts, ctx, z)
+local function channel_ctrl(ctrl, slot)
+	return Control.numeric({
+
+		prefix = not ctrl.bare_channels and CHANNEL_PREFIXES[slot] or nil,
+
+		token = (ctrl.token or tostring(ctrl)) .. "/channel." .. slot,
+		min = 0,
+		max = 255,
+		decimals = 0,
+		rebinds = ctrl.rebinds,
+		undo_snapshot = ctrl,
+		prefix_color = {},
+		get = function()
+			local color = ctrl.get()
+			return color and color[slot]
+		end,
+		set = function(value)
+			local color = ctrl.get() or UNSET_BASE
+			local written = { color[1] or 0, color[2] or 0, color[3] or 0, color[4] or 0 }
+			written[slot] = value
+			ctrl.set(written)
+		end,
+	})
+end
+
+function Rgba.draw(d, ctrl, parts, z)
+	---@type RgbaZone | nil
+	local pressed_zone = nil
+	local pressed_channel, pressed_input = nil, nil
+
 	local sw = parts.swatch
 	local color = ctrl.get()
-	d:rect(sw.x, sw.y, z, sw.w, sw.h, color or { 255, 255, 255, 255 })
+	local swatch_hovered, swatch_pressed = Field.test(d, ctrl, ctrl, sw.x, sw.y, sw.w, sw.h, z)
+	if swatch_pressed then
+		pressed_zone = "swatch"
+	end
+	if swatch_hovered then
+		Tooltip.draw(d, ctrl.tooltip or Tooltip.loc("color_picker_open_tooltip"))
+	end
+	ColorSwatch.draw(d, sw, color, z)
 
-	local label = color and string.format("A%d R%d G%d B%d", color[1] or 0, color[2] or 0, color[3] or 0, color[4] or 0)
-		or "unset"
+	local channels = ctrl.channels
+	if not channels then
+		channels = {}
+		for slot = 1, #CHANNEL_PREFIXES do
+			channels[slot] = channel_ctrl(ctrl, slot)
+		end
 
-	local text = parts.text
-	local copy_hover = color ~= nil and ctx.copy_hover
-	d:text_left(
-		label,
-		LABEL_SIZE,
-		text.x,
-		text.y,
-		z + 1,
-		text.w,
-		text.h,
-		copy_hover and COLOR.CTRL_TEXT_HOVER or COLOR.CTRL_TEXT_MUTED,
-		FONT
-	)
-	if copy_hover then
-		Tooltip.draw(d, mod:localize("color_picker_copy_tooltip"))
+		for slot = 1, #channels do
+			channels[slot].tab_next = channels[slot % #channels + 1]
+			channels[slot].tab_prev = channels[(slot - 2) % #channels + 1]
+		end
+		ctrl.channels = channels
 	end
 
-	local paste = parts.paste
-	d:text_center(
-		"P",
-		LABEL_SIZE,
-		paste.x,
-		paste.y,
-		z + 1,
-		paste.w,
-		paste.h,
-		ctx.paste_hover and COLOR.CTRL_TEXT_HOVER or COLOR.CTRL_TEXT_MUTED,
-		FONT
-	)
-	if ctx.paste_hover then
-		Tooltip.draw(d, mod:localize("color_picker_paste_tooltip"))
+	for slot = 1, #channels do
+		local channel = channels[slot]
+		local input = parts.channels[slot].input
+
+		channel.owner = ctrl.owner
+		channel.disabled = ctrl.disabled
+
+		local strength = (color and color[slot] or 0) / 255
+		if slot ~= ALPHA_SLOT then
+			strength = strength * (color and color[ALPHA_SLOT] or 0) / 255
+		end
+
+		lerp_color(TextInput.AFFIX_BG, PLATE_FULL[slot], strength, channel.prefix_color)
+
+		local pressed, hovered, typed =
+			TextInput.draw(d, channel, input, TextEdit.is_focused(channel.token), z, INPUT_OPTS)
+		if hovered then
+			Tooltip.draw(d, CHANNEL_TOOLTIPS[slot])
+		end
+		if pressed then
+			pressed_zone, pressed_channel, pressed_input = "channel", channel, typed
+		end
 	end
+
+	return pressed_zone, pressed_channel, pressed_input
 end
 
 mod.hud_studio_rgba_component = Rgba

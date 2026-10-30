@@ -1,11 +1,25 @@
 local mod = get_mod('better_buff_management')
 
-return {
+-- The 'button' widget type only exists in DMF 26.08.19+. Older DMF rejects it, fails the whole
+-- options init and new_mod returns nil, so the mod doesn't load at all. Feature-detect the same
+-- release via dmf.mod_settings_reset_event (added together with button widgets) and drop the
+-- button on older DMF -- the keybind still opens the editor.
+local dmf = get_mod('DMF')
+local supports_button_widget = dmf ~= nil and dmf.mod_settings_reset_event ~= nil
+
+local data = {
     name = mod:localize('mod_name'),
     description = mod:localize('mod_description'),
     is_togglable = true,
     options = {
         widgets = {
+            {
+                setting_id = 'open_editor',
+                type = 'button',
+                button_text = 'open_editor_button',
+                button_trigger = 'pressed',
+                function_name = 'configure_buffs'
+            },
             {
                 setting_id = 'configure_buffs',
                 type = 'keybind',
@@ -68,29 +82,60 @@ return {
                 }
             },
             {
-                setting_id = 'configure_window_width',
-                type = 'numeric',
-                default_value = 800,
-                range = { 400, 2000 }
+                setting_id = 'combat_fade_general',
+                type = 'group',
+                sub_widgets = {
+                    {
+                        setting_id = 'combat_fade_enabled',
+                        type = 'checkbox',
+                        default_value = false
+                    },
+                    {
+                        setting_id = 'combat_fade_timeout',
+                        type = 'numeric',
+                        default_value = 5,
+                        range = { 1, 30 },
+                        decimals_number = 1,
+                        step_size_value = 0.5
+                    }
+                }
             },
             {
-                setting_id = 'configure_window_height',
-                type = 'numeric',
-                default_value = 500,
-                range = { 300, 1400 }
-            },
-            {
-                setting_id = 'configure_window_x',
-                type = 'numeric',
-                default_value = 200,
-                range = { 0, 3840 }
-            },
-            {
-                setting_id = 'configure_window_y',
-                type = 'numeric',
-                default_value = 150,
-                range = { 0, 2160 }
+                setting_id = 'combat_fade_fading',
+                type = 'group',
+                sub_widgets = {
+                    {
+                        setting_id = 'combat_fade_in_duration',
+                        type = 'numeric',
+                        default_value = 0.25,
+                        range = { 0, 3 },
+                        decimals_number = 2,
+                        step_size_value = 0.05
+                    },
+                    {
+                        setting_id = 'combat_fade_out_duration',
+                        type = 'numeric',
+                        default_value = 1,
+                        range = { 0, 5 },
+                        decimals_number = 2,
+                        step_size_value = 0.1
+                    },
+                    {
+                        setting_id = 'combat_fade_opacity',
+                        type = 'numeric',
+                        default_value = 0,
+                        range = { 0, 1 },
+                        decimals_number = 2,
+                        step_size_value = 0.05
+                    }
+                }
             }
         }
     }
 }
+
+if not supports_button_widget then
+    table.remove(data.options.widgets, 1) -- the 'open_editor' button
+end
+
+return data

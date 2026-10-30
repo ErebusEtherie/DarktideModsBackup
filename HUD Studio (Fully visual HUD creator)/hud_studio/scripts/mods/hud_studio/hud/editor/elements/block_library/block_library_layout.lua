@@ -12,36 +12,47 @@ end
 ---@class LibraryCategories : LibraryColumn
 ---@field items Rect[]
 ---@field tags Rect[]
+---@field headings Rect[]
+---@field new_workspace Rect  the "+ New" button, at the right of the workspaces' caption
 ---@field scrollbar Rect
 ---@field scroll integer
 ---@field max_scroll integer
 ---@field n_rows integer      scrollable rows (every category but "All", plus the fold-out)
 ---@field visible_rows integer  how many of them fit the band
 
----@class LibraryHeader : LibraryColumn
+---@class LibraryBannerRects : LibraryColumn
 ---@field shown boolean
 ---@field heading Rect
+---@field star Rect    the Default Workspace toggle, a square ahead of the heading (0 wide when absent)
 ---@field author Rect
----@field disclaimer Rect
+---@field buttons Rect[]  the banner's actions, on the heading row
 
 ---@class LibraryFilter : LibraryColumn
+---@field sidebar Rect  the Workspaces & Mods button, which shows the category sidebar
 ---@field search Rect
----@field tag Rect
+---@field tag Rect  on the Rows / Grid toggle's row, left-aligned
+---@field clear_tag Rect  the X after it, which clears the tag (drawn only while one is set)
+---@field rule Rect
 
 ---@class LibraryEntries : LibraryColumn
----@field header LibraryHeader
+---@field header LibraryBannerRects
 ---@field filter LibraryFilter
----@field cells Rect[]
+---@field cells Rect[]       Rows mode; empty in Grid
+---@field tiles LibraryTile[]  Grid mode; empty in Rows
+---@field mode_rows Rect       the Rows / Grid toggle, right-aligned above the list
+---@field mode_grid Rect
+---@field chips Rect           the chip row under the toggle; zero-height when there are none
 ---@field scrollbar Rect
 ---@field visible_rows integer
 ---@field n_entries integer
 ---@field max_scroll integer
 
----@class LibraryDetails : LibraryColumn
+---@class LibraryDetailsRects : LibraryColumn
 ---@field title_label Rect
 ---@field heading Rect
 ---@field desc_label Rect
 ---@field summary Rect       a band, not a line: the host wraps into it and draws what fits
+---@field preview Rect       the preview image, fitted to its aspect and centred, its bottom on the Tags caption; zero-height when there is none
 ---@field tags_label Rect
 ---@field tags Rect
 ---@field meta_label Rect
@@ -52,10 +63,14 @@ end
 ---@field binds Rect[]       one button per offered rebind target
 ---@field add Rect
 ---@field update Rect        zero-height when there is nothing to update (`with_update` false)
----@field edit Rect          the Edit / Cancel Edit button, top-left of the actions row
----@field delete Rect        the "Delete?" dropdown, right-aligned on that row (hidden while editing)
+---@field edit Rect          the Edit / Cancel Edit button, packed right on the pane's first row
+---@field delete Rect        the delete icon button, right of it (hidden while editing)
+---@field delete_menu Rect   what the delete menu hangs off: as wide as its option, ending where the button does
 ---@field edit_labels Rect[] edit form: the caption above each of name / description / tags
 ---@field edit_fields Rect[] edit form: the three inputs
+---@field edit_row_labels Rect[] edit form: the label of each one-line row under them (a mod workspace's)
+---@field edit_row_fields Rect[] edit form: and its control, beside it
+---@field edit_preview Rect  edit form: the preview's image area (field/image_area.lua), above the Tags box
 ---@field edit_save Rect     edit form: Save
 
 ---@class LibraryLayout
@@ -63,111 +78,106 @@ end
 ---@field title Rect
 ---@field categories LibraryCategories
 ---@field entries LibraryEntries
----@field details LibraryDetails
+---@field details LibraryDetailsRects
+
+---@class LibraryLayoutInput
+---@field x number
+---@field y number
+---@field w number
+---@field n_cats integer          number of category buttons
+---@field first_mod_cat integer?  index of the first mod's category, which the MODS caption sits over; nil == none listed
+---@field n_binds integer         rebind targets offered for the selected entry (0 == no bind section)
+---@field with_header boolean?    reserve the third-party banner above the list
+---@field with_chips boolean?     show the chip row under the Rows / Grid toggle (BannerModel.has_chips / previews off)
+---@field with_update boolean?    the Update row is drawn (there is something on the canvas to update)
+---@field actions LibraryActionWidths?  nil for an entry that is not the user's to edit
+---@field editing boolean?        lay the pane out as the edit form rather than the details view
+---@field n_entries integer?      rows in the filtered list (grid rows in Grid)
+---@field expanded_at integer?    the category whose tag rows are folded out under it, nil for none
+---@field n_tags integer?         how many tag rows it has
+---@field cat_scroll integer?     rows of the category column scrolled past ("All" never scrolls)
+---@field with_requires boolean?  reserve the Requires section (entries that declare nothing skip it)
+---@field header_button_widths (number|false)[]?  the banner's action buttons' measured widths, false for a square one
+---@field with_star boolean?      the banner's heading leads with the Default Workspace star
+---@field n_edit_rows integer?    the edit form's one-line rows under its three fields (a mod workspace's)
+---@field preview_w number?       the selected entry's preview image size; nil when it has none (yet)
+---@field preview_h number?
+---@field grid boolean?           the entry list is the Grid of tiles (`entries.tiles`), not Rows
+
+---@class LibraryActionWidths
+---@field edit_w number
+---@field delete_w number
+---@field menu_w number
+
+---@class LibraryLayoutFrame
+---@field title_h number
+---@field pad number
+---@field pad_x number
+---@field sb_gap number        between a list and its scrollbar
+---@field scrollbar_w number
+---@field header_row_h number  a banner row, and the buttons on it (Edit / Delete share the height)
+---@field header_button_gap number
+---@field x number
+---@field y number
+---@field content_y number     where the columns' content starts, under the filter row
+---@field body_h number
+---@field bounds_y number
+---@field bounds_h number
+---@field entries_bw number
+---@field details_x number
 
 ---@class BlockLibraryLayout
 local BlockLibraryLayout = {}
 
-local floor = math.floor
+local PANEL = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants").PANEL
+local Singleton = mod:core(mod.hud_studio_layout_singleton, "hud/editor/elements/layout/singleton")
+local SidebarLayout = mod:core(
+	mod.hud_studio_block_library_sidebar_layout,
+	"hud/editor/elements/block_library/block_library_sidebar_layout"
+)
+local EntriesLayout = mod:core(
+	mod.hud_studio_block_library_entries_layout,
+	"hud/editor/elements/block_library/block_library_entries_layout"
+)
+local DetailsLayout = mod:core(
+	mod.hud_studio_block_library_details_layout,
+	"hud/editor/elements/block_library/block_library_details_layout"
+)
+local rect, set = Singleton.rect, Singleton.set
+
 local max = math.max
 
----@return Rect
-local function rect()
-	return { x = 0, y = 0, w = 0, h = 0 }
-end
-
----@param r Rect
----@return Rect
-local function set(r, x, y, w, h)
-	r.x, r.y, r.w, r.h = x, y, w, h
-	return r
-end
-
-local ROWS = {}
-
----@param n integer  the row's place in reading order
-local function scroll_row(n, cat, tag, h, lead)
-	local r = ROWS[n]
-	if not r then
-		r = {}
-		ROWS[n] = r
-	end
-	r.cat, r.tag, r.h, r.lead = cat, tag, h, lead
-	return r
-end
-
----@param arr Rect[]
----@return Rect
-local function at(arr, i)
-	local r = arr[i]
-	if not r then
-		r = rect()
-		arr[i] = r
-	end
-	return r
-end
-
----@param arr Rect[]
-local function trim(arr, n)
-	for i = #arr, n + 1, -1 do
-		arr[i] = nil
-	end
-end
-
-local TITLE_H = 26
+local TITLE_H = PANEL.TITLE_H
 local PAD = 10
 local PAD_X = 12
 
-local CAT_W = 220
-local ENTRIES_W = 450
-local DETAILS_W = 300
+---@type LibraryLayoutFrame
+local FRAME = {
+	title_h = TITLE_H,
+	pad = PAD,
+	pad_x = PAD_X,
+	sb_gap = 6,
+	scrollbar_w = 4,
+	header_row_h = 20,
+	header_button_gap = 2,
+	x = 0,
+	y = 0,
+	content_y = 0,
+	body_h = 0,
+	bounds_y = 0,
+	bounds_h = 0,
+	entries_bw = 0,
+	details_x = 0,
+}
 
-local CAT_BTN_H = 30
-local CAT_EXTERNAL_GAP = 12
-local CAT_GAP = 6
-
-local TAG_BTN_H = 22
-local TAG_GAP = 4
-local TAG_W = CAT_W - 24
-
-local CELL_H = 34
-local CELL_GAP = 2
-local SB_GAP = 6
-local SCROLLBAR_W = 4
-local MIN_ROWS = 15
-
-local FILTER_H = 24
-local FILTER_GAP = 12 
-local FILTER_SPLIT_GAP = PAD
-local FILTER_TAG_W = 200
-
-local HEADER_ROW_H = 20
-local HEADER_LINE_H = 16
-local HEADER_LINES = 2
-
-local HEADER_H = CELL_H * 2 - 4 
-local HEADER_GAP = 6
-
-local HEADING_H = 14
-local SUMMARY_H = 96 
-local META_H = 48 
-local TAGS_H = 8 
-local REQUIRES_H = 8
-local ROW_H = 20
-
-local LABEL_GAP = 4
-local ROW_GAP = 6
-local SECTION_GAP = 40
-local BIND_SLOT_GAP = 6
-local BTN_H = 24
-local ADD_BTN_H = 40
-
+BlockLibraryLayout.GRID_COLUMNS = EntriesLayout.GRID_COLUMNS
+BlockLibraryLayout.TILE_REVEAL_H = EntriesLayout.TILE_REVEAL_H
 BlockLibraryLayout.TITLE_H = TITLE_H
 BlockLibraryLayout.PAD = PAD
 BlockLibraryLayout.PAD_X = PAD_X
-BlockLibraryLayout.CELL_H = CELL_H
+BlockLibraryLayout.CELL_H = EntriesLayout.CELL_H
 
-BlockLibraryLayout.WIDTH = CAT_W + ENTRIES_W + DETAILS_W + 6 * PAD_X
+BlockLibraryLayout.WIDTH = SidebarLayout.W + EntriesLayout.W + DetailsLayout.W + 6 * PAD_X
 
 ---@type LibraryLayout
 local L = {
@@ -178,6 +188,8 @@ local L = {
 		content = rect(),
 		items = {},
 		tags = {},
+		headings = { rect(), rect() },
+		new_workspace = rect(),
 		scrollbar = rect(),
 		scroll = 0,
 		max_scroll = 0,
@@ -192,11 +204,16 @@ local L = {
 			bounds = rect(),
 			content = rect(),
 			heading = rect(),
+			star = rect(),
 			author = rect(),
-			disclaimer = rect(),
+			buttons = {},
 		},
-		filter = { bounds = rect(), content = rect(), search = rect(), tag = rect() },
+		filter = { bounds = rect(), content = rect(), sidebar = rect(), search = rect(), tag = rect(), clear_tag = rect(), rule = rect() },
 		cells = {},
+		tiles = {},
+		mode_rows = rect(),
+		chips = rect(),
+		mode_grid = rect(),
 		scrollbar = rect(),
 		visible_rows = 0,
 		n_entries = 0,
@@ -209,6 +226,7 @@ local L = {
 		heading = rect(),
 		desc_label = rect(),
 		summary = rect(),
+		preview = rect(),
 		tags_label = rect(),
 		tags = rect(),
 		meta_label = rect(),
@@ -221,8 +239,12 @@ local L = {
 		update = rect(),
 		edit = rect(),
 		delete = rect(),
+		delete_menu = rect(),
 		edit_labels = {},
 		edit_fields = {},
+		edit_row_labels = {},
+		edit_row_fields = {},
+		edit_preview = rect(),
 		edit_save = rect(),
 	},
 }
@@ -232,284 +254,35 @@ function BlockLibraryLayout.max_scroll(n_entries, visible_rows)
 	return max(0, n_entries - visible_rows)
 end
 
----@param x number
----@param y number
----@param w number
----@param n_cats integer      number of category buttons
----@param first_external_cat integer?  index of the first third-party category, given the extra gap above it; nil == none installed
----@param n_binds integer     rebind targets offered for the selected entry (0 == no bind section)
----@param with_header boolean?  reserve the third-party banner above the list
----@param with_update boolean?  the Update row is drawn (there is something on the canvas to update)
----@param actions table?      { edit_w, delete_w } measured button widths for the Edit / Delete row,
-
----@param editing boolean?    lay the pane out as the edit form rather than the details view
----@param n_entries integer?  entries in the filtered list; decides whether the scrollbar takes room
----@param expanded_at integer?  the category whose tag rows are folded out under it, nil for none
----@param n_tags integer?     how many tag rows it has
----@param cat_scroll integer?  rows of the category column scrolled past ("All" never scrolls)
----@param with_requires boolean?  reserve the Requires section (entries that declare nothing skip it)
+---@param input LibraryLayoutInput
 ---@return LibraryLayout
-function BlockLibraryLayout.layout(
-	x,
-	y,
-	w,
-	n_cats,
-	first_external_cat,
-	n_binds,
-	with_header,
-	with_update,
-	actions,
-	editing,
-	n_entries,
-	expanded_at,
-	n_tags,
-	cat_scroll,
-	with_requires
-)
+function BlockLibraryLayout.layout(input)
+	local x, y, w = input.x, input.y, input.w
 	set(L.title, x, y, w, TITLE_H)
 
-	local content_y = y + TITLE_H + PAD
+	local content_y = y + TITLE_H + EntriesLayout.FILTER_BAND_H + PAD
 
-	local cats_bw = CAT_W + PAD_X * 2
-	local details_bw = DETAILS_W + PAD_X * 2
-	local entries_bw = max(80 + PAD_X * 2, w - cats_bw - details_bw)
-	local cats_x, entries_x, details_x = x, x + cats_bw, x + cats_bw + entries_bw
+	local entries_bw = max(80 + PAD_X * 2, w - (DetailsLayout.W + PAD_X * 2))
 
-	local above_filter_h = with_header and (HEADER_H + HEADER_GAP) or 0
-	local above_list_h = above_filter_h + FILTER_H + FILTER_GAP
+	local details_lead = content_y - (y + TITLE_H + PAD)
+	local body_h = max(DetailsLayout.height(input) - details_lead, EntriesLayout.min_h(input.grid, PAD, input.with_chips))
 
-	local bind_h = n_binds > 0 and (ROW_H + ROW_GAP + BTN_H + ROW_GAP) or 0
+	local f = FRAME
+	f.x, f.y = x, y
+	f.content_y, f.body_h = content_y, body_h
+	f.bounds_y, f.bounds_h = content_y - PAD, body_h + PAD * 2
+	f.entries_bw, f.details_x = entries_bw, x + entries_bw
+	set(L.frame, x, y, w, content_y - y + body_h + PAD)
 
-	local update_h = with_update and (ROW_GAP + BTN_H) or 0
+	SidebarLayout.layout(L.categories, input, f)
+	EntriesLayout.layout(L.entries, input, f)
+	local edit_bottom = DetailsLayout.layout(L.details, input, f)
+	if edit_bottom then
+		L.frame.h = max(content_y + body_h, edit_bottom) + PAD - y
 
-	local actions_h = actions and (BTN_H + ROW_GAP) or 0
-
-	local function section_h(h)
-		return ROW_H + LABEL_GAP + h + SECTION_GAP
+		L.categories.bounds.h = L.frame.y + L.frame.h - L.categories.bounds.y
+		L.details.bounds.h = L.frame.y + L.frame.h - L.details.bounds.y
 	end
-
-	local requires_h = with_requires and section_h(REQUIRES_H) or 0
-	local sections_h = actions_h
-		+ section_h(HEADING_H)
-		+ section_h(SUMMARY_H)
-		+ section_h(TAGS_H)
-		+ section_h(META_H)
-		+ requires_h
-
-	local footer_h = bind_h + ADD_BTN_H + update_h
-	local details_h = editing and (actions_h + 3 * (ROW_H + ROW_GAP + BTN_H + ROW_GAP) + SECTION_GAP + BTN_H)
-		or (sections_h + footer_h)
-
-	local min_list_h = MIN_ROWS * CELL_H + (MIN_ROWS - 1) * CELL_GAP
-
-	local body_h = max(details_h, FILTER_H + FILTER_GAP + min_list_h)
-	local visible_rows = max(1, floor((body_h - above_list_h + CELL_GAP) / (CELL_H + CELL_GAP)))
-	local list_h = visible_rows * CELL_H + (visible_rows - 1) * CELL_GAP
-
-	local bounds_y, bounds_h = content_y - PAD, body_h + PAD * 2
-	local categories = L.categories
-	set(categories.bounds, cats_x, bounds_y, cats_bw, bounds_h)
-	set(categories.content, cats_x + PAD_X, content_y, CAT_W, body_h)
-	set(L.frame, x, y, w, TITLE_H + PAD + body_h + PAD)
-
-	set(at(categories.items, 1), cats_x, content_y, CAT_W + 14, CAT_BTN_H)
-	local band_y = content_y + CAT_BTN_H + CAT_GAP
-	local band_h = max(0, body_h - (CAT_BTN_H + CAT_GAP))
-
-	local n_tag_rows = (expanded_at and expanded_at > 1) and (n_tags or 0) or 0
-	local n_rows = 0
-	for i = 2, n_cats do
-		n_rows = n_rows + 1
-		scroll_row(n_rows, i, nil, CAT_BTN_H, TAG_GAP + (i == first_external_cat and CAT_EXTERNAL_GAP or 0))
-		if i == expanded_at then
-			for t = 1, n_tag_rows do
-				n_rows = n_rows + 1
-				scroll_row(n_rows, nil, t, TAG_BTN_H, i == expanded_at and t == 1 and TAG_GAP or TAG_GAP)
-			end
-		end
-	end
-
-	local max_scroll, block = 0, 0
-	for k = n_rows, 1, -1 do
-		block = block + ROWS[k].h + (k < n_rows and ROWS[k + 1].lead or 0)
-		if block > band_h then
-			max_scroll = k
-			break
-		end
-	end
-	local scroll = cat_scroll or 0
-	if scroll > max_scroll then
-		scroll = max_scroll
-	elseif scroll < 0 then
-		scroll = 0
-	end
-
-	for i = 2, n_cats do
-		set(at(categories.items, i), cats_x, band_y, 0, 0)
-	end
-	for t = 1, n_tag_rows do
-		set(at(categories.tags, t), cats_x, band_y, 0, 0)
-	end
-	local row_y, shown = band_y, 0
-	for k = scroll + 1, n_rows do
-		local r = ROWS[k]
-		local lead = k > scroll + 1 and r.lead or 0
-		if row_y + lead + r.h > band_y + band_h then
-			break
-		end
-		row_y = row_y + lead
-		if r.cat then
-			set(at(categories.items, r.cat), cats_x, row_y, CAT_W, CAT_BTN_H)
-		else
-			set(at(categories.tags, r.tag), cats_x, row_y, TAG_W, TAG_BTN_H)
-		end
-		row_y = row_y + r.h
-		shown = shown + 1
-	end
-	trim(categories.items, n_cats)
-	trim(categories.tags, n_tag_rows)
-
-	set(categories.scrollbar, cats_x + CAT_W + SB_GAP, band_y, SCROLLBAR_W, band_h)
-	categories.scroll = scroll
-	categories.max_scroll = max_scroll
-	categories.n_rows = n_rows
-	categories.visible_rows = shown
-
-	local entries = L.entries
-	local list_w = entries_bw - PAD_X * 2
-	set(entries.bounds, entries_x, bounds_y, entries_bw, bounds_h)
-	set(entries.content, entries_x + PAD_X, content_y, list_w, body_h)
-	local list_x, row_y = entries.content.x, content_y
-
-	local filter = entries.filter
-	local search_w = max(40, list_w - FILTER_TAG_W - FILTER_SPLIT_GAP)
-	set(filter.bounds, list_x, row_y, list_w, FILTER_H)
-	set(filter.content, list_x, row_y, list_w, FILTER_H)
-	set(filter.search, list_x, row_y, search_w, FILTER_H)
-	set(filter.tag, list_x + search_w + FILTER_SPLIT_GAP, row_y, list_w - search_w - FILTER_SPLIT_GAP, FILTER_H)
-	row_y = row_y + FILTER_H + FILTER_GAP
-
-	local header = entries.header
-	header.shown = with_header or false
-	set(header.bounds, list_x, row_y, list_w, with_header and HEADER_H or 0)
-	set(header.content, list_x, row_y, list_w * 2, header.bounds.h)
-	set(header.heading, header.content.x, row_y, header.content.w, with_header and HEADER_ROW_H or 0)
-	set(header.author, header.content.x, row_y + header.heading.h, header.content.w, with_header and HEADER_ROW_H or 0)
-	set(
-		header.disclaimer,
-		header.content.x,
-		row_y + header.content.h - (with_header and HEADER_LINES * HEADER_LINE_H or 0) + 10,
-		header.content.w,
-		with_header and HEADER_LINES * HEADER_LINE_H or 0
-	)
-	if with_header then
-		row_y = row_y + HEADER_H + HEADER_GAP
-	end
-
-	entries.visible_rows = visible_rows
-	local scrolls = BlockLibraryLayout.max_scroll(n_entries or 0, visible_rows) > 0
-	local cell_w = list_w - (scrolls and (SB_GAP + SCROLLBAR_W) or 0)
-	for i = 1, visible_rows do
-		set(at(entries.cells, i), list_x, row_y + (i - 1) * (CELL_H + CELL_GAP), cell_w, CELL_H)
-	end
-	trim(entries.cells, visible_rows)
-	set(entries.scrollbar, list_x + list_w - SCROLLBAR_W, row_y, SCROLLBAR_W, list_h)
-
-	local details = L.details
-	set(details.bounds, details_x, bounds_y, details_bw, bounds_h)
-	set(details.content, details_x + PAD_X, content_y, DETAILS_W, details_h)
-	local dx, dw = details.content.x, DETAILS_W
-	local dy = content_y
-	local function band(r, h)
-		set(r, dx, dy, dw, h)
-		dy = dy + h
-		return r
-	end
-
-	if actions then
-		set(details.edit, dx, dy, actions.edit_w, BTN_H)
-		set(details.delete, dx + dw - actions.delete_w, dy, actions.delete_w, BTN_H)
-		dy = dy + BTN_H + ROW_GAP
-	else
-		set(details.edit, dx, dy, 0, 0)
-		set(details.delete, dx, dy, 0, 0)
-	end
-
-	if editing then
-		set(details.title_label, dx, dy, dw, 0)
-		set(details.heading, dx, dy, dw, 0)
-		set(details.desc_label, dx, dy, dw, 0)
-		set(details.summary, dx, dy, dw, 0)
-		set(details.tags_label, dx, dy, dw, 0)
-		set(details.tags, dx, dy, dw, 0)
-		set(details.meta_label, dx, dy, dw, 0)
-		set(details.meta, dx, dy, dw, 0)
-		set(details.requires_label, dx, dy, dw, 0)
-		set(details.requires, dx, dy, dw, 0)
-		set(details.bind_label, dx, dy, dw, 0)
-		set(details.add, dx, dy, dw, 0)
-		set(details.update, dx, dy, dw, 0)
-		trim(details.binds, 0)
-
-		for i = 1, 3 do
-			band(at(details.edit_labels, i), ROW_H)
-			dy = dy + ROW_GAP
-			band(at(details.edit_fields, i), BTN_H)
-			dy = dy + ROW_GAP
-		end
-		dy = dy + SECTION_GAP
-		band(details.edit_save, BTN_H)
-
-		details.content.h = dy - content_y
-		L.frame.h = TITLE_H + PAD + max(body_h, details.content.h) + PAD
-		return L
-	end
-
-	trim(details.edit_labels, 0)
-	trim(details.edit_fields, 0)
-	set(details.edit_save, dx, dy, dw, 0)
-
-	local function section(label_r, text_r, h)
-		band(label_r, ROW_H)
-		dy = dy + LABEL_GAP
-		band(text_r, h)
-		dy = dy + SECTION_GAP
-	end
-	section(details.title_label, details.heading, HEADING_H)
-	section(details.desc_label, details.summary, SUMMARY_H)
-	section(details.tags_label, details.tags, TAGS_H)
-	section(details.meta_label, details.meta, META_H)
-	if with_requires then
-		section(details.requires_label, details.requires, REQUIRES_H)
-	else
-		set(details.requires_label, dx, dy, dw, 0)
-		set(details.requires, dx, dy, dw, 0)
-	end
-
-	dy = content_y + max(body_h, dy - content_y + footer_h) - footer_h
-
-	if n_binds > 0 then
-		band(details.bind_label, ROW_H)
-		dy = dy + ROW_GAP
-		local slot_w = floor((dw - (n_binds - 1) * BIND_SLOT_GAP) / n_binds)
-		for i = 1, n_binds do
-			set(at(details.binds, i), dx + (i - 1) * (slot_w + BIND_SLOT_GAP), dy, slot_w, BTN_H)
-		end
-		dy = dy + BTN_H + ROW_GAP
-	else
-		set(details.bind_label, dx, dy, dw, 0)
-	end
-	trim(details.binds, n_binds)
-
-	band(details.add, ADD_BTN_H)
-	if with_update then
-		dy = dy + ROW_GAP
-		band(details.update, BTN_H)
-	else
-		set(details.update, dx, dy, dw, 0)
-	end
-	details.content.h = dy - content_y
-
 	return L
 end
 

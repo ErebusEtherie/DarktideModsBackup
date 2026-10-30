@@ -5,10 +5,12 @@ if mod.hud_studio_numeric_component then
 	return mod.hud_studio_numeric_component
 end
 
-local C = mod:core(mod.editor_constants, "hud/editor/constants")
-local TextField = mod:core(mod.hud_studio_text_field, "hud/editor/editors/text_field")
+local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
+local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local Caret = mod:core(mod.hud_studio_caret_component, "hud/editor/elements/field/caret")
-local Format = mod:core(mod.editor_format, "hud/editor/format")
+local Format = mod:core(mod.hud_studio_editor_format, "hud/editor/format")
+local Field = mod:core(mod.hud_studio_field_component, "hud/editor/elements/field/field")
+local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
 
 local COLOR = C.COLOR
 local STEP_W = C.PANEL.STEP_W
@@ -28,27 +30,116 @@ function Numeric.parts(x, y, w, h)
 	}
 end
 
-function Numeric.draw(d, ctrl, parts, focused, hovered, z)
+local cap_ids = setmetatable({}, { __mode = "k" })
+
+---@param ctrl FormControl
+---@param value number
+---@return string
+local function display_text(ctrl, value)
+	return Format.number(value, math.max(ctrl.decimals or 0, Format.MAX_DECIMALS))
+end
+
+---@param ctrl FormControl
+---@return string
+function Numeric.text(ctrl)
+	return display_text(ctrl, tonumber(ctrl.get()) or 0)
+end
+
+function Numeric.draw(d, ctrl, parts, focused, z)
 	local minus, plus, box = parts.minus, parts.plus, parts.value
+
+	local ids = cap_ids[ctrl]
+	if not ids then
+		ids = { minus = {}, plus = {} }
+		cap_ids[ctrl] = ids
+	end
+	local minus_hovered, minus_pressed = Field.test(d, ctrl, ids.minus, minus.x, minus.y, minus.w, minus.h, z)
+	local plus_hovered, plus_pressed = Field.test(d, ctrl, ids.plus, plus.x, plus.y, plus.w, plus.h, z)
+	local value_hovered, value_pressed = Field.test(d, ctrl, ctrl, box.x, box.y, box.w, box.h, z)
+	local hovered = minus_hovered or plus_hovered or value_hovered
+	---@type NumericZone | nil
+	local pressed_zone = (minus_pressed and "minus") or (plus_pressed and "plus") or (value_pressed and "value") or nil
 
 	local sum_w = minus.w + plus.w + box.w
 
-	d:field_outline(minus.x, minus.y, minus.x + sum_w, minus.y + minus.h, z)
+	local backing = (focused or hovered) and COLOR.CTRL_BG_HOVER or COLOR.CTRL_BG
+	z = Field.box(d, minus.x, minus.y, z, sum_w, minus.h, backing, true)
 
-	d:rect(minus.x, minus.y, z, minus.w, minus.h, COLOR.STEP_BG)
-	d:text_center("-", CONTROL_SIZE, minus.x, minus.y, z + 1, minus.w, minus.h, COLOR.STEP_TEXT, FONT)
-	d:rect(plus.x, plus.y, z, plus.w, plus.h, COLOR.STEP_BG)
-	d:text_center("+", CONTROL_SIZE, plus.x, plus.y, z + 1, plus.w, plus.h, COLOR.STEP_TEXT, FONT)
+	if not Field.controls_round() then
+		d:rect(minus.x, minus.y, z + 1, minus.w, minus.h, COLOR.STEP_BG)
+		d:rect(plus.x, plus.y, z + 1, plus.w, plus.h, COLOR.STEP_BG)
+	end
+	d:text_center("-", CONTROL_SIZE, minus.x, minus.y, z + 2, minus.w, minus.h, COLOR.STEP_TEXT, FONT)
+	d:text_center("+", CONTROL_SIZE, plus.x, plus.y, z + 2, plus.w, plus.h, COLOR.STEP_TEXT, FONT)
 
-	d:rect(box.x, box.y, z, box.w, box.h, (focused or hovered) and COLOR.CTRL_BG_HOVER or COLOR.CTRL_BG)
+	box = TextInput.affixes(d, ctrl, box, z, true)
+
 	if focused then
 
 		Caret.selection_and_caret(d, box, box.x + 4, z)
-		d:text_left(TextField.text(), CONTROL_SIZE, box.x + 4, box.y, z + 1, box.w - 8, box.h, COLOR.CTRL_TEXT, FONT)
+		d:text_left(TextEdit.text(), CONTROL_SIZE, box.x + 4, box.y, z + 1, box.w - 8, box.h, COLOR.CTRL_TEXT, FONT)
 	else
 
-		d:text_center(Format.number(ctrl.get() or 0), CONTROL_SIZE, box.x, box.y, z + 1, box.w, box.h, COLOR.CTRL_TEXT, FONT)
+		local text = display_text(ctrl, ctrl.get() or 0)
+		if ctrl.unit then
+			text = text .. ctrl.unit
+		end
+		d:text_center(text, CONTROL_SIZE, box.x, box.y, z + 1, box.w, box.h, COLOR.CTRL_TEXT, FONT)
 	end
+
+	return pressed_zone, box
+end
+
+local function round_dec(v, decimals)
+	return tonumber(string.format("%." .. (decimals or 0) .. "f", v)) or v
+end
+
+local function conform(ctrl, value)
+
+	return round_dec(math.clamp(value, ctrl.min or -math.huge, ctrl.max or math.huge), ctrl.decimals)
+end
+
+function Numeric.stepped(ctrl, direction)
+	local before = tonumber(ctrl.get()) or 0
+	return before, conform(ctrl, before + direction * (ctrl.step or 1))
+end
+
+function Numeric.focus(ctrl, edit)
+	if TextEdit.is_focused(ctrl.token) then
+		return
+	end
+	TextEdit.commit()
+	local current = tonumber(ctrl.get()) or 0
+
+	local opts = ctrl.tab_next
+		and {
+			on_tab = function(direction)
+				Numeric.focus(direction > 0 and ctrl.tab_next or ctrl.tab_prev, edit)
+				TextEdit.select_all()
+			end,
+		}
+	TextEdit.focus(ctrl.token, display_text(ctrl, current), function(text)
+		local typed = Numeric.parse(ctrl, text)
+		if typed then
+			edit(ctrl, typed)
+		end
+	end, opts)
+end
+
+function Numeric.parse(ctrl, text)
+	local typed = tonumber(text)
+	return typed and conform(ctrl, typed)
+end
+
+function Numeric.press(ui_renderer, ctrl, box, cx, cy, now, edit)
+	local was_focused = TextEdit.is_focused(ctrl.token)
+	Numeric.focus(ctrl, edit)
+	if not was_focused then
+		TextEdit.select_all()
+		TextInput.note_click(ctrl.token, cx, cy, now)
+		return false, nil
+	end
+	return TextInput.place_caret(ui_renderer, ctrl, box, cx, cy, now)
 end
 
 mod.hud_studio_numeric_component = Numeric

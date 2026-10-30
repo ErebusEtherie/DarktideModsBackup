@@ -5,24 +5,19 @@ if not mod then return {} end
 
 mod.floating_manager             = mod.floating_manager or {}
 
-mod._deferred_marker_additions   = mod._deferred_marker_additions or {}
-mod._tracked_item_units          = mod._tracked_item_units or mod:persistent_table("tracked_item_units")
-
--- Central teammate-name helper (vanilla name + slot-tinted markup)
 local Name                       = mod.team_names or mod:io_dofile("RingHud/scripts/mods/RingHud/team/team_names")
 
--- Visibility helpers (kept for other uses)
 mod.team_visibility              = mod.team_visibility or mod:io_dofile("RingHud/scripts/mods/RingHud/team/visibility")
-local V                          = mod.team_visibility
 
 local UIWidget                   = require("scripts/managers/ui/ui_widget")
 
 local RINGHUD_WORLD_MARKER_LAYER = 310
+local NAME_REFRESH_INTERVAL      = 1.0 -- seconds between teammate-name recompositions
+local DEFAULT_EASING             = math.ease_out_quad or function(x) return x end
 
 ----------------------------------------------------------------
 -- Mode helpers
 ----------------------------------------------------------------
--- "Any floating-related" modes (used for hijacking + resolution refresh)
 local function _mode_is_floating()
     local m = mod._settings and mod._settings.team_hud_mode
     return m == "team_hud_floating"
@@ -31,7 +26,6 @@ local function _mode_is_floating()
         or m == "team_hud_floating_thin"
 end
 
--- Setting gate: are floating nameplate names enabled by team_name_icon?
 local function _floating_name_setting_enabled()
     local s = mod._settings and mod._settings.team_name_icon or ""
 
@@ -39,6 +33,30 @@ local function _floating_name_setting_enabled()
         or s == "name1_icon1_status0"
         or s == "name1_icon0_status1"
         or s == "name1_icon0_status0"
+end
+
+local function _ui_now()
+    local MT = Managers.time
+    return (MT and (MT:time("ui") or MT:time("gameplay"))) or os.clock()
+end
+
+----------------------------------------------------------------
+-- HEWM marker-list helpers
+-- Darktide stores each _markers_by_type bucket as an array.
+----------------------------------------------------------------
+-- Removes every marker in one bucket (newest first) so the engine can re-add it.
+local function _remove_all_markers(marker_type, list)
+    if type(list) ~= "table" then return end
+
+    local event_manager = Managers.event
+
+    for i = #list, 1, -1 do
+        local m = list[i]
+        if m and m.unit and event_manager then
+            event_manager:trigger("remove_world_marker_by_unit", marker_type, m.unit)
+        end
+        list[i] = nil
+    end
 end
 
 ----------------------------------------------------------------
@@ -82,31 +100,17 @@ local function _should_hijack_nameplate(marker_type, unit)
     if not lp or unit == lp.player_unit then return false end
     if _player_for_unit(unit) == nil then return false end -- only hijack teammates
 
-    -- Any floating-related mode ⇒ hijack.
-    if _mode_is_floating() then
-        return true
-    end
-
-    return false
+    return _mode_is_floating()
 end
 
--- Light refresh cadence for marker name
-local function _name_refresh_interval()
-    -- Simple fixed interval; central Name helper handles tinting/markup.
-    return 1.0
-end
-
--- Compose teammate name for marker data:
--- Uses Name.default(player, "floating"), which returns slot-tinted markup.
--- The optional "floating" context lets compat (e.g. who_are_you) suppress
--- docked-only additions (account tags, TL, etc.) for nameplates.
+-- Compose teammate name for marker data: slot-tinted markup from Name.default.
+-- Never returns "" for a valid player, so consumers always get a string.
 local function _compose_name_for_marker_data(player)
     if not player then
         return ""
     end
 
-    -- Extra arguments are ignored by older Name.default implementations.
-    local text = Name.default and Name.default(player, "floating") or ""
+    local text = Name.default and Name.default(player) or ""
 
     if type(text) ~= "string" or text == "" then
         text = "?"
@@ -128,7 +132,7 @@ local function _sanitize_fade_settings_on_tpl(tpl)
             fade_to         = 1,
             distance_min    = 0,
             distance_max    = tpl.max_distance or 1000,
-            easing_function = math.ease_out_quad,
+            easing_function = DEFAULT_EASING,
         }
         return
     end
@@ -142,7 +146,7 @@ local function _sanitize_fade_settings_on_tpl(tpl)
         -- Prevent 0/0 in engine fade fraction.
         fs.distance_min = math.max(0, fs.distance_min - 0.001)
     end
-    fs.easing_function = fs.easing_function or math.ease_out_quad
+    fs.easing_function = fs.easing_function or DEFAULT_EASING
 end
 
 local function _sanitize_all_ringhud_templates(hewm)
@@ -154,7 +158,6 @@ local function _sanitize_all_ringhud_templates(hewm)
     end
 end
 
--- Ensure our RingHud floating tile template is registered in HEWM.
 local function _ensure_ringhud_template(hewm)
     if not hewm or not hewm._marker_templates then return end
     local mt = hewm._marker_templates
@@ -165,10 +168,8 @@ local function _ensure_ringhud_template(hewm)
             mt[tpl.name] = tpl
         end
     end
-    -- Also sanitize any other RingHud templates that may have been registered elsewhere (e.g. item tracker).
     _sanitize_all_ringhud_templates(hewm)
 
-    -- Ensure vanilla buckets exist (used by TL and others)
     _ensure_vanilla_nameplate_buckets(hewm)
 end
 
@@ -177,33 +178,11 @@ local function _refresh_existing_nameplates()
     local hewm = rawget(mod, "_hewm_world_markers")
     if not hewm or not hewm._markers_by_type then return end
 
-    -- Ensure buckets exist before we start removing
     _ensure_vanilla_nameplate_buckets(hewm)
 
-    for marker_type, list in pairs(hewm._markers_by_type) do
-        if (marker_type == "nameplate_party" or marker_type == "nameplate_combat")
-            and type(list) == "table" then
-            -- list can be array-like or keyed; clear robustly
-            if #list > 0 then
-                for i = #list, 1, -1 do
-                    local m = list[i]
-                    if m and m.unit then
-                        Managers.event:trigger("remove_world_marker_by_unit", marker_type, m.unit)
-                    end
-                    list[i] = nil
-                end
-            else
-                for _, m in pairs(list) do
-                    if m and m.unit then
-                        Managers.event:trigger("remove_world_marker_by_unit", marker_type, m.unit)
-                    end
-                end
-                for k in pairs(list) do
-                    list[k] = nil
-                end
-            end
-        end
-    end
+    local by_type = hewm._markers_by_type
+    _remove_all_markers("nameplate_party", by_type.nameplate_party)
+    _remove_all_markers("nameplate_combat", by_type.nameplate_combat)
 end
 
 ----------------------------------------------------------------
@@ -218,151 +197,99 @@ local function _watch_resolution_and_refresh()
 end
 
 ----------------------------------------------------------------
--- Marker name refresh (low-frequency)
--- Now runs in ANY floating-related mode
+-- Per-frame pass over our floating tiles (one loop, no closures):
+--  1) Recompose the teammate name about once per second (floating modes only).
+--     header_text is only SEEDED when empty: other mods (e.g. True Level) write to it,
+--     and RingHud's Apply system sets the rendered name_text_value itself.
+--  2) If team_name_icon disables floating names, force the rendered name blank.
+--  3) Keep the name pass visible; a blank string (not a hidden pass) is how names are hidden.
 ----------------------------------------------------------------
-local function _refresh_ringhud_marker_names(self_hewm)
-    if not _mode_is_floating() then return end
-    if not self_hewm or not self_hewm._markers_by_type then return end
+local function _update_ringhud_tiles(self_hewm)
+    local by_type = self_hewm and self_hewm._markers_by_type
+    local list    = by_type and by_type.ringhud_teammate_tile
+    if type(list) ~= "table" then return end
 
-    local list = self_hewm._markers_by_type.ringhud_teammate_tile
-    if not list or type(list) ~= "table" then return end
-
-    local now = (Managers.time and Managers.time:time("ui"))
-        or (Managers.time and Managers.time:time("gameplay"))
-        or os.clock()
-    local interval = _name_refresh_interval()
-
-    local function _each(tbl, fn)
-        if #tbl > 0 then
-            for i = 1, #tbl do
-                fn(tbl[i])
-            end
-        else
-            for _, v in pairs(tbl) do
-                fn(v)
-            end
-        end
-    end
-
-    _each(list, function(marker)
-        if not marker or not marker.data then return end
-        local data   = marker.data
-        local player = rawget(data, "player")
-        if not player then return end
-
-        local next_at = rawget(marker, "_rh_name_next_refresh_at") or 0
-        if now < next_at then
-            -- Safety: ensure header_text exists even before first refresh
-            local w  = marker.widget
-            local wc = w and w.content
-            if wc and wc.header_text == nil then
-                wc.header_text = ""
-            end
-            return
-        end
-
-        -- Compose teammate name (slot-coloured markup string)
-        local text = _compose_name_for_marker_data(player)
-
-        if text and text ~= "" then
-            -- Update RingHud seed (for our own logic)
-            data.rh_name_composed = text
-            data.header_text      = text
-
-            -- Only SEED widget.header_text if it's empty; never overwrite non-empty
-            local w               = marker.widget
-            local wc              = w and w.content
-            if wc and (wc.header_text == nil or wc.header_text == "") then
-                wc.header_text = text
-            end
-        else
-            -- Ensure a string exists; avoid nil for external consumers
-            local w  = marker.widget
-            local wc = w and w.content
-            if wc and wc.header_text == nil then
-                wc.header_text = ""
-            end
-        end
-
-        marker._rh_name_next_refresh_at = now + interval
-    end)
-end
-
--- Propagate settings to the name text field.
--- If names are disabled via setting (e.g. name0), force the text blank.
--- Otherwise, leave it alone so the RingHud state/apply logic can set the clean name.
-local function _propagate_header_to_name_text(self_hewm)
-    if not self_hewm or not self_hewm._markers_by_type then return end
-    local list = self_hewm._markers_by_type.ringhud_teammate_tile
-    if not list or type(list) ~= "table" then return end
-
+    local refresh_names = _mode_is_floating()
     local names_enabled = _floating_name_setting_enabled()
+    local now           = _ui_now()
 
-    local function each(tbl, fn)
-        if #tbl > 0 then
-            for i = 1, #tbl do
-                fn(tbl[i])
+    for i = 1, #list do
+        local marker  = list[i]
+        local widget  = marker and marker.widget
+        local content = widget and widget.content
+
+        if content then
+            local data   = marker.data
+            local player = data and rawget(data, "player")
+
+            -- Always provide a string for external consumers.
+            if content.header_text == nil then
+                content.header_text = ""
             end
-        else
-            for _, v in pairs(tbl) do
-                fn(v)
+
+            -- 1) Name refresh
+            if refresh_names and player and now >= (marker._rh_name_next_refresh_at or 0) then
+                local text            = _compose_name_for_marker_data(player)
+
+                data.rh_name_composed = text
+                data.header_text      = text
+
+                if content.header_text == "" then
+                    content.header_text = text
+                end
+
+                marker._rh_name_next_refresh_at = now + NAME_REFRESH_INTERVAL
+            end
+
+            -- 2) Names disabled by setting
+            if not names_enabled and content.name_text_value ~= "" then
+                content.name_text_value = ""
+                widget.dirty            = true
+            end
+
+            -- 3) Name pass stays visible
+            local style      = widget.style
+            local pass_style = style and (style.name_text or style.name_text_style)
+            if pass_style and pass_style.visible == false then
+                pass_style.visible = true
+                widget.dirty       = true
             end
         end
     end
-
-    each(list, function(marker)
-        local w  = marker and marker.widget
-        local wc = w and w.content
-        if not wc then return end
-
-        if not names_enabled then
-            -- Setting disables floating names: force the rendered name text to blank.
-            if wc.name_text_value ~= "" then
-                wc.name_text_value = ""
-                if w then
-                    w.dirty = true
-                end
-            end
-            return
-        end
-
-        -- Do NOT overwrite name_text_value with header_text.
-        -- header_text is used by other mods (e.g. True Level) to inject data we don't want on floating tiles.
-        -- RingHud's Apply system handles setting name_text_value correctly.
-    end)
 end
 
--- Ensure the name-text pass stays visible; we rely on the text being blank
--- (from _propagate_header_to_name_text) when the setting disables names.
-local function _apply_floating_name_visibility(self_hewm)
-    if not self_hewm or not self_hewm._markers_by_type then return end
-    local list = self_hewm._markers_by_type.ringhud_teammate_tile
-    if not list or type(list) ~= "table" then return end
+----------------------------------------------------------------
+-- Per-frame safety before vanilla HEWM:update
+--  • vanilla nameplate buckets exist (True Level compat)
+--  • every template has an easing function (engine crashes on nil)
+--  • RingHud markers whose template has gone (e.g. after a reload) are removed
+----------------------------------------------------------------
+local function _prepass_merge_safety(self_hewm)
+    _ensure_vanilla_nameplate_buckets(self_hewm)
 
-    local function each(tbl, fn)
-        if #tbl > 0 then
-            for i = 1, #tbl do
-                fn(tbl[i])
-            end
-        else
-            for _, v in pairs(tbl) do
-                fn(v)
+    local templates = self_hewm._marker_templates
+
+    if templates then
+        for _, tpl in pairs(templates) do
+            local fs = tpl and tpl.fade_settings
+            if fs and fs.easing_function == nil then
+                fs.easing_function = DEFAULT_EASING
             end
         end
     end
 
-    each(list, function(marker)
-        local widget = marker and marker.widget
-        local style  = widget and widget.style
-        if not style then return end
+    local by_type = self_hewm._markers_by_type
 
-        local pass_style = style.name_text or style.name_text_style
-        if pass_style and pass_style.visible == false then
-            pass_style.visible = true
-            widget.dirty = true
+    if by_type then
+        for marker_type, list in pairs(by_type) do
+            if type(marker_type) == "string"
+                and marker_type:sub(1, 8) == "ringhud_"
+                and not (templates and templates[marker_type])
+            then
+                _remove_all_markers(marker_type, list)
+            end
         end
-    end)
+    end
 end
 
 ----------------------------------------------------------------
@@ -439,34 +366,6 @@ function mod.floating_manager.install()
                     if not self_hewm._rh_last_ensure_t or ui_t - self_hewm._rh_last_ensure_t > 1 then
                         self_hewm._rh_last_ensure_t = ui_t
                         _ensure_ringhud_template(self_hewm)
-                        _sanitize_all_ringhud_templates(self_hewm)
-                        _ensure_vanilla_nameplate_buckets(self_hewm)
-                    end
-                end
-
-                -- Proximity watcher (ALL syringes via interaction)
-                if marker_type == "interaction" and unit and Unit.alive(unit) then
-                    local pickup_name = Unit.get_data(unit, "pickup_type")
-
-                    -- Track all four stimm types without creating a visible RingHud marker.
-                    local SYRINGE_TYPES = {
-                        syringe_corruption_pocketable    = true,
-                        syringe_ability_boost_pocketable = true,
-                        syringe_power_boost_pocketable   = true,
-                        syringe_speed_boost_pocketable   = true,
-                    }
-
-                    if SYRINGE_TYPES[pickup_name] then
-                        -- Tag for RingHud proximity tracking
-                        Unit.set_data(unit, "rh_tracking", true)
-                        mod._tracked_item_units[unit] = unit
-
-                        -- Defer adding the invisible tracker marker; ProximitySystem will process this queue.
-                        if not mod._deferred_marker_additions[unit] then
-                            mod._deferred_marker_additions[unit] = {
-                                rh_pickup_name = pickup_name
-                            }
-                        end
                     end
                 end
 
@@ -479,7 +378,7 @@ function mod.floating_manager.install()
 
                     -- Seed a composed name (slot-tinted markup) always.
                     local seeded = _compose_name_for_marker_data(data.player)
-                    if seeded and seeded ~= "" then
+                    if seeded ~= "" then
                         data.rh_name_composed = seeded
                         data.header_text      = seeded
                     else
@@ -592,68 +491,18 @@ function mod.floating_manager.install()
         mod._hewm_draw_markers_hooked = true
     end
 
-    local function prepass_merge_safety(self_hewm)
-        _ensure_vanilla_nameplate_buckets(self_hewm)
-
-        local DEFAULT_EASING = (math and math.ease_out_quad) or function(x)
-            return x
-        end
-        local tmpls = self_hewm._marker_templates
-
-        if tmpls then
-            for _, tpl in pairs(tmpls) do
-                local fs = tpl and tpl.fade_settings
-                if fs and fs.easing_function == nil then
-                    fs.easing_function = DEFAULT_EASING
-                end
-            end
-        end
-
-        local templates = self_hewm._marker_templates or {}
-        local by_type   = self_hewm._markers_by_type or {}
-
-        for marker_type, list in pairs(by_type) do
-            if type(marker_type) == "string" and marker_type:sub(1, 8) == "ringhud_" then
-                if not templates[marker_type] and type(list) == "table" and next(list) ~= nil then
-                    if #list > 0 then
-                        for i = #list, 1, -1 do
-                            local m = list[i]
-                            if m and m.unit then
-                                Managers.event:trigger(
-                                    "remove_world_marker_by_unit",
-                                    marker_type,
-                                    m.unit
-                                )
-                            end
-                            list[i] = nil
-                        end
-                    else
-                        for _, m in pairs(list) do
-                            if m and m.unit then
-                                Managers.event:trigger(
-                                    "remove_world_marker_by_unit",
-                                    marker_type,
-                                    m.unit
-                                )
-                            end
-                        end
-
-                        for k in pairs(list) do
-                            list[k] = nil
-                        end
-                    end
-                end
-            end
-        end
-    end
-
     if CLASS and CLASS.HudElementWorldMarkers and not mod._hewm_update_hooked then
         if CLASS.HudElementWorldMarkers.update then
             mod:hook(
                 CLASS.HudElementWorldMarkers,
                 "update",
                 function(func, self_hewm, dt, t, ui_renderer, render_settings, input_service, ...)
-                    prepass_merge_safety(self_hewm)
+                    local hud = self_hewm._parent
+                    if not hud or not hud.player_unit or not hud:player_unit() then
+                        return
+                    end
+
+                    _prepass_merge_safety(self_hewm)
 
                     local ret = func(
                         self_hewm,
@@ -666,34 +515,7 @@ function mod.floating_manager.install()
                     )
 
                     _watch_resolution_and_refresh()
-                    _refresh_ringhud_marker_names(self_hewm)
-                    _propagate_header_to_name_text(self_hewm)
-                    _apply_floating_name_visibility(self_hewm)
-
-                    return ret
-                end
-            )
-
-            mod._hewm_update_hooked = true
-        elseif CLASS.HudElementWorldMarkers.update_function then
-            mod:hook(
-                CLASS.HudElementWorldMarkers,
-                "update_function",
-                function(func, self_hewm, ui_renderer, dt, t, ...)
-                    prepass_merge_safety(self_hewm)
-
-                    local ret = func(
-                        self_hewm,
-                        ui_renderer,
-                        dt,
-                        t,
-                        ...
-                    )
-
-                    _watch_resolution_and_refresh()
-                    _refresh_ringhud_marker_names(self_hewm)
-                    _propagate_header_to_name_text(self_hewm)
-                    _apply_floating_name_visibility(self_hewm)
+                    _update_ringhud_tiles(self_hewm)
 
                     return ret
                 end
@@ -723,34 +545,36 @@ function mod.floating_manager.set_enabled(is_enabled)
     end
 end
 
+-- Forces every floating tile to recompose its name on the next frame.
 function mod.floating_manager.bump_names()
     local hewm = rawget(mod, "_hewm_world_markers")
     local list = hewm
         and hewm._markers_by_type
         and hewm._markers_by_type.ringhud_teammate_tile
 
-    if not list then return end
+    if type(list) ~= "table" then return end
 
-    local function each(tbl, fn)
-        if #tbl > 0 then
-            for i = 1, #tbl do
-                fn(tbl[i])
-            end
-        else
-            for _, v in pairs(tbl) do
-                fn(v)
-            end
-        end
-    end
-
-    each(list, function(marker)
+    for i = 1, #list do
+        local marker = list[i]
         if marker then
             marker._rh_name_next_refresh_at = 0
         end
-    end)
+    end
 end
 
 function mod.floating_manager.apply_settings(setting_id)
+    if ((string.sub(setting_id, 1, 5) == "team_" and string.match(setting_id, "_off_[xy]$"))
+            or (string.sub(setting_id, 1, 5) == "team_" and string.match(setting_id, "_scale$"))) then
+        if _mode_is_floating() then
+            local hewm = rawget(mod, "_hewm_world_markers")
+            local markers = hewm and hewm._markers_by_type
+            if markers then
+                _remove_all_markers("ringhud_teammate_tile", markers.ringhud_teammate_tile)
+            end
+            _refresh_existing_nameplates()
+        end
+        return
+    end
     if setting_id == "team_hud_mode" then
         _refresh_existing_nameplates()
     elseif setting_id == "team_tiles_scale" then
@@ -776,7 +600,5 @@ function mod.floating_manager.apply_settings(setting_id)
         end
     end
 end
-
-function mod.floating_manager.update(_dt) end
 
 return mod.floating_manager

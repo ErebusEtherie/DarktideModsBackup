@@ -1,7 +1,7 @@
 --[[
     Name: Realms Connect
     Author: Wobin
-    Date: 2026-09-12
+    Date: 2026-09-26
 --]]
 
 local mod = get_mod("Realms Connect")
@@ -35,6 +35,8 @@ K.REALMS_CLIENT_BOOT_BUDGET_SECONDS = K.REALMS_ADDRESS_TIMEOUT_SECONDS +
 K.JOIN_POLL_TIMEOUT = K.REALMS_CLIENT_BOOT_BUDGET_SECONDS
 K.DISCOVERY_CAP = 8
 K.DISCOVERY_REFRESH_INTERVAL = 15.0
+K.FRIEND_REFETCH_MIN_SECONDS = 300.0
+K.FRIEND_REFRESH_COOLDOWN_SECONDS = 10.0
 K.BEACON_MISSION_MAX_CHARS = 32
 K.LOBBY_GAME_MODES = {
     hub = true,
@@ -56,6 +58,8 @@ K.ACCEPT_WIRE_ALLOWANCE_SECONDS = K.VOX_MANIFOLD_PUBLISH_INTERVAL * 2.0 + 1.0
 K.LISTEN_CAP = 24
 local remembered = { CAP = 8, KEY = "rc_remembered_peers" }
 K.LISTEN_REFRESH_INTERVAL = K.DISCOVERY_REFRESH_INTERVAL
+K.HOST_WATCH_SYNC_INTERVAL = 1.0
+K.MECHANISM_READ_INTERVAL = 0.25
 K.DIAG_REPORT_FILE = "../mods/rc_diag_report.txt"
 
 local function module_dir()
@@ -335,19 +339,27 @@ local label_resolver = labels.new({
 local mission_label = label_resolver.mission_label
 local circumstance_labels = label_resolver.circumstance_labels
 
+local circumstance_cache = { extras = labels.NO_EXTRAS }
+
 local function host_circumstances()
+    local now = clock()
+    if circumstance_cache.next_at and now < circumstance_cache.next_at then
+        return circumstance_cache.main, circumstance_cache.extras
+    end
+    circumstance_cache.next_at = now + K.MECHANISM_READ_INTERVAL
+
+    local main, extras = nil, labels.NO_EXTRAS
     local manager = rawget(_G, "Managers")
     local mechanism = manager and manager.mechanism
-    if type(mechanism) ~= "table" or type(mechanism.mechanism_data) ~= "function" then
-        return nil, {}
+    if type(mechanism) == "table" and type(mechanism.mechanism_data) == "function" then
+        local ok, data = pcall(mechanism.mechanism_data, mechanism)
+        if ok then
+            main, extras = label_resolver.host_circumstances(data)
+        end
     end
 
-    local ok, data = pcall(mechanism.mechanism_data, mechanism)
-    if not ok then
-        return nil, {}
-    end
-
-    return label_resolver.host_circumstances(data)
+    circumstance_cache.main, circumstance_cache.extras = main, extras
+    return main, extras
 end
 
 local advertise_instance
@@ -420,39 +432,63 @@ local function should_force_friend_refresh()
     return listen_gate() == listen_module.GATE_OPEN
 end
 
-local function host_beacon_info()
+local BEACON_FIELDS = { "mission", "players", "max", "locked", "in_progress", "accepting", "circumstance", "extras" }
+
+local function read_beacon_fields(out)
     local connection = realms_host_connection()
     if not connection then
         return nil
     end
 
-    local info = {}
-
+    local mission
     if type(connection.mission_name) == "function" then
         local ok, name = pcall(connection.mission_name, connection)
         if ok and type(name) == "string" and name ~= "" and #name <= K.BEACON_MISSION_MAX_CHARS then
-            info.mission = name
+            mission = name
         end
     end
+    out.mission = mission
 
     local connected = connection_number(connection, "num_connections")
-    if connected then
-        info.players = connected + 1
-    end
-
-    info.max = connection_number(connection, "max_members")
+    out.players = connected and connected + 1 or nil
+    out.max = connection_number(connection, "max_members")
 
     local password = realms_setting("server_password")
-    info.locked = type(password) == "string" and password ~= ""
+    out.locked = type(password) == "string" and password ~= ""
 
-    info.in_progress = host_in_mission()
-    info.accepting = accepting_in_mission()
+    out.in_progress = host_in_mission()
+    out.accepting = accepting_in_mission()
+    out.circumstance, out.extras = host_circumstances()
 
-    local main_circumstance, extra_circumstances = host_circumstances()
-    info.circumstance = idhash.hash(main_circumstance)
-    info.modifiers = idhash.hash_all(extra_circumstances)
+    return out
+end
 
-    return info
+local function beacon_fields_equal(a, b)
+    for i = 1, #BEACON_FIELDS do
+        local key = BEACON_FIELDS[i]
+        if a[key] ~= b[key] then
+            return false
+        end
+    end
+    return true
+end
+
+local function beacon_info_from(fields)
+    return {
+        mission = fields.mission,
+        players = fields.players,
+        max = fields.max,
+        locked = fields.locked,
+        in_progress = fields.in_progress,
+        accepting = fields.accepting,
+        circumstance = idhash.hash(fields.circumstance),
+        modifiers = idhash.hash_all(fields.extras),
+    }
+end
+
+local function host_beacon_info()
+    local fields = read_beacon_fields({})
+    return fields and beacon_info_from(fields) or nil
 end
 
 local manifold
@@ -512,12 +548,14 @@ local enabled = true
 
 local host_watched = {}
 local host_watch_signature
+local host_watch_seen = {}
 local session_was_ready
 local discovery_running = true
 local scan_instance
 local listen_instance
 local beacon_signature
 local beacon_refused_signature
+local beacon_fields = { seen = {}, scratch = {} }
 local broadcast_until
 local broadcast_was_active = false
 local tick_view_patches
@@ -696,6 +734,9 @@ local function begin_join_with_ref(ref)
         presence = presence_instance,
         protocol = protocol,
         clock = clock,
+        own_public_ip = function()
+            return endpoints_instance and endpoints_instance.public_ip() or nil
+        end,
         join = realms_join,
         log = log_gated,
         candidates_provider = function()
@@ -1600,6 +1641,60 @@ mod.rc_open_lobby_pressed = function()
     trigger_event("event_add_notification_message", "alert", { text = screen_text(text) })
 end
 
+do
+    local last_refresh_at
+
+    function api.refresh_friends(on_done)
+        local now = clock()
+        if last_refresh_at and now - last_refresh_at < K.FRIEND_REFRESH_COOLDOWN_SECONDS then
+            return false, math_ceil(K.FRIEND_REFRESH_COOLDOWN_SECONDS - (now - last_refresh_at))
+        end
+        last_refresh_at = now
+
+        if discovery_instance and discovery_running then
+            discovery_instance.refresh_friends(on_done)
+            return true
+        end
+
+        local social = social_service()
+        if type(social) ~= "table" or type(social.fetch_friends) ~= "function" then
+            on_done(nil, "the social service is unavailable")
+            return true
+        end
+        local ok, promise = pcall(social.fetch_friends, social, true)
+        if not ok or type(promise) ~= "table" or type(promise.next) ~= "function" then
+            on_done(nil, ok and "fetch_friends returned no promise" or promise)
+            return true
+        end
+        promise:next(function(list)
+            on_done(type(list) == "table" and #list or 0)
+        end, function(err)
+            on_done(nil, err)
+        end)
+        return true
+    end
+end
+
+mod.rc_refresh_friends_pressed = function()
+    local function show(text)
+        echo_text(text)
+        trigger_event("event_add_notification_message", "alert", { text = screen_text(text) })
+    end
+
+    local started, wait = api.refresh_friends(function(count, err)
+        if count then
+            show((mod:localize("rc_refresh_friends_echo"):gsub("{count}", string_format("%d", count))))
+        else
+            log_gated("refresh friends: fetch failed - " .. tostring(err))
+            show(mod:localize("rc_refresh_friends_failed"))
+        end
+    end)
+
+    if not started then
+        show((mod:localize("rc_refresh_friends_cooldown"):gsub("{seconds}", string_format("%d", wait or 0))))
+    end
+end
+
 function remembered.list()
     local raw = mod:get(remembered.KEY)
     if remembered.parsed and raw == remembered.raw then
@@ -1699,6 +1794,17 @@ local function sync_host_watches()
     local raw_codes = mod:get("rc_saved_codes")
     local mode = effective_advertise_mode()
     local hosting = realms_host_connection() ~= nil
+    local known_raw = mod:get(remembered.KEY)
+    local now = clock()
+    local seen = host_watch_seen
+    if host_watch_signature and seen.next_at and now < seen.next_at
+        and seen.hosting == hosting and seen.mode == mode
+        and seen.codes == raw_codes and seen.known == known_raw then
+        return
+    end
+    seen.next_at = now + K.HOST_WATCH_SYNC_INTERVAL
+    seen.hosting, seen.mode, seen.codes, seen.known = hosting, mode, raw_codes, known_raw
+
     local confirmed = discovery_instance and discovery_instance.watched() or {}
     local known = remembered.list()
     local signature = tostring(hosting) .. "|" .. tostring(mode) .. "|" .. tostring(raw_codes) .. "|" ..
@@ -2170,7 +2276,9 @@ end
 
 local function beacon_signature_of(info)
     return tostring(info.mission) .. "|" .. tostring(info.players) ..
-        "|" .. tostring(info.max) .. "|" .. tostring(info.locked)
+        "|" .. tostring(info.max) .. "|" .. tostring(info.locked) ..
+        "|" .. tostring(info.in_progress) .. "|" .. tostring(info.accepting) ..
+        "|" .. tostring(info.circumstance) .. "|" .. table_concat(info.modifiers or {}, ",")
 end
 
 local function retract_beacon()
@@ -2199,14 +2307,20 @@ local function refresh_beacon()
         return
     end
 
-    local info = host_beacon_info()
-    if not info then
+    local fields = read_beacon_fields(beacon_fields.scratch)
+    if not fields then
         retract_beacon()
         return
     end
 
+    if beacon_signature and presence_instance.has_payload() and beacon_fields_equal(fields, beacon_fields.seen) then
+        return
+    end
+
+    local info = beacon_info_from(fields)
     local signature = beacon_signature_of(info)
     if signature == beacon_signature and presence_instance.has_payload() then
+        beacon_fields.seen, beacon_fields.scratch = fields, beacon_fields.seen
         return
     end
 
@@ -2214,6 +2328,7 @@ local function refresh_beacon()
     if ok then
         beacon_signature = signature
         beacon_refused_signature = nil
+        beacon_fields.seen, beacon_fields.scratch = fields, beacon_fields.seen
     else
         beacon_signature = nil
         if beacon_refused_signature ~= signature then
@@ -2509,6 +2624,7 @@ local function initialize()
         protocol = protocol,
         id = K.CONSUMER_ID,
         log = log_gated,
+        clock = clock,
     })
 
     endpoints_instance = endpoints.new({
@@ -2595,7 +2711,20 @@ local function initialize()
         cap = permanent_cap,
         refresh_interval = K.DISCOVERY_REFRESH_INTERVAL,
         force_gate = should_force_friend_refresh,
-        force_interval = function() return mod:get("rc_friend_refetch_seconds") end,
+        force_interval = function()
+            local seconds = mod:get("rc_friend_refetch_seconds")
+            if type(seconds) ~= "number" then
+                return nil
+            end
+            return seconds < K.FRIEND_REFETCH_MIN_SECONDS and K.FRIEND_REFETCH_MIN_SECONDS or seconds
+        end,
+        friend_count = function()
+            local friends = rawget(_G, "Friends")
+            if type(friends) ~= "table" or type(friends.num_friends) ~= "function" then
+                return nil
+            end
+            return friends.num_friends(friends.FRIEND_FLAG)
+        end,
         liveness = liveness_module.new({}),
         log = log_gated,
     })
@@ -2701,6 +2830,7 @@ local function install_view_patches()
             style_module = style_module,
             log = log_gated,
             localize = localize,
+            clock = clock,
             text_input_utils = text_input_utils,
             make_panel = function()
                 return join_panel.new({ api = api, localize = localize })
@@ -2718,6 +2848,7 @@ local function install_view_patches()
         style_module = style_module,
         log = log_gated,
         localize = localize,
+        clock = clock,
         mission_row_count = function()
             local realms = get_mod("Realms")
             local preparation = realms and realms._preparation

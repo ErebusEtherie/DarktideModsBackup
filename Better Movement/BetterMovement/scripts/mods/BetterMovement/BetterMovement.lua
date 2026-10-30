@@ -12,6 +12,8 @@ local ScriptUnit                    = ScriptUnit
 local Managers                      = Managers
 local Vector3                       = Vector3
 local vector3_normalize             = Vector3.normalize
+local Vector3_length                = Vector3.length
+local Vector3_flat                  = Vector3.flat
 local math_abs                      = math.abs
 local math_max                      = math.max
 local math_round                    = math.round
@@ -35,7 +37,8 @@ local player                        = nil
 
 -- Extensions Cache
 local player_buff_extension         = nil
-local player_weapon_extesnion       = nil
+local player_weapon_extension       = nil
+local player_ability_extension      = nil
 local player_action_input_extension = nil
 
 -- Component Cache
@@ -112,7 +115,6 @@ local no_sprinting_bug_fix          = false
 local no_sprinting_stamina          = false
 local stop_sprint_action_settings   = nil
 local run_n_gun_need_sprint         = false
-local sliding_speed                 = 0
 local crouching_override            = false
 local hold_to_walk_sprint_input     = false
 local dodge_slide_time_threshold    = math.huge
@@ -148,7 +150,6 @@ local function reset_params()
     no_sprinting_stamina         = false
     stop_sprint_action_settings  = nil
     run_n_gun_need_sprint        = false
-    sliding_speed                = 0
     crouching_override           = false
     hold_to_walk_sprint_input    = false
     dodge_slide_time_threshold   = math.huge
@@ -170,6 +171,11 @@ local function reset_params()
     attempt_sprint               = false
     attempt_sprint_dodge         = false
     attempt_crouch               = false
+    -- Action Records
+    for id, action_record in pairs(action_records) do
+        action_record.previous_action_name = "none"
+        action_record.current_action_name = "none"
+    end
 end
 
 -- Print debug messages
@@ -204,6 +210,11 @@ local function get_player_weapon_extension()
     return result and ScriptUnit.extension(result.player_unit, "weapon_system")
 end
 
+local function get_player_ability_extension()
+    local result = Managers.player:local_player_safe(1)
+    return result and ScriptUnit.extension(result.player_unit, "ability_system")
+end
+
 local function get_player_action_input_extension()
     local result = Managers.player:local_player_safe(1)
     return result and ScriptUnit.extension(result.player_unit, "action_input_system")
@@ -225,7 +236,11 @@ local function init_extensions()
     end
     result = get_player_weapon_extension()
     if result then
-        player_weapon_extesnion = result
+        player_weapon_extension = result
+    end
+    result = get_player_ability_extension()
+    if result then
+        player_ability_extension = result
     end
     result = get_player_action_input_extension()
     if result then
@@ -241,14 +256,17 @@ local function init_components(player_data_extension)
     end
 
     print_debug("Init components")
-    components.movement_state          = player_data_extension:read_component("movement_state")
-    components.hub_jog_character_state = player_data_extension:read_component("hub_jog_character_state")
-    components.sprint_character_state  = player_data_extension:read_component("sprint_character_state")
-    components.dodge_character_state   = player_data_extension:read_component("dodge_character_state")
-    components.locomotion              = player_data_extension:read_component("locomotion")
-    components.character_state         = player_data_extension:read_component("character_state")
-    components.locomotion_steering     = player_data_extension:read_component("locomotion_steering")
-    components.weapon_action           = player_data_extension:read_component("weapon_action")
+    components.movement_state            = player_data_extension:read_component("movement_state")
+    components.hub_jog_character_state   = player_data_extension:read_component("hub_jog_character_state")
+    components.sprint_character_state    = player_data_extension:read_component("sprint_character_state")
+    components.dodge_character_state     = player_data_extension:read_component("dodge_character_state")
+    components.locomotion                = player_data_extension:read_component("locomotion")
+    components.character_state           = player_data_extension:read_component("character_state")
+    components.locomotion_steering       = player_data_extension:read_component("locomotion_steering")
+    components.weapon_action             = player_data_extension:read_component("weapon_action")
+    components.combat_ability_action     = player_data_extension:read_component("combat_ability_action")
+    components.grenade_ability_action    = player_data_extension:read_component("grenade_ability_action")
+    components.pocketable_ability_action = player_data_extension:read_component("pocketable_ability_action")
 end
 
 -- Init Cache
@@ -261,7 +279,8 @@ end
 local function destroy_references()
     player                        = nil
     player_buff_extension         = nil
-    player_weapon_extesnion       = nil
+    player_weapon_extension       = nil
+    player_ability_extension      = nil
     player_action_input_extension = nil
     table_clear(components)
 end
@@ -389,7 +408,7 @@ local function can_sprinting()
         return false
     end
 
-    if not player_buff_extension or not player_weapon_extesnion or not player_action_input_extension then
+    if not player_buff_extension or not player_weapon_extension or not player_action_input_extension then
         return true
     end
 
@@ -398,7 +417,7 @@ local function can_sprinting()
         return true
     end
 
-    local action_settings = player_weapon_extesnion:action_settings_from_action_input(weapon_action_input)
+    local action_settings = player_weapon_extension:action_settings_from_action_input(weapon_action_input)
     if not action_settings or not MELEE_ACTION_KINDS[action_settings.kind] then
         return true
     end
@@ -466,6 +485,15 @@ local function can_hold_dodge_slide()
     end
 
     return false
+end
+
+local function get_sliding_speed()
+    local locomotion_component = components.locomotion
+    if not locomotion_component then
+        return 0
+    end
+
+    return Vector3_length(Vector3_flat(locomotion_component.velocity_current))
 end
 
 -- Inpute Service Hook for fake input
@@ -641,7 +669,7 @@ mod:hook(CLASS.InputService, "_get",
             -- treat holding dodge key as holding crouch key
             if current_state_name == "sliding"
                 and dodge_hold
-                and (hold_to_crouch or sliding_speed > 0.5)
+                and (hold_to_crouch or get_sliding_speed() > 0.3)
             then
                 if previous_state_name == "dodging" then
                     if mod_settings.easy_dodge_slide or mod_settings.hold_dodge_slide then
@@ -758,8 +786,6 @@ local function on_state_change()
     if current_state_name == "sliding" then
         attempt_sprint_slide = false
         attempt_dodge_slide = false
-    else
-        sliding_speed = 0
     end
 
     if current_state_name == "walking" then
@@ -785,7 +811,8 @@ end
 -- Hook CharacterStateMachine for Movement State
 mod:hook_safe(CLASS.CharacterStateMachine, "_change_state",
     function(self, unit, dt, t, next_state, params)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
+        local unit_data_extension = self._unit_data_extension
+        if unit_data_extension._player.viewport_name ~= 'player1' or unit_data_extension.is_resimulating then
             return
         end
 
@@ -795,25 +822,11 @@ mod:hook_safe(CLASS.CharacterStateMachine, "_change_state",
         print_debug("\nlocal state", current_state_name)
     end)
 
-mod:hook_safe(CLASS.CharacterStateMachine, "server_correction_occurred",
-    function(self, unit)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
-            return
-        end
-
-        local new_state_name = self:current_state_name()
-        if current_state_name ~= new_state_name then
-            previous_state_name = current_state_name
-            current_state_name = new_state_name
-            on_state_change()
-            print_debug("\nserver state", current_state_name)
-        end
-    end)
-
 -- Stop sprint if player stop it
 mod:hook_safe(CLASS.PlayerCharacterStateSprinting, "_check_transition",
     function(self, unit, t, next_state_params, input_source, decreasing_speed, action_move_speed_modifier, sprint_momentum, wants_slide, wants_to_stop, has_weapon_action_input, weapon_action_input, move_direction, move_speed_without_weapon_actions)
-        if self._player.viewport_name ~= "player1" then
+        local unit_data_extension = self._unit_data_extension
+        if unit_data_extension._player.viewport_name ~= 'player1' or unit_data_extension.is_resimulating then
             return
         end
 
@@ -839,22 +852,18 @@ mod:hook_safe(CLASS.PlayerCharacterStateSprinting, "_check_transition",
         end
     end)
 
--- Hook Sliding State for Current Speed
-mod:hook_safe(CLASS.PlayerCharacterStateSliding, "_check_transition",
-    function(self, unit, t, next_state_params, input_source, is_crouching, commit_period_over, max_mass_hit, current_speed)
-        if self._player.viewport_name ~= "player1" then
-            return
-        end
-
-        sliding_speed = current_speed
-    end)
-
 -- Check Crouch Exit
 mod:hook_require("scripts/extension_systems/character_state_machine/character_states/utilities/crouch",
     function(instance)
         mod:hook_safe(instance, "exit",
             function(unit, first_person_extension, animation_extension, weapon_extension, movement_state_component, locomotion_component, inair_state_component, sway_control_component, sway_component, spread_control_component, t)
-                if not player or player.player_unit ~= unit then
+                local player_unit = player and player.player_unit
+                if not player_unit or player_unit ~= unit then
+                    return
+                end
+
+                local unit_data_extension = ScriptUnit.extension(unit, "unit_data_system")
+                if not unit_data_extension or unit_data_extension.is_resimulating then
                     return
                 end
 
@@ -877,10 +886,13 @@ local function _abort_sprint(action_settings)
     return action_kind_abort_sprint
 end
 
-local function on_action_change(self, id, running_action)
+local function on_action_change(id, action_settings)
+    if not action_settings then
+        return
+    end
+
     if mod_settings.better_sprint then
-        local action_settings = running_action:action_settings()
-        local allowed_during_sprint, buff_keyword_allows_action_during_sprint = ActionAvailability.available_in_sprint(action_settings, self._buff_extension)
+        local allowed_during_sprint, buff_keyword_allows_action_during_sprint = ActionAvailability.available_in_sprint(action_settings, player_buff_extension)
         local requires_press = Sprint.requires_press_to_interrupt(action_settings)
         local prevent_sprint = Sprint.prevent_sprint(action_settings)
         local abort_sprint = _abort_sprint(action_settings)
@@ -916,7 +928,8 @@ end
 
 mod:hook_safe(CLASS.ActionHandler, "start_action",
     function(self, id, action_objects, action_name, action_params, action_settings, used_input, t, transition_type, condition_func_params, automatic_input, reset_combo_override)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
+        local unit_data_extension = self._unit_data_extension
+        if unit_data_extension._player.viewport_name ~= 'player1' or unit_data_extension.is_resimulating then
             return
         end
 
@@ -927,39 +940,14 @@ mod:hook_safe(CLASS.ActionHandler, "start_action",
         local running_action = handler_data.running_action
         if running_action then
             print_debug("\nstart", id, action_name)
-            on_action_change(self, id, running_action)
-        end
-    end)
-
-mod:hook_safe(CLASS.ActionHandler, "server_correction_occurred",
-    function(self, id, action_objects, action_params, actions)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
-            return
-        end
-
-        local action_record = action_records[id]
-        local handler_data = self._registered_components[id]
-        local current_action_name = handler_data.component.current_action_name
-        if action_record.current_action_name ~= current_action_name then
-            action_record.previous_action_name = action_record.current_action_name
-            action_record.current_action_name = current_action_name
-            print_debug("\ncorrect", id, current_action_name)
-            if current_action_name ~= "none" then
-                local running_action = handler_data.running_action
-                on_action_change(self, id, running_action)
-            else
-                if id == "weapon_action" then
-                    no_sprinting_bug_fix = false
-                    no_sprinting_stamina = false
-                    run_n_gun_need_sprint = false
-                end
-            end
+            on_action_change(id, running_action:action_settings())
         end
     end)
 
 mod:hook_safe(CLASS.ActionHandler, "_finish_action",
     function(self, handler_data, reason, data, t, next_action_params, condition_func_params)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
+        local unit_data_extension = self._unit_data_extension
+        if unit_data_extension._player.viewport_name ~= 'player1' or unit_data_extension.is_resimulating then
             return
         end
 
@@ -967,7 +955,9 @@ mod:hook_safe(CLASS.ActionHandler, "_finish_action",
         local action_record = action_records[id]
         action_record.previous_action_name = action_record.current_action_name
         action_record.current_action_name = "none"
-        print_debug("\nfinish", id, "reason", reason)
+        local component = handler_data.component
+        local previous_action_name = component.previous_action_name
+        print_debug("\nfinish", id, previous_action_name, "reason", reason)
         -- cancel no sprinting if weapon action finished
         if id == "weapon_action" then
             no_sprinting_bug_fix = false
@@ -975,6 +965,49 @@ mod:hook_safe(CLASS.ActionHandler, "_finish_action",
             if reason ~= "new_interrupting_action" then
                 no_sprinting_stamina = false
             end
+        end
+    end)
+
+-- Server correction occurred
+mod:hook_safe(CLASS.ExtensionSystemHolder, "fixed_update_resimulate_unit",
+    function(self, unit, from_frame, simulated_components, system_map, server_correction_system_map)
+        local player_unit = player and player.player_unit
+        if not player_unit or player_unit ~= unit then
+            return
+        end
+
+        for id, action_record in pairs(action_records) do
+            local action_component = components[id]
+            local new_action_name = action_component and action_component.current_action_name or "none"
+            if action_record.current_action_name ~= new_action_name then
+                action_record.previous_action_name = action_record.current_action_name
+                action_record.current_action_name = new_action_name
+                print_debug("\ncorrect", id, new_action_name)
+                if new_action_name ~= "none" then
+                    local action_settings
+                    if id == "weapon_action" then
+                        action_settings = player_weapon_extension and player_weapon_extension:running_action_settings()
+                    else
+                        action_settings = player_ability_extension and player_ability_extension:running_action_settings(id)
+                    end
+                    on_action_change(id, action_settings)
+                else
+                    if id == "weapon_action" then
+                        no_sprinting_bug_fix = false
+                        no_sprinting_stamina = false
+                        run_n_gun_need_sprint = false
+                    end
+                end
+            end
+        end
+
+        local character_state_component = components.character_state
+        local new_state_name = character_state_component and character_state_component.state_name or "none"
+        if current_state_name ~= new_state_name then
+            previous_state_name = current_state_name
+            current_state_name = new_state_name
+            on_state_change()
+            print_debug("\ncorrect state", new_state_name)
         end
     end)
 
@@ -1140,7 +1173,7 @@ mod:hook_safe(CLASS.PlayerUnitWeaponExtension, "init",
     function(self)
         if self._player.viewport_name == "player1" then
             print_debug("PlayerUnitWeaponExtension init")
-            player_weapon_extesnion = self
+            player_weapon_extension = self
         end
     end)
 
@@ -1148,7 +1181,23 @@ mod:hook_safe(CLASS.PlayerUnitWeaponExtension, "delete",
     function(self)
         if self._player.viewport_name == "player1" then
             print_debug("PlayerUnitWeaponExtension delete")
-            player_weapon_extesnion = nil
+            player_weapon_extension = nil
+        end
+    end)
+
+mod:hook_safe(CLASS.PlayerUnitAbilityExtension, "init",
+    function(self)
+        if self._player.viewport_name == "player1" then
+            print_debug("PlayerUnitAbilityExtension init")
+            player_ability_extension = self
+        end
+    end)
+
+mod:hook_safe(CLASS.PlayerUnitAbilityExtension, "delete",
+    function(self)
+        if self._player.viewport_name == "player1" then
+            print_debug("PlayerUnitAbilityExtension delete")
+            player_ability_extension = nil
         end
     end)
 

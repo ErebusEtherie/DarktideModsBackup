@@ -75,9 +75,7 @@ function News.on_view_closed()
 end
 
 local function can_show_news()
-	local Gameplay = mod.dl.gameplay
-
-	return Gameplay.is_in_hub() or Gameplay.game_mode_name() == "shooting_range"
+	return mod.dl.gameplay.is_social_space()
 end
 
 ---@return boolean

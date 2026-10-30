@@ -3,9 +3,6 @@ local mod = get_mod("MuteImpacts")
 -- ###################################################################
 -- DATA
 -- ###################################################################
-mod.version = "1.12.0"
-mod:info("v"..mod.version.." loaded uwu nya :3")
-
 local audio_framework_to_use
 local audio_plugin
 local simple_audio
@@ -81,6 +78,7 @@ mod.on_setting_changed = function(setting_id)
 end
 
 -- On closing the Mod Options menu, check for incompatible settings and display warnings if so
+-- Thanks Alf
 mod:hook_safe(CLASS.UIViewHandler, "close_view", function(self, view_name, ...)
 	if view_name == "dmf_options_view" or view_name == "options_view" then
 		mod.validate_mod_settings()

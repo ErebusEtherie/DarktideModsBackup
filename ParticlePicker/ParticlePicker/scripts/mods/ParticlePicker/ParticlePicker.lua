@@ -1,13 +1,13 @@
 local mod = get_mod("ParticlePicker")
 
 -- ============================================================================
--- Particle Picker / 粒子选择器 v1.0.32
--- Breaks the game's visual effects into 90 independent toggles across 20
+-- Particle Picker / 粒子选择器 v1.0.35
+-- Breaks the game's visual effects into 91 independent toggles across 20
 -- groups. Hiding switches: ON = keep (default), OFF = hide. Range circles
 -- (liquid areas / smoke grenade / psyker bubble shield) have R/G/B sliders,
 -- and a separate group changes how an effect is DRAWN instead of hiding it.
 -- Nothing is changed until you turn something off.
--- 把游戏里的视觉特效拆成 90 个独立开关（20 个分组）。隐藏类：
+-- 把游戏里的视觉特效拆成 91 个独立开关（20 个分组）。隐藏类：
 -- 开 = 保留（默认）、关 = 隐藏。范围圈（液体 / 烟雾弹 / 灵能罩子）
 -- 颜色 R/G/B 可调；另有一个分组改「画法」而不是隐藏。不动开关就不改变任何东西。
 -- 作者 Author: josef0464（B站 / Bilibili @josef0464）
@@ -29,7 +29,7 @@ local string_format = string.format
 local math_min = math.min
 local math_sin = math.sin
 
-local MOD_VERSION = "1.0.32"
+local MOD_VERSION = "1.0.35"
 
 -- 被抑制粒子的重定向目标：真实存在、开销极小的「空」粒子，
 -- 社区多 mod 长期验证稳定（所在资源包为常驻基础包，无需手动加载）。
@@ -54,6 +54,15 @@ local _bury_renew_logged = 0
 
 -- 这些子串命中的粒子绝不抑制（颅骨黑雾双保险）
 local NEVER_SUPPRESS_SUBSTR = { "skull", "servo", "companion" }
+
+-- 落点指示：告诉玩家「这一下会落在哪」的指示粒子，任何隐藏组都不碰。
+-- 地板杖（灵能者的创伤力场法杖）右键蓄力时地上那根小光柱就是它 —— 一手源码
+-- forcestaff_p1_m1 的 position_finder_fx.scaling_effect_name（队友那份叫
+-- 3p_force_staff_explosion_indicator，同一个子串兜住）。
+-- 此前它被「力杖爆炸」组的子串 force_staff_explosion 连带吃掉（名字以它开头），
+-- 于是关了爆炸，蓄力时地上就找不到落点了。爆炸本身照旧归那个开关管。
+-- 与 NEVER_SUPPRESS_SUBSTR 分开放：那一张还管挂载隐形通道的例外（），语义不同。
+local KEEP_INDICATOR_SUBSTR = { "force_staff_explosion_indicator" }
 
 -- ============================================================================
 -- 圈颜色预设（RGBA 0~1）：每个圈在设置里各自选一色，key = 下拉 value。
@@ -480,6 +489,12 @@ local SUPPRESS_GROUPS = {
     hide_toxin_poison = {
         "toxic", "toxin", "poison",
     },
+-- 巢都渣滓化学手雷落地那摊毒云（液体模板 broker_tox_grenade 的 vfx_name_filled
+-- 与 vfx_name_rim）。只收地面这两颗：手里的雷 / 飞行拖尾 / 爆开那一下都叫
+-- chem_grenade/chem_grenade_*，不带 player_lingering，不受连坐。
+    hide_chem_grenade = {
+        "liquid_area/chem_grenade_player_lingering",
+    },
 -- 纳垢
     hide_nurgle_fx = {
         "nurgle", "poxwalker_maggots", "bon_vomit",
@@ -686,6 +701,19 @@ local SUPPRESS_GROUPS = {
 -- 子串带 player_buffs/ 前缀，全语料只命中这两个、零误伤。
         "player_buffs/buff_fire_360angle",
         "player_buffs/buff_fire_trail",
+-- 「欧格林 / 狂信徒身上偶尔冒出冲天大火」的两类嫌疑（名字不带火字，
+-- 与 buff_preacher_holy_light 同类，所以任何火焰开关都管不到）：
+-- · 狂信徒举圣物祈祷：圣物上常驻那团（zealot_relic_effects._create_passive_vfx
+-- 建在原点再 link 到队友手上）+ 每跳一次的 10 米脉冲（_trigger_pulse_vfx）；
+-- · 欧格林嘲讽吼（shout_effects 起手 + 逐帧 move 跟人；天赋
+-- ogryn_repeat_taunt 的 _pulse 在 6 秒内再吼两次）。
+-- 子串带 abilities/ 前缀，与其它组零重叠。
+        "abilities/zealot_relic_emit",
+        "abilities/zealot_relic_pulse_activate",
+        "abilities/ogryn_ability_shout_activate",
+-- 法务官冲锋（冲破防线）收尾那一下：lunge 模板 on_exit_vfx，在法务官胸口生成。
+-- 精确到 _ability：冲锋瞄准时罩在目标身上的 adamant_charge_aim 不受连坐。
+        "abilities/adamant/adamant_charge_ability",
     },
 -- 一刀切：按关键词把火焰类粒子统统送进「原位隐形」通道
 -- （不是换名重定向 —— 那条路对挂载式粒子无效）。
@@ -772,7 +800,7 @@ local function is_mounted_flamer(effect_name)
 end
 
 local function is_mounted_invis(effect_name)
--- 分支一：随身火焰精确白名单（+ 浩劫火环/火尾）
+-- 分支一：随身火焰精确白名单（+ 浩劫火环/火尾 + 圣物 / 嘲讽吼）
     if mod:get("hide_carried_flamer") == false then
         local list = SUPPRESS_GROUPS.hide_carried_flamer
         if list ~= nil then
@@ -804,6 +832,15 @@ end
 local _log_file = nil
 local _log_failed = false
 
+-- 任务里不落盘：写盘偶尔会被系统卡住几百毫秒（= 画面卡死），回枢纽 / 读图时再写
+local function log_in_mission()
+	local ok, name = pcall(function()
+		local gm = Managers and Managers.state and Managers.state.game_mode
+		return gm and gm:game_mode_name()
+	end)
+	return ok and type(name) == "string" and name ~= "hub" and name ~= "prologue_hub" and name ~= "shooting_range"
+end
+
 local function log_line(fmt, ...)
     if _log_failed then
         return
@@ -830,15 +867,16 @@ local function log_line(fmt, ...)
             return
         end
         _log_file = f
+        pcall(function() _log_file:setvbuf("full", 1048576) end)
         _log_file:write("ParticlePicker v" .. MOD_VERSION .. " 会话日志" .. "\n")
-        _log_file:flush()
+        if not log_in_mission() then _log_file:flush() end
     end
 
     local _os = (Mods and Mods.lua and Mods.lua.os) or rawget(_G, "os")
     local stamp = (_os and _os.date and _os.date("%H:%M:%S")) or "?"
     local ok, msg = pcall(string_format, fmt, ...)
     _log_file:write("[" .. stamp .. "] " .. (ok and msg or tostring(fmt)) .. "\n")
-    _log_file:flush()
+    if not log_in_mission() then _log_file:flush() end
 end
 
 -- ============================================================================
@@ -965,6 +1003,7 @@ end
 -- 停发，否则循环粒子会在地下一直播（敌人 / 投射物死一个漏一个）；
 -- 取证：火焰类粒子被别的模块（不是创建它的那个）挂到本机玩家身上、或挪到
 -- 玩家 1.5 米内而我们放行了，记一行带调用方的日志（修好之后应当一次都没有）。
+-- 起看全队（队友身上原先是盲区），且命中就拦下、不再放行；距离放宽到 2 米。
 do
     local buried_name = {}  -- [句柄] = 被隐藏的原名（取证）
     local watch_unit = {}  -- [句柄] = 被拦下的 link 本该挂上的单位
@@ -973,11 +1012,19 @@ do
     local FIRE_WORDS = { "fire", "flame", "burn", "blaze", "ember", "inferno", "lava", "magma" }
 -- 命中特效本来就会被挪到挨打的人身上（喷火兵的火打中人那一下），不算
     local SKIP_WORDS = { "_hit", "impact" }
+-- 「挪到人身上」的半径（米，量到玩家脚底）：原版吼叫特效挪到脚底 +1 米、
+-- 武器挂点在胸口前方，1.5 米会漏掉后者
+    local DRAG_NEAR_M = 2.0
+    local ARCH_ZH = {
+        adamant = "法务官", ogryn = "欧格林", veteran = "老兵", zealot = "狂信徒",
+        psyker = "灵能者", broker = "巢都渣滓", cryptic = "护教军",
+    }
 
     HL.cur_func = nil  -- 本次钩子调用的下游 func（create_real 转调它）
     HL.cur_name = {}  -- [句柄] = 最近一次从钩子里创建出来的粒子名
     HL.cur_fire = {}  -- [句柄] = true：当前占着这个句柄的是火焰类
     HL.cur_src = {}  -- [句柄] = 创建它的脚本（只记火焰类，取证用）
+    HL.cur_stk = {}  -- [句柄] = 创建时调用栈里的游戏脚本 "|a|b|"（，判主人）
     HL.me = nil  -- 本机玩家单位（取证用，0.5 秒刷新一次）
     HL.me_fp = nil  -- 本机玩家的第一人称单位
     HL.me_acc = 0
@@ -990,6 +1037,19 @@ do
     HL.orphan_stop_n = 0  -- 挂载目标没了、替引擎停发的次数
     HL.attach_n = 0  -- 火焰类粒子被别的模块挂到 / 挪到你身上的次数（可疑）
     HL.attach_logged = 0
+-- 队友（不含本机玩家）：0.5 秒刷新一次
+    HL.mates = {}  -- 数组：{ unit = 玩家单位, label = 职业中文名 }
+    HL.mates_n = 0
+    HL.mate_of = {}  -- [玩家单位 / 第一人称单位] = 职业中文名（判 link 目标用）
+    HL.drag_mate_n = 0  -- 本局拦下的「火被拖到队友身上」次数
+    HL.drag_mate_by = {}  -- [职业中文名] = 次数
+    HL.drag_mate_logged = 0
+    HL.mate_link_seen = {}  -- [粒子名] = true：本局已记过「挂到队友身上」
+    HL.mate_link_logged = 0
+-- 原版吼叫特效攥着旧句柄（见文件头 v3.32.0）：判「句柄换主」用
+    HL.seq = {}  -- [句柄] = 这个句柄被引擎发过几次（note_created 每次 +1）
+    HL.shout_drop_n = 0  -- 本局替原版吼叫特效放手的次数
+    HL.shout_drop_logged = 0
 
     local function fireish(name)
         if type(name) ~= "string" then
@@ -1040,6 +1100,39 @@ do
         return "?", 0
     end
 
+-- 创建时整条调用栈里的游戏脚本，拼成 "|文件|文件|"（判「是不是主人自己」用）。
+-- 原因：saw_coating / thunder_hammer / wielded_idling 等是借 fx_extension:spawn_particles_local
+-- 生成（最近一帧是 player_unit_fx_extension.lua）、再自己 link 的 —— 只比最近一帧会把
+-- 主人当成外人拦掉。拖火的旧主人（吼叫特效那类）不会出现在被拖那颗火的创建栈里。
+    local function caller_stack()
+        local dbg = rawget(_G, "debug")
+        if type(dbg) ~= "table" or type(dbg.getinfo) ~= "function" then
+            return nil
+        end
+        local parts, n = { "" }, 1
+        for lv = 3, 20 do
+            local ok, info = pcall(dbg.getinfo, lv, "S")
+            if not ok or info == nil then
+                break
+            end
+            local src = tostring(info.short_src or info.source or "")
+            if string_find(src, "scripts/", 1, true) ~= nil
+                and string_find(src, "mods", 1, true) == nil
+                and string_find(src, "dmf", 1, true) == nil then
+                n = n + 1
+                parts[n] = src
+                if n > 9 then
+                    break
+                end
+            end
+        end
+        if n == 1 then
+            return nil
+        end
+        parts[n + 1] = ""
+        return table.concat(parts, "|")
+    end
+
     local function unwatch(id)
         if watch_unit[id] ~= nil then
             watch_unit[id] = nil
@@ -1081,6 +1174,7 @@ do
 
 -- 句柄回收检测：钩子里每一次真正的引擎创建都经过这里。
     function HL.note_created(id, name)
+        HL.seq[id] = (HL.seq[id] or 0) + 1
         if _buried_ids[id] ~= nil then
 -- 引擎把一个还登记着的句柄发给了新粒子 ⇒ 上一颗被藏起来的粒子已经结束，
 -- 原主人按原版逻辑也已放手 ⇒ 解除拦截，新主人的 move / link 照常生效。
@@ -1096,14 +1190,13 @@ do
         HL.cur_name[id] = name
         if fireish(name) then
             HL.cur_fire[id] = true
-            if HL.me ~= nil then
-                HL.cur_src[id] = caller_src()
-            else
-                HL.cur_src[id] = nil
-            end
+-- 一律记：以前要等本机玩家单位就绪，开局（读图时）建的地图火创建者全是空
+            HL.cur_src[id] = caller_src()
+            HL.cur_stk[id] = caller_stack()
         else
             HL.cur_fire[id] = nil
             HL.cur_src[id] = nil
+            HL.cur_stk[id] = nil
         end
     end
 
@@ -1138,6 +1231,7 @@ do
         unwatch(id)
         HL.cur_fire[id] = nil
         HL.cur_src[id] = nil
+        HL.cur_stk[id] = nil
     end
 
 -- prune 之后把附属记录与登记表对齐（被回收掉的句柄不留尾巴）
@@ -1154,38 +1248,112 @@ do
         end
     end
 
--- 取证：火焰类粒子被挂到本机玩家、或被挪到玩家 1.5 米内，而我们放行了；
--- 调用方与创建它的脚本是同一个 = 主人在挪自己的粒子（正常），不记。
+-- 落点离这个玩家单位多远（米）；算不出来返回 nil
+-- 队友单位在 0.5 秒刷新间隔里可能已被销毁（掉线 / 离队）：先问 alive 再取位置
+    local function dist_to(unit, pos)
+        local ok_a, alive = pcall(Unit.alive, unit)
+        if not (ok_a and alive) then
+            return nil
+        end
+        local ok_p, upos = pcall(Unit.world_position, unit, 1)
+        if not ok_p or upos == nil then
+            return nil
+        end
+        local ok_d, d = pcall(Vector3.distance, pos, upos)
+        if ok_d and type(d) == "number" then
+            return d
+        end
+        return nil
+    end
+
+-- 取证 + 拦截：火焰类粒子被挂到某个玩家身上、或被挪到他 2 米内，
+-- 而这次调用的脚本不是创建它的那个 ⇒ 原版主人攥着旧句柄、把发给别人的火拖到人身上。
+-- 返回 true = 拦下这次调用（调用方不再调下游 func）。
+-- 调用方与创建它的脚本是同一个 = 主人在挪自己的粒子（正常），放行。
+-- 之前只看本机玩家且只记不拦；本机那一行的日志格式不变（被历史对账钉着）。
     function HL.probe(fn, id, a1)
-        local hit = false
+        if a1 == nil then
+            return false
+        end
+        local who = nil  -- "me" 或队友的职业中文名
         if fn == "link_particles" then
-            hit = a1 ~= nil and (a1 == HL.me or a1 == HL.me_fp)
-        elseif a1 ~= nil then
-            local ok_d, d = pcall(function()
-                return Vector3.distance(a1, Unit.world_position(HL.me, 1))
-            end)
-            hit = ok_d and type(d) == "number" and d <= 1.5
+            if HL.me ~= nil and (a1 == HL.me or a1 == HL.me_fp) then
+                who = "me"
+            else
+                who = HL.mate_of[a1]
+            end
+        else
+            if HL.me ~= nil then
+                local d = dist_to(HL.me, a1)
+                if d ~= nil and d <= DRAG_NEAR_M then
+                    who = "me"
+                end
+            end
+            if who == nil then
+                for i = 1, HL.mates_n do
+                    local m = HL.mates[i]
+                    local d = dist_to(m.unit, a1)
+                    if d ~= nil and d <= DRAG_NEAR_M then
+                        who = m.label
+                        break
+                    end
+                end
+            end
         end
-        if not hit then
-            return
+        if who == nil then
+            return false
         end
--- 创建者来源未知（创建那一帧被尾调用抹掉、或当时玩家单位还没就绪）就不判：
+-- 创建者来源未知（创建那一帧被尾调用抹掉）就不判：
 -- 拿 nil / "?" 去比，任何正常主人都会被当成可疑
         local created = HL.cur_src[id]
         if created == nil or created == "?" then
-            return
+            return false
         end
         local src, line = caller_src()
         if src == created then
+            return false
+        end
+-- 主人借别的脚本生成（spawn_particles_local 那类）：调用方在创建栈里 = 还是主人
+        local stk = HL.cur_stk[id]
+        if stk ~= nil and string_find(stk, "|" .. src .. "|", 1, true) ~= nil then
+            return false
+        end
+        if who == "me" then
+            HL.attach_n = HL.attach_n + 1
+            if HL.attach_logged < 12 then
+                HL.attach_logged = HL.attach_logged + 1
+                log_line("[粒子·挂到人身上] %s id=%s 现在是 %s，创建它的是 %s，这次调用方 %s",
+                    fn, tostring(id), tostring(HL.cur_name[id]),
+                    tostring(HL.cur_src[id] or "?"), src .. ":" .. tostring(line))
+            end
+        else
+            HL.drag_mate_n = HL.drag_mate_n + 1
+            HL.drag_mate_by[who] = (HL.drag_mate_by[who] or 0) + 1
+            if HL.drag_mate_logged < 12 then
+                HL.drag_mate_logged = HL.drag_mate_logged + 1
+                log_line("[粒子·拖到队友身上] %s：%s id=%s 现在是 %s，创建它的是 %s，这次调用方 %s → 已拦下",
+                    who, fn, tostring(id), tostring(HL.cur_name[id]),
+                    tostring(HL.cur_src[id] or "?"), src .. ":" .. tostring(line))
+            end
+        end
+        return true
+    end
+
+-- 证据：本局第一次有某个粒子挂到队友身上时记一行（只记不拦，每个名字一次、最多 40 行）
+    function HL.note_mate_link(id, unit)
+        local label = unit ~= nil and HL.mate_of[unit] or nil
+        if label == nil then
             return
         end
-        HL.attach_n = HL.attach_n + 1
-        if HL.attach_logged < 12 then
-            HL.attach_logged = HL.attach_logged + 1
-            log_line("[粒子·挂到人身上] %s id=%s 现在是 %s，创建它的是 %s，这次调用方 %s",
-                fn, tostring(id), tostring(HL.cur_name[id]),
-                tostring(HL.cur_src[id] or "?"), src .. ":" .. tostring(line))
+        local name = HL.cur_name[id] or "?"
+        if HL.mate_link_seen[name] or HL.mate_link_logged >= 40 then
+            return
         end
+        HL.mate_link_seen[name] = true
+        HL.mate_link_logged = HL.mate_link_logged + 1
+        local src, line = caller_src()
+        log_line("[粒子·挂到队友] %s ← %s（调用方 %s）", label, tostring(name),
+            src .. ":" .. tostring(line))
     end
 
     local function refresh_me()
@@ -1207,6 +1375,42 @@ do
             end
         end)
         HL.me, HL.me_fp = me, fp
+-- 队友（真人与机器人都算；本机玩家不重复放进来）
+        for k in pairs(HL.mate_of) do HL.mate_of[k] = nil end
+        local n = 0
+        pcall(function()
+            local pm = Managers.player
+            if pm == nil or pm.players == nil then
+                return
+            end
+            for _, p in pairs(pm:players()) do
+                local u = p and p.player_unit
+                if u ~= nil and u ~= me and Unit.alive(u) then
+                    local arch = nil
+                    pcall(function() arch = p:archetype_name() end)
+                    local label = ARCH_ZH[arch] or tostring(arch or "队友")
+                    n = n + 1
+                    local m = HL.mates[n]
+                    if m == nil then
+                        m = {}
+                        HL.mates[n] = m
+                    end
+                    m.unit, m.label = u, label
+                    HL.mate_of[u] = label
+                    local fpx = ScriptUnit.has_extension(u, "first_person_system")
+                    if fpx ~= nil and fpx.first_person_unit ~= nil then
+                        local fu = fpx:first_person_unit()
+                        if fu ~= nil then
+                            HL.mate_of[fu] = label
+                        end
+                    end
+                end
+            end
+        end)
+        for i = n + 1, #HL.mates do
+            HL.mates[i] = nil
+        end
+        HL.mates_n = n
     end
 
 -- 每帧（只在有战局扩展时调用，）：刷新本机玩家单位 + 挂载代收尾
@@ -1249,8 +1453,14 @@ do
         for k in pairs(HL.cur_name) do HL.cur_name[k] = nil end
         for k in pairs(HL.cur_fire) do HL.cur_fire[k] = nil end
         for k in pairs(HL.cur_src) do HL.cur_src[k] = nil end
+        for k in pairs(HL.cur_stk) do HL.cur_stk[k] = nil end
+        for k in pairs(HL.seq) do HL.seq[k] = nil end
         HL.watch_n = 0
         HL.me, HL.me_fp = nil, nil
+        for k in pairs(HL.mate_of) do HL.mate_of[k] = nil end
+        for k in pairs(HL.mates) do HL.mates[k] = nil end
+        HL.mates_n = 0
+        for k in pairs(HL.mate_link_seen) do HL.mate_link_seen[k] = nil end
     end
 
     function HL.reset_counts()
@@ -1261,6 +1471,13 @@ do
         HL.orphan_stop_n = 0
         HL.attach_n = 0
         HL.attach_logged = 0
+        HL.shout_drop_n = 0
+        HL.shout_drop_logged = 0
+        HL.drag_mate_n = 0
+        HL.drag_mate_logged = 0
+        for k in pairs(HL.drag_mate_by) do HL.drag_mate_by[k] = nil end
+        HL.mate_link_logged = 0
+        for k in pairs(HL.mate_link_seen) do HL.mate_link_seen[k] = nil end
     end
 
     function HL.summary()
@@ -1272,6 +1489,17 @@ do
             .. " / 火焰类粒子被别的模块挂到或挪到你身上 %d 次（可疑，详见 [粒子·挂到人身上]；%s）",
             HL.bury_n, HL.stub_n, HL.reissue_n, HL.orphan_stop_n, HL.attach_n,
             dbg_ok and "调用栈可读" or "调用栈读不到，这一项失明")
+-- 单独一行（上面那行的格式被评审器与历史日志对账钉着，不动它）
+        log_line("[吼叫特效] 本局：原版吼叫特效还攥着旧句柄、被替它放手 %d 次"
+            .. "（每一次 = 本来会有一颗别人的粒子被拽到吼的人身上）", HL.shout_drop_n)
+-- 队友那份（你自己那份在上面「挂到或挪到你身上」里，同样已拦下）
+        local by = {}
+        for k, v in pairs(HL.drag_mate_by) do
+            by[#by + 1] = string_format("%s %d", k, v)
+        end
+        table.sort(by)
+        log_line("[拖火拦截] 本局：火焰类粒子被别的脚本拖到队友身上、已拦下 %d 次%s",
+            HL.drag_mate_n, (#by > 0) and ("（" .. table.concat(by, " / ") .. "）") or "")
     end
 end
 local _blocked_move_log = 0  -- 「挪回被拦截」取证日志只记前 5 次
@@ -1379,8 +1607,12 @@ local function should_suppress(effect_name)
 -- 本开关开 = 什么都不做、直接落下去走原有组遍历。
 -- 这里绝不能 return false —— 那会把玩家早就关掉的 hide_smoke_trails /
 -- hide_screen_other 静默反转回「显示」（的坑）。
+-- 召唤师念咒那 5 颗（cultist_ritualist/ritual_force_minions_heresy_*：
+-- 双手绿闪电 + 连到宿主的光束 + 宿主那头的扭曲）名字里没有 daemonhost，
+-- 此前没有任何组管它；归到这里，语义同上（关 = 隐藏，开 = 落回组遍历 = 原版）。
     if string_find(effect_name, "daemonhost", 1, true) ~= nil
-        or string_find(effect_name, "deamonhost", 1, true) ~= nil then
+        or string_find(effect_name, "deamonhost", 1, true) ~= nil
+        or string_find(effect_name, "ritual_force_minions_heresy", 1, true) ~= nil then
         if mod:get("hide_daemonhost_fx") ~= true then
             return true
         end
@@ -1486,6 +1718,14 @@ local function should_suppress(effect_name)
     if mod:get("hide_death_bursts") == true
         and string_find(effect_name, "poxwalker_explode", 1, true) ~= nil then
         return false
+    end
+
+-- 落点指示放行（见 KEEP_INDICATOR_SUBSTR）：必须排在组遍历之前 ——
+-- 组遍历按子串命中，名字重叠的组（力杖爆炸）会先把它吃掉。
+    for i = 1, #KEEP_INDICATOR_SUBSTR do
+        if string_find(effect_name, KEEP_INDICATOR_SUBSTR[i], 1, true) ~= nil then
+            return false
+        end
     end
 
     for gid, list in pairs(SUPPRESS_GROUPS) do
@@ -2152,9 +2392,16 @@ pcall(function()
                         _buried_ids[id] = nil
                         HL.forget_side(id)
                     end
--- 取证：火焰类粒子被别的模块挂到 / 挪到本机玩家身上且放行了
-                    if HL.me ~= nil and HL.cur_fire[id] ~= nil then
-                        HL.probe(fn, id, ...)
+-- 证据：本局第一次挂到某个队友身上的粒子（只记不拦）
+                    if fn == "link_particles" and HL.mates_n > 0 then
+                        HL.note_mate_link(id, ...)
+                    end
+-- 取证 → 拦截：火焰类粒子被别的脚本挂到 / 挪到任何一个玩家身上
+-- = 原版主人攥着旧句柄拖别人的火 ⇒ 这一次不交给引擎
+                    if HL.cur_fire[id] ~= nil and (HL.me ~= nil or HL.mates_n > 0) then
+                        if HL.probe(fn, id, ...) then
+                            return
+                        end
                     end
                 end
                 return func(world, id, ...)
@@ -2600,6 +2847,278 @@ local function rescale_entry(entry, radius)
             Vector3(radius * 2 + 1.5, radius * 2 + 1.5, 4))
     end
 end
+
+-- ============================================================================
+-- 地板杖打击范围圈（灵能者的创伤力场法杖 forcestaff_p1_m1：右键蓄力、
+-- 左键在落点轰地面）。玩家：「加一个白色的打击范围圈，要能正确展示地板杖实际的
+-- 攻击范围，并且随着蓄力逐渐变大」。
+-- · 挂点：原版的蓄力指示脚本 ForceStaffAoeTargetingEffects（wieldable slot
+-- script）。蓄力期间它每帧 _update_effect_positions 摆原版的落点贴花与光柱，
+-- 我们紧跟其后摆白圈；蓄力一结束（松手 / 放出 / 切枪 / 被打断）它就调
+-- _destroy_effects，我们跟着撤圈。生命周期全跟原版走，不另起状态机。
+-- 字符串类名 = DMF 的延迟挂钩。
+-- · 半径不自己算，直接调引擎的 Explosion.radii，参数与服务器真正引爆时
+-- 一样（action_trigger_explosion.lua → Explosion.create_explosion →
+-- _resolve_params）：
+-- 模板 = 引爆动作的 explosion_template（default_force_staff_demolition）
+-- 蓄力 = action_module_charge.charge_level（引爆那一下读的就是它）
+-- 插值 = Explosion.lerp_values(玩家, 模板名, 引爆动作名) —— 武器的「爆炸范围」属性
+-- 加成 = 玩家 buff 的 stat_buffs（explosion_radius_modifier：天赋 / 祝福）
+-- 一手源码 explosion.lua：半径 = lerp(最小半径, 最大半径, 蓄力) × 范围加成，
+-- 也就是服务器拿去做范围判定（broadphase.query）的那个数。
+-- · 画法：复用 spawn_ground_circle 的训练场贴花（原生直径 1 米，引擎自己画它
+-- 也是 diameter = radius * 2）。spawn_ground_circle / rescale_entry 固定多加
+-- 1.5 米边距，所以传进去之前先扣掉半个边距 ⇒ 视觉半径 = 真实半径（烟雾圈同款）。
+-- · 只画本机真人玩家自己的杖：_is_local_unit 在单机带机器人时对机器人也为真
+-- （unit 模板里 is_local_unit = not player.remote），所以再比一次单位。
+-- · 兜底：每帧把寿命续到 1 秒后（expire_circles 到点就撤）——万一原版漏调
+-- _destroy_effects，圈也不会钉在地上；切关卡 / 关 mod 走 _decals 原有的清表与撤圈。
+-- ============================================================================
+-- 一张表装下（主 chunk 顶层 local 上限 200，时实测只剩约 30 个名额 ——
+-- 每加一个顶层 local 都在吃它，撞上就是整个 mod 编译失败、从设置菜单消失）。
+local SA = {
+    COLOR = { 1.0, 1.0, 1.0, 0.6 },  -- 白（明确要求）
+    TTL = 1.0,  -- 兜底寿命（秒）：每帧续期；卡一下（掉帧）也不至于闪没
+    ATTACK_TYPE = "explosion",  -- AttackSettings.attack_types.explosion
+    LOG_MAX = 20,  -- 每局最多记这么多次蓄力（起圈 / 收圈各一行）
+    expl = nil,  -- Explosion 模块（第一次用到时 require，之后缓存）
+    pkg_asked = false,  -- 贴花资源包本局已请求过（进局重置）
+    log_n = 0,
+}
+
+-- 撤掉地板杖圈：owner 给了就只撤这根杖的（单机时机器人的杖每帧也会调
+-- _destroy_effects，不按主人分就会把你正在蓄的圈撤掉）；owner = nil 全撤
+function SA.remove(owner)
+    for i = #_decals, 1, -1 do
+        local e = _decals[i]
+        if e.staff_aoe == true and (owner == nil or e.staff_owner == owner) then
+            if e.staff_logged then
+                local now = (Managers.time and Managers.time:time("main")) or 0
+                log_line("[地板杖圈] 收圈：蓄了 %.2f 秒，最后蓄力 %.2f / 真实半径 %.2f 米",
+                    now - (e.staff_t0 or now), e.staff_c or 0, e.staff_r or 0)
+            end
+            destroy_entry_at(i)
+        end
+    end
+end
+
+function SA.entry()
+    for i = 1, #_decals do
+        if _decals[i].staff_aoe == true then
+            return _decals[i]
+        end
+    end
+    return nil
+end
+
+-- 是不是本机真人玩家自己的杖
+function SA.is_mine(fx)
+    if fx._is_local_unit ~= true then
+        return false
+    end
+    local pm = Managers.player
+    if pm == nil or pm.local_player_safe == nil then
+        return false
+    end
+    local ok, p = pcall(pm.local_player_safe, pm, 1)
+    return ok and p ~= nil and p.player_unit ~= nil and p.player_unit == fx._owner_unit
+end
+
+-- 这一下的真实打击半径（米）与当前蓄力；读不到返回 nil（宁可不画，也不画错）
+function SA.radius(fx, position_finder_fx)
+    if SA.expl == nil then
+        local ok_m, m = pcall(require, "scripts/utilities/attack/explosion")
+        if not (ok_m and type(m) == "table" and type(m.radii) == "function"
+                and type(m.lerp_values) == "function") then
+            return nil
+        end
+        SA.expl = m
+    end
+    local action_name = position_finder_fx.explode_action_name
+    local actions = fx._weapon_actions
+    local action = action_name ~= nil and actions ~= nil and actions[action_name] or nil
+    local template = action and action.explosion_template
+    local charge_comp = fx._action_module_charge_component
+    local buff_ext = fx._buff_extension
+    if template == nil or charge_comp == nil or buff_ext == nil then
+        return nil
+    end
+    local charge = charge_comp.charge_level
+    if type(charge) ~= "number" then
+        return nil
+    end
+    local ok_l, lerp_values = pcall(SA.expl.lerp_values, fx._owner_unit,
+        template.name, action_name)
+    local ok_b, stat_buffs = pcall(buff_ext.stat_buffs, buff_ext)
+    if not (ok_l and ok_b) then
+        return nil
+    end
+    local ok_r, r = pcall(SA.expl.radii, template, charge, lerp_values,
+        SA.ATTACK_TYPE, stat_buffs, fx._breed)
+    if ok_r and type(r) == "number" and r > 0 and r < 100 then
+        return r, charge
+    end
+    return nil
+end
+
+-- 贴花参数：spawn_ground_circle / rescale_entry 固定加 1.5 米边距，先扣掉半个
+function SA.arg(real_r)
+    local r = real_r - SMOKE_CIRCLE_EDGE_PAD * 0.5
+    if r < 0.05 then
+        r = 0.05
+    end
+    return r
+end
+
+-- 枢纽（哀星号）里不预载：那里打不了地板杖，不必为它多占一份资源包
+-- （判法照引擎 live_event_manager：game_mode:game_mode_name() == "hub"）
+function SA.in_hub()
+    local gm = Managers.state and Managers.state.game_mode
+    if gm == nil or gm.game_mode_name == nil then
+        return false
+    end
+    local ok, name = pcall(gm.game_mode_name, gm)
+    return ok and (name == "hub" or name == "prologue_hub")
+end
+
+function SA.request_package()
+    if SA.pkg_asked or not Managers.package then
+        return
+    end
+    SA.pkg_asked = true
+    if not Managers.package:has_loaded(DECAL_PACKAGE) then
+        pcall(function()
+            Managers.package:load(DECAL_PACKAGE, "ParticlePicker")
+        end)
+    end
+end
+
+-- 每帧（原版 _update_effect_positions 之后）：摆圈 / 跟落点 / 改半径
+function SA.update(fx, position_finder_fx)
+    if not SA.is_mine(fx) then
+        return
+    end
+    if mod:get("circle_staff_aoe") ~= true then
+        SA.remove(nil)
+        return
+    end
+    local world = fx._world
+    local comp = fx._action_module_position_finder_component
+    local pos = comp and comp.position
+    if world == nil or pos == nil then
+        return
+    end
+-- 零向量 = 这一帧落点还没算出来（动作刚起手）：别在世界原点闪一下
+    if pos.x == 0 and pos.y == 0 and pos.z == 0 then
+        return
+    end
+    local real_r, charge = SA.radius(fx, position_finder_fx)
+    if real_r == nil then
+        return
+    end
+    local now = (Managers.time and Managers.time:time("main")) or 0
+    local e = SA.entry()
+    if e ~= nil and (e.world ~= world or not (e.unit and Unit.alive(e.unit))) then
+        SA.remove(nil)
+        e = nil
+    end
+    if e == nil then
+        if not (Managers.package and Managers.package:has_loaded(DECAL_PACKAGE)) then
+            SA.request_package()
+            return
+        end
+        e = spawn_ground_circle(world, pos, SA.arg(real_r), SA.COLOR)
+        if e == nil then
+            return
+        end
+        e.staff_aoe = true
+        e.staff_t0 = now
+        if SA.log_n < SA.LOG_MAX then
+            SA.log_n = SA.log_n + 1
+            e.staff_logged = true
+            log_line("[地板杖圈] 起圈 #%d：蓄力 %.2f → 真实半径 %.2f 米（白圈，只画自己的杖）",
+                SA.log_n, charge, real_r)
+        end
+    end
+    e.staff_owner = fx
+    e.staff_c = charge
+    e.staff_r = real_r
+    e.expire = now + SA.TTL
+    pcall(Unit.set_local_position, e.unit, 1, pos + Vector3(0, 0, -1.2))
+    rescale_entry(e, SA.arg(real_r))
+end
+
+pcall(function()
+-- 带着这根杖出生时就把贴花包要好（第一下蓄力不至于因为包还在加载而没有圈）；
+-- 枢纽里不要。此刻玩家单位可能还没登记到 player 上，所以这里只看 _is_local_unit。
+    mod:hook_safe("ForceStaffAoeTargetingEffects", "init", function(self)
+        if self._is_local_unit == true and mod:get("circle_staff_aoe") == true
+            and not SA.in_hub() then
+            SA.request_package()
+        end
+    end)
+    mod:hook_safe("ForceStaffAoeTargetingEffects", "_update_effect_positions",
+        function(self, _action_settings, position_finder_fx)
+            if type(position_finder_fx) == "table" then
+                SA.update(self, position_finder_fx)
+            end
+        end)
+    mod:hook_safe("ForceStaffAoeTargetingEffects", "_destroy_effects", function(self)
+        SA.remove(self)
+    end)
+    log_line("[地板杖圈] 已挂原版蓄力指示脚本 ForceStaffAoeTargetingEffects（init / 摆位 / 收尾）")
+end)
+
+-- ============================================================================
+-- 原版吼叫特效攥着旧句柄（欧格林嘲讽吼 / 老兵战吼 / 法务官吼）
+-- 一手源码 shout_effects.lua：_spawn_active_shout_effects 把特效句柄存进
+-- self._active_shout_effect_id；update 每帧无条件调 _update_active_shout_effect_positions
+-- 去 move 它；而这个 id 只在 _destroy_effects（能力卸下）时才清 ⇒ 吼完特效自然结束、
+-- 句柄被引擎发给下一颗新粒子后，那颗别人的粒子就被每帧拽到吼的人胸口
+-- （炼钢厂里多半是火），直到他下一次吼或本局结束。原版 bug，不装 mod 也有；
+-- 埋地拦挪回只护得住被本 mod 隐藏的粒子，没被隐藏的照样被拽。
+-- 修法：生成时记下句柄当时是第几代（HL.seq，note_created 每创建一次 +1）；每帧挪之前，
+-- 句柄已换主（代数变了）或特效已不在播 ⇒ 把 id 置空：不再挪，能力卸下时也不会
+-- destroy 到别人的粒子。只改本机画面，联机可用；mod 被关掉时原样放行。
+-- ============================================================================
+pcall(function()
+    mod:hook_safe("ShoutEffects", "_spawn_active_shout_effects", function(self)
+        local id = self._active_shout_effect_id
+        if id ~= nil then
+            self.__pp_shout_seq = HL.seq[id]
+        end
+    end)
+    mod:hook("ShoutEffects", "_update_active_shout_effect_positions", function(func, self, target_position)
+        local id = self._active_shout_effect_id
+        if id ~= nil and mod:is_enabled() then
+            local why = nil
+            if self.__pp_shout_seq ~= nil and HL.seq[id] ~= self.__pp_shout_seq then
+                why = "句柄已发给别的粒子"
+            else
+                local W = rawget(_G, "World")
+                local ok, playing = pcall(function()
+                    return W.are_particles_playing(self._world, id)
+                end)
+                if ok and playing == false then
+                    why = "特效已结束"
+                end
+            end
+            if why ~= nil then
+                self._active_shout_effect_id = nil
+                self.__pp_shout_seq = nil
+                HL.shout_drop_n = HL.shout_drop_n + 1
+                if HL.shout_drop_logged < 6 then
+                    HL.shout_drop_logged = HL.shout_drop_logged + 1
+                    log_line("[吼叫特效] 原版还攥着句柄 id=%s（%s，现在占着它的是 %s）→ 已替它放手，不再每帧挪",
+                        tostring(id), why, tostring(HL.cur_name[id] or "?"))
+                end
+                return
+            end
+        end
+        return func(self, target_position)
+    end)
+    log_line("[吼叫特效] 已挂原版 ShoutEffects（生成 / 每帧挪）：句柄换主或特效结束就替它放手")
+end)
 
 -- ============================================================================
 -- 灵能罩子 → 蓝圈（v2.4.0 重写，替换旧的粒子触发 + 玩家跟随状态机）：
@@ -4069,7 +4588,7 @@ local DUMP_LAYOUT = {
                        "hide_fire_staff", "hide_fire_staff_charge",
                        "hide_burning_dot" } },
     { "g_foundry",   { "hide_foundry_env_fire", "hide_carried_flamer", "hide_all_fire" } },
-    { "g_toxin",     { "hide_gas_grenade", "hide_toxin_poison" } },
+    { "g_toxin",     { "hide_gas_grenade", "hide_toxin_poison", "hide_chem_grenade" } },
     { "g_nurgle",    { "hide_nurgle_fx", "hide_rotten_armor" } },
     { "g_sniper",    { "hide_sniper_lasers" } },
     { "g_psyker",    { "hide_staff_charge", "hide_staff_projectile",
@@ -4119,7 +4638,7 @@ local DUMP_LAYOUT = {
                        "circle_color_barrel_fire_b",
                        "circle_fire", "circle_gas", "circle_rotten",
                        "circle_tox", "circle_corruption",
-                       "circle_flamer_ground", "circle_shield",
+                       "circle_flamer_ground", "circle_shield", "circle_staff_aoe",
                        "circle_color_flamer_r", "circle_color_flamer_g",
                        "circle_color_flamer_b",
                        "circle_color_smoke_r", "circle_color_smoke_g",
@@ -4384,6 +4903,9 @@ mod.on_game_state_changed = function(status, state_name)
         _suppressed_count = 0
         _suppressed_distinct = 0
         _pw_residue_log = 0
+-- 地板杖圈：每局重新记日志、贴花包没在内存里就再要一次
+        SA.log_n = 0
+        SA.pkg_asked = false
         HL.reset_counts()
         for k in pairs(_particle_seen) do
             _particle_seen[k] = nil

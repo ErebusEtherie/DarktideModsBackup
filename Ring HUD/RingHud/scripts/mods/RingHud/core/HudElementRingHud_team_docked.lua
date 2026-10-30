@@ -12,6 +12,7 @@ local RingHud_state_team            = mod:io_dofile("RingHud/scripts/mods/RingHu
 local Apply                         = mod:io_dofile("RingHud/scripts/mods/RingHud/team/markers/apply")
 
 local Name                          = mod.team_names or mod:io_dofile("RingHud/scripts/mods/RingHud/team/team_names")
+local Status                        = mod.team_status or mod:io_dofile("RingHud/scripts/mods/RingHud/team/team_icon")
 
 local Definitions                   = W.build_definitions()
 local HudElementRingHud_team_docked = class("HudElementRingHud_team_docked", "HudElementBase")
@@ -26,10 +27,24 @@ local function _peer_id(player)
     return rawget(player, "peer_id")
 end
 
+local _build_opts  = { player = nil, t = 0, force_show = false, peer_id = nil }
+local _apply_opts  = { unit = nil }
+local _fake_marker = { data = { rh_name_composed = nil } }
+
+local function _opts_for(player, t, force_show)
+    local o      = _build_opts
+    o.player     = player
+    o.t          = t
+    o.force_show = force_show
+    o.peer_id    = _peer_id(player)
+    return o
+end
+
 local function _apply_RingHud_state_team_to_widgets(tile_w, name_w, RingHud_state_team_tbl, unit)
     if not (tile_w and RingHud_state_team_tbl) then return end
 
-    Apply.apply_all(tile_w, nil, RingHud_state_team_tbl, { unit = unit })
+    _apply_opts.unit = unit
+    Apply.apply_all(tile_w, nil, RingHud_state_team_tbl, _apply_opts)
 
     if name_w then
         Apply.apply_name(name_w, RingHud_state_team_tbl)
@@ -38,6 +53,7 @@ end
 
 function HudElementRingHud_team_docked:init(parent, draw_layer, start_scale)
     HudElementRingHud_team_docked.super.init(self, parent, draw_layer, start_scale, Definitions)
+    self._scale = start_scale
 
     self._tile_widget_names = { "rh_team_tile_1", "rh_team_tile_2", "rh_team_tile_3" }
     self._name_widget_names = { "rh_team_name_1", "rh_team_name_2", "rh_team_name_3" }
@@ -54,9 +70,6 @@ function HudElementRingHud_team_docked:init(parent, draw_layer, start_scale)
     self._state_rebuild_dt_accum    = 0
 end
 
--- Override base _draw_widgets to skip widget.visible==false entirely.
--- Base calls UIWidget.draw on every widget; engine respects .visible internally,
--- but the FFI call and Lua pass loop still run.
 function HudElementRingHud_team_docked:_draw_widgets(dt, t, input_service, ui_renderer, render_settings)
     local widgets = self._widgets
     if not widgets then return end
@@ -94,7 +107,11 @@ end
 function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_settings, input_service)
     local accum = (self._state_rebuild_dt_accum or 0) + (dt or 0)
 
-    if accum < STATE_THROTTLE_RATE and not mod._teamhud_needs_rebuild then
+    local needs_rebuild = mod._teamhud_needs_rebuild
+    local rebuild_due = needs_rebuild and (not self._rh_last_rebuild_t
+        or type(t) ~= "number" or t < self._rh_last_rebuild_t
+        or t - self._rh_last_rebuild_t >= 0.15)
+    if accum < STATE_THROTTLE_RATE and not rebuild_due then
         self._state_rebuild_dt_accum = accum
 
         HudElementRingHud_team_docked.super.update(
@@ -111,21 +128,26 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
 
     self._state_rebuild_dt_accum = 0
 
-    if mod._teamhud_needs_rebuild then
+    if rebuild_due then
         mod._teamhud_needs_rebuild = false
+        self._rh_last_rebuild_t = t
 
         C = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
         W = mod:io_dofile("RingHud/scripts/mods/RingHud/core/RingHud_definitions_team_docked")
 
         Definitions = W.build_definitions()
 
+        -- Release the old widget passes before replacing the scenegraph/widgets.
+        -- HudElementBase.destroy only releases pass resources with a renderer.
+        if self.destroy then self:destroy(ui_renderer) end
         HudElementRingHud_team_docked.super.init(
             self,
             self._parent,
             self._draw_layer,
-            self._scale,
+            render_settings and render_settings.scale or self._scale,
             Definitions
         )
+        self.destroyed = nil
 
         self._tile_widget_names = { "rh_team_tile_1", "rh_team_tile_2", "rh_team_tile_3" }
         self._name_widget_names = { "rh_team_name_1", "rh_team_name_2", "rh_team_name_3" }
@@ -140,7 +162,6 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
     local s               = mod._settings or {}
     local mode            = s.team_hud_mode or "team_hud_docked"
     local mode_is_docked  = mode == "team_hud_docked" or mode == "team_hud_floating_docked"
-    local players         = U.sorted_teammates()
 
     local force_show_team = mod.show_all_hud_hotkey_active == true
         and mode ~= "team_hud_disabled"
@@ -184,50 +205,8 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
         end
 
         local any_respawns = false
-
-        for i = 1, #players do
-            local p = players[i]
-            local ally_tbl = RingHud_state_team.build(
-                p and not p.__deleted and p.player_unit,
-                nil,
-                {
-                    player     = p,
-                    t          = t,
-                    force_show = force_show_team,
-                    peer_id    = _peer_id(p),
-                }
-            )
-
-            if ally_tbl
-                and ally_tbl.status
-                and ally_tbl.status.kind == "dead"
-                and ally_tbl.assist
-                and ally_tbl.assist.respawn_digits
-            then
-                any_respawns = true
-                break
-            end
-        end
-
-        self._show_respawns_in_floating = any_respawns
-        self._switching_any_visible     = false
-
-        if not any_respawns then
-            _hide_all_widgets(self)
-
-            HudElementRingHud_team_docked.super.update(
-                self,
-                dt,
-                t,
-                ui_renderer,
-                render_settings,
-                input_service
-            )
-
-            return
-        end
-
-        local wbn = self._widgets_by_name or {}
+        local wbn          = self._widgets_by_name or {}
+        local players      = U.sorted_teammates()
 
         for i = 1, 3 do
             local tile_w = wbn[self._tile_widget_names[i]]
@@ -248,37 +227,36 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
                 goto continue
             end
 
-            local unit        = player.player_unit
-            local name_str    = Name.default(player)
-            local fake_marker = {
-                data = {
-                    rh_name_composed = name_str
-                }
-            }
+            local respawn_secs = Status.respawn_secs_remaining and Status.respawn_secs_remaining(player)
+            if not respawn_secs or respawn_secs <= 0.01 then
+                tile_w.visible = false
+                name_w.visible = false
+                goto continue
+            end
 
-            local ally_tbl    = RingHud_state_team.build(
+            local unit                         = player.player_unit
+            _fake_marker.data.rh_name_composed = Name.default(player)
+
+            local ally_tbl                     = RingHud_state_team.build(
                 unit,
-                fake_marker,
-                {
-                    player     = player,
-                    t          = t,
-                    force_show = force_show_team,
-                    peer_id    = _peer_id(player),
-                }
+                _fake_marker,
+                _opts_for(player, t, force_show_team)
             )
 
-            local show_this   = ally_tbl
+            local show_this                    = ally_tbl
                 and ally_tbl.status
                 and ally_tbl.status.kind == "dead"
                 and ally_tbl.assist
                 and ally_tbl.assist.respawn_digits
 
-            tile_w.visible    = show_this and true or false
-            name_w.visible    = show_this and true or false
+            tile_w.visible                     = show_this and true or false
+            name_w.visible                     = show_this and true or false
 
             if not show_this then
                 goto continue
             end
+
+            any_respawns = true
 
             _apply_RingHud_state_team_to_widgets(
                 tile_w,
@@ -289,6 +267,9 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
 
             ::continue::
         end
+
+        self._show_respawns_in_floating = any_respawns
+        self._switching_any_visible     = false
 
         HudElementRingHud_team_docked.super.update(
             self,
@@ -307,6 +288,7 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
     self._switching_any_visible     = false
 
     local wbn                       = self._widgets_by_name or {}
+    local players                   = U.sorted_teammates()
 
     for i = 1, 3 do
         local tile_w = wbn[self._tile_widget_names[i]]
@@ -331,12 +313,7 @@ function HudElementRingHud_team_docked:update(dt, t, ui_renderer, render_setting
         local ally_tbl = RingHud_state_team.build(
             unit,
             nil,
-            {
-                player     = player,
-                t          = t,
-                force_show = force_show_team,
-                peer_id    = _peer_id(player),
-            }
+            _opts_for(player, t, force_show_team)
         )
 
         if not ally_tbl or not ally_tbl.ok then

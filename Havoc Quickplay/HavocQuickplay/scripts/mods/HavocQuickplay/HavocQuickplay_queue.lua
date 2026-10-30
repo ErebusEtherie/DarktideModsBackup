@@ -98,6 +98,38 @@ mod.prune_declines = function()
 	end
 end
 
+local function count_keys(t)
+	local n = 0
+
+	for _ in pairs(t) do
+		n = n + 1
+	end
+
+	return n
+end
+
+mod.tally_declined = function(party_id)
+	if party_id then
+		S.q_declined[party_id] = true
+	end
+end
+
+mod.tally_accepted = function(party_id)
+	if party_id then
+		S.q_accepted[party_id] = true
+	end
+end
+
+mod.queue_tally = function()
+	return count_keys(S.q_declined), count_keys(S.q_accepted)
+end
+
+mod.print_tally = function()
+	local declined, accepted = mod.queue_tally()
+
+	mod:echo("%s", mod.loc("hq_tally", declined, accepted))
+end
+
 mod.blacklist_minutes = function()
 	local minutes = tonumber(mod.setting("hq_blacklist_minutes")) or C.BLACKLIST_DEF_MIN
 
@@ -275,115 +307,127 @@ local function refresh_notification(force)
 end
 
 local function stop_stream()
-	local id = S.stream_id
-
-	S.stream_id = nil
-
-	if not id then
-		return
-	end
-
 	local grpc = Managers.grpc
 
-	if grpc and grpc.abort_operation then
-		pcall(grpc.abort_operation, grpc, id)
+	for _, id in pairs(S.streams) do
+		if grpc and grpc.abort_operation then
+			pcall(grpc.abort_operation, grpc, id)
+		end
 	end
+
+	S.streams = {}
+	S.stream_snap = {}
 end
 
 local function start_stream()
-	if S.stream_id then
-		return
-	end
-
 	local grpc = Managers.grpc
-	local region = mod.region()
 
-	if not grpc or not grpc.party_finder_list_advertisements_stream or not region then
+	if not grpc or not grpc.party_finder_list_advertisements_stream then
 		return
 	end
 
-	local ok, promise, id = pcall(grpc.party_finder_list_advertisements_stream, grpc, region, { "havoc", "my_havoc_order" })
+	local regions = mod.queue_regions()
 
-	if not ok or not promise then
-		return
+	for i = 1, #regions do
+		local region = regions[i]
+
+		if not S.streams[region] then
+			local ok, promise, id = pcall(grpc.party_finder_list_advertisements_stream, grpc, region, { "havoc", "my_havoc_order" })
+
+			if ok and promise and id then
+				local function closed()
+					if S.streams[region] == id then
+						S.streams[region] = nil
+					end
+				end
+
+				S.streams[region] = id
+				S.stream_snap[region] = nil
+
+				promise:next(closed):catch(closed)
+				mod.debug("stream open (%s)", tostring(region))
+			end
+		end
+	end
+end
+
+local function apply_entries(region, entries, snapshot)
+	local listings = S.listings
+	local fresh = {}
+
+	for j = 1, #entries do
+		local entry = entries[j]
+		local party_id = entry and entry.party_id
+
+		if party_id then
+			local previous = listings[party_id]
+			local listing = {
+				party_id = party_id,
+				region = region,
+				config = entry.config or {},
+				tags = entry.tags or {},
+				status = entry.status,
+				members = previous and previous.members or nil,
+			}
+
+			listing.modifiers = mod.note_modifiers(listing.config)
+			fresh[party_id] = listing
+		end
 	end
 
-	S.stream_id = id
-
-	promise:next(function()
-		if S.stream_id == id then
-			S.stream_id = nil
+	if snapshot then
+		for party_id, listing in pairs(listings) do
+			if listing.region == region then
+				listings[party_id] = nil
+			end
 		end
-	end):catch(function()
-		if S.stream_id == id then
-			S.stream_id = nil
-		end
-	end)
+	end
 
-	mod.debug("stream open (%s)", tostring(region))
+	for party_id, listing in pairs(fresh) do
+		listings[party_id] = listing
+	end
+end
+
+local function apply_party(party)
+	local party_id = party and party.party_id
+	local members = party and party.members
+	local listing = party_id and S.listings[party_id]
+
+	if listing and members then
+		local connected = 0
+
+		for k = 1, #members do
+			if members[k].status == "CONNECTED" then
+				connected = connected + 1
+			end
+		end
+
+		listing.members = connected
+	end
 end
 
 local function poll_stream()
-	local id = S.stream_id
-
-	if not id then
-		return
-	end
-
 	local grpc = Managers.grpc
 
 	if not grpc or not grpc.get_party_finder_list_advertisements_events then
 		return
 	end
 
-	local ok, events = pcall(grpc.get_party_finder_list_advertisements_events, grpc, tostring(id))
+	for region, id in pairs(S.streams) do
+		local ok, events = pcall(grpc.get_party_finder_list_advertisements_events, grpc, tostring(id))
 
-	if not ok or type(events) ~= "table" then
-		return
-	end
+		if ok and type(events) == "table" then
+			for i = 1, #events do
+				local event = events[i]
+				local event_type = event and event.type
 
-	for i = 1, #events do
-		local event = events[i]
-		local event_type = event and event.type
+				if event_type == "advertisement_entries_update" then
+					apply_entries(region, event.entries or {}, not S.stream_snap[region])
 
-		if event_type == "advertisement_entries_update" then
-			local entries = event.entries or {}
-			local listings = {}
-
-			for j = 1, #entries do
-				local entry = entries[j]
-				local party_id = entry and entry.party_id
-
-				if party_id then
-					local previous = S.listings[party_id]
-
-					listings[party_id] = {
-						party_id = party_id,
-						config = entry.config or {},
-						tags = entry.tags or {},
-						status = entry.status,
-						members = previous and previous.members or nil,
-					}
+					S.stream_snap[region] = true
+				elseif event_type == "party_update" then
+					apply_party(event.party)
 				end
-			end
-
-			S.listings = listings
-		elseif event_type == "party_update" then
-			local party = event.party
-			local party_id = party and party.party_id
-			local members = party and party.members
-			local listing = party_id and S.listings[party_id]
-
-			if listing and members then
-				local connected = 0
-
-				for k = 1, #members do
-					if members[k].status == "CONNECTED" then
-						connected = connected + 1
-					end
-				end
-
-				listing.members = connected
 			end
 		end
 	end
@@ -443,6 +487,10 @@ local function listing_matches(listing, own_party_id, own_size)
 		return false
 	end
 
+	if mod.listing_avoided(listing) then
+		return false
+	end
+
 	local members = listing_members(listing)
 
 	if members >= C.PARTY_MAX then
@@ -476,10 +524,16 @@ local function send_requests()
 
 	local own_party_id = mod.party_id()
 	local own_size = mod.party_size()
+	local regions = mod.queue_regions()
+	local wanted = {}
 	local sent = 0
 
+	for i = 1, #regions do
+		wanted[regions[i]] = true
+	end
+
 	for _, listing in pairs(S.listings) do
-		if listing_matches(listing, own_party_id, own_size) then
+		if wanted[listing.region] and listing_matches(listing, own_party_id, own_size) then
 			local party_id = listing.party_id
 			local stub = {
 				id = party_id,
@@ -502,9 +556,11 @@ local function send_requests()
 				if promise then
 					promise:next(function(response)
 						if response and response.accepted == false then
+							mod.tally_declined(party_id)
 							mod.remember_decline(party_id)
 						end
 					end):catch(function()
+						mod.tally_declined(party_id)
 						mod.remember_decline(party_id)
 					end)
 				end
@@ -567,6 +623,8 @@ end
 mod.fills_party = fills_party
 
 mod.add_offer = function(party_id, invite_token)
+	mod.tally_accepted(party_id)
+
 	if mod.is_blacklisted(party_id) then
 		mod.debug("refused a blacklisted offer from %s", tostring(party_id))
 		decline_offer(party_id, invite_token)
@@ -630,6 +688,7 @@ join_best_offer = function()
 	end
 
 	mod.say(mod.loc("hq_notify_joined"))
+	mod.print_tally()
 	mod.finish_queue()
 end
 
@@ -691,11 +750,14 @@ mod.start_queue = function()
 	S.listings = {}
 	S.offers = {}
 	S.requested = {}
+	S.q_accepted = {}
+	S.q_declined = {}
 	S.countdown_ends_at = nil
 	S.next_request_at = mod.now() + C.STREAM_WARMUP
 	S.next_refresh_at = nil
 	S.notif_next_update = 0
 
+	mod.ensure_region()
 	mod.set_state(STATE.SEARCHING)
 	refresh_notification(true)
 
@@ -726,6 +788,7 @@ mod.cancel_queue = function(message)
 
 	if message then
 		mod.say(message)
+		mod.print_tally()
 	end
 end
 
@@ -815,6 +878,8 @@ mod.print_status = function()
 	mod:echo("party: %d / %d", mod.party_size(), C.PARTY_MAX)
 	mod:echo("listings: %d   offers held: %d", listings, offer_count())
 	mod:echo("blacklisted lobbies: %d   declined lobbies: %d", mod.blacklist_count(), mod.decline_count())
+	mod:echo("regions: %s", table.concat(mod.queue_regions(), ", "))
+	mod:echo("avoiding: %s   modifiers seen: %d", tostring(mod.avoided_modifier() or mod.C.MODIFIER_NONE), mod.pool_count())
 end
 
 mod:hook_safe(CLASS.PartyImmateriumManager, "send_request_to_join_party", function(self, data, account_id)

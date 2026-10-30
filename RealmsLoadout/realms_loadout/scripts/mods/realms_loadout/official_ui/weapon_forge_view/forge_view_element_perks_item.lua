@@ -8,7 +8,6 @@ end
 local ForgeViewElementPerksItemBlueprints = require("realms_loadout/scripts/mods/realms_loadout/official_ui/weapon_forge_view/forge_view_element_perks_item_blueprints")
 local ForgeViewElementPerksItemDefinitions = require("realms_loadout/scripts/mods/realms_loadout/official_ui/weapon_forge_view/forge_view_element_perks_item_definitions")
 local InputDevice = require("scripts/managers/input/input_device")
-local Mastery = require("scripts/utilities/mastery")
 local Promise = require("scripts/foundation/utilities/promise")
 local RankSettings = require("scripts/settings/item/rank_settings")
 local mod = get_mod("realms_loadout")
@@ -340,7 +339,6 @@ function ForgeViewElementPerksItem:present_perks(item, ingredients, external_lef
 	end
 
 	local item_masterid = item.name
-	local item_pattern = item.parent_pattern
 
 	self._ingredients = ingredients
 	self._external_left_click_callback = external_left_click_callback
@@ -363,17 +361,7 @@ self._backend_promise = Managers.data_service.crafting:get_item_crafting_metadat
 
 	return self._backend_promise:next(function(data)
 		self._perks_by_rank = data.perks
-		self._backend_promise = Managers.data_service.mastery:get_mastery_by_pattern(item_pattern)
-
-		return self._backend_promise
-	end):next(function(mastery_data)
-		local max_unlocked
-
-		if not table.is_empty(mastery_data) then
-			max_unlocked = Mastery.get_max_perk_rarity_unlocked_level(mastery_data)
-		else
-			max_unlocked = RankSettings.max_perk_rank
-		end
+		local max_unlocked = RankSettings.max_perk_rank
 
 		self._max_unlocked = max_unlocked
 
@@ -543,7 +531,7 @@ function ForgeViewElementPerksItem:_present(first_presentation)
 	}
 
 	local left_click_callback = callback(self, "cb_on_grid_entry_left_pressed")
-	local on_present_callback = not first_presentation and callback(self, "_cb_present_grid_layout")
+	local on_present_callback = callback(self, "_cb_present_grid_layout")
 
 	self:present_grid_layout(layout, ForgeViewElementPerksItemBlueprints, left_click_callback, callback(self, "cb_on_grid_entry_right_pressed"), nil, nil, on_present_callback)
 end

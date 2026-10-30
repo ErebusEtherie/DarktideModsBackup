@@ -1,0 +1,1080 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough",
+    "material:3:specular_to_metalrough",
+    "material:4:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_bc"
+      },
+      "profile": "substance_basic_bc_static_control_bc1_srgb",
+      "source_width": 256,
+      "source_height": 256,
+      "stored_width": 512,
+      "stored_height": 512
+    }
+  ],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 61,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies/laalaa_guard"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies/laalaa_guard_bones"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_bones.bones",
+      "size": 1219
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_0_bc.texture",
+      "size": 30998
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/04a489d15eea00ab.stream",
+      "size": 316297
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/e81aa6debd5ca6bc.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/f3fdcc82bae52cc2.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/a40a03646000c627",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_1_bc.texture",
+      "size": 26536
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/c7cea3eb7fdde9c4.stream",
+      "size": 52708
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/160792b143fd557a.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/4f87d7192d98afd5.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/e987733ed37fb673",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_2_bc.texture",
+      "size": 27581
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/7fd8b9a90f8a0743.stream",
+      "size": 273122
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/d98b12bba17b0598.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/058e0f946117937a.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/11c603a13d0dc483",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_3_bc.texture",
+      "size": 308
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_bc"
+      },
+      "role": "stream",
+      "path": "data/am/f6b229149835274e.stream",
+      "size": 12
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_3_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_nm"
+      },
+      "role": "stream",
+      "path": "data/am/c0a1a275fff5a074.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_3_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_orm"
+      },
+      "role": "stream",
+      "path": "data/am/ae82c4693598634b.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_3.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3"
+      },
+      "role": "stream",
+      "path": "data/am/6c1d635e6e7142b3",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_bc"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_4_bc.texture",
+      "size": 41525
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_bc"
+      },
+      "role": "stream",
+      "path": "data/am/fd7111828771a7e7.stream",
+      "size": 126158
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_nm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_4_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_nm"
+      },
+      "role": "stream",
+      "path": "data/am/f6bb386fb61342bd.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_orm"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_4_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_orm"
+      },
+      "role": "stream",
+      "path": "data/am/56a409b2d72ca490.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4"
+      },
+      "role": "primary",
+      "path": "laalaa_guard_material_4.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4"
+      },
+      "role": "stream",
+      "path": "data/am/0bfcaab24fca7182",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies/laalaa_guard"
+      },
+      "role": "primary",
+      "path": "laalaa_guard.unit",
+      "size": 75753
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies/laalaa_guard_bones"
+      },
+      "name_hash": "cf4c0e1d71133574",
+      "file": {
+        "path": "laalaa_guard_bones.bones",
+        "size": 1219,
+        "crc32": "146241da"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_bc"
+      },
+      "name_hash": "284add06e25dab59",
+      "file": {
+        "path": "laalaa_guard_material_0_bc.texture",
+        "size": 30998,
+        "crc32": "8f26cbd6"
+      },
+      "stream": {
+        "name": "data/am/04a489d15eea00ab.stream",
+        "file": {
+          "path": "data/am/04a489d15eea00ab.stream",
+          "size": 316297,
+          "crc32": "e36937c0"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_nm"
+      },
+      "name_hash": "55ccbc0428929571",
+      "file": {
+        "path": "laalaa_guard_material_0_nm.texture",
+        "size": 357,
+        "crc32": "5fd2f133"
+      },
+      "stream": {
+        "name": "data/am/e81aa6debd5ca6bc.stream",
+        "file": {
+          "path": "data/am/e81aa6debd5ca6bc.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0_orm"
+      },
+      "name_hash": "f68e2e4151b22d8d",
+      "file": {
+        "path": "laalaa_guard_material_0_orm.texture",
+        "size": 349,
+        "crc32": "65881ee9"
+      },
+      "stream": {
+        "name": "data/am/f3fdcc82bae52cc2.stream",
+        "file": {
+          "path": "data/am/f3fdcc82bae52cc2.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_0"
+      },
+      "name_hash": "af7cf25af29aa079",
+      "file": {
+        "path": "laalaa_guard_material_0.material",
+        "size": 68,
+        "crc32": "d543a513"
+      },
+      "stream": {
+        "name": "data/am/a40a03646000c627",
+        "file": {
+          "path": "data/am/a40a03646000c627",
+          "size": 120,
+          "crc32": "8de033dc"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_0_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_bc"
+      },
+      "name_hash": "b5ed09af5d7257eb",
+      "file": {
+        "path": "laalaa_guard_material_1_bc.texture",
+        "size": 26536,
+        "crc32": "b7c0c174"
+      },
+      "stream": {
+        "name": "data/am/c7cea3eb7fdde9c4.stream",
+        "file": {
+          "path": "data/am/c7cea3eb7fdde9c4.stream",
+          "size": 52708,
+          "crc32": "afb03507"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_nm"
+      },
+      "name_hash": "5b4eb611f41e0808",
+      "file": {
+        "path": "laalaa_guard_material_1_nm.texture",
+        "size": 357,
+        "crc32": "8dd92efd"
+      },
+      "stream": {
+        "name": "data/am/160792b143fd557a.stream",
+        "file": {
+          "path": "data/am/160792b143fd557a.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1_orm"
+      },
+      "name_hash": "34817cf5027f1de7",
+      "file": {
+        "path": "laalaa_guard_material_1_orm.texture",
+        "size": 349,
+        "crc32": "0c84d292"
+      },
+      "stream": {
+        "name": "data/am/4f87d7192d98afd5.stream",
+        "file": {
+          "path": "data/am/4f87d7192d98afd5.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_1"
+      },
+      "name_hash": "07167de3375e01e2",
+      "file": {
+        "path": "laalaa_guard_material_1.material",
+        "size": 68,
+        "crc32": "71f11ad3"
+      },
+      "stream": {
+        "name": "data/am/e987733ed37fb673",
+        "file": {
+          "path": "data/am/e987733ed37fb673",
+          "size": 120,
+          "crc32": "684d4dcd"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_1_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_bc"
+      },
+      "name_hash": "b835fbd52e946f06",
+      "file": {
+        "path": "laalaa_guard_material_2_bc.texture",
+        "size": 27581,
+        "crc32": "22a716a5"
+      },
+      "stream": {
+        "name": "data/am/7fd8b9a90f8a0743.stream",
+        "file": {
+          "path": "data/am/7fd8b9a90f8a0743.stream",
+          "size": 273122,
+          "crc32": "78fe78af"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_nm"
+      },
+      "name_hash": "10d3db8346f75ac8",
+      "file": {
+        "path": "laalaa_guard_material_2_nm.texture",
+        "size": 357,
+        "crc32": "903154fb"
+      },
+      "stream": {
+        "name": "data/am/d98b12bba17b0598.stream",
+        "file": {
+          "path": "data/am/d98b12bba17b0598.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2_orm"
+      },
+      "name_hash": "83cad6e34719aa82",
+      "file": {
+        "path": "laalaa_guard_material_2_orm.texture",
+        "size": 349,
+        "crc32": "f9977bba"
+      },
+      "stream": {
+        "name": "data/am/058e0f946117937a.stream",
+        "file": {
+          "path": "data/am/058e0f946117937a.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_2"
+      },
+      "name_hash": "5c2d9e1eb76bd4ca",
+      "file": {
+        "path": "laalaa_guard_material_2.material",
+        "size": 68,
+        "crc32": "173e5e7c"
+      },
+      "stream": {
+        "name": "data/am/11c603a13d0dc483",
+        "file": {
+          "path": "data/am/11c603a13d0dc483",
+          "size": 120,
+          "crc32": "adb6d47a"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_2_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_bc"
+      },
+      "name_hash": "c284bbba255f7f6f",
+      "file": {
+        "path": "laalaa_guard_material_3_bc.texture",
+        "size": 308,
+        "crc32": "7957367f"
+      },
+      "stream": {
+        "name": "data/am/f6b229149835274e.stream",
+        "file": {
+          "path": "data/am/f6b229149835274e.stream",
+          "size": 12,
+          "crc32": "2d2cefbc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_nm"
+      },
+      "name_hash": "b66036b8942e4b1e",
+      "file": {
+        "path": "laalaa_guard_material_3_nm.texture",
+        "size": 357,
+        "crc32": "fb8851af"
+      },
+      "stream": {
+        "name": "data/am/c0a1a275fff5a074.stream",
+        "file": {
+          "path": "data/am/c0a1a275fff5a074.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3_orm"
+      },
+      "name_hash": "0b426656422a2f51",
+      "file": {
+        "path": "laalaa_guard_material_3_orm.texture",
+        "size": 349,
+        "crc32": "bdbf26f7"
+      },
+      "stream": {
+        "name": "data/am/ae82c4693598634b.stream",
+        "file": {
+          "path": "data/am/ae82c4693598634b.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_3"
+      },
+      "name_hash": "0982aac8d8e0a2c5",
+      "file": {
+        "path": "laalaa_guard_material_3.material",
+        "size": 68,
+        "crc32": "748077d0"
+      },
+      "stream": {
+        "name": "data/am/6c1d635e6e7142b3",
+        "file": {
+          "path": "data/am/6c1d635e6e7142b3",
+          "size": 120,
+          "crc32": "ef28583b"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_3_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_3_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_3_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_bc"
+      },
+      "name_hash": "4dea0dc58df03de1",
+      "file": {
+        "path": "laalaa_guard_material_4_bc.texture",
+        "size": 41525,
+        "crc32": "1cd8f4b5"
+      },
+      "stream": {
+        "name": "data/am/fd7111828771a7e7.stream",
+        "file": {
+          "path": "data/am/fd7111828771a7e7.stream",
+          "size": 126158,
+          "crc32": "65b94bdc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_nm"
+      },
+      "name_hash": "c7a9c4123aefac6b",
+      "file": {
+        "path": "laalaa_guard_material_4_nm.texture",
+        "size": 357,
+        "crc32": "cf5c123f"
+      },
+      "stream": {
+        "name": "data/am/f6bb386fb61342bd.stream",
+        "file": {
+          "path": "data/am/f6bb386fb61342bd.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4_orm"
+      },
+      "name_hash": "2de9a4099e835159",
+      "file": {
+        "path": "laalaa_guard_material_4_orm.texture",
+        "size": 349,
+        "crc32": "18f9362a"
+      },
+      "stream": {
+        "name": "data/am/56a409b2d72ca490.stream",
+        "file": {
+          "path": "data/am/56a409b2d72ca490.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/laalaa_guard_material_4"
+      },
+      "name_hash": "38a32611c6837503",
+      "file": {
+        "path": "laalaa_guard_material_4.material",
+        "size": 68,
+        "crc32": "0e4bf096"
+      },
+      "stream": {
+        "name": "data/am/0bfcaab24fca7182",
+        "file": {
+          "path": "data/am/0bfcaab24fca7182",
+          "size": 120,
+          "crc32": "bf0c98c5"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_4_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_4_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/laalaa_guard_material_4_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies/laalaa_guard"
+      },
+      "name_hash": "28efc287a967fd16",
+      "file": {
+        "path": "laalaa_guard.unit",
+        "size": 75753,
+        "crc32": "f39934ab"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies/laalaa_guard_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/laalaa_guard_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/laalaa_guard_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/laalaa_guard_material_2"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/laalaa_guard_material_3"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/laalaa_guard_material_4"
+        },
+        {
+          "type": "material",
+          "name": "#ID[365ea051cdf53ac8]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[e6481945702287a1]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[4ddb0491c07af985]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[213bf6c76d71db74]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[25d04d84ed77da44]"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[cfe7f61e8e475a1a]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/parent_materials/substance_basic"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[213bf6c76d71db74]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[25d04d84ed77da44]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[365ea051cdf53ac8]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[4ddb0491c07af985]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[e6481945702287a1]"
+      },
+      "package_member": true
+    }
+  ],
+  "outline_unit_profile": "Five native layers; only binding table changed, source geometry and renderer flags untouched",
+  "source_shape_profile": "source-preserved-0.2.8"
+}

@@ -11,6 +11,11 @@ local function session()
 	return Session
 end
 
+---@class NodeDataSnapshot
+---@field values table|nil
+---@field style table|nil
+---@field callbacks table|nil
+
 ---@class History
 local History = {}
 
@@ -122,9 +127,22 @@ function History.set_time(t)
 	now_t = t or 0
 end
 
-local NO_MERGE = { set_shown = true, set_eye = true, checklist = true }
+local NO_MERGE = {
+	set_shown = true,
+	set_eye = true,
+	checklist = true,
+	delete_node = true,
+	restore_node = true,
+	insert_node = true,
+	remove_node = true,
 
-local SUBJECT_TAIL = { set_key = 3, set_xy = 3, set_rows = 3, set_node_label = 3 }
+	move_nodes_to = true,
+
+	replace_function = true,
+	carried_functions = true,
+}
+
+local SUBJECT_TAIL = { set_key = 3, set_xy = 3, set_rows = 3, set_node_label = 3, set_node_data = 3 }
 
 local function merges(prev, entry)
 	if not prev or not last_push_t or (now_t - last_push_t) > MERGE_WINDOW then
@@ -304,6 +322,15 @@ History.ops = {
 		save_owner(block)
 	end,
 
+	---@param data NodeDataSnapshot
+	set_node_data = function(block, node, data)
+		node.values = History.copy(data.values)
+		node.style = History.copy(data.style)
+		node.callbacks = History.copy(data.callbacks)
+		block:recompile()
+		save_owner(block)
+	end,
+
 	insert_node = function(block, node, at)
 		table.insert(block.nodes, math.min(math.max(at, 1), #block.nodes + 1), node)
 		block:recompile()
@@ -369,9 +396,13 @@ History.ops = {
 		end
 	end,
 
-	insert_block = function(data, at)
-		local i, reason = session().insert_block(data, at)
+	insert_block = function(data, at, block)
+		local i, reason = session().insert_block(data, at, block)
 		report("insert_block", i, reason)
+	end,
+
+	swap_block = function(current, data, block)
+		report("swap_block", session().swap_block(current, data, block))
 	end,
 
 	restore_block_slot = function(block, folder, index, trashed_from)
@@ -409,28 +440,43 @@ History.ops = {
 		report("save_canvas", session().save_canvas())
 	end,
 
-	move_node_to = function(block, node, index)
-		local from_bi, from_ni = session().node_index(nil, node)
-		if not from_ni then
-			return
+	move_nodes_to = function(block, nodes, slots, offsets, group)
+		local touched = { [block] = true }
+		for i = 1, #nodes do
+			if not session().node_index(nil, nodes[i]) then
+				return
+			end
 		end
-		local from_block = session().block_at(from_bi)
-		table.remove(from_block.nodes, from_ni)
-		table.insert(block.nodes, math.min(math.max(index, 1), #block.nodes + 1), node)
-		if from_block ~= block then
-			from_block:recompile()
-			save_owner(from_block)
+		for i = 1, #nodes do
+			local from_bi, from_ni = session().node_index(nil, nodes[i])
+			local from_block = session().block_at(from_bi)
+			table.remove(from_block.nodes, from_ni)
+			touched[from_block] = true
 		end
-		block:recompile()
-		save_owner(block)
+		for i = 1, #nodes do
+			local node = nodes[i]
+			table.insert(block.nodes, math.min(math.max(slots[i], 1), #block.nodes + 1), node)
+			node.offset = node.offset or { 0, 0 }
+			node.offset[1] = offsets[i][1]
+			node.offset[2] = offsets[i][2]
+			node.group = group
+		end
+		for touched_block in pairs(touched) do
+			touched_block:recompile()
+			save_owner(touched_block)
+		end
 	end,
 
 	set_folder_visible = function(name, visible)
 		report("set_folder_visible", session().set_folder_visible(name, visible))
 	end,
 
-	folder_create = function(name)
-		report("folder_create", session().folder_create(name))
+	folder_create = function(name, variables, variable_values)
+		report("folder_create", session().folder_create(name, variables, variable_values))
+	end,
+
+	set_folder_variables = function(name, variables)
+		report("set_folder_variables", session().set_folder_variables(name, variables))
 	end,
 
 	folder_remove = function(name)
@@ -444,12 +490,12 @@ History.ops = {
 		end
 	end,
 
-	restore_node = function(block, node)
+	restore_node = function(block, node, at)
 		local bi = session().index_of(block)
 		local bin = session().deleted_nodes(block)
 		for di = 1, #bin do
 			if bin[di] == node then
-				local ni, reason = session().restore_node(bi, di)
+				local ni, reason = session().restore_node(bi, di, at)
 				report("restore_node", ni, reason)
 				return
 			end
@@ -459,6 +505,53 @@ History.ops = {
 	rebind = function(block, from, to, code)
 		local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
 		Rebind.run(block, from, to, code)
+		block:recompile()
+		save_owner(block)
+	end,
+
+	cleanup_bindings = function(block)
+		local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
+		Rebind.cleanup(block)
+		block:recompile()
+		save_owner(block)
+	end,
+
+	replace_function = function(owner, name, record, at)
+		local ok, reason = session().replace_function(owner, name, History.copy(record), at)
+		if not ok then
+			mod:notify("hud_studio: workspace.%s left as it is: %s", name, tostring(reason))
+		end
+	end,
+
+	carried_functions = function(owner, records, remove)
+		local ok, reason = session().carried_functions(owner, History.copy(records), remove)
+		if not ok then
+			mod:notify("hud_studio: workspace functions left as they are: %s", tostring(reason))
+		end
+	end,
+
+	set_export_mods = function(changes)
+		session().set_export_mods(changes)
+	end,
+
+	---@param snapshot BindingsSnapshot
+	set_bindings = function(block, snapshot)
+		block.visible = History.copy(snapshot.visible)
+		block.opacity = History.copy(snapshot.opacity)
+		block.scale = History.copy(snapshot.scale)
+		block.shift = History.copy(snapshot.shift)
+		local events = block.events or {}
+		for i = 1, #events do
+			events[i].when = History.copy(snapshot.triggers[i])
+		end
+		local variables = block.variables or {}
+		for i = 1, #variables do
+			variables[i].binding = History.copy(snapshot.variables[i])
+		end
+		local nodes = block.nodes or {}
+		for i = 1, #nodes do
+			nodes[i].callbacks = History.copy(snapshot.callbacks[i])
+		end
 		block:recompile()
 		save_owner(block)
 	end,

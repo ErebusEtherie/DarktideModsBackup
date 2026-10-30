@@ -10,6 +10,31 @@ local mod_data = {
 mod_data.options = {
 	widgets = {
 		{
+			setting_id  = "volume_settings",
+			type        = "group",
+			sub_widgets = {
+				{
+					setting_id      = "master_volume",
+					type            = "numeric",
+					default_value   = 100,
+					range           = { 0, 150 },
+					decimals_number = 0,
+					unit_text       = "%",
+					tooltip         = "master_volume_tooltip",
+				},
+				{
+					setting_id 		= "stop_all_sounds",
+					type 			= "keybind",
+					function_name 	= "stop_all_sounds",
+					default_value 	= {},
+					keybind_global 	= true,
+					keybind_trigger = "pressed",
+					keybind_type 	= "function_call",
+					tooltip 		= "stop_all_sounds_tooltip",
+				},
+			},
+		},
+		{
 			setting_id  = "player_settings",
 			type        = "group",
 			sub_widgets = {
@@ -350,6 +375,12 @@ mod_data.options = {
 					sub_widgets   = { --[[...]] } -- optional
 				},
 				{
+					setting_id    = "light_shotgun_fire",
+					type          = "checkbox",
+					default_value = false,
+					sub_widgets   = { --[[...]] } -- optional
+				},
+				{
 					setting_id    = "force_block",
 					type          = "checkbox",
 					default_value = false,
@@ -404,19 +435,13 @@ mod_data.options = {
 					sub_widgets   = { --[[...]] } -- optional
 				},
 				{
-					setting_id    = "staff_fire",
-					type          = "checkbox",
-					default_value = false,
-					sub_widgets   = { --[[...]] } -- optional
-				},
-				{
-					setting_id    = "staff_impact",
-					type          = "checkbox",
-					default_value = false,
-					sub_widgets   = { --[[...]] } -- optional
-				},
-				{
 					setting_id    = "light_lasgun",
+					type          = "checkbox",
+					default_value = false,
+					sub_widgets   = { --[[...]] } -- optional
+				},
+				{
+					setting_id    = "medium_lasgun",
 					type          = "checkbox",
 					default_value = false,
 					sub_widgets   = { --[[...]] } -- optional

@@ -33,17 +33,39 @@ local size = {
 	200,
 	hb_size_height,
 }
-local base_y = (fs.hb_text_top_left_01 and -hb_size_height - 40) or (-hb_size_height - 16)
-local row_step = (hb_size_height + 8 * fs.debuff_gap_padding_scale) + (calculate_icon_size()) * fs.text_scale
-local col_step = (calculate_icon_size() + (20 * fs.debuff_gap_padding_scale)) * fs.text_scale
-local base_offset = (-size[1] * fs.debuff_x_offset) * fs.text_scale
-local base_gap = -40 * fs.text_scale
-local name_x = (size[1] - 25) * fs.text_scale + base_gap
-local icon_x = (size[1] + (1 * (fs.debuff_gap_name_icon_offset * 10))) * fs.text_scale + base_gap
-local stack_x = (size[1] + (120 * fs.debuff_gap_icon_stack_offset)) * fs.text_scale + base_gap
-if fs.debuff_stack_on_icon then
-	stack_x = ((size[1] + (100 * fs.debuff_gap_icon_stack_offset)) + (calculate_icon_size())) * fs.text_scale + base_gap
+local base_y, row_step, col_step, base_offset, base_gap, name_x, icon_x, stack_x
+
+local function compute_layout()
+	local icon_size = calculate_icon_size()
+
+	hb_size_width = fs.hb_size_width
+	hb_size_height = fs.hb_size_height
+	draw_distance_setting = fs.draw_distance_broadphase or fs.draw_distance
+	size[1] = 200
+	size[2] = hb_size_height
+	base_y = (fs.hb_text_top_left_01 and -hb_size_height - 80) * fs.debuff_y_offset
+		or (-hb_size_height - 16) * fs.debuff_y_offset
+	row_step = (hb_size_height + 8 * fs.debuff_gap_padding_scale) + icon_size * fs.text_scale
+	base_offset = (-size[1] * fs.debuff_x_offset) * fs.text_scale
+
+	if fs.debuff_horizontal then
+		base_offset = (-hb_size_width * 3 * fs.debuff_x_offset) * fs.text_scale
+	end
+
+	base_gap = -40 * fs.text_scale
+	name_x = (size[1] - 15) * fs.text_scale + base_gap
+	icon_x = ((size[1] + (1 * (fs.debuff_gap_name_icon_offset * 15))) + icon_size) * fs.text_scale + base_gap
+	stack_x = ((size[1] + (fs.debuff_gap_icon_stack_offset * 20)) + icon_size) * fs.text_scale - base_gap
+
+	if fs.debuff_stack_on_icon then
+		stack_x = ((size[1] + (fs.debuff_gap_name_icon_offset * 10)) + (icon_size * 2)) * fs.text_scale - base_gap
+		col_step = (icon_size + (30 * fs.debuff_gap_padding_scale)) * fs.text_scale
+	else
+		col_step = (icon_size + (60 * fs.debuff_gap_padding_scale)) * fs.text_scale
+	end
 end
+
+compute_layout()
 
 local active_pool = {}
 
@@ -56,7 +78,6 @@ template.name = "enemy_debuff"
 
 template.unit_node = "root_point"
 template.position_offset = { 0, 0, fs.hb_y_offset }
-
 
 template.max_visible_rows = max_visible_rows_setting
 
@@ -105,6 +126,18 @@ local math_floor = math.floor
 local next = next
 local Localize = Localize
 local ScriptUnit_extension = ScriptUnit.extension
+
+local function debuff_group(name)
+	local def = (mod.debuffs and mod.debuffs[name]) or (mod.default_debuffs and mod.default_debuffs[name])
+
+	return def and def.group or nil
+end
+
+local function debuff_style(name)
+	local group = debuff_group(name)
+
+	return group and mod.debuff_styles[group] or nil
+end
 
 -----------------------------------------------------------------------
 -- Widget definition
@@ -302,11 +335,16 @@ template.create_widget_defintion = function(template, scenegraph_id)
 	}
 end
 
+local function refresh_layout()
+	compute_layout()
+end
+
+template.refresh_layout = refresh_layout
+
 template.on_enter = function(widget, marker, template)
 	local fs = mod.frame_settings
 
 	template.position_offset = { 0, 0, fs.hb_y_offset }
-
 
 	local content = widget.content
 	local style = widget.style
@@ -315,40 +353,9 @@ template.on_enter = function(widget, marker, template)
 	local breed = unit_data_extension and unit_data_extension:breed()
 	local buff_extension = ScriptUnit_extension(unit, "buff_system")
 	content.dbf_built = false
-	content.draw_dbf  = false
+	content.draw_dbf = false
 
-	hb_size_width = fs.hb_size_width
-	hb_size_height = fs.hb_size_height
-	draw_distance_setting = fs.draw_distance_broadphase or fs.draw_distance
-	size = {
-		200,
-		hb_size_height,
-	}
-	base_y = (fs.hb_text_top_left_01 and -hb_size_height - 80) * fs.debuff_y_offset
-		or (-hb_size_height - 16) * fs.debuff_y_offset
-	row_step = (hb_size_height + 8 * fs.debuff_gap_padding_scale) + (calculate_icon_size()) * fs.text_scale
-
-	base_offset = (-size[1] * fs.debuff_x_offset) * fs.text_scale
-
-	if fs.debuff_horizontal then
-		base_offset = (-hb_size_width * 3 * fs.debuff_x_offset) * fs.text_scale
-	end
-
-	base_gap = -40 * fs.text_scale
-	name_x = (size[1] - 15) * fs.text_scale + base_gap
-	icon_x = ((size[1] + (1 * (fs.debuff_gap_name_icon_offset * 15))) + (calculate_icon_size())) * fs.text_scale
-		+ base_gap
-	stack_x = ((size[1] + (fs.debuff_gap_icon_stack_offset * 20)) + (calculate_icon_size())) * fs.text_scale - base_gap
-
-	if fs.debuff_stack_on_icon then
-		stack_x = ((size[1] + ((fs.debuff_gap_name_icon_offset * 10))) + (calculate_icon_size() * 2)) * fs.text_scale - base_gap
-	end
-
-	if fs.debuff_stack_on_icon then
-		col_step = ((calculate_icon_size() + (30 * fs.debuff_gap_padding_scale))) * fs.text_scale
-	else
-		col_step = ((calculate_icon_size() + (60 * fs.debuff_gap_padding_scale))) * fs.text_scale
-	end
+	compute_layout()
 
 	content.breed_tags = mod.get_breed_tags(unit)
 	content.unit_data_extension = unit_data_extension
@@ -384,9 +391,6 @@ local function calc_stack_buff_percentage(val, stacks, stat_name)
 	return math_floor(perc * 10 + 0.5) * 0.1
 end
 
--- Pick a single representative percentage from a stat_buffs table.
--- Only stats typed as additive/multiplicative multipliers produce a non-zero percentage
--- (value/max_value stats are ignored), so plain stack debuffs fall back to stack counts.
 local function best_stat_buff_percentage(stat_buffs, stacks)
 	local best = nil
 	for stat_name, val in next, stat_buffs do
@@ -402,8 +406,6 @@ local function best_stat_buff_percentage(stat_buffs, stacks)
 	return best
 end
 
--- Collect the raw stat contributions of one source entry.
--- additive_multiplier accumulates (val * stacks), multiplicative_multiplier multiplies (val ^ stacks).
 local function collect_source_contributions(entry)
 	local contributions = {}
 	if entry.stat_buffs then
@@ -435,9 +437,6 @@ local function collect_source_contributions(entry)
 	return contributions
 end
 
--- Merge one source's stat contribution into an aggregate table.
--- Parallel stats within a single source count once (representative with the largest magnitude,
--- e.g. phosphor_burn's vs_melee/vs_ranged hit mass); the same stat across sources accumulates.
 local function merge_source_contributions(aggregate, entry)
 	local contributions = collect_source_contributions(entry)
 	local rep_stat, rep_value
@@ -458,291 +457,18 @@ end
 -----------------------------------------------------------------------
 -- Update function
 -----------------------------------------------------------------------
+local layout_ctx = {}
 
-template.update_function = function(parent, ui_renderer, widget, marker, template, dt, t)
-	if not marker or not widget then
-		return
-	end
-
-	widget._next_update = widget._next_update or 0
-	if t < widget._next_update then
-		return
-	end
-
-	-- if not on screen or draw == false, throttle heavily....
-	if not marker.is_inside_frustum then
-		widget._next_update = t + fs.off_screen_throttle_rate
-		return
-	-- distance based updates
-	elseif marker.distance < 50 then
-		widget._next_update = t + fs.general_throttle_rate
-	elseif marker.distance < 70 then
-		widget._next_update = t + fs.general_throttle_rate * 1.5
-	else
-		widget._next_update = t + fs.general_throttle_rate * 2
-	end
-
-	local unit = marker.unit
+local function layout_rows(widget, scale, dt, ctx)
 	local content = widget.content
-
-	local need_sort = false
-	local fs = mod.frame_settings
-
-	content.draw_dbf  = true
-	content.dbf_built = false
-	
-	if not unit then
-		content.dbf_built  = false
-		return
-	end
-
-	local is_alive = mod.detect_alive(unit)
-
-	if not is_alive then
-		if not (fs.hb_show_dps or fs.widget_removal_delay > 0) then
-			content.dead = true
-			content.dbf_built = false
-			return
-		end
-	end
-
-	-- don't process hordes if disabled
-	if
-		fs.debuff_horde_global_enable == false
-		and (content.breed_tags and (content.breed_tags.horde or content.breed_tags.roamer))
-	then
-		content.dbf_built  = false
-		return
-	end
-
-	local line_of_sight_progress = content.line_of_sight_progress or 0
-
-	if template.check_line_of_sight then
-		if marker.raycast_initialized then
-			local raycast_result = marker.raycast_result
-			local line_of_sight_speed = 8
-
-			if raycast_result then
-				line_of_sight_progress = math.max(line_of_sight_progress - dt * line_of_sight_speed, 0)
-			else
-				line_of_sight_progress = math.min(line_of_sight_progress + dt * line_of_sight_speed, 1)
-			end
-		end
-	elseif not template.check_line_of_sight then
-		line_of_sight_progress = 1
-	end
-
+	local active = widget._active or {}
+	local active_count = widget._active_count or #active
 	local split_debuff_types = fs.split_debuff_types
-
-	-------------------------------------------------------------------
-	-- Breed / type
-	-------------------------------------------------------------------
-	local unit_data_extension = content.unit_data_extension
-	local breed = content.breed
-	local debuffs = content.debuffs or {}
-	local keywords = content.keywords or {}
-	--dbg_b =content
-	
-	local entry = mod.enemy_cache[unit]
-
-	-- Per-individual / per-type debuff overrides: an explicit "force off" at either
-	-- level hides the debuffs, regardless of the global toggle.
-	local breed_name = entry and entry.breed_name
-	local breed_type = entry and entry.breed_type
-
-	local individual_state = breed_name and fs.breed_debuff_toggle and fs.breed_debuff_toggle[breed_name]
-	local type_state = breed_type and fs.breed_type_debuff_enabled and fs.breed_type_debuff_enabled[breed_type]
-
-	if individual_state == "false_override" or type_state == "false_override" then
-		content.dbf_built = false
-		return
-	end
-
-	-- Gather active debuffs that we care about
-	widget._active = widget._active or {}
-	local active = widget._active
-	local active_count = 0
-
-	-- clear without reallocating
-	for i = 1, #active do
-		active[i] = nil
-	end
-
-	-- get from keywords
-	if keywords then
-		for keyword, _ in pairs(keywords) do
-			local name = keyword
-			
-			-- DOT STUFF
-			if mod.debuffs[name] and mod.debuffs[name].type == "dot" and fs.debuff_keyword_enable then
-				local stacks = 1
-
-				active_count = active_count + 1
-				local entry = active_pool[#active_pool]
-				if entry then
-					active_pool[#active_pool] = nil
-				else
-					entry = {}
-				end
-
-				entry.name = name
-				entry.stacks = stacks
-				entry.max_stacks = 1
-				entry.type = "dot"
-
-				active[active_count] = entry
-			end
-
-			-- UTILITY STUFF
-			if mod.debuffs[name] and mod.debuffs[name].type == "utility" and fs.debuff_keyword_enable then
-				local stacks = 1
-
-				active_count = active_count + 1
-				local entry = active_pool[#active_pool]
-				if entry then
-					active_pool[#active_pool] = nil
-				else
-					entry = {}
-				end
-
-				entry.name = name
-				entry.stacks = stacks
-				entry.max_stacks = 1
-				entry.type = "utility"
-
-				active[active_count] = entry
-			end
-		end
-	end
-
-	-- Get from debuffs
-	for i = 1, #debuffs do
-		local buff = debuffs[i]
-		local name = buff:template_name()
-		local template = buff:template()
-		local stat_buffs = template.stat_buffs
-		local conditional_stat_buffs = template.conditional_stat_buffs
-
-		-- DOT STUFF
-		if mod.debuffs[name] and mod.debuffs[name].type == "dot" and fs.debuff_dot_enable then
-			local stacks = buff.stack_count and buff:stack_count() or buff.stacks and buff:stacks() or 1
-
-			active_count = active_count + 1
-			local entry = active[active_count]
-			if not entry then
-				entry = active_pool[#active_pool]
-				if entry then
-					active_pool[#active_pool] = nil
-				else
-					entry = {}
-				end
-				active[active_count] = entry
-			end
-
-			local real_max = buff.max_stacks and buff:max_stacks() or template.max_stacks
-
-			entry.name = name
-			entry.stacks = stacks
-			entry.max_stacks = real_max
-			entry.stat_buffs = stat_buffs
-			entry.conditional_stat_buffs = conditional_stat_buffs
-			entry.type = "dot"
-
-		end
-
-		-- UTILITY STUFF
-		if mod.debuffs[name] and mod.debuffs[name].type == "utility" and fs.debuff_utility_enable then
-			local stacks = buff.stack_count and buff:stack_count() or buff.stacks and buff:stacks() or 1
-
-			active_count = active_count + 1
-			local entry = active[active_count]
-			if not entry then
-				entry = active_pool[#active_pool]
-				if entry then
-					active_pool[#active_pool] = nil
-				else
-					entry = {}
-				end
-				active[active_count] = entry
-			end
-
-			local real_max = buff.max_stacks and buff:max_stacks() or template.max_stacks
-
-			entry.name = name
-			entry.stacks = stacks
-			entry.max_stacks = real_max
-			entry.stat_buffs = stat_buffs
-			entry.conditional_stat_buffs = conditional_stat_buffs
-			entry.type = "utility"
-
-		end
-	end
-	
-	-- CUSTOM STAGGER DEBUFF
-	local enemyentry = mod.enemy_cache[unit]
-	
-	if enemyentry and fs.debuff_stagger_enable then
-		if enemyentry.staggered then
-			local now = mod.get_time()
-
-			if enemyentry.stagger_timer and now >= enemyentry.stagger_timer then
-				enemyentry.staggered = false
-				enemyentry.stagger_type = nil
-				enemyentry.stagger_duration = 0
-				enemyentry.stagger_timer = 0
-
-				if widget._active_lookup then
-					if widget._active_lookup["staggered"] then
-						widget._active_lookup["staggered"] = false
-					end
-				end
-
-				if widget._state then
-					if widget._state["staggered"] then
-						--widget._state["staggered"] = nil
-					end
-				end
-			else
-				active_count = active_count + 1
-				local entry = active[active_count]
-				if not entry then
-					entry = active_pool[#active_pool]
-					if entry then
-						active_pool[#active_pool] = nil
-					else
-						entry = {}
-					end
-					active[active_count] = entry
-				end
-
-
-				local stagger_time_rounded = math.floor((enemyentry.stagger_timer - now) * 10) / 10
-				if stagger_time_rounded <= 0 then
-					stagger_time_rounded = 0.00
-				end
-
-				-- set the stack timer to the amount of time the enemy is staggered if available...
-				entry.name = "staggered"
-				entry.stacks = 1
-				entry.duration = stagger_time_rounded
-				entry.max_stacks = 1
-				entry.stat_buffs = {}
-				entry.conditional_stat_buffs = {}
-				entry.type = "utility"
-			end
-		end
-	end
-
-	-- dont draw or do calculations if there are no debuffs applied..
-	if #active < 1 then
-		content.dbf_built  = false
-		return
-	end
-
-	for i = active_count + 1, #active do
-		active_pool[#active_pool + 1] = active[i]
-		active[i] = nil
-	end
+	local breed = ctx.breed or content.breed
+	local parent = ctx.parent
+	local marker = ctx.marker
+	local unit = ctx.unit
+	local need_sort = false
 
 	-------------------------------------------------------------------
 	-- COMBINE SAME ICONS AND CALCULATE COMBINED STACKS/PERCENTAGE
@@ -769,10 +495,10 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 			local entry = active[i]
 			local name = entry.name
 			local max_stacks = entry.max_stacks
-			local icon = mod.debuffs and mod.debuffs[name] and mod.debuffs[name].group and mod.debuff_styles[mod.debuffs[name].group] and mod.debuff_styles[mod.debuffs[name].group].icon or nil
+			local def_style = debuff_style(name)
+			local icon = (def_style and def_style.icon) or name
 			local debuff_type = entry.type
 
-			icon = icon or name
 			local existing
 
 			if debuff_type == "dot" then
@@ -793,7 +519,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 				existing.duration = duration
 
-				-- merge stat_buffs from all sources (do not overwrite)
 				if entry.stat_buffs then
 					existing.stat_buffs = existing.stat_buffs or {}
 					for stat_name, val in pairs(entry.stat_buffs) do
@@ -807,7 +532,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 					end
 				end
 
-				-- accumulate actual stat contributions (capped per source) for correct combined percentage
 				existing._stat_contributions = existing._stat_contributions or {}
 				merge_source_contributions(existing._stat_contributions, entry)
 			else
@@ -819,7 +543,8 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 					max_stacks = entry.max_stacks,
 					duration = entry.duration,
 					stat_buffs = entry.stat_buffs and table.clone(entry.stat_buffs) or nil,
-					conditional_stat_buffs = entry.conditional_stat_buffs and table.clone(entry.conditional_stat_buffs) or nil,
+					conditional_stat_buffs = entry.conditional_stat_buffs and table.clone(entry.conditional_stat_buffs)
+						or nil,
 					combined = true,
 					type = debuff_type,
 				}
@@ -876,32 +601,32 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		active_lookup[k] = nil
 	end
 
-	-------------------------------------------------------------------
-	-- Pre-compute body center screen offset for debuff_show_on_body
-	-- Uses Camera.world_to_screen to get the true perspective-projected
-	-- delta between head and body center, then pre-divides by marker.scale
-	-- to compensate for the downstream scale multiplication on offsets.
-	-------------------------------------------------------------------
-	local show_on_body = fs.debuff_show_on_body or 
-	(breed_name and fs.breed_debuff_show_on_body_override and fs.breed_debuff_show_on_body_override[breed_name]) or 
-	(breed_type and fs.breed_type_debuff_show_on_body_override and fs.breed_type_debuff_show_on_body_override[breed_type]) or
-	false
+	local show_on_body = ctx.show_on_body
+		or (ctx.breed_name and fs.breed_debuff_show_on_body_override and fs.breed_debuff_show_on_body_override[ctx.breed_name])
+		or (ctx.breed_type and fs.breed_type_debuff_show_on_body_override and fs.breed_type_debuff_show_on_body_override[ctx.breed_type])
+		or false
 
-	local debuff_y_offset =  fs.debuff_y_offset
+	local debuff_y_offset = fs.debuff_y_offset or 1
 
-	local _body_screen_offset_y = nil
+	local _body_screen_offset_y = show_on_body and ctx.body_offset_y or nil
 	if show_on_body then
-		local camera = parent._parent and parent._parent:player_camera()
-		local breed = content.breed
-		local head_pos = marker.world_position and marker.world_position:unbox()
+		local camera = parent and parent._parent and parent._parent:player_camera()
+		local head_pos = marker and marker.world_position and marker.world_position:unbox()
 		if camera and breed and breed.base_height and head_pos and unit then
 			local root_pos = Unit.world_position(unit, 1)
 			if root_pos then
 				local body_center = Vector3(root_pos.x, root_pos.y, root_pos.z + (breed.base_height * 0.8))
 				local head_screen = Camera.world_to_screen(camera, head_pos)
 				local body_screen = Camera.world_to_screen(camera, body_center)
-				if head_screen and body_screen and marker.scale and marker.scale > 0.001 then
-					_body_screen_offset_y = (body_screen.y - head_screen.y) / marker.scale
+				local _ui_scale = ctx.inverse_scale or 1
+				if head_screen and body_screen and scale and scale > 0.001 then
+					-- scale^2 in the divisor makes the icon drift further down as distance increases
+					_body_screen_offset_y = ((body_screen.y - head_screen.y) * _ui_scale) / (scale * scale)
+					-- clamp so it never reaches the ground
+					local _max_body_offset = 90 * fs.text_scale
+					if _body_screen_offset_y > _max_body_offset then
+						_body_screen_offset_y = _max_body_offset
+					end
 				end
 			end
 		end
@@ -909,14 +634,15 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		-- smoothing
 		if _body_screen_offset_y then
 			if widget._smoothed_body_offset_y then
-				_body_screen_offset_y = widget._smoothed_body_offset_y + (_body_screen_offset_y - widget._smoothed_body_offset_y) * math.min(dt * 100, 1)
+				_body_screen_offset_y = widget._smoothed_body_offset_y
+					+ (_body_screen_offset_y - widget._smoothed_body_offset_y) * math.min(dt * 100, 50)
 			end
 			widget._smoothed_body_offset_y = _body_screen_offset_y
 		end
 	end
 
 	-------------------------------------------------------------------
-	-- UPDATE STATE (KEYED BY DEBUFF NAME)
+	-- UPDATE STATE
 	-------------------------------------------------------------------
 	for index = 1, active_count do
 		local debuff = active[index]
@@ -926,11 +652,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		local y_base = 1
 
 		if show_on_body then
-			-- Pin debuffs to body center using camera-projected screen delta
 			if _body_screen_offset_y then
 				y_base = _body_screen_offset_y
 			else
-				-- Fallback: approximate body center offset
 				y_base = -(content.breed and content.breed.base_height or 1) * 20 * fs.text_scale
 			end
 
@@ -945,6 +669,8 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 					end
 				end
 			end
+
+			y_base = y_base * debuff_y_offset
 		else
 			if split_debuff_types then
 				if debuff.type == "dot" then
@@ -973,14 +699,12 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 					end
 				end
 			else
-				if (fs.healthbar_enable and fs.hb_text_top_left_01 == "nothing") then
+				if fs.healthbar_enable and fs.hb_text_top_left_01 == "nothing" then
 					y_base = (-hb_size_height - 16) * fs.text_scale
 				else
 					y_base = (-hb_size_height - 34) * fs.text_scale
 				end
 			end
-
-			y_base = y_base * debuff_y_offset
 		end
 
 		local state = state_table[name]
@@ -1108,6 +832,8 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 				local base_y_fixed = state.y
 
+				local y_scale = show_on_body and 1 or debuff_y_offset
+
 				if split_debuff_types then
 					if debuff.type == "dot" then
 						base_y_fixed = state.y - (calculate_icon_size() * fs.text_scale)
@@ -1116,48 +842,52 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 							base_y_fixed = state.y + 1.1 * fs.text_scale
 						else
 							base_y_fixed = state.y + (calculate_icon_size() * 1.1 * fs.text_scale)
-							if fs.hb_damage_number_type == "readable" and mod.num_damage_numbers and mod.num_damage_numbers > 0 then
+							if
+								fs.hb_damage_number_type == "readable"
+								and mod.num_damage_numbers
+								and mod.num_damage_numbers > 0
+							then
 								base_y_fixed = base_y_fixed + 16 * debuff_y_offset
 							end
 						end
 					end
-				end				
+				end
 
 				-- ICON SHADOW
 				local o = icon_shadow_style.offset
 				o[1] = icon_x + col_offset_x + base_offset + 1
-				o[2] = base_y_fixed * debuff_y_offset + 1
+				o[2] = base_y_fixed * y_scale + 1
 
 				local o = icon_shadow_style.default_offset
 				o[1] = icon_x + col_offset_x + base_offset + 1
-				o[2] = base_y_fixed * debuff_y_offset + 1
+				o[2] = base_y_fixed * y_scale + 1
 
 				-- ICON
 				local o = icon_style.offset
 				o[1] = icon_x + col_offset_x + base_offset
-				o[2] = base_y_fixed * debuff_y_offset
+				o[2] = base_y_fixed * y_scale
 
 				local o = icon_style.default_offset
 				o[1] = icon_x + col_offset_x + base_offset
-				o[2] = base_y_fixed * debuff_y_offset
+				o[2] = base_y_fixed * y_scale
 
 				-- STACK
 				if fs.debuff_stack_on_icon then
 					local o = stack_text_style.offset
-					o[1] = stack_x + col_offset_x + base_offset - (calculate_icon_size()) 
-					o[2] = base_y_fixed * debuff_y_offset + (calculate_icon_size() / 1.5) 
+					o[1] = stack_x + col_offset_x + base_offset - (calculate_icon_size())
+					o[2] = base_y_fixed * y_scale + (calculate_icon_size() / 1.5)
 
 					local o = stack_text_style.default_offset
-					o[1] = stack_x + col_offset_x + base_offset - (calculate_icon_size()) 
-					o[2] = base_y_fixed	* debuff_y_offset + (calculate_icon_size() / 1.5) 
+					o[1] = stack_x + col_offset_x + base_offset - (calculate_icon_size())
+					o[2] = base_y_fixed * y_scale + (calculate_icon_size() / 1.5)
 				else
 					local o = stack_text_style.offset
 					o[1] = stack_x + col_offset_x + base_offset
-					o[2] = base_y_fixed * debuff_y_offset
+					o[2] = base_y_fixed * y_scale
 
 					local o = stack_text_style.default_offset
 					o[1] = stack_x + col_offset_x + base_offset
-					o[2] = base_y_fixed * debuff_y_offset
+					o[2] = base_y_fixed * y_scale
 				end
 
 				-- FORCE NO NAME
@@ -1175,7 +905,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 						local o = icon_shadow_style.default_offset
 						o[1] = icon_x + base_offset + 1
 						o[2] = row_offset_y + 1
-
 
 						local o = icon_style.offset
 						o[1] = icon_x + base_offset
@@ -1207,7 +936,11 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 					elseif debuff.type == "utility" then
 						local row_offset_y = state.y + ((row_i - 1) * row_step)
 
-						if fs.hb_damage_number_type == "readable" and mod.num_damage_numbers and mod.num_damage_numbers > 0 then
+						if
+							fs.hb_damage_number_type == "readable"
+							and mod.num_damage_numbers
+							and mod.num_damage_numbers > 0
+						then
 							row_offset_y = state.y + 16 * debuff_y_offset + ((row_i - 1) * row_step)
 						end
 
@@ -1294,8 +1027,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 			end
 
 			if state then
-				content[icon_id] = mod.debuffs and mod.debuffs[name] and mod.debuffs[name].group and mod.debuff_styles[mod.debuffs[name].group] and mod.debuff_styles[mod.debuffs[name].group].icon
-					or "content/ui/materials/icons/generic/danger"
+				local def_style = debuff_style(name)
+
+				content[icon_id] = (def_style and def_style.icon) or "content/ui/materials/icons/generic/danger"
 
 				-- Add percentage text
 				local stack_buff_percentage = ""
@@ -1377,15 +1111,14 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 				end
 
 				-- colour mutation
-				local colour = (mod.debuffs and mod.debuffs[name] and mod.debuffs[name].group and mod.debuff_styles[mod.debuffs[name].group] and mod.debuff_styles[mod.debuffs[name].group].colour)
-					or { 255, 255, 255, 255 }
+				local colour = (def_style and def_style.colour) or { 255, 255, 255, 255 }
 
 				icon_style.color[2] = colour[2] or 255
 				icon_style.color[3] = colour[3] or 255
 				icon_style.color[4] = colour[4] or 255
 
 				-- Staggered colour should follow the stagger colour specifically
-				if fs.debuff_stagger_enable and mod.debuffs[name] and mod.debuffs[name].group == "stagger" then
+				if fs.debuff_stagger_enable and debuff_group(name) == "stagger" then
 					icon_style.color[2] = fs.outline_stagger_colour[2] or 100
 					icon_style.color[3] = fs.outline_stagger_colour[3] or 200
 					icon_style.color[4] = fs.outline_stagger_colour[4] or 255
@@ -1406,18 +1139,17 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 				end
 
 				if #widget._active > 0 then
-					content.draw_dbf  = true
+					content.draw_dbf = true
 				else
-					content.draw_dbf  = false
+					content.draw_dbf = false
 				end
 
-				if not marker.is_inside_frustum then
-					content.draw_dbf  = false
+				if not ctx.draw then
+					content.draw_dbf = false
 				end
 
 				-- apply scaling
-				if content.draw_dbf  then
-					local scale = marker.scale
+				if content.draw_dbf then
 					content.dbf_built = true
 
 					icon_style.size[1] = icon_style.default_size[1] * scale
@@ -1466,6 +1198,298 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 			content[name_text_id] = nil
 		end
 	end
+end
+
+template.layout_rows = layout_rows
+
+template.update_function = function(parent, ui_renderer, widget, marker, template, dt, t)
+	if not marker or not widget then
+		return
+	end
+
+	widget._next_update = widget._next_update or 0
+	if t < widget._next_update then
+		return
+	end
+
+	-- if not on screen or draw == false, throttle heavily....
+	if not marker.is_inside_frustum then
+		widget._next_update = t + fs.off_screen_throttle_rate
+		return
+		-- distance based updates
+	elseif marker.distance < 50 then
+		widget._next_update = t + fs.general_throttle_rate
+	elseif marker.distance < 70 then
+		widget._next_update = t + fs.general_throttle_rate * 1.5
+	else
+		widget._next_update = t + fs.general_throttle_rate * 2
+	end
+
+	local unit = marker.unit
+	local content = widget.content
+
+	local need_sort = false
+	local fs = mod.frame_settings
+
+	content.draw_dbf = true
+	content.dbf_built = false
+
+	if not unit then
+		content.dbf_built = false
+		return
+	end
+
+	local is_alive = mod.detect_alive(unit)
+
+	-- dead enemies only keep their debuffs for the widget removal delay,
+	-- show dps should not hold them on screen until the dps number is gone
+	if not is_alive and t - (content._ei_dead_at or t) >= (fs.widget_removal_delay or 0) then
+		content.dbf_built = false
+		return
+	end
+
+	-- don't process hordes if disabled
+	if
+		fs.debuff_horde_global_enable == false
+		and (content.breed_tags and (content.breed_tags.horde or content.breed_tags.roamer))
+	then
+		content.dbf_built = false
+		return
+	end
+
+	local line_of_sight_progress = content.line_of_sight_progress or 0
+
+	if template.check_line_of_sight then
+		if marker.raycast_initialized then
+			local raycast_result = marker.raycast_result
+			local line_of_sight_speed = 8
+
+			if raycast_result then
+				line_of_sight_progress = math.max(line_of_sight_progress - dt * line_of_sight_speed, 0)
+			else
+				line_of_sight_progress = math.min(line_of_sight_progress + dt * line_of_sight_speed, 1)
+			end
+		end
+	elseif not template.check_line_of_sight then
+		line_of_sight_progress = 1
+	end
+
+	local split_debuff_types = fs.split_debuff_types
+
+	-------------------------------------------------------------------
+	-- Breed / type
+	-------------------------------------------------------------------
+	local unit_data_extension = content.unit_data_extension
+	local breed = content.breed
+	local debuffs = content.debuffs or {}
+	local keywords = content.keywords or {}
+	--dbg_b =content
+
+	local entry = mod.enemy_cache[unit]
+	local breed_name = entry and entry.breed_name
+	local breed_type = entry and entry.breed_type
+
+	local individual_state = breed_name and fs.breed_debuff_toggle and fs.breed_debuff_toggle[breed_name]
+	local type_state = breed_type and fs.breed_type_debuff_enabled and fs.breed_type_debuff_enabled[breed_type]
+
+	if (individual_state == "false_override" or type_state == "false_override") and not fs.force_on_in_training then
+		content.dbf_built = false
+		return
+	end
+
+	-- Gather active debuffs that we care about
+	widget._active = widget._active or {}
+	local active = widget._active
+	local active_count = 0
+
+	-- clear without reallocating
+	for i = 1, #active do
+		active[i] = nil
+	end
+
+	-- get from keywords
+	if keywords then
+		for keyword, _ in pairs(keywords) do
+			local name = keyword
+
+			-- DOT STUFF
+			if mod.debuffs[name] and mod.debuffs[name].type == "dot" and fs.debuff_keyword_enable then
+				local stacks = 1
+
+				active_count = active_count + 1
+				local entry = active_pool[#active_pool]
+				if entry then
+					active_pool[#active_pool] = nil
+				else
+					entry = {}
+				end
+
+				entry.name = name
+				entry.stacks = stacks
+				entry.max_stacks = 1
+				entry.type = "dot"
+
+				active[active_count] = entry
+			end
+
+			-- UTILITY STUFF
+			if mod.debuffs[name] and mod.debuffs[name].type == "utility" and fs.debuff_keyword_enable then
+				local stacks = 1
+
+				active_count = active_count + 1
+				local entry = active_pool[#active_pool]
+				if entry then
+					active_pool[#active_pool] = nil
+				else
+					entry = {}
+				end
+
+				entry.name = name
+				entry.stacks = stacks
+				entry.max_stacks = 1
+				entry.type = "utility"
+
+				active[active_count] = entry
+			end
+		end
+	end
+
+	-- Get from debuffs
+	for i = 1, #debuffs do
+		local buff = debuffs[i]
+		local name = buff:template_name()
+		local template = buff:template()
+		local stat_buffs = template.stat_buffs
+		local conditional_stat_buffs = template.conditional_stat_buffs
+
+		-- DOT STUFF
+		if mod.debuffs[name] and mod.debuffs[name].type == "dot" and fs.debuff_dot_enable then
+			local stacks = buff.stack_count and buff:stack_count() or buff.stacks and buff:stacks() or 1
+
+			active_count = active_count + 1
+			local entry = active[active_count]
+			if not entry then
+				entry = active_pool[#active_pool]
+				if entry then
+					active_pool[#active_pool] = nil
+				else
+					entry = {}
+				end
+				active[active_count] = entry
+			end
+
+			local real_max = buff.max_stacks and buff:max_stacks() or template.max_stacks
+
+			entry.name = name
+			entry.stacks = stacks
+			entry.max_stacks = real_max
+			entry.stat_buffs = stat_buffs
+			entry.conditional_stat_buffs = conditional_stat_buffs
+			entry.type = "dot"
+		end
+
+		-- UTILITY STUFF
+		if mod.debuffs[name] and mod.debuffs[name].type == "utility" and fs.debuff_utility_enable then
+			local stacks = buff.stack_count and buff:stack_count() or buff.stacks and buff:stacks() or 1
+
+			active_count = active_count + 1
+			local entry = active[active_count]
+			if not entry then
+				entry = active_pool[#active_pool]
+				if entry then
+					active_pool[#active_pool] = nil
+				else
+					entry = {}
+				end
+				active[active_count] = entry
+			end
+
+			local real_max = buff.max_stacks and buff:max_stacks() or template.max_stacks
+
+			entry.name = name
+			entry.stacks = stacks
+			entry.max_stacks = real_max
+			entry.stat_buffs = stat_buffs
+			entry.conditional_stat_buffs = conditional_stat_buffs
+			entry.type = "utility"
+		end
+	end
+
+	-- CUSTOM STAGGER DEBUFF
+	local enemyentry = mod.enemy_cache[unit]
+
+	if enemyentry and fs.debuff_stagger_enable then
+		if enemyentry.staggered then
+			local now = mod.get_time()
+
+			if enemyentry.stagger_timer and now >= enemyentry.stagger_timer then
+				enemyentry.staggered = false
+				enemyentry.stagger_type = nil
+				enemyentry.stagger_duration = 0
+				enemyentry.stagger_timer = 0
+
+				if widget._active_lookup then
+					if widget._active_lookup["staggered"] then
+						widget._active_lookup["staggered"] = false
+					end
+				end
+
+				if widget._state then
+					if widget._state["staggered"] then
+						--widget._state["staggered"] = nil
+					end
+				end
+			else
+				active_count = active_count + 1
+				local entry = active[active_count]
+				if not entry then
+					entry = active_pool[#active_pool]
+					if entry then
+						active_pool[#active_pool] = nil
+					else
+						entry = {}
+					end
+					active[active_count] = entry
+				end
+
+				local stagger_time_rounded = math.floor((enemyentry.stagger_timer - now) * 10) / 10
+				if stagger_time_rounded <= 0 then
+					stagger_time_rounded = 0.00
+				end
+
+				-- set the stack timer to the amount of time the enemy is staggered if available...
+				entry.name = "staggered"
+				entry.stacks = 1
+				entry.duration = stagger_time_rounded
+				entry.max_stacks = 1
+				entry.stat_buffs = {}
+				entry.conditional_stat_buffs = {}
+				entry.type = "utility"
+			end
+		end
+	end
+
+	-- dont draw or do calculations if there are no debuffs applied..
+	if #active < 1 then
+		content.dbf_built = false
+		return
+	end
+
+	for i = active_count + 1, #active do
+		active_pool[#active_pool + 1] = active[i]
+		active[i] = nil
+	end
+
+	layout_ctx.breed = content.breed
+	layout_ctx.breed_name = breed_name
+	layout_ctx.breed_type = breed_type
+	layout_ctx.show_on_body = fs.debuff_show_on_body
+	layout_ctx.draw = marker.is_inside_frustum
+	layout_ctx.parent = parent
+	layout_ctx.marker = marker
+	layout_ctx.unit = unit
+	layout_ctx.inverse_scale = ui_renderer and ui_renderer.inverse_scale or 1
+	layout_rows(widget, marker.scale, dt, layout_ctx)
 end
 
 return template

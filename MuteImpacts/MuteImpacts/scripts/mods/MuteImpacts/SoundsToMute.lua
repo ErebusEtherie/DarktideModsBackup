@@ -272,6 +272,45 @@ local sounds_to_toggle = {
         group_name = "mod_option_group_electrocution",
     },
 	-- --------------------------
+    -- Grenade
+	-- --------------------------
+    -- Frag (including Rumbler)
+    {   internal_id = "bomb_frag",
+        sound_event = "wwise/events/weapon/play_explosion_grenade_frag$",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+    {   internal_id = "bomb_frag_ogryn",
+        sound_event = "wwise/events/weapon/play_explosion_grenade_frag_ogryn",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+    {   internal_id = "bomb_barrel",
+        sound_event = "wwise/events/weapon/play_explosion_barrel_explosion",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+    {   internal_id = "bomb_barrel_flame",
+        sound_event = "wwise/events/weapon/play_explosion_barrel_flame",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+    {   internal_id = "bomb_reverb",
+        sound_event = "wwise/events/weapon/play_explosion_refl_gen",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+    {   internal_id = "bomb_reverb_small",
+        sound_event = "wwise/events/weapon/play_explosion_refl_small",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+    {   internal_id = "bomb_reverb_huge",
+        sound_event = "wwise/events/weapon/play_explosion_refl_huge",
+        do_not_disable_by_default = true,
+        group_name = "mod_option_group_bomb",
+    },
+	-- --------------------------
     -- NPC UI Sounds
 	-- --------------------------
     {

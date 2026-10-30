@@ -1,30 +1,56 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.blocks_panel_component then
-	return mod.blocks_panel_component
+if mod.hud_studio_blocks_panel_component then
+	return mod.hud_studio_blocks_panel_component
 end
 
-local C = mod:core(mod.editor_constants, "hud/editor/constants")
-local PanelHeader = mod:core(mod.panel_header_component, "hud/editor/elements/panel/panel_header")
-local PanelBody = mod:core(mod.panel_body_component, "hud/editor/elements/panel/panel_body")
-local PanelToolbar = mod:core(mod.panel_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_toolbar")
+local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
+local PanelHeader = mod:core(mod.hud_studio_panel_header_component, "hud/editor/elements/panel/panel_header")
+local PanelBody = mod:core(mod.hud_studio_panel_body_component, "hud/editor/elements/panel/panel_body")
+local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
+local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
+local PanelToolbar =
+	mod:core(mod.hud_studio_panel_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_toolbar")
 local PanelTopToolbar =
-	mod:core(mod.panel_top_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_top_toolbar")
-local Row = mod:core(mod.row_component, "hud/editor/elements/row/row")
-local BlockRow = mod:core(mod.block_row_component, "hud/editor/elements/row/block_row")
-local NodeRow = mod:core(mod.node_row_component, "hud/editor/elements/row/node_row")
-local FolderRow = mod:core(mod.folder_row_component, "hud/editor/elements/row/folder_row")
-local BlankFolderRow = mod:core(mod.blank_folder_row_component, "hud/editor/elements/row/blank_folder_row")
-local DeletedRow = mod:core(mod.deleted_row_component, "hud/editor/elements/row/deleted_row")
+	mod:core(mod.hud_studio_panel_top_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_top_toolbar")
+local BlocksSideToolbar =
+	mod:core(mod.hud_studio_blocks_side_toolbar_component, "hud/editor/elements/blocks_panel/blocks_panel_side_toolbar")
+local Row = mod:core(mod.hud_studio_row_component, "hud/editor/elements/row/row")
+local Session = mod:core(mod.hud_studio_session, "document/session")
+local NodeGroups = mod:core(mod.hud_studio_node_groups, "document/node_groups")
+local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
+local BlockRow = mod:core(mod.hud_studio_block_row_component, "hud/editor/elements/row/block_row")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
+local FolderRow = mod:core(mod.hud_studio_folder_row_component, "hud/editor/elements/row/folder_row")
+local BlankFolderRow = mod:core(mod.hud_studio_blank_folder_row_component, "hud/editor/elements/row/blank_folder_row")
+local DeletedRow = mod:core(mod.hud_studio_deleted_row_component, "hud/editor/elements/row/deleted_row")
+local FeatureNotice =
+	mod:core(mod.hud_studio_property_feature_notice, "hud/editor/elements/property_panel/feature_notice")
+local KeyboardNav = mod:core(mod.hud_studio_keyboard_nav, "hud/editor/input/keyboard_nav")
 
-local COLOR = C.COLOR
-local ROW_H = Row.ROW_H 
-local ROW_INDENT = Row.ROW_INDENT 
-local MAX_VISIBLE = 24 
-local MIN_ROWS = 4 
-local EMPTY = {} 
+local MIN_ROWS = 4
+
+local SCREEN_MARGIN = 8
+
+local MIN_VISIBLE_CAP = 5
+local EMPTY = {}
+
+---@type BlockRowState
+local BLOCK_ROW_STATE = {}
+---@type NodeRowState
+local NODE_ROW_STATE = {}
+
+local BADGE_IDS = setmetatable({}, { __mode = "k" })
+local LOCK_IDS = setmetatable({}, { __mode = "k" }) 
 local SCROLLBAR_W = 3
+local FADED_ALPHA = 0.25 
+local FADED_SELECTED_ALPHA = 0.75
+
+local PANEL_BG = { 255, 62, 62, 62 }
+local PANEL_HEADING_BG = { 255, 44, 44, 44 }
+local PANEL_GRADIENT = { 255, 58, 58, 58 }
 
 ---@param block Block|BlockData|nil
 ---@param node Node|nil
@@ -38,21 +64,19 @@ end
 
 local BlocksPanel = {}
 
-BlocksPanel.ROW_H = ROW_H
-BlocksPanel.MAX_VISIBLE = MAX_VISIBLE
-
-BlocksPanel.ROWS_TOP = PanelHeader.TITLE_H + PanelTopToolbar.HEIGHT
-
+BlocksPanel.ROWS_TOP = PanelHeader.TITLE_H + PanelTopToolbar.HEIGHT + 2
 BlocksPanel.TOP_TOOLBAR_TOP = PanelHeader.TITLE_H
 
-local function folder_of(block)
-	local folder = block and block.folder
-	if folder == "" then
-		return nil
-	end
-	return folder
-end
+---@class TreeFolders
+---@field order string[]                            folders in tree order (Session.folder_order)
+---@field trash string                              the trash folder's name
+---@field collapsed fun(name: string): boolean      true = the folder's member rows are folded away
+---@field bin_open fun(block: Block): boolean       true = the block's deleted-node bin is unfolded
 
+---@param blocks Block[]
+---@param is_collapsed fun(block: Block): boolean|nil
+---@param folders TreeFolders|nil
+---@return TreeRow[]
 function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 	local rows = {}
 	local bin_open = folders and folders.bin_open
@@ -64,7 +88,7 @@ function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 
 	local members, root = {}, {}
 	for bi = #blocks, 1, -1 do
-		local folder = folder_of(blocks[bi])
+		local folder = Session.folder_of(blocks[bi])
 		if folder then
 			local run = members[folder]
 			if not run then
@@ -110,11 +134,13 @@ function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 	end
 
 	local function emit_folder(name)
-		rows[#rows + 1] = { kind = "folder", folder = name }
+		local run = members[name]
+
+		local is_mod = run ~= nil and not Session.is_trash_folder(name) and Session.is_group_member(blocks[run[1]])
+		rows[#rows + 1] = { kind = "folder", folder = name, is_mod = is_mod }
 		if collapsed_folder(name) then
 			return 
 		end
-		local run = members[name]
 		local count = run and #run or 0
 		for k = 1, count do
 			emit_block(run[k], 1, k == #run)
@@ -132,7 +158,7 @@ function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 	end
 
 	if order and #order > 0 then
-		rows[#rows + 1] = { kind = "slot", folder = nil, root = true, empty = #root == 0 }
+		rows[#rows + 1] = { kind = "slot", folder = nil, root = true }
 	end
 
 	for _ = #rows + 1, MIN_ROWS do
@@ -146,47 +172,115 @@ function BlocksPanel.build_rows(blocks, is_collapsed, folders)
 	return rows
 end
 
-function BlocksPanel.visible_rows(row_count)
-	return math.max(1, math.min(row_count, MAX_VISIBLE))
+---@param panel table
+---@return integer
+function BlocksPanel.max_visible(panel)
+	local _, screen_h = HudScale.screen()
+	local room = screen_h - SCREEN_MARGIN - panel.y - BlocksPanel.ROWS_TOP - PanelToolbar.HEIGHT
+	return math.max(MIN_VISIBLE_CAP, math.floor(room / Row.ROW_H))
 end
 
-function BlocksPanel.max_scroll(row_count)
-	return math.max(0, row_count - MAX_VISIBLE)
+---@param panel table
+---@param row_count integer
+---@return integer
+function BlocksPanel.visible_rows(panel, row_count)
+	return math.max(1, math.min(row_count, BlocksPanel.max_visible(panel)))
 end
 
-function BlocksPanel.height(row_count)
-	return BlocksPanel.ROWS_TOP + PanelToolbar.HEIGHT + BlocksPanel.visible_rows(row_count) * ROW_H + PanelHeader.PAD
+---@param panel table
+---@param row_count integer
+---@return integer
+function BlocksPanel.max_scroll(panel, row_count)
+	return Scroll.max(row_count, BlocksPanel.max_visible(panel))
 end
 
-function BlocksPanel.toolbar_y(panel, row_count)
-	return panel.y + BlocksPanel.ROWS_TOP + BlocksPanel.visible_rows(row_count) * ROW_H
+---@param panel table
+---@param row_count integer
+---@return number
+function BlocksPanel.height(panel, row_count)
+	return BlocksPanel.ROWS_TOP + BlocksPanel.visible_rows(panel, row_count) * Row.ROW_H + PanelToolbar.HEIGHT
 end
 
-function BlocksPanel.body_region(panel, row_count, py, scroll)
-	scroll = scroll or 0
-	local visible = BlocksPanel.visible_rows(row_count)
-	local rows_top = panel.y + BlocksPanel.ROWS_TOP
-	local rows_bottom = rows_top + visible * ROW_H
-	if py < rows_top then
-		return "toolbar", nil 
+local ROW_IDS = {}
+local function row_id(i)
+	local id = ROW_IDS[i]
+	if not id then
+		id = "blocks_row/" .. i
+		ROW_IDS[i] = id
 	end
-	if py < rows_bottom then
-		local vis_idx = math.floor((py - rows_top) / ROW_H) + 1
-		local flat = vis_idx + scroll
-		local row = (flat >= 1 and flat <= row_count) and flat or nil
-		return "body", row
+	return id
+end
+
+local CARET_IDS = {}
+local function caret_id(i)
+	local id = CARET_IDS[i]
+	if not id then
+		id = "blocks_caret/" .. i
+		CARET_IDS[i] = id
 	end
-	return "toolbar", nil
+	return id
 end
 
 local mod_name = mod.blocks_panel_mod_headline
 local HEADING_FONT = mod.dl.fonts.validated("mono_tide_bold")
 
+---@class BlocksPanelCtx
+---@field rows TreeRow[]
+---@field blocks Block[]
+---@field dt_canvas_open boolean|nil  the Darktide Canvas panel is showing
+---@field sel_folder string|nil       the selected folder's name
+---@field sel_block integer|nil
+---@field sel_node integer|nil
+---@field in_selection fun(bi: integer, ni: integer|nil): boolean
+---@field no_hover boolean            a drag is in progress
+---@field scroll_view table           the tree: { scroll, accum }
+---@field rename_row integer|nil      the flat row being renamed (its label is suppressed)
+---@field hide_hidden boolean         hidden blocks are kept off the editor canvas
+---@field show_raw_row_names boolean
+---@field all_collapsed boolean
+---@field script_errors boolean
+---@field is_hidden fun(block: Block): boolean
+---@field is_collapsed fun(block: Block): boolean
+---@field is_folder_collapsed fun(name: string): boolean
+---@field is_bin_open fun(block: Block): boolean
+---@field on_toggle_dt_canvas fun()
+---@field on_toggle_folder fun(name: string, next_on: boolean)
+---@field on_toggle_visible fun(bi: integer, ni: integer|nil, next_on: boolean)  fixed visibility
+---@field on_set_visible_state fun(bi: integer, ni: integer|nil, state: string)  the eye override
+---@field on_ungroup_nodes fun(bi: integer, ni: integer)  a node group's chain badge
+---@field on_unlock fun(bi: integer, ni: integer|nil)  a locked node's padlock, or (ni nil) a locked block's
+---@field on_copy fun()
+---@field on_delete fun()
+---@field on_add_folder fun()
+---@field on_add_block fun()
+---@field on_add_node fun(bi: integer, node_type: string)
+---@field on_toggle_grid fun()
+---@field on_collapse_all fun()
+---@field on_open_ide fun()
+---@field on_open_library fun()
+---@field on_open_help fun()
+---@field on_hide_hidden fun(on: boolean)
+---@field on_toggle_raw_row_names fun(on: boolean)
+---@field on_open_import_export fun()
+
+---@param d Draw
+---@param panel table
+---@param z number
+---@param height number     from BlocksPanel.height
+---@param dragging boolean  this panel is being title-dragged
+---@param ctx BlocksPanelCtx
+---@return integer|nil hover_row
+---@return integer|nil pressed_row
+---@return integer|nil pressed_caret
 function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
-	PanelBody.draw(d, panel, height, z, { color = { 255, 60, 60, 60 } })
+	PanelBody.draw(d, panel, height, z, { color = PANEL_BG })
+
+	d:gradient(panel.x, panel.y + PanelTopToolbar.HEIGHT + PanelHeader.TITLE_H, z, panel.w, 30, "down", PANEL_GRADIENT)
+
 	PanelHeader.draw(d, panel, z, dragging, {
+		color = PANEL_HEADING_BG,
 		title_right = mod_name,
-		title_right_color = { 150, 255, 255, 255 },
+		title_right_color = C.COLOR.NOTE_TEXT,
 		title_right_font = HEADING_FONT,
 	})
 
@@ -194,33 +288,76 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 	local x, y, w = panel.x, panel.y, panel.w
 	local rows = ctx.rows
 	local count = #rows
-	local scroll = ctx.scroll or 0
-	local visible = BlocksPanel.visible_rows(count)
+	local scroll = ctx.scroll_view.scroll or 0
+	local visible = BlocksPanel.visible_rows(panel, count)
 	local top = y + BlocksPanel.ROWS_TOP
+
+	Scroll.claim(d, ctx.scroll_view, x, top, w, visible * Row.ROW_H, body_z)
 
 	PanelTopToolbar.draw(d, panel, body_z, y + BlocksPanel.TOP_TOOLBAR_TOP, {
 		all_collapsed = ctx.all_collapsed,
 		on_collapse_all = ctx.on_collapse_all,
 		on_open_library = ctx.on_open_library,
-		on_open_ide = ctx.on_open_ide,
-		has_scripts = ctx.has_scripts,
-		script_errors = ctx.script_errors,
+		on_open_help = ctx.on_open_help,
 		hide_hidden = ctx.hide_hidden,
 		on_hide_hidden = ctx.on_hide_hidden,
-		on_toggle_grid = ctx.on_toggle_grid,
-		select_darktide_canvas = ctx.select_darktide_canvas,
-
-		show_raw_row_names = ctx.show_raw_row_names,
-		dt_canvas_active = ctx.sel_darktide == true,
-		on_toggle_raw_row_names = ctx.on_toggle_raw_row_names,
 	})
 
+	BlocksSideToolbar.draw(d, panel, body_z - 5, y + BlocksPanel.TOP_TOOLBAR_TOP, ctx)
+
+	local hover_row, pressed_row, pressed_caret = nil, nil, nil
 	for vis = 1, visible do
 		local idx = vis + scroll
 		local r = rows[idx]
 		if r then
-			local ry = top + (vis - 1) * ROW_H
+			local ry = top + (vis - 1) * Row.ROW_H
 			local block = ctx.blocks[r.bi]
+
+			local row_hot, _, _, row_pressed = CursorState.test(d, row_id(vis), x, ry, w, Row.ROW_H, body_z)
+
+			if r.kind == "folder" or (r.kind == "block" and block and not Session.is_mod_block(block)) then
+				local caret_x, caret_y, caret_w, caret_h = Row.caret_rect(x, ry, (r.depth or 0) * Row.ROW_INDENT)
+				local caret_hot, _, _, caret_pressed =
+					CursorState.test(d, caret_id(vis), caret_x, caret_y, caret_w, caret_h, body_z + 1)
+				row_hot = row_hot or caret_hot
+				if caret_pressed then
+					pressed_caret = idx
+				end
+			end
+			local hovered = row_hot and not ctx.no_hover
+			if hovered then
+				hover_row = idx
+			end
+			if row_pressed then
+				pressed_row = idx
+			end
+
+			local trashed = Session.is_trashed(block)
+			local faded = trashed or r.kind == "bin" or r.kind == "delnode"
+			if r.kind == "folder" then
+				faded = not Session.is_trash_folder(r.folder) and not Session.folder_shown(r.folder)
+			elseif not faded and block then
+				faded = Session.folder_hidden(block)
+				if not faded and (r.kind == "block" or r.kind == "node") then
+					faded = Visibility.block_eye_state(block) == "off"
+				end
+				if not faded and r.kind == "node" then
+					local node = block.nodes[r.ni]
+					faded = node ~= nil and Visibility.node_eye_state(node) == "off"
+				end
+			end
+			if faded then
+				local selected
+				if r.kind == "folder" then
+					selected = ctx.sel_folder == r.folder
+				elseif r.kind == "block" or r.kind == "node" then
+					selected = (ctx.in_selection and ctx.in_selection(r.bi, r.ni))
+						or (ctx.sel_block == r.bi and ctx.sel_node == r.ni)
+				end
+				d:set_alpha(selected and FADED_SELECTED_ALPHA or FADED_ALPHA)
+			else
+				d:set_alpha(1)
+			end
 
 			if r.kind == "folder" then
 
@@ -233,16 +370,17 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					w,
 					body_z,
 					ctx.sel_folder == folder,
-					ctx.hover_row == idx,
+					hovered,
 					ctx.on_toggle_folder and function(next_on)
 						ctx.on_toggle_folder(folder, next_on)
 					end,
 					ctx.is_folder_collapsed and ctx.is_folder_collapsed(folder),
-					ctx.rename_row == idx
+					ctx.rename_row == idx,
+					r.is_mod
 				)
 			elseif r.kind == "slot" or r.kind == "pad" then
 
-				BlankFolderRow.draw(d, x, ry, w, body_z, r.empty, r.root)
+				BlankFolderRow.draw(d, x, ry, w, body_z, r.empty and not r.root)
 			elseif r.kind == "bin" then
 				DeletedRow.draw_header(
 					d,
@@ -251,9 +389,9 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					ry,
 					w,
 					body_z,
-					ctx.hover_row == idx,
+					hovered,
 					not (ctx.is_bin_open and ctx.is_bin_open(block)),
-					(r.depth or 1) * ROW_INDENT,
+					(r.depth or 1) * Row.ROW_INDENT,
 					r.trunks
 				)
 			elseif r.kind == "delnode" then
@@ -266,10 +404,11 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 						ry,
 						w,
 						body_z,
-						ctx.hover_row == idx,
+						hovered,
 						r.last == true,
-						(r.depth or 2) * ROW_INDENT,
-						r.trunks
+						(r.depth or 2) * Row.ROW_INDENT,
+						r.trunks,
+						trashed
 					)
 				end
 			elseif r.kind == "block" then
@@ -285,29 +424,28 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 						and function(state)
 							ctx.on_set_visible_state(bi, nil, state)
 						end
-					local collapsed = ctx.is_collapsed and ctx.is_collapsed(block)
-					local editing = ctx.rename_row == idx
-					BlockRow.draw(
-						d,
-						block,
-						x,
-						ry,
-						w,
-						body_z,
-						selected,
-						ctx.hover_row == idx,
-						on_toggle,
-						on_set_state,
-						collapsed,
-						editing,
-						row_error(block, nil),
-						ctx.hide_hidden,
-						ctx.show_raw_row_names,
+					local state = BLOCK_ROW_STATE
+					state.selected = selected
+					state.hovered = hovered
+					state.on_toggle = on_toggle
+					state.on_set_state = on_set_state
+					state.collapsed = ctx.is_collapsed and ctx.is_collapsed(block)
+					state.editing = ctx.rename_row == idx
+					state.script_error = row_error(block, nil)
+					state.hide_hidden = ctx.hide_hidden
+					state.show_raw = ctx.show_raw_row_names
 
-						ctx.is_hidden ~= nil and ctx.is_hidden(block) or false,
-						(r.depth or 0) * ROW_INDENT,
-						r.last
-					)
+					state.is_hidden = ctx.is_hidden ~= nil and ctx.is_hidden(block) or false
+					state.indent = (r.depth or 0) * Row.ROW_INDENT
+					state.last = r.last
+					state.trashed = trashed
+					if block.locked then
+						LOCK_IDS[block] = LOCK_IDS[block] or {}
+					end
+					state.on_unlock = ctx.on_unlock
+					state.lock_id = LOCK_IDS[block]
+					state.block_index = bi
+					BlockRow.draw(d, block, x, ry, w, body_z, state)
 				end
 			else
 
@@ -328,42 +466,74 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 						and function(state)
 							ctx.on_set_visible_state(bi, ni, state)
 						end
-					local editing = ctx.rename_row == idx
-					NodeRow.draw(
-						d,
-						node,
-						x,
-						ry,
-						w,
-						body_z,
-						selected,
-						ctx.hover_row == idx,
-						is_last,
-						on_toggle,
-						on_set_state,
-						editing,
-						row_error(block, node),
-						(r.depth or 1) * ROW_INDENT,
-						r.trunks,
-						ctx.show_raw_row_names
-					)
+					local state = NODE_ROW_STATE
+					state.selected = selected
+					state.hovered = hovered
+					state.last = is_last
+					state.on_toggle = on_toggle
+					state.on_set_state = on_set_state
+					state.editing = ctx.rename_row == idx
+					state.script_error = row_error(block, node)
+					state.indent = (r.depth or 1) * Row.ROW_INDENT
+					state.trunks = r.trunks
+
+					local group_first, group_last = NodeGroups.run(block.nodes, ni)
+					state.group_index = group_last and group_last - ni + 1 or nil
+					state.group_count = group_last and group_last - group_first + 1 or nil
+
+					local on_ungroup = nil
+					if
+						group_last
+						and Row.is_badge_row(state.group_index, state.group_count)
+						and not trashed
+						and not Session.is_mod_block(block)
+					then
+						on_ungroup = ctx.on_ungroup_nodes
+					end
+					if on_ungroup then
+						BADGE_IDS[node] = BADGE_IDS[node] or {}
+					end
+					state.on_ungroup = on_ungroup
+					state.block_index = bi
+					state.node_index = ni
+					state.group_badge_id = on_ungroup and BADGE_IDS[node] or nil
+
+					local on_unlock = nil
+					if node.locked and not trashed and not Session.is_mod_block(block) then
+						on_unlock = ctx.on_unlock
+						LOCK_IDS[node] = LOCK_IDS[node] or {}
+					end
+					state.on_unlock = on_unlock
+					state.lock_id = on_unlock and LOCK_IDS[node] or nil
+					state.show_raw = ctx.show_raw_row_names
+					state.trashed = trashed
+					NodeRow.draw(d, node, x, ry, w, body_z, state)
 				end
 			end
 		end
 	end
+	d:set_alpha(1)
 
-	local max_scroll = BlocksPanel.max_scroll(count)
+	local max_scroll = BlocksPanel.max_scroll(panel, count)
 	if max_scroll > 0 then
-		local sb_x = x + w - SCROLLBAR_W - 1
-		local sb_y = top
-		local sb_h = visible * ROW_H
-		d:rect(sb_x + 1, sb_y, body_z, SCROLLBAR_W, sb_h, COLOR.CTRL_BG)
-		local thumb_h = math.max(ROW_H, sb_h * visible / count)
-		local frac = scroll / max_scroll
-		d:rect(sb_x + 1, sb_y + (sb_h - thumb_h) * frac, body_z + 10, SCROLLBAR_W, thumb_h, COLOR.SCROLL_THUMB)
+		local sb_x = x + w - SCROLLBAR_W
+		Scroll.draw_bar(
+			d,
+			sb_x,
+			top,
+			SCROLLBAR_W,
+			visible * Row.ROW_H,
+			body_z,
+			body_z + 10,
+			visible,
+			count,
+			scroll,
+			max_scroll,
+			Row.ROW_H
+		)
 	end
 
-	PanelToolbar.draw(d, panel, body_z, top + visible * ROW_H, {
+	PanelToolbar.draw(d, panel, body_z, top + visible * Row.ROW_H, {
 		selected_block = ctx.sel_block,
 		on_add_folder = ctx.on_add_folder,
 		on_add_block = ctx.on_add_block,
@@ -371,8 +541,12 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 		on_copy = ctx.on_copy,
 		on_delete = ctx.on_delete,
 	})
+
+	FeatureNotice.draw(d, "blocks", panel, height, z)
+
+	return hover_row, pressed_row, pressed_caret
 end
 
-mod.blocks_panel_component = BlocksPanel
+mod.hud_studio_blocks_panel_component = BlocksPanel
 
 return BlocksPanel

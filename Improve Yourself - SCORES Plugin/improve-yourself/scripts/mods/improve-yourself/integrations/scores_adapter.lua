@@ -123,15 +123,29 @@ function Adapter:active_metrics()
     return result
 end
 
+-- Scores 1.3 stores Coherency as the operative's actual uptime percentage.
+-- Earlier releases stored an accumulated score that IY converted from team
+-- share. Carry the row semantics with the live match so both formats remain
+-- display-compatible without relying on a hardcoded Scores version number.
+function Adapter:metric_modes()
+    local coherency_row = self:row(self.metric_rows.coherency_efficiency)
+    local coherency_is_absolute_percent = coherency_row
+        and coherency_row.normalize ~= true
+        and coherency_row.suffix == "%"
+
+    return {
+        coherency_efficiency = coherency_is_absolute_percent and "absolute_percent" or "legacy_team_share",
+    }
+end
+
 -- Adapt both direct and summary Scores metrics.
 function Adapter:get_metric(metric, account_id)
     local row = self:row(self.metric_rows[metric])
     if not row then return nil, nil end
 
-    -- Coherency is the one Scores row whose visible value is normalized
-    -- so that the squad average becomes 100. Its saved history keeps the raw
-    -- accumulated sample score instead. Improve Yourself calculates squad share
-    -- itself, so use the same raw value that Scores persists.
+    -- Coherency is stored directly in both supported formats: Scores 1.1 uses
+    -- an accumulated value, while Scores 1.3 uses an absolute percentage.
+    -- Display conversion is selected later through metric_modes().
     if metric == "coherency_efficiency" then
         local raw_score = direct_score(row.data and row.data[account_id])
         if raw_score ~= nil then return raw_score, "raw_score" end
@@ -232,6 +246,7 @@ function Adapter:get_current_match()
         local_account_id = local_id,
         capabilities = self:capabilities(),
         active_metrics = self:active_metrics(),
+        metric_modes = self:metric_modes(),
     }
 end
 

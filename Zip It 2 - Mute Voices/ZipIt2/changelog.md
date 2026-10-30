@@ -1,3 +1,6 @@
+** 1.6.2 Changes **
+[Fixed] All three Shipmistress Brahms voices now share one major NPC entry; the minor NPC entry is retired.
+
 ** 1.6.1 Changes **
 [Better] Briefing skips also work when using the Realms mod (suggested by Wobin)
 [Fixed] Possible fix to muting mortis past voices causing non-past voices to mute (reported by CobaltNinja)

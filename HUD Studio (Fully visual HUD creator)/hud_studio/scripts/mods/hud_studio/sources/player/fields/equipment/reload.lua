@@ -7,9 +7,11 @@ end
 
 local WeaponTemplate = require("scripts/utilities/weapon/weapon_template")
 local ReloadStates = require("scripts/extension_systems/weapon/utilities/reload_states")
+local Ammo = require("scripts/utilities/ammo")
 local RELOAD_KINDS = ReloadStates.reload_kinds
 
 local math_max = math.max
+local math_min = math.min
 local math_clamp = math.clamp
 
 local gameplay_now = mod.dl.time.gameplay
@@ -125,6 +127,80 @@ local function reload_refill_seconds(weapon_template, action_settings, slot_comp
 	return reload_settings and reload_settings.refill_at_time or leg_seconds
 end
 
+local SHELL_GAP_HOLD_SECONDS = 0.25
+
+---@class ShellReloadState
+---@field leg_start_t number | nil      start_t of the leg last seen
+---@field leg_magazine number           magazine as that leg was first seen
+---@field seen_at number | nil          gameplay time a leg was last seen running; nil once let go
+
+---@type table<table, ShellReloadState>
+local shell_reload_by_out = setmetatable({}, { __mode = "k" })
+
+---@param slot_component table
+---@param leg_magazine number | nil
+---@param shells_per_leg number
+---@param progress_percent_to_refill number
+---@return number
+local function shell_fill_percent(slot_component, leg_magazine, shells_per_leg, progress_percent_to_refill)
+	local magazine = Ammo.current_ammo_in_clips(slot_component)
+	local full = math_min(Ammo.max_ammo_in_clips(slot_component), magazine + Ammo.current_ammo_in_reserve(slot_component))
+
+	if full <= 0 then
+		return 100
+	end
+
+	local loading = leg_magazine and magazine <= leg_magazine and progress_percent_to_refill / 100 * shells_per_leg or 0
+
+	return math_clamp((magazine + loading) / full, 0, 1) * 100
+end
+
+---@param out table
+---@param slot_component table
+---@param start_t number | nil
+---@param gameplay_time number | nil
+---@return ShellReloadState
+local function track_shell_leg(out, slot_component, start_t, gameplay_time)
+	local state = shell_reload_by_out[out]
+
+	if not state then
+		state = { leg_magazine = 0 }
+		shell_reload_by_out[out] = state
+	end
+
+	if state.leg_start_t ~= start_t then
+		state.leg_start_t = start_t
+		state.leg_magazine = Ammo.current_ammo_in_clips(slot_component)
+	end
+
+	state.seen_at = gameplay_time
+
+	return state
+end
+
+---@param out table
+---@param slot_component table | nil
+---@param action_name string | nil
+---@return number | nil   the held percent, or nil when nothing is held
+local function held_shell_percent(out, slot_component, action_name)
+	local state = shell_reload_by_out[out]
+	local seen_at = state and state.seen_at
+
+	if not seen_at then
+		return nil
+	end
+
+	local gameplay_time = gameplay_now()
+
+	if slot_component and action_name == "none" and gameplay_time and gameplay_time - seen_at <= SHELL_GAP_HOLD_SECONDS then
+		return shell_fill_percent(slot_component, nil, 0, 0)
+	end
+
+	state.seen_at = nil
+
+	return nil
+end
+
 ---@class ReloadFields : FieldWriter
 local ReloadFields = {}
 
@@ -137,7 +213,8 @@ local function assign(
 	progress_percent_to_refill,
 	animation_seconds,
 	animation_seconds_remaining,
-	progress_percent_to_animation_end
+	progress_percent_to_animation_end,
+	progress_percent_to_full
 )
 	out.is_reloading = is_reloading
 	out.reload_total_time = refill_seconds
@@ -146,8 +223,10 @@ local function assign(
 	out.reload_animation_total_time = animation_seconds
 	out.reload_animation_time_remaining_seconds = animation_seconds_remaining
 	out.progress_percent_to_reload_animation_finish = progress_percent_to_animation_end
+	out.progress_percent_to_full_reload = progress_percent_to_full
 end
 
+---@param out table
 ---@param unit_data_extension table | nil
 ---@param wielded_slot string
 ---@param slot_component table | nil
@@ -160,9 +239,10 @@ end
 ---@return number animation_seconds
 ---@return number animation_seconds_remaining
 ---@return number progress_percent_to_animation_end
-local function read_reload(unit_data_extension, wielded_slot, slot_component, weapon_extension, buff_extension)
+---@return number progress_percent_to_full
+local function read_reload(out, unit_data_extension, wielded_slot, slot_component, weapon_extension, buff_extension)
 	if not unit_data_extension or wielded_slot == "none" then
-		return false, 0, 0, 0, 0, 0, 0
+		return false, 0, 0, 0, 0, 0, 0, 0
 	end
 
 	local action_component = unit_data_extension:read_component("weapon_action")
@@ -170,7 +250,7 @@ local function read_reload(unit_data_extension, wielded_slot, slot_component, we
 	local opening_action = weapon_template and reload_action_settings(weapon_template)
 
 	if not opening_action then
-		return false, 0, 0, 0, 0, 0, 0
+		return false, 0, 0, 0, 0, 0, 0, 0
 	end
 
 	local action_name = action_component.current_action_name
@@ -191,25 +271,46 @@ local function read_reload(unit_data_extension, wielded_slot, slot_component, we
 		/ time_scale
 
 	if not is_reloading then
-		return false, refill_seconds, 0, 0, animation_seconds, 0, 0
+		return false,
+			refill_seconds,
+			0,
+			0,
+			animation_seconds,
+			0,
+			0,
+			held_shell_percent(out, slot_component, action_name) or 0
 	end
 
 	local gameplay_time = gameplay_now()
 	local start_t = action_component.start_t
 	local elapsed_seconds = gameplay_time and start_t and math_max(gameplay_time - start_t, 0) or 0
 
+	local progress_percent_to_refill = refill_seconds > 0 and math_clamp(elapsed_seconds / refill_seconds, 0, 1) * 100
+		or 100
+
+	local progress_percent_to_full = progress_percent_to_refill
+
+	if action_settings.kind == "reload_shotgun" and slot_component then
+		local state = track_shell_leg(out, slot_component, start_t, gameplay_time)
+		local reload_settings = action_settings.reload_settings
+		local shells_per_leg = reload_settings and reload_settings.refill_amount or 1
+		progress_percent_to_full =
+			shell_fill_percent(slot_component, state.leg_magazine, shells_per_leg, progress_percent_to_refill)
+	end
+
 	return true,
 		refill_seconds,
 		math_max(refill_seconds - elapsed_seconds, 0),
-		refill_seconds > 0 and math_clamp(elapsed_seconds / refill_seconds, 0, 1) * 100 or 100,
+		progress_percent_to_refill,
 		animation_seconds,
 		math_max(animation_seconds - elapsed_seconds, 0),
-		animation_seconds > 0 and math_clamp(elapsed_seconds / animation_seconds, 0, 1) * 100 or 100
+		animation_seconds > 0 and math_clamp(elapsed_seconds / animation_seconds, 0, 1) * 100 or 100,
+		progress_percent_to_full
 end
 
 ---@param out table
 local function write_defaults_local(out)
-	assign(out, false, 0, 0, 0, 0, 0, 0)
+	assign(out, false, 0, 0, 0, 0, 0, 0, 0)
 end
 
 ReloadFields.write_defaults = write_defaults_local
@@ -227,7 +328,7 @@ end
 function ReloadFields.write(out, unit_data_extension, wielded_slot, slot_component, weapon_extension, buff_extension)
 	return assign(
 		out,
-		read_reload(unit_data_extension, wielded_slot, slot_component, weapon_extension, buff_extension)
+		read_reload(out, unit_data_extension, wielded_slot, slot_component, weapon_extension, buff_extension)
 	)
 end
 

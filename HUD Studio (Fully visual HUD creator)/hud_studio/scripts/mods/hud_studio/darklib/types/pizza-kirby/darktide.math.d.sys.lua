@@ -1,5 +1,116 @@
 ---@meta
 
+---@class math : EditorDoc
+---@field polar_to_cartesian fun(radius: number, angle: number) : number | nil  Convert polar coordinates to Cartesian coordinates.
+---@field cartesian_to_polar fun(x: unknown, y: unknown) : any  Convert Cartesian coordinates to polar coordinates.
+---@field circular_to_square_coordinates fun(coordinates: unknown) : any  Map circular coordinates onto a square.
+---@field point_is_inside_2d_triangle fun(point: unknown, triangle_a: unknown, triangle_b: unknown, triangle_c: unknown) : any  Check whether a 2D point lies inside a triangle.
+---@field point_is_inside_aabb fun(point: unknown, box_min: unknown, box_max: unknown) : any  Check whether a point lies inside an axis-aligned bounding box.
+---@field point_in_sphere fun(point: unknown, sphere_center: unknown, radius: unknown) : any  Check whether a point lies inside a sphere.
+---@field box_overlap_box fun(box_a_min: unknown, box_a_max: unknown, box_b_min: unknown, box_b_max: unknown) : any  Check whether two axis-aligned boxes overlap.
+---@field box_overlap_point_radius fun(box_min: unknown, box_max: unknown, point_x: unknown, point_y: unknown, point_z: unknown, radius: unknown, padding: unknown) : any  Check whether a box overlaps a point expanded by a radius.
+---@field point_is_inside_2d_box fun(point: unknown, box_min: unknown, box_max: unknown) : any  Check whether a 2D point lies inside a box.
+---@field mod_two_pi fun(angle: unknown) : any  Wrap an angle into the range from zero to two pi.
+---@field random_array_entry fun(array: unknown, length: unknown) : any  Return a random entry from an array.
+---@field random_range fun(min: unknown, max: unknown) : any  Return a random number within a range.
+---@field round_to_closest_multiple_toward_zero fun(value: unknown, multiple: unknown) : any  Round to the nearest multiple, resolving ties toward zero.
+---@field round_to_closest_multiple fun(value: unknown, multiple: unknown) : any  Round a value to the nearest multiple.
+---@field round_down_with_precision fun(value: unknown, precision: unknown) : any  Round a value down to the given decimal precision.
+---@field round_with_precision fun(value: unknown, precision: unknown) : any  Round a value to the given decimal precision.
+---@field sirp fun(start: unknown, end_value: unknown, t: unknown, rate: unknown, min: unknown, max: unknown, shape: unknown) : any  Interpolate using a sinusoidal interpolation curve.
+---@field radian_lerp fun(start_angle: unknown, end_angle: unknown, t: unknown) : any  Interpolate between angles in radians.
+---@field auto_lerp fun(value: unknown, in_min: unknown, in_max: unknown, out_min: unknown, out_max: unknown) : any  Map a value from one range to another.
+---@field lerp_clamped fun(start: unknown, end_value: unknown, t: unknown) : any  Linearly interpolate with the interpolation factor clamped to zero through one.
+---@field ilerp_no_clamp fun(start: unknown, end_value: unknown, value: unknown) : any  Calculate the unclamped interpolation factor for a value between two endpoints.
+---@field normalize_01 fun(value: unknown, min: unknown, max: unknown) : any  Normalize a value to a zero-to-one range.
+---@field sign fun(value: unknown) : any  Return the sign of a number.
+---@field radians_to_degrees fun(radians: unknown) : any  Convert radians to degrees.
+---@field degrees_to_radians fun(degrees: unknown) : any  Convert degrees to radians.
+---@field is_nan fun(value: unknown) : any  Check whether a number is NaN.
+---@field angle fun(x1: unknown, y1: unknown, x2: unknown, y2: unknown) : any  Calculate the angle between two 2D points.
+---@field lerp fun(start: unknown, end_value: unknown, t: unknown) : any  Linearly interpolate between two values.
+---@field is_valid fun(...: unknown) : any  Check whether the supplied values are valid. (C function)
+---@field is_uuid fun(value: unknown) : any  Check whether a value is a UUID.
+---@field smoothstep fun(edge0: unknown, edge1: unknown, value: unknown) : any  Apply smoothstep interpolation between two edges.
+---@field clamp fun(value: unknown, min: unknown, max: unknown) : any  Constrain a value to a minimum and maximum.
+---@field round fun(value: unknown) : any  Round a number to the nearest integer.
+---@field clamp01 fun(value: unknown) : any  Clamp a value to the zero-to-one range.
+---@field ilerp fun(start: unknown, end_value: unknown, value: unknown) : any  Calculate the interpolation factor for a value between two endpoints.
+---@field get_uniformly_random_point_inside_sector fun(position: unknown, direction: unknown, angle: unknown, radius: unknown) : any  Generate a uniformly random point inside a sector.
+---@field move_towards fun(current: unknown, target: unknown, max_delta: unknown) : any  Move a value toward a target by at most a given delta.
+---@field quat_rotate_towards fun(current: unknown, target: unknown, max_radians_delta: unknown) : any  Rotate a quaternion toward a target by a maximum angle.
+---@field get_median_value fun(values: unknown) : any  Return the median of a collection of values.
+---@field quat_angle fun(rotation_a: unknown, rotation_b: unknown) : any  Calculate the angular difference between two quaternions.
+---@field approximately_equal fun(a: unknown, b: unknown, tolerance?: unknown) : any  Check whether two values are approximately equal.
+---@field index_wrapper fun(index: unknown, length: unknown) : any  Wrap an index into a valid range.
+---@field distance_3d fun(x1: unknown, y1: unknown, z1: unknown, x2: unknown, y2: unknown, z2: unknown) : any  Calculate the distance between two 3D points.
+---@field distance_2d fun(x1: unknown, y1: unknown, x2: unknown, y2: unknown) : any  Calculate the distance between two 2D points.
+---@field random_seed fun(seed: unknown) : any  Set the random number generator seed.
+---@field get_uniformly_random_point_inside_sector_seeded fun(position: unknown, direction: unknown, angle: unknown, radius: unknown, seed: unknown) : any  Generate a seeded random point inside a sector.
+---@field uuid fun() : any  Generate a UUID.
+---@field normalize_modulus fun(value: unknown, modulus: unknown) : any  Normalize a value using a modulus.
+---@field ray_box_intersection fun(...: unknown) : any  Test a ray against a box. (C function)
+---@field ray_box_intersection_and_calculate_normal fun(...: unknown) : any  Test a ray against a box and calculate the hit normal. (C function)
+---@field point_in_box fun(...: unknown) : any  Test whether a point lies inside a box. (C function)
+---@field box_in_frustum fun(...: unknown) : any  Test whether a box is fully inside a view frustum. (C function)
+---@field box_intersects_frustum fun(...: unknown) : any  Test whether a box intersects a view frustum. (C function)
+---@field merge_boxes fun(...: unknown) : any  Merge boxes into a single bounding box. (C function)
+---@field next_random fun(...: unknown) : any  Generate the next random value. (C function)
+---@field calculate_perlin_value fun(...: unknown) : any  Calculate a Perlin noise value. (C function)
+---@field calculate_perlin_value_N fun(...: unknown) : any  Calculate an N-dimensional Perlin noise value. (C function)
+---@field ease_in_out_cubic fun(t: unknown) : any  Apply cubic ease-in-out interpolation.
+---@field ease_in_out_quart fun(t: unknown) : any  Apply quartic ease-in-out interpolation.
+---@field ease_out_elastic fun(t: unknown) : any  Apply elastic ease-out interpolation.
+---@field ease_in_out_bounce fun(t: unknown) : any  Apply bounce ease-in-out interpolation.
+---@field ease_out_bounce fun(t: unknown) : any  Apply bounce ease-out interpolation.
+---@field bounce fun(t: unknown) : any  Calculate a bounce easing value.
+---@field ease_pulse fun(t: unknown) : any  Calculate a pulse easing value.
+---@field ease_in_quad fun(t: unknown) : any  Apply quadratic ease-in interpolation.
+---@field ease_out_quad fun(t: unknown) : any  Apply quadratic ease-out interpolation.
+---@field ease_quad fun(t: unknown) : any  Apply quadratic easing interpolation.
+---@field easeOutCubic fun(t: unknown) : any  Apply cubic ease-out interpolation.
+---@field easeInCubic fun(t: unknown) : any  Apply cubic ease-in interpolation.
+---@field easeCubic fun(t: unknown) : any  Apply cubic easing interpolation.
+---@field ease_out_exp fun(t: unknown) : any  Apply exponential ease-out interpolation.
+---@field ease_in_exp fun(t: unknown) : any  Apply exponential ease-in interpolation.
+---@field ease_exp fun(t: unknown) : any  Apply exponential easing interpolation.
+---@field ease_in_out_sine fun(t: unknown) : any  Apply sinusoidal ease-in-out interpolation.
+---@field ease_in_sine fun(t: unknown) : any  Apply sinusoidal ease-in interpolation.
+---@field ease_sine fun(t: unknown) : any  Apply sinusoidal easing interpolation.
+---@field remap fun(value: unknown, in_min: unknown, in_max: unknown, out_min: unknown, out_max: unknown) : any  Remap a value from one numeric range to another.
+---@field catmullrom fun(p0: unknown, p1: unknown, p2: unknown, p3: unknown, t: unknown) : any  Evaluate a Catmull–Rom spline at an interpolation factor.
+---@field closest_point_on_sphere fun(point: unknown, sphere_center: unknown, radius: unknown) : any  Find the closest point on a sphere to a given point.
+---@field closest_position fun(position: unknown, position_a: unknown, position_b: unknown) : any  Return the closest of two positions to a reference position.
+---@field abs fun(x: number) : number  Returns the absolute value of `x`.
+---@field acos fun(x: number) : number  Returns the arc cosine of `x` (in radians).
+---@field asin fun(x: number) : number  Returns the arc sine of `x` (in radians).
+---@field atan fun(y: number, x?: number) : number  Returns the arc tangent of `y/x` (in radians).
+---@field atan2 fun(y: number, x: number) : number  Returns the arc tangent of `y/x` (in radians).
+---@field ceil fun(x: number) : integer  Returns the smallest integral value larger than or equal to `x`.
+---@field cos fun(x: number) : number  Returns the cosine of `x` (assumed to be in radians).
+---@field cosh fun(x: number) : number  Returns the hyperbolic cosine of `x` (assumed to be in radians).
+---@field deg fun(x: number) : number  Converts the angle `x` from radians to degrees.
+---@field exp fun(x: number) : number  Returns the value `e^x` (where `e` is the base of natural logarithms).
+---@field floor fun(x: number) : integer  Returns the largest integral value smaller than or equal to `x`.
+---@field fmod fun(x: number, y: number) : number  Returns the remainder of the division of `x` by `y` that rounds the quotient towards zero.
+---@field frexp fun(x: number) : number m, number e  Returns `m` and integer `e` such that `x = m * 2^e`, with `abs(m)` in [0.5, 1) for finite non-zero `x`; otherwise, `m = x`.
+---@field ldexp fun(m: number, e: number) : number  Returns `m * (2 ^ e)`, where `e` is an integer.
+---@field log fun(x: number, base?: integer) : number  Returns the logarithm of `x` in the given base.
+---@field log10 fun(x: number) : number  Returns the base-10 logarithm of x.
+---@field max fun(x: number, ...: number) : number  Returns the argument with the maximum value, according to the Lua operator `<`.
+---@field min fun(x: number, ...: number) : number  Returns the argument with the minimum value, according to the Lua operator `<`.
+---@field modf fun(x: number) : integer, number  Returns the integral part of `x` and the fractional part of `x`.
+---@field pow fun(x: number, y: number) : number  Returns `x ^ y` .
+---@field rad fun(x: number) : number  Converts the angle `x` from degrees to radians.
+---@field randomseed fun(x?: integer, y?: integer)
+---@field sin fun(x: number) : number  Returns the sine of `x` (assumed to be in radians).
+---@field sinh fun(x: number) : number  Returns the hyperbolic sine of `x` (assumed to be in radians).
+---@field sqrt fun(x: number) : number  Returns the square root of `x`.
+---@field tan fun(x: number) : number  Returns the tangent of `x` (assumed to be in radians).
+---@field tanh fun(x: number) : number
+---@field tointeger fun(x: any) : integer?
+---@field type fun(x: any) : "integer" | "float" | nil
+---@field ult fun(m: integer, n: integer) : boolean
 math = {}
 
 math._name = "Math"
@@ -9,607 +120,3 @@ math.pi = "3.1415926535898"
 math.huge = "inf"
 math.two_pi = "6.2831853071796"
 math.inverse_sqrt_2 = "0.70710678118655"
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.polar_to_cartesian(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.cartesian_to_polar(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function math.circular_to_square_coordinates(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function math.point_is_inside_2d_triangle(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.point_is_inside_aabb(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.point_in_sphere(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function math.box_overlap_box(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@param arg5 unknown
----@param arg6 unknown
----@return any
-function math.box_overlap_point_radius(arg0, arg1, arg2, arg3, arg4, arg5, arg6) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.point_is_inside_2d_box(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function math.mod_two_pi(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.random_array_entry(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.random_range(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.round_to_closest_multiple_toward_zero(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.round_to_closest_multiple(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.round_down_with_precision(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.round_with_precision(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@param arg5 unknown
----@param arg6 unknown
----@return any
-function math.sirp(arg0, arg1, arg2, arg3, arg4, arg5, arg6) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.radian_lerp(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@return any
-function math.auto_lerp(arg0, arg1, arg2, arg3, arg4) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.lerp_clamped(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.ilerp_no_clamp(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.normalize_01(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function math.sign(arg0) end
-
----@param arg0 unknown
----@return any
-function math.radians_to_degrees(arg0) end
-
----@param arg0 unknown
----@return any
-function math.degrees_to_radians(arg0) end
-
----@param arg0 unknown
----@return any
-function math.is_nan(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function math.angle(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.lerp(arg0, arg1, arg2) end
-
----@param ... unknown
----@return any
-function math.is_valid(...) end
-
----@param arg0 unknown
----@return any
-function math.is_uuid(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.smoothstep(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.clamp(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function math.round(arg0) end
-
----@param arg0 unknown
----@return any
-function math.clamp01(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.ilerp(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function math.get_uniformly_random_point_inside_sector(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.move_towards(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.quat_rotate_towards(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function math.get_median_value(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.quat_angle(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2? unknown
----@return any
-function math.approximately_equal(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.index_wrapper(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@param arg5 unknown
----@return any
-function math.distance_3d(arg0, arg1, arg2, arg3, arg4, arg5) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function math.distance_2d(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@return any
-function math.random_seed(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@return any
-function math.get_uniformly_random_point_inside_sector_seeded(arg0, arg1, arg2, arg3, arg4) end
-
----@return any
-function math.uuid() end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function math.normalize_modulus(arg0, arg1) end
-
----@param ... unknown
----@return any
-function math.ray_box_intersection(...) end
-
----@param ... unknown
----@return any
-function math.ray_box_intersection_and_calculate_normal(...) end
-
----@param ... unknown
----@return any
-function math.point_in_box(...) end
-
----@param ... unknown
----@return any
-function math.box_in_frustum(...) end
-
----@param ... unknown
----@return any
-function math.box_intersects_frustum(...) end
-
----@param ... unknown
----@return any
-function math.merge_boxes(...) end
-
----@param ... unknown
----@return any
-function math.next_random(...) end
-
----@param ... unknown
----@return any
-function math.calculate_perlin_value(...) end
-
----@param ... unknown
----@return any
-function math.calculate_perlin_value_N(...) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_out_cubic(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_out_quart(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_out_elastic(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_out_bounce(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_out_bounce(arg0) end
-
----@param arg0 unknown
----@return any
-function math.bounce(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_pulse(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_quad(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_out_quad(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_quad(arg0) end
-
----@param arg0 unknown
----@return any
-function math.easeOutCubic(arg0) end
-
----@param arg0 unknown
----@return any
-function math.easeInCubic(arg0) end
-
----@param arg0 unknown
----@return any
-function math.easeCubic(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_out_exp(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_exp(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_exp(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_out_sine(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_in_sine(arg0) end
-
----@param arg0 unknown
----@return any
-function math.ease_sine(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@return any
-function math.remap(arg0, arg1, arg2, arg3, arg4) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@return any
-function math.catmullrom(arg0, arg1, arg2, arg3, arg4) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.closest_point_on_sphere(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function math.closest_position(arg0, arg1, arg2) end
-
----@generic Number: number
----@param x Number
----@return Number
----@nodiscard
-function math.abs(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.acos(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.asin(x) end
-
----@param y  number
----@param x? number
----@return number
----@nodiscard
-function math.atan(y, x) end
-
----@version <5.2
-
----@param y number
----@param x number
----@return number
----@nodiscard
-function math.atan2(y, x) end
-
----@param x number
----@return integer
----@nodiscard
-function math.ceil(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.cos(x) end
-
----@version <5.2
-
----@param x number
----@return number
----@nodiscard
-function math.cosh(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.deg(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.exp(x) end
-
----@param x number
----@return integer
----@nodiscard
-function math.floor(x) end
-
----@param x number
----@param y number
----@return number
----@nodiscard
-function math.fmod(x, y) end
-
----@version <5.2, >5.5
-
----@param x number
----@return number m
----@return number e
----@nodiscard
-function math.frexp(x) end
-
----@version <5.2, >5.5
-
----@param m number
----@param e number
----@return number
----@nodiscard
-function math.ldexp(m, e) end
-
----@param x     number
----@param base? integer
----@return number
----@nodiscard
-function math.log(x, base) end
-
----@version <5.1
-
----@param x number
----@return number
----@nodiscard
-function math.log10(x) end
-
----@generic Number: number
----@param x Number
----@param ... Number
----@return Number
----@nodiscard
-function math.max(x, ...) end
-
----@generic Number: number
----@param x Number
----@param ... Number
----@return Number
----@nodiscard
-function math.min(x, ...) end
-
----@param x number
----@return integer
----@return number
----@nodiscard
-function math.modf(x) end
-
----@version <5.2
-
----@param x number
----@param y number
----@return number
----@nodiscard
-function math.pow(x, y) end
-
----@param x number
----@return number
----@nodiscard
-function math.rad(x) end
-
----@overload fun():number
----@overload fun(m: integer):integer
----@param m integer
----@param n integer
----@return integer
----@nodiscard
-function math.random(m, n) end
-
----@param x? integer
----@param y? integer
-function math.randomseed(x, y) end
-
----@param x number
----@return number
----@nodiscard
-function math.sin(x) end
-
----@version <5.2
-
----@param x number
----@return number
----@nodiscard
-function math.sinh(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.sqrt(x) end
-
----@param x number
----@return number
----@nodiscard
-function math.tan(x) end
-
----@version <5.2
-
----@param x number
----@return number
----@nodiscard
-function math.tanh(x) end
-
----@version >5.3
-
----@param x any
----@return integer?
----@nodiscard
-function math.tointeger(x) end
-
----@version >5.3
-
----@param x any
----@return
-
----@nodiscard
-function math.type(x) end
-
----@version >5.3
-
----@param m integer
----@param n integer
----@return boolean
----@nodiscard
-function math.ult(m, n) end

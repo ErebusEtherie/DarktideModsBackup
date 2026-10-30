@@ -1,4 +1,4 @@
-# Realms Loadout 0.6.1
+# Realms Loadout 0.7.1
 
 Manage custom equipment, cosmetics, weapon forging, talent builds and Scum stimm recipes in one window. Designed for SoloPlay and Realms, with host-authoritative rules in Realms rooms.
 

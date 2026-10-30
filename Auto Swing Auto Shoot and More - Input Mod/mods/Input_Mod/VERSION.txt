@@ -1,0 +1,188 @@
+INPUT MOD 1.7.3 - DOG MARK RETRIES AND RANGE
+Author: joERodman
+
+1.7.3
+I stopped repeated dog marks after acknowledgement and extended automatic target selection to 30 metres, or 45 with Ranged Focus. Dog retries run only while no living target is marked; an accepted enemy remains selected until death or manual redirection. Dog automation remains off by default.
+INPUT MOD 1.7.2 - HELD FIRE THROUGH COMBAT ABILITIES
+
+October 23, 2026. Keep holding the ranged trigger while using a combat ability:
+primary repeat fire and automatic secondary charge-and-fire stay engaged.
+This includes staff primary bolts, electro-staff secondary stagger, other
+staff charged shots and enabled gun alternate-fire automation. Ordinary
+automatic guns retain their held trigger. Native action locks and weapon
+cadence remain authoritative; no firing-rate, resource or action bypass.
+
+Manual ability taps on cooldown no longer start/reset a firing pause. Ready
+ability requests retain bounded retries and normal release/acknowledgement.
+Already-held secondary is preserved; no fresh secondary press is manufactured.
+Peril/heat protection can still stop unsafe fire. Releasing the held attack
+stops automation; target-confirmation abilities, specials, Blitz, melee block,
+menus and temporary equipment retain their separate native/assisted behavior.
+
+Reported case: Psyker electro staff primary fire stopped under ability spam;
+user also requests uninterrupted held secondary staggering through ability use.
+Offline production-input regression reproduced the prior interruption.
+Accepted for upload on October 23, 2026. Creator: joERodman.
+We're attempting to preserve settings, keybindings and build choices in
+future updates. Earlier release notes below are historical, including earlier
+testing status. This acceptance is not an exhaustive weapon/mission test record.
+
+INPUT MOD 1.7.1 - PREPARED FOR USER UPLOAD
+Author: joERodman
+
+1.7.1
+I made Noospheric Command's Nearest mode hold its chosen target until death or loss of line of sight, with manual redirection retained. Ordinary automatic commands pause below 25% capacitance and can resume after recharge. Native rapid-fire boost refreshes and their tag sounds remain while enough charge is available.
+1.7.0
+I kept enabled staff Peril Protection and Automatic Micro Quell active when Auto Shoot is off. Auto Shoot still controls repeat fire and automatic charged-shot requests.
+
+Native skull rapid-fire boost refreshes and their tag sounds remain while
+charged. New target-hold and low-charge behavior has offline verification;
+ordinary mission/teammate sound confirmation remains pending.
+Earlier notes below are historical.
+
+INPUT MOD 1.7.1 - STABLE SKITARII NEAREST TARGET
+
+Noospheric Command with Priority List Off now selects the nearest eligible
+target once and holds its automatic mark while that target lives and confirmed
+geometry line of sight remains clear. A nearer crossing enemy does not replace
+it. Death/blocked or unavailable LOS releases the automatic lock; manual marks
+retain priority and native control. Native aim/tag/resource validation remains.
+Lost/expired automatic marks can be restored on their held target when native
+aim and resources permit. Explicit cancellation retains the15-second pause.
+
+Keep the native rapid-fire boost while capacitance is available. Same-target
+commands retain the1.5-second refresh cadence and native sounds/charge cost.
+Below25% capacitance, ordinary automatic Nearest marking pauses, including new
+marks that cannot activate the boost; the skull's native firing remains native.
+When capacitance returns, held-target boosting can resume. Native rescue takes
+precedence. Manual commands stay under the player's/native control.
+
+This reduces target-switch churn and charge-starved commands, not every tag
+sound. There is no silent RPC, audio suppression on teammates, free boost or
+extended native buff. Priority List behavior, dog range/locks, Focus Target,
+staff Peril Protection1.7.0 fix, bindings/defaults and saved settings retained.
+36 modeled production targeting checks pass; actual mission review pending.
+Creator: joERodman. No Mission tested or confirmed crash/orange-fix claim.
+
+Earlier release notes retained below.
+
+INPUT MOD 1.7.0 - INDEPENDENT STAFF PERIL PROTECTION
+
+Keep the enabled Peril Protection control active for held staff attacks
+when Auto Shoot is switched Off. Auto Shoot still controls repeated firing,
+automatic charged firing and early automatic charged-shot requests. The
+independent protection and Automatic Micro Quell choices retain authority;
+manual quell, ability/special priority, releasing attack and saved settings
+are retained. This does not restore or turn on a saved Auto Shoot choice.
+Weapon diagnostics now distinguish Auto Shoot, protection and auto-quell.
+
+The 1.6.9 session records Auto shoot: OFF at 02:20:20.788 UTC, then staff
+peril rising to 97.1% with no automatic quell request before the reported
+overload. Existing code coupled protection to Auto Shoot despite the menu
+describing it as independent. No Input Mod stop/error was recorded. Joe confirms
+pressing J or toggling Auto Shoot before the failure. The exact final explosion
+frame is not captured by the one-second weapon trace. Gameplay review pending.
+Creator: joERodman. Stable Input_Mod settings ID and defaults retained.
+
+Earlier release notes retained below.
+
+INPUT MOD 1.6.9 - DOG OPTIONS DEFAULT OFF
+
+All dog option switches default Off for a fresh installation: automatic
+targeting, manual mark retry, priority list, Ignore Pox Bursters and automatic
+Remote Detonation at two charges. Manual mark retry and Ignore Pox Bursters
+previously defaulted On; the other three already defaulted Off. A missing dog
+Ignore Pox Bursters setting also falls back to Off. Saved choices and stable
+Input_Mod settings ID are preserved. Skull and Focus defaults are unchanged.
+Joe's preferred setup belongs only in mod-description preference notes:
+priority Off, remark/retry On, automatic dog grenade at two charges On.
+Those personal preferences must not become public defaults.
+
+Earlier release notes retained below.
+
+Input Mod 1.6.8 — visible nearby dog targets
+Includes pending 1.6.7 wall/range fixes and 1.6.6 native reconnect choice.
+Closest mode scans all eligible visible targets even when the reticle has a farther target.
+Disabling automatic marking releases only a mod-issued dog mark, including a delayed acknowledgement.
+Native 16m range / 45m with Ranged Focus. Manual marks and self-rescue remain authoritative.
+
+INPUT MOD 1.6.7 - DOG AUTOMATIC TARGET RANGE AND WALL CHECKS
+
+Automatic dog commands require confirmed owner line of sight and the native
+owner-to-target range:16 metres, or45 with Ranged Focus. Both aimed and ranked
+automatic choices obey these checks. Missing physics/failed visibility checks
+cannot authorize a dog command. Automatic marks that become blocked or leave
+range are released, allowing an eligible nearby target immediately. A living
+automatic mark remains held only while those checks keep passing.
+Explicit manual marks and hound/mutant self-rescue retain native authority.
+Skull/Focus Target rules and saved user settings/bindings are preserved.
+Includes the earlier uninstalled1.6.6 reconnect toggle and startup timing fix.
+This is a local testing candidate, not an installed or published release.
+
+INPUT MOD 1.6.6 - RECONNECT CHOICE
+
+Game Startup now has Automatically Rejoin Disconnected Session, default Off.
+Off leaves the native Rejoin Session / Leave choice for the player.
+On accepts the native reconnect choice once a valid ticket is confirmed,
+the character has finished syncing and the session is still available.
+Independent of Automatically Enter the Mourningstar. Failed reconnects
+return to a manual choice without repeated automatic retries.
+Auto-login waits for the party's first game-state response before continuing,
+so a disconnected session cannot be mistaken for a normal hub login.
+No key binding is required. Existing settings and gameplay inputs retained.
+
+INPUT MOD 1.6.5 - TOGGLE CHAT FEEDBACK AND INPUT OWNERSHIP
+
+The automatic ability and Auto Shoot keys ignore menus, chat/other consumed UI inputs,
+loading without a game mode, and absent/dead local player units. The native
+framework's non-global key flag alone does not provide that protection.
+This prevents typing or binding the key from silently saving a pause.
+Deliberate gameplay key pauses remain saved per character/build. Enable Off
+still prevents activation; menu Enable On resumes as before. No settings reset
+or new public default. All Input 1.6.4 auto-swing fixes are retained.
+Automatic ability key presses now report the resulting ON/OFF state in local
+chat. Enable Off reports OFF without enabling it. Auto Shoot keeps its ON/OFF
+chat feedback. Each accepted key press generates one message; restoring builds
+and polling input do not generate messages. Existing shared configured bindings
+and saved settings are retained; no physical key or character class is hardcoded.
+This fixes a reproduced key-ownership defect; it does not yet prove the cause
+of the user's Psykhanium-to-live-mission incident. Offline checks pass; new gameplay review remains pending.
+Creator: joERodman.
+
+Ability key collapses under its menu master; paused ability hides its delay while leaving the resume key visible. Extra quell time collapses under Auto quell. All saved settings and build/weapon choices retained.
+
+Input 1.6.5
+2026-10-08: Current menu Off cancels automatic ability/special permission even after silent setting changes or same-frame cached input. Combat ability and delay remain per character/build. Weapon special now saves separately per equipped melee weapon item in each character/build; new weapons Off, old preference binds once to the equipped weapon. Manual inputs remain available.
+2026-10-08: Added Require Sprint for Slide Movement, default Off, to restore previous sprint-dependent directional slides using native hold/toggle Sprint actions. Slide Movement master remains default Off; saved settings and existing activation keys retained.
+2026-10-07: Added default-Off Mourningstar Always Run below Mourningstar Auto Run; native sprint binding, independent hub enable, manual movement and existing preferences retained.
+2026-10-07: Persistent Power Sword/Arc Maul native-state verification and guarded retry; switches/interruption cannot leave a permanent attempt latch. Automatic movement yields during powered activation.
+2026-10-07: Standard Power Sword activation added: its native activation-count class was previously excluded. Whitelisted powersword_p1_m1/m2 use inactive powered state instead of a nonexistent charge meter, then reactivate after native expiration/consumption. Already active weapons are not retapped. Manual Special suppresses automation for this wield. Falchion/cooldown and heat variants retain their resource-based behavior.
+2026-10-07: Slide Movement automatically requests enabled sideways/backward dodge-slides without holding the bound run button. Forward movement remains native unless Always Run is selected. Existing timings, toggles/keybind mode and native dodge restrictions retained.
+2026-10-07: Added unassigned Toggle Automatic Special Ability Use keybind. Silent, updates the current build only, resets the ability wait and retains other automation states and saved settings.
+2026-10-01: Approved Input defaults; nested native menus replace disabled rows; Auto Shoot gates charging and protection; manual mark retries for dog/Noospheric/Focus. Prepared only; installation/publication pending review.
+2026-10-01: Mark each character/build-specific control with this build; descriptions explicitly explain separate character/build saves. HUD defaults follow the approved HUD review. Input automatic ability/full weapon special defaults Off, delay 0. Other Input defaults review pending. Prepared only, not installed/published.
+2026-09-30: Preserve the auto-swing latch through Nuncio Aquila's temporary combat-ability slot and deployment movement states. The ability must be Aquila; normal weapon switches and other reset conditions still stop swinging. Offline checks passed. User confirmed the Aquila auto-swing fix successful in-game on September 30, 2026.
+2026-09-29: After a manual Dog Mark command, retry that exact enemy up to three times over 1.8 seconds while the native Mark reticle stays on it. Stop on acknowledgement or when aim leaves. This helps intermittent online rejection of distant small targets without bypassing server aim validation. A separate default-on Dog menu toggle controls it. Live verification pending.
+2026-09-29: Dog nearest mode now selects elites, specialists, disablers and bosses rather than ordinary trash mobs. Living priority marks stay locked; trash marks can be replaced after a brief manual-command delay. Removed an extra client line-of-sight rejection from dog auto marking while preserving the game's native aim check. Live online verification pending.
+2026-09-29: Dog automatic marking now refreshes the native Mark target, tries that enemy before the wider priority scan, and retries unacknowledged online commands sooner. The client scan no longer rejects human enemies based on dog token state that belongs to server AI. Existing living marks and manual overrides still hold. Added a default-on passive Daemonhost eye mark when looking at a dormant host; companion commands are blocked on dormant hosts, and Veteran attack marks become the native passive warning.
+2026-09-29: Automatic dog commands now scan the same distance as manual companion tags and admit the HUD's current aimed target when the mod's duplicate client aim probe disagrees. The server still decides whether to accept a target. Offline checks passed; live gameplay verification pending.
+2026-09-29: Organized startup, automatic combat ability, automatic weapon special and manual input assistance controls under distinct headings. Cyber-Mastiff, Noospheric Command and Focus Target! retain separate targeting sections. Existing setting IDs and defaults are unchanged.
+2026-09-29: Dog, Noospheric Command / Servo Skull, and Veteran Focus Target! now have separate automatic-tagging and priority-list controls. Each priority switch expands only its own saved ranks; off chooses that ability's nearest eligible target. The previous shared mode is migrated to all three choices.
+2026-09-29: Automatic Target Selection now has a prominent Use Priority Lists checkbox. Its Dog, Skull and Veteran rank rows expand while on; turn it off for nearest eligible target. The existing shared closest-mode preference is migrated, and all saved rank choices remain. Automatic Remote Detonation is unchanged.
+2026-09-29: Dog automatic marks stay on their living target until death or an overriding manual/rescue command. One default-off Closest Enemy toggle bypasses Dog, Servo Skull and Veteran priority lists while retaining native look checks and saved ranks. Removed the separate companion closest overrides and 25m skull cap.
+2026-09-29: Added default-off automatic Cyber-Mastiff Remote Detonation. At two or more Blitz charges, ordinary press/release input spends a charge while preserving one. The option is independent of automatic dog targeting and requires the Remote Detonation Blitz and a living dog.
+2026-09-29: Veteran Focus Target and dog rank only native look-eligible enemies. Veteran waits for an acknowledged tag before locking a target. A killed pending target clears its delay for immediate next-scan selection.
+2026-09-28
+Added default-off Automatically Use Full Weapon Special under Automatic Special Ability Use.
+The switch is saved per character/build and only taps measurable fully recharged melee specials.
+Standalone distribution; requires Darktide Mod Framework.
+
+Efficiency audit, September 28, 2026: Skips disabled companion discovery; retains the intended 10 Hz Focus Target check on characters without its talent; reuses fixed input-key arrays. Arc Maul and all combat input timing are unchanged.
+
+2026-09-28: Re-arms full, inactive Arc Maul on return from ranged/Blitz and observed native deactivation. Applies with auto-swing on or off; respects manual OFF until next wield. Waits for native actions, empty input queue and prior tap expiry.
+
+2026-09-29: Adapt servo-skull command checks to native ability resource divided by native cost per charge, preserving the quarter-charge threshold. Standalone compatibility; legacy capacitance supported when present.
+
+2026-09-29: Skip native aim-rejected skull candidates before ranking. An automatic target outside native eligibility or closest-mode range no longer blocks the next eligible priority. Priority mode retains unlimited mod range and existing resource/manual/rescue/timing rules.
+
+Automatic ability keys require the build menu enable switch On; keys pause/resume only.

@@ -1,6 +1,8 @@
 -- File: RingHud/scripts/mods/RingHud/team/team_grenades.lua
 local mod = get_mod("RingHud"); if not mod then return {} end
 
+local _unit_alive = (mod.utils and mod.utils.unit_alive) or Unit.alive
+
 -- Guard against double loading to prevent rehooking warning
 if mod.team_throwables then
     return mod.team_throwables
@@ -50,7 +52,6 @@ local GROUP_LT1_VISIBLE       = {
     quick_flash_grenade       = true,
 }
 
--- [UPDATED] Deprecated hardcoded lookup. We now fetch directly from the item instance.
 local THROWABLE_ICON_LOOKUP   = {
     -- Kept empty to ensure we rely on game data.
     -- If specific fallbacks are absolutely required in the future, add them here.
@@ -99,13 +100,9 @@ end)
 -- Internal: return the equipped grenade/blitz ability name (or nil)
 ---------------------------------------------------------------------
 local function _equipped_grenade_name(unit)
-    if not unit or not Unit.alive(unit) then return nil end
+    if not unit or not _unit_alive(unit) then return nil end
 
-    if not ScriptUnit.has_extension(unit, "ability_system") then
-        return nil
-    end
-
-    local ability_ext = ScriptUnit.extension(unit, "ability_system")
+    local ability_ext = ScriptUnit.has_extension(unit, "ability_system")
     if not (ability_ext and ability_ext.equipped_abilities) then
         return nil
     end
@@ -124,22 +121,23 @@ local function _equipped_grenade_name(unit)
 end
 
 local function _resolve_grenade_icon(unit)
-    if not unit or not Unit.alive(unit) then return nil end
+    if not unit or not _unit_alive(unit) then return nil end
 
-    -- 1. Check Cache
+    -- 1. Check Cache (keyed per player; survives respawns, cleared on GameModeManager init).
+    -- unique_id first: bots share the host's peer_id, so a peer_id key gave every bot the same icon.
     local player_manager = Managers.player
-    local player = player_manager and player_manager:player_by_unit(unit)
-    local cache_id = player and (player:peer_id() or player:unique_id() or player:name())
+    local player         = player_manager and player_manager:player_by_unit(unit)
+    local cache_id       = player and (player:unique_id() or player:peer_id())
 
-    if cache_id and _icon_cache[cache_id] then
-        return _icon_cache[cache_id]
+    local cached         = cache_id and _icon_cache[cache_id]
+    if cached then
+        return cached
     end
 
     local icon = nil
 
     -- 2. Extract directly from Visual Loadout (Item or Template)
-    local vl = ScriptUnit.has_extension(unit, "visual_loadout_system") and
-        ScriptUnit.extension(unit, "visual_loadout_system")
+    local vl = ScriptUnit.has_extension(unit, "visual_loadout_system")
     if vl then
         -- A. Try Item Instance (Preferred)
         local item = nil
@@ -197,12 +195,12 @@ end
 -- Existing logic (with husk-safe component fallback)
 ---------------------------------------------------------------------
 function TH.counts(unit)
-    if not unit or not Unit.alive(unit) then return 0, 0 end
+    if not unit or not _unit_alive(unit) then return 0, 0 end
 
     local cur, max = 0, 0
 
     -- Primary (safe) path: ability extension
-    local ability_ext = ScriptUnit.has_extension(unit, "ability_system") and ScriptUnit.extension(unit, "ability_system")
+    local ability_ext = ScriptUnit.has_extension(unit, "ability_system")
     if ability_ext and ability_ext.ability_is_equipped and ability_ext:ability_is_equipped("grenade_ability") then
         cur = ability_ext.remaining_ability_charges and (ability_ext:remaining_ability_charges("grenade_ability") or 0) or
             0
@@ -211,8 +209,7 @@ function TH.counts(unit)
 
     -- Husk-safe component fallback: read ONLY num_charges; do NOT touch max_charges
     if cur == 0 and max == 0 then
-        local uds  = ScriptUnit.has_extension(unit, "unit_data_system") and
-            ScriptUnit.extension(unit, "unit_data_system")
+        local uds  = ScriptUnit.has_extension(unit, "unit_data_system")
         local comp = uds and uds.read_component and uds:read_component("grenade_ability") or nil
         if comp then
             local n = comp.num_charges
@@ -270,7 +267,6 @@ function TH.update(style_throwable, archetype_name, unit)
 
     -- Context mode
     local show = false
-    local name = _equipped_grenade_name(unit)
 
     -- Force gates (unified: manual hotkey OR ADS-as-hotkey from RingHud.lua)
     local force_show = (V and V.force_show_requested and V.force_show_requested()) or false
@@ -286,6 +282,7 @@ function TH.update(style_throwable, archetype_name, unit)
 
     if not show and not skip_context then
         -- Rule: If in LT1 group, show when < 1. Otherwise, default to show when < 2.
+        local name      = _equipped_grenade_name(unit)
         local threshold = (name and GROUP_LT1_VISIBLE[name]) and 1 or 2
 
         if (cur or 0) < threshold then

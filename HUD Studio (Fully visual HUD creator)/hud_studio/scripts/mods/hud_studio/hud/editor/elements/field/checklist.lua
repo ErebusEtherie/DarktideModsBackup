@@ -5,11 +5,14 @@ if mod.hud_studio_checklist_component then
 	return mod.hud_studio_checklist_component
 end
 
-local C = mod:core(mod.editor_constants, "hud/editor/constants")
+local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
+local Field = mod:core(mod.hud_studio_field_component, "hud/editor/elements/field/field")
 
 local COLOR = C.COLOR
 local FONT = mod.dl.fonts.validated("proxima_nova_medium")
 local CAPTION_SIZE = 13
+
+local COLOR_BORDER = { 255, 76, 76, 76 }
 
 local LABEL_COL_W = C.PANEL.LABEL_COL_W
 
@@ -17,16 +20,10 @@ local LINE_H = 24
 local INDICATOR = 12
 
 local CAPTION_GAP = 5
-local CELL_MARGIN = 14
-local CHAR_W = 7
 
 local Checklist = {}
 
 Checklist.LINE_H = LINE_H
-
-local function cell_width(text)
-	return INDICATOR + CAPTION_GAP + math.ceil(#tostring(text or "") * CHAR_W) + CELL_MARGIN
-end
 
 function Checklist.parts(x, y, w, items, list_gap)
 	local list_offset = LABEL_COL_W + (list_gap or 0)
@@ -39,7 +36,7 @@ function Checklist.parts(x, y, w, items, list_gap)
 	items = items or {}
 	for i = 1, #items do
 		local it = items[i]
-		local cw = math.min(cell_width(it.text), list_w)
+		local cw = w / 6.5
 		if col > 0 and col + cw > list_w then
 
 			row = row + 1
@@ -60,18 +57,23 @@ function Checklist.parts(x, y, w, items, list_gap)
 	}
 end
 
-function Checklist.draw(d, ctrl, parts, hovered, z)
+function Checklist.draw(d, ctrl, parts, z)
 	local lr = parts.label_rect
 	d:text_left(ctrl.left_label or "", CAPTION_SIZE, lr.x, lr.y, z + 1, lr.w, lr.h, COLOR.CTRL_TEXT, FONT)
 
+	local pressed_value = nil
 	for i = 1, #parts.items do
 		local item = parts.items[i]
 		local box = item.box
 		local on = ctrl.is_on(item.value) and true or false
 
+		local hovered, pressed = Field.test(d, ctrl, ctrl.items[i], box.x, box.y, box.w, box.h, z)
+		if pressed then
+			pressed_value = item.value
+		end
+
 		local iy = box.y + (box.h - INDICATOR) / 2
-		d:field_outline(box.x, iy, box.x + INDICATOR, iy + INDICATOR, z)
-		d:rect(box.x, iy, z, INDICATOR, INDICATOR, hovered and COLOR.CTRL_BG_HOVER or COLOR.CTRL_BG)
+		d:rect(box.x, iy, z, INDICATOR, INDICATOR, hovered and COLOR.CTRL_BG_HOVER or COLOR_BORDER)
 		local inset = 3
 		d:rect(
 			box.x + inset,
@@ -95,6 +97,8 @@ function Checklist.draw(d, ctrl, parts, hovered, z)
 			FONT
 		)
 	end
+
+	return pressed_value
 end
 
 mod.hud_studio_checklist_component = Checklist

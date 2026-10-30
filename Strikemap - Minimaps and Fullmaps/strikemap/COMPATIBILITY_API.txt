@@ -126,6 +126,12 @@ Fields (all world coordinates, same contract as triangles):
         wall strokes on the player's deck, thin outlines for decks above,
         broken dashes for decks below.
 
+    dead_contours     table     (added in 3.0.0, optional)
+        Set of contour indices that are no longer walls. Runtime-built layers
+        (Expeditions, legacy maps) grow in place, and a later triangle can
+        close an earlier edge off; skip index i when dead_contours[i] is true.
+        Always empty for baked maps, so older consumers can ignore it.
+
     stairs            number[]  flat, 6 per segment: x1, y1, x2, y2, z1, z2
     stair_count       integer
     stair_stride      integer   always 6
@@ -138,8 +144,16 @@ Fields (all world coordinates, same contract as triangles):
     hatch_stride      integer   always 5
     hatch_spacing     number    world metres between hatch lines
         World-anchored 45-degree pattern lines (the x+y = k family) clipped
-        to each deck. Strikemap uses them as the below-deck line pattern
-        and the optional upper-deck hatching.
+        to each deck. Since 3.0.0 the baked maps carry NO hatches
+        (hatch_count = 0): Strikemap's own renderer draws whole floors
+        instead. Runtime-built layers (Expeditions) still provide them.
+
+    NOTE (3.0.0): baked maps are now built from whole floors ("levels"):
+    contours are each floor's cleaned outline, so they are straighter and
+    fewer than before, and the floor you stand on is one shape rather than
+    1 m height slices. The level data itself (per-triangle level ids,
+    doorway tags, stair flights) is not part of this API yet; ask if you
+    need it and it will be added as an additive field.
 
     slopes            number[]  flat, 5 per segment: x1, y1, x2, y2, z
     slope_count       integer

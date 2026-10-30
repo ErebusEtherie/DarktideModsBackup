@@ -6,6 +6,25 @@ local ProfileSnapshot = mod:io_dofile("scores/scripts/mods/scores/profile_snapsh
 mod.pending_history_profile_snapshots = mod.pending_history_profile_snapshots or {}
 local max_players = 7
 
+local function player_list(players)
+	local list = {}
+	if type(players) ~= "table" then
+		return list
+	end
+
+	if players[1] ~= nil then
+		for i = 1, #players do
+			list[#list+1] = players[i]
+		end
+		return list
+	end
+
+	for _, player in pairs(players) do
+		list[#list+1] = player
+	end
+	return list
+end
+
 mod.capture_history_profile_snapshot = function(self, player, profile)
 	local account_id = self:account_id_from_player(player)
 	if not account_id then return false end
@@ -216,7 +235,8 @@ mod.save_scoreboard_history_entry = function(self, sorted_rows)
 	if not file then
 		return false
 	end
-	local players = self.player_manager:players()
+	local players = player_list(self.mission_havoc_rank ~= nil and self:havoc_history_players()
+		or self.player_manager:players())
 	local timer = (_os.time() or 0) - (self.timer or 0)
 
 	local write_ok = pcall(function()
@@ -232,15 +252,12 @@ mod.save_scoreboard_history_entry = function(self, sorted_rows)
 		n = 8,
 	})
 
-	local player_count = 0
-	for _ in pairs(players) do
-		player_count = player_count + 1
-	end
+	local player_count = #players
 	write_record(file, {"#players", math.min(player_count, max_players)})
 
 	local player_index = 0
 	local profile_snapshots = {}
-	for _, player in pairs(players) do
+	for _, player in ipairs(players) do
 		player_index = player_index + 1
 		if player_index <= max_players then
 			-- Preserve the same complete profiles used by the working end screen.
@@ -334,6 +351,9 @@ mod.save_scoreboard_history_entry = function(self, sorted_rows)
 	cache[#cache+1] = file_name
 	self:set_scoreboard_history_entries_cache(cache)
 	self.checked_history_files = nil
+	if self:get("limit_stored_history") and self.prune_scoreboard_history_entries then
+		self:prune_scoreboard_history_entries(self:get("stored_history_limit"))
+	end
 	if self.promote_live_profiles_to_history then
 		self:promote_live_profiles_to_history(file_name)
 	end

@@ -9,6 +9,7 @@ local Managers = Managers
 local ScriptUnit = ScriptUnit
 local table_clear = table.clear
 local tonumber = tonumber
+local max_history_players = 7
 
 mod.initialize = function(self)
 	if not self.initialized then
@@ -78,6 +79,9 @@ mod.clear_transient_tracking = function(self)
 	self._player_account_cache_timer = 0
 	self.coherency_last_sample = nil
 	if self.clear_top_score_announcements then self:clear_top_score_announcements() end
+	if self.havoc_history_player_cache then table_clear(self.havoc_history_player_cache) end
+	if self.havoc_history_player_order then table_clear(self.havoc_history_player_order) end
+	self.attack_result_diagnostic_count = nil
 	self.coherency_timer = self.coherency_frequency
 end
 
@@ -231,6 +235,68 @@ end
 mod.account_id_from_unit = function(self, unit)
 	local player = self:player_from_unit(unit)
 	return player and self:account_id_from_player(player)
+end
+
+local function cached_player_proxy(entry)
+	return {
+		string_symbol = entry.string_symbol,
+		account_id = function() return entry.account_id end,
+		name = function() return entry.name end,
+		account_name = function() return entry.account_name end,
+		profile = function() return entry.profile end,
+		is_bot = function() return entry.is_bot end,
+	}
+end
+
+mod.cache_havoc_history_player = function(self, player)
+	local account_id = self:account_id_from_player(player)
+	if not account_id then
+		return
+	end
+
+	self.havoc_history_player_cache = self.havoc_history_player_cache or {}
+	self.havoc_history_player_order = self.havoc_history_player_order or {}
+
+	local key = tostring(account_id)
+	local entry = self.havoc_history_player_cache[key]
+	if not entry then
+		if #self.havoc_history_player_order >= max_history_players then
+			return
+		end
+		entry = {account_id = account_id}
+		self.havoc_history_player_cache[key] = entry
+		self.havoc_history_player_order[#self.havoc_history_player_order+1] = key
+	end
+
+	local player_name = self:safe_player_call(player, "name")
+	local profile = self:safe_player_call(player, "profile")
+
+	entry.name = player_name or entry.name
+	entry.account_name = self.player_account_name and self:player_account_name(player, player_name) or entry.account_name
+	entry.profile = profile or entry.profile
+	entry.string_symbol = self:safe_player_call(player, "string_symbol") or entry.string_symbol
+	entry.is_bot = self:safe_player_call(player, "is_bot") or self:safe_player_call(player, "bot") or entry.is_bot
+end
+
+mod.update_havoc_history_players = function(self)
+	local player_manager = self.player_manager or Managers.player
+	local players = player_manager and player_manager:players() or {}
+	for _, player in pairs(players) do
+		self:cache_havoc_history_player(player)
+	end
+end
+
+mod.havoc_history_players = function(self)
+	self:update_havoc_history_players()
+
+	local players = {}
+	for _, key in ipairs(self.havoc_history_player_order or {}) do
+		local entry = self.havoc_history_player_cache and self.havoc_history_player_cache[key]
+		if entry then
+			players[#players+1] = cached_player_proxy(entry)
+		end
+	end
+	return players
 end
 
 mod.safe_extension = function(self, unit, extension_name)

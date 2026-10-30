@@ -4,6 +4,8 @@ local mod = get_mod("uptime"); if not mod then return end
 local damage_categories = mod:io_dofile("uptime/scripts/mods/uptime/libs/damage_categories")
 local Breed = mod:original_require("scripts/utilities/breed")
 local InteractionSettings = mod:original_require("scripts/settings/interaction/interaction_settings")
+local BuffSettings = mod:original_require("scripts/settings/buff/buff_settings")
+local AttackSettings = mod:original_require("scripts/settings/damage/attack_settings")
 
 local math_max = math.max
 local math_min = math.min
@@ -13,9 +15,24 @@ local type = type
 
 local weak_key_table = { __mode = "k" }
 
+-- Fire and Fury applies flamer_assault without an owner_unit. Preserve vanilla ownership
+-- when present and provide a first-contributor fallback only for ownerless burn instances.
+local FIRE_AND_FURY_TALENT = "zealot_resist_death_fire"
+local FLAMER_ASSAULT_BUFF = "flamer_assault"
+local BURNING_DAMAGE_PROFILE = "burning"
+local ZEALOT_ARCHETYPE = "zealot"
+local FIRE_AND_FURY_CANDIDATE_LIFETIME = 2
+local attack_types = AttackSettings.attack_types
+local unkillable_keyword = BuffSettings.keywords.unkillable
+
 local damage_tracking = {}
 local previous_damage_taken = {}
 local enemy_health = setmetatable({}, weak_key_table)
+local fire_and_fury_players = setmetatable({}, weak_key_table)
+local fire_and_fury_buff_instances = setmetatable({}, weak_key_table)
+local fire_and_fury_owners = setmetatable({}, weak_key_table)
+local fire_and_fury_candidate_owners = setmetatable({}, weak_key_table)
+local fire_and_fury_candidate_times = setmetatable({}, weak_key_table)
 
 local function scoreboard_tracking_enabled()
     if type(mod.scoreboard_tracking_enabled) ~= "function" then
@@ -54,6 +71,156 @@ local function player_from_unit(unit)
             return player
         end
     end
+
+    return nil
+end
+
+
+local function player_has_fire_and_fury(player, player_unit)
+    if not player or not player_unit then
+        return false
+    end
+
+    local cached = fire_and_fury_players[player_unit]
+    if cached ~= nil then
+        return cached
+    end
+
+    local archetype_name = type(player.archetype_name) == "function" and player:archetype_name() or nil
+    if archetype_name and archetype_name ~= ZEALOT_ARCHETYPE then
+        fire_and_fury_players[player_unit] = false
+        return false
+    end
+
+    local profile = player._profile
+    if not profile and type(player.profile) == "function" then
+        profile = player:profile()
+    end
+
+    local talents = profile and profile.talents
+    if type(talents) ~= "table" then
+        return false
+    end
+
+    local has_fire_and_fury = talents[FIRE_AND_FURY_TALENT] ~= nil
+    fire_and_fury_players[player_unit] = has_fire_and_fury
+
+    return has_fire_and_fury
+end
+
+local function get_flame_buff_instance(unit)
+    if not unit then
+        return nil
+    end
+
+    local buff_extension = ScriptUnit.has_extension(unit, "buff_system")
+    local stacking_buffs = buff_extension and buff_extension._stacking_buffs
+
+    return stacking_buffs and stacking_buffs[FLAMER_ASSAULT_BUFF] or nil
+end
+
+local function clear_fire_and_fury_fallback(unit)
+    if not unit then
+        return
+    end
+
+    fire_and_fury_buff_instances[unit] = nil
+    fire_and_fury_owners[unit] = nil
+end
+
+local function clear_fire_and_fury_candidate(unit)
+    if not unit then
+        return
+    end
+
+    fire_and_fury_candidate_owners[unit] = nil
+    fire_and_fury_candidate_times[unit] = nil
+end
+
+local function record_fire_and_fury_fallback_owner(player, attacked_unit, attacking_unit, attack_type)
+    if not attacked_unit or not attacking_unit then
+        return
+    end
+
+    if attack_type ~= attack_types.melee and attack_type ~= attack_types.ranged then
+        return
+    end
+
+    if not player_has_fire_and_fury(player, attacking_unit) then
+        return
+    end
+
+    local attacker_buff_extension = ScriptUnit.has_extension(attacking_unit, "buff_system")
+    if not attacker_buff_extension or not attacker_buff_extension:has_keyword(unkillable_keyword) then
+        return
+    end
+
+    local burn_instance = get_flame_buff_instance(attacked_unit)
+    if not burn_instance then
+        -- The attack report and buff replication can arrive in different client updates.
+        -- Keep the first qualifying attacker briefly so the new ownerless instance can claim it.
+        clear_fire_and_fury_fallback(attacked_unit)
+
+        if not fire_and_fury_candidate_owners[attacked_unit] then
+            fire_and_fury_candidate_owners[attacked_unit] = attacking_unit
+            fire_and_fury_candidate_times[attacked_unit] = mod:now()
+        end
+
+        return
+    end
+
+    local template_context = burn_instance:template_context()
+    if template_context and template_context.owner_unit then
+        clear_fire_and_fury_fallback(attacked_unit)
+        clear_fire_and_fury_candidate(attacked_unit)
+        return
+    end
+
+    if fire_and_fury_buff_instances[attacked_unit] ~= burn_instance then
+        fire_and_fury_buff_instances[attacked_unit] = burn_instance
+        fire_and_fury_owners[attacked_unit] = fire_and_fury_candidate_owners[attacked_unit] or attacking_unit
+    end
+
+    clear_fire_and_fury_candidate(attacked_unit)
+end
+
+local function fire_and_fury_fallback_owner(attacked_unit)
+    if not attacked_unit then
+        return nil
+    end
+
+    local current_instance = get_flame_buff_instance(attacked_unit)
+    if not current_instance then
+        clear_fire_and_fury_fallback(attacked_unit)
+        return nil
+    end
+
+    local template_context = current_instance:template_context()
+    if template_context and template_context.owner_unit then
+        clear_fire_and_fury_fallback(attacked_unit)
+        clear_fire_and_fury_candidate(attacked_unit)
+        return nil
+    end
+
+    local tracked_instance = fire_and_fury_buff_instances[attacked_unit]
+    if tracked_instance == current_instance then
+        return fire_and_fury_owners[attacked_unit]
+    end
+
+    clear_fire_and_fury_fallback(attacked_unit)
+
+    local candidate_owner = fire_and_fury_candidate_owners[attacked_unit]
+    local candidate_time = fire_and_fury_candidate_times[attacked_unit]
+
+    if candidate_owner and candidate_time and mod:now() - candidate_time <= FIRE_AND_FURY_CANDIDATE_LIFETIME then
+        fire_and_fury_buff_instances[attacked_unit] = current_instance
+        fire_and_fury_owners[attacked_unit] = candidate_owner
+        clear_fire_and_fury_candidate(attacked_unit)
+
+        return candidate_owner
+    end
+
+    clear_fire_and_fury_candidate(attacked_unit)
 
     return nil
 end
@@ -137,6 +304,11 @@ function mod:start_damage_tracking()
     damage_tracking = {}
     previous_damage_taken = {}
     enemy_health = setmetatable({}, weak_key_table)
+    fire_and_fury_players = setmetatable({}, weak_key_table)
+    fire_and_fury_buff_instances = setmetatable({}, weak_key_table)
+    fire_and_fury_owners = setmetatable({}, weak_key_table)
+    fire_and_fury_candidate_owners = setmetatable({}, weak_key_table)
+    fire_and_fury_candidate_times = setmetatable({}, weak_key_table)
 end
 
 function mod:end_damage_tracking()
@@ -222,7 +394,19 @@ function mod:add_damage_result(damage_profile, attacked_unit, attacking_unit, da
         return
     end
 
+    local profile_name = damage_profile and damage_profile.name or ""
     local player = player_from_unit(attacking_unit)
+
+    if player then
+        record_fire_and_fury_fallback_owner(player, attacked_unit, attacking_unit, attack_type)
+    elseif profile_name == BURNING_DAMAGE_PROFILE and attack_type == attack_types.buff then
+        local fallback_owner = fire_and_fury_fallback_owner(attacked_unit)
+
+        if fallback_owner then
+            player = player_from_unit(fallback_owner)
+        end
+    end
+
     if not player then
         return
     end
@@ -242,7 +426,6 @@ function mod:add_damage_result(damage_profile, attacked_unit, attacking_unit, da
 
     local account_id = player:account_id() or player:name()
     local p_data = get_p_data(account_id, player)
-    local profile_name = damage_profile and damage_profile.name or ""
 
     p_data.total = p_data.total + actual_damage
 

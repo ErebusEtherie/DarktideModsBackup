@@ -50,6 +50,84 @@ do
 end
 
 ----------------------------------------------------------------
+-- STATE (Broker stimm): buff, cooldown and Chemical Dependency
+----------------------------------------------------------------
+-- Chemical Dependency is polled at 2 Hz; the cache persists between frames.
+local _broker_chem_next_t       = 0
+local _broker_chem_cache        = { stacks = 0, end_time = 0 }
+
+local _find_broker_syringe_buff = mod.make_buff_finder({ syringe_broker_buff = true }, 0.1)
+
+-- Populates broker_data in place. Called from RingHud_state_player.lua for the local Broker only.
+-- The caller resets broker_data every frame, so only non-default values are written here.
+function mod.broker_stimm_update_state(buff_ext, ability_ext, t, broker_data)
+    if not broker_data then
+        return
+    end
+
+    broker_data.is_broker = true
+    t = t or 0
+
+    if buff_ext then
+        local found, count = _find_broker_syringe_buff(buff_ext, t)
+
+        if count > 0 then
+            local buff_instance = found[1]
+            local duration      = buff_instance:duration()
+            local progress      = buff_instance:duration_progress() or 0
+
+            if duration and duration > 0 then
+                local remaining = duration * progress
+
+                if remaining > 0 then
+                    broker_data.buff_duration  = duration
+                    broker_data.buff_remaining = remaining
+                end
+            end
+        end
+
+        if t >= _broker_chem_next_t or t < _broker_chem_next_t - 5 then
+            _broker_chem_next_t = t + 0.5
+
+            local stacking      = buff_ext._stacking_buffs
+            local chem_buff     = stacking and stacking.broker_keystone_chemical_dependency_stack
+
+            if chem_buff then
+                _broker_chem_cache.stacks   = chem_buff:stack_count() or 0
+
+                local duration              = chem_buff:duration()
+                local start_time            = chem_buff:start_time()
+
+                _broker_chem_cache.end_time = (duration and start_time) and (start_time + duration) or 0
+            else
+                _broker_chem_cache.stacks   = 0
+                _broker_chem_cache.end_time = 0
+            end
+        end
+
+        broker_data.chem_stacks = _broker_chem_cache.stacks
+
+        if _broker_chem_cache.end_time > 0 then
+            broker_data.chem_decay_remaining = math.max(0, _broker_chem_cache.end_time - t)
+        end
+    end
+
+    if ability_ext and ability_ext:ability_is_equipped("pocketable_ability") then
+        local equipped           = ability_ext:equipped_abilities()
+        local pocketable_ability = equipped and equipped.pocketable_ability
+
+        if pocketable_ability and pocketable_ability.ability_group == "broker_syringe" then
+            local remaining, max_cooldown = mod.ability_cooldown_state(ability_ext, "pocketable_ability")
+
+            if remaining > 0 then
+                broker_data.cooldown_remaining = remaining
+                broker_data.cooldown_max       = max_cooldown
+            end
+        end
+    end
+end
+
+----------------------------------------------------------------
 -- Helpers
 ----------------------------------------------------------------
 
@@ -71,55 +149,43 @@ local function _broker_decay_alert_enabled()
         or false
 end
 
--- Resolve the *actual* local player's stimm id (matches RS ids) from visual loadout.
-local function _current_local_stimm_rs_id()
-    local player = Managers.player and Managers.player:local_player_safe(1)
-    local unit   = player and player.player_unit
-    if not (unit and Unit.alive(unit)) then
-        return nil
-    end
-
-    local vload = ScriptUnit.has_extension(unit, "visual_loadout_system")
-        and ScriptUnit.extension(unit, "visual_loadout_system")
-    if not vload or not vload.weapon_template_from_slot then
-        return nil
-    end
-
-    local tmpl = vload:weapon_template_from_slot("slot_pocketable_small")
-    return tmpl and tmpl.name or nil -- e.g. "syringe_power_boost_pocketable"
-end
-
 -- Prefer RecolorStimms colour; fallback to RingHud palette.
--- preferred_name is typically hud_state.stimm_item_name.
-local function _stimm_base_color_argb255(preferred_name)
-    local rs_id    = _current_local_stimm_rs_id() or preferred_name
-    local entry    = pocketable_colors[rs_id] or pocketable_colors[preferred_name]
+-- rs_id is hud_state.stimm_item_name: the slot_pocketable_small template name, which is the RS stimm id.
+local function _stimm_base_color_argb255(rs_id)
+    local entry    = rs_id and pocketable_colors[rs_id]
     local fallback = (entry and entry.color)
-        or ALL_COLORS[rs_id]
-        or ALL_COLORS[preferred_name]
+        or (rs_id and ALL_COLORS[rs_id])
         or ALL_COLORS.GENERIC_WHITE
 
     if RSBridge and RSBridge.stimm_argb255 then
-        local c = RSBridge.stimm_argb255(rs_id, fallback)
-        return c or fallback
+        return RSBridge.stimm_argb255(rs_id, fallback) or fallback
     end
 
     return fallback
 end
 
-local function _apply_alpha(base_color, alpha)
-    if not base_color then
-        return { alpha or 255, 255, 255, 255 }
-    end
+-- Keep cooldown text white without consulting the mutable palette shared by
+-- unrelated widgets. Stimm buff duration colours still use the shared gradient.
+local COOLDOWN_WHITE = { 255, 255, 255, 255 }
 
-    local a = alpha or base_color[1] or 255
+-- Pooled output colours (U.set_style_color copies the values, so these can be reused every frame).
+local _stimm_color_out = { 255, 255, 255, 255 }
+local _crate_color_out = { 255, 255, 255, 255 }
+
+-- Writes base_color with the given alpha (clamped 0..255) into `out` and returns it.
+local function _apply_alpha(out, base_color, alpha)
+    local a = alpha or (base_color and base_color[1]) or 255
     if a < 0 then
         a = 0
     elseif a > 255 then
         a = 255
     end
 
-    return { a, base_color[2], base_color[3], base_color[4] }
+    out[1] = a
+    out[2] = base_color and base_color[2] or 255
+    out[3] = base_color and base_color[3] or 255
+    out[4] = base_color and base_color[4] or 255
+    return out
 end
 
 local function _set_timer_text(widget, text, color_argb, font_type, drop_shadow, font_scale)
@@ -317,7 +383,7 @@ function PocketableFeature.update(widgets, hud_state, hotkey_override)
         end
 
         local text_str     = ""
-        local text_color   = mod.PALETTE_ARGB255.GENERIC_WHITE
+        local text_color   = COOLDOWN_WHITE
         local wants_subsec = false
         local font_type    = nil
         local drop_shadow  = nil
@@ -334,7 +400,7 @@ function PocketableFeature.update(widgets, hud_state, hotkey_override)
         elseif timer_mode == "cooldown" then
             -- Use the shared ability cooldown formatter + font settings.
             text_str               = U.format_single_cd(timer_value)
-            text_color             = mod.PALETTE_ARGB255.GENERIC_WHITE
+            text_color             = COOLDOWN_WHITE
             font_type, drop_shadow = U.get_cd_font_settings()
             wants_subsec           = (timer_value or 0) <= 1
             font_scale             = 1.0
@@ -378,7 +444,7 @@ function PocketableFeature.update(widgets, hud_state, hotkey_override)
 
             -- Base colour (RecolorStimms + palette), with alpha from PV.
             local base_color   = _stimm_base_color_argb255(hud_state.stimm_item_name)
-            local final_color  = _apply_alpha(base_color, stimm_alpha)
+            local final_color  = _apply_alpha(_stimm_color_out, base_color, stimm_alpha)
 
             -- [Broker Decay Alert Logic]
             local alert_active = false
@@ -462,7 +528,7 @@ function PocketableFeature.update(widgets, hud_state, hotkey_override)
             base_color = mod.PALETTE_ARGB255.GENERIC_WHITE
         end
 
-        local final_color = _apply_alpha(base_color, crate_alpha)
+        local final_color = _apply_alpha(_crate_color_out, base_color, crate_alpha)
         if U.set_style_color(crate_style, final_color) then
             changed = true
         end

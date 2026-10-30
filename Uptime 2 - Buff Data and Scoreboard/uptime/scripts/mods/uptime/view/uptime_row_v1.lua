@@ -11,7 +11,7 @@ local is_stackable = function(buff)
     return buff.stackable
 end
 
-local default_width = 90
+local default_width = 95
 local combat_percentage_per_stack_width = 400
 
 local archetype_prefixed_column_ids = {

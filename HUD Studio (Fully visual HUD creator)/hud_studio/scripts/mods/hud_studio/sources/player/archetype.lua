@@ -14,7 +14,7 @@ local UISettings = require("scripts/settings/ui/ui_settings")
 local _icons = mod.dl.icons.icons
 
 local _archetype_glyph = {
-	psyker = _icons.emblem_psyker,
+	psyker = _icons.emblem_psyker_alt,
 	ogryn = _icons.emblem_ogryn,
 	veteran = _icons.emblem_veteran,
 	zealot = _icons.emblem_zealot,
@@ -37,7 +37,7 @@ end
 local Field = {
 	fields = {
 		identity = {
-			id = DataTypes.field("string", "raw class name e.g. veteran/zealot/psyker/ogryn"),
+			id = DataTypes.id_field("archetype", "raw class name e.g. veteran/zealot/psyker/ogryn"),
 			archetype = DataTypes.field("string", "localized character class name"),
 			text_icon = DataTypes.field("string", "the unicode glyph that represents this player's class"),
 			slot = DataTypes.field(
@@ -47,10 +47,6 @@ local Field = {
 			slot_color = DataTypes.field(
 				"rgba",
 				"the game's colour for this player's party slot -- what the killfeed tints their name"
-			),
-			slot_color_bright = DataTypes.field(
-				"rgba",
-				"the brighter variant of slot_color, as vanilla uses for emphasis"
 			),
 		},
 	},
@@ -65,8 +61,8 @@ local Field = {
 
 		local slot = game_slot(player)
 		identity.slot = slot
+
 		identity.slot_color = slot and UISettings.player_slot_colors[slot] or nil
-		identity.slot_color_bright = slot and UISettings.player_bright_slot_colors[slot] or nil
 	end,
 }
 

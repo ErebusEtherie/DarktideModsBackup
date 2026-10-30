@@ -5,7 +5,7 @@ local ProfileUtils = require("scripts/utilities/profile_utils")
 local MasterItems = require("scripts/backend/master_items")
 
 local HUMAN_STATE_MACHINE = "content/characters/player/human/third_person/animations/menu/state_machines/inventory/inventory_cryptic"
-local OGRYN_STATE_MACHINE = "content/characters/player/ogryn/third_person/animations/menu/inventory"
+local OGRYN_STATE_MACHINE = "content/characters/player/ogryn/third_person/animations/menu/state_machines/inventory/inventory_ogryn"
 local DOG_STATE_MACHINE = "content/characters/player/companion_dog/third_person/animations/hub"
 local SERVO_SKULL_STATE_MACHINE = "content/characters/player/companion_servo_skull/third_person/animations/inventory"
 local DOG_ANIMATION = "idle"

@@ -1,4 +1,42 @@
+UNRELEASED
+1.19.0 Lucky Bullet
+-- [New] Zealot unkillable buff from ability activation tracking
+-- [Better] Retired Back Off stack tracker bar and switched to using ammo magazine bar to indicate Lucky Bullet for single-shot guns (analysis by Wobin)
+-- [Better] Grid lines in advanced settings editor (suggested by POLIVOX)
+-- [Better] Pocketable icons in advanced settings editor
+-- [Fixed] Corrected delayed updates to rotation and offset (reported by Mussy)
+-- [Fixed] Until Death cooldown updated to reflect patch changes
+-- [Fixed] Peril bar length in advanced settings preview fixed
+
 CHANGELOG
+1.18.4 Advanced appearance editing
+-- [New] Advanced settings menu
+-- [New] Appearance preview in advanced settings (thanks to POLIVOX)
+-- [New] Advanced settings to tune appearance of bars (thanks to POLIVOX)
+-- [New] Ammo magazine bar will show reload timer during reloads (suggested by POLIVOX)
+-- [Better] Performance improvements
+-- [Fixed] Exe stance timer now tracks the 9s version as well
+
+1.18.3 Performance and Back Off
+-- [New] Magazine bar highlights cyan when ogryn Back Off ready for single-shot guns (suggested by wobin)
+-- [New] Charge bar now tracks crusher special recharge
+-- [Better] Back Off tracker for ogryn uses cyan instead of yellow at 100%+
+-- [Better] Hive scum blinder grenade regen tracking workaround
+-- [Better] Performance overhaul
+-- [Better] Localisation tweaks
+-- [Fixed] Fixed forecast ammo interaction with hive scum abilities
+
+1.18.2 Capacitance crash fix
+-- [Fixed] Fixed capacitance-related crash (reported by wes308)
+
+1.18.1 Depth of the Damned update
+-- [New] Stacking buff on thunder hammer and ogryn cruncher tracked with charge bar
+-- [Better] Stability improvement if exiting a mission while the game is updating world markers
+-- [Better] Performance improvements to proximity context system (reported by POLIVOX)
+-- [Better] Minor performance improvements handling team names/true levels
+-- [Fixed] Ability CD fix for Depths of the Damned update
+-- [Fixed] Cog sword windup now stacks to 4 instead of 3
+
 1.18.0 Skitarius mega update
 -- [New] Capacitance added to talent_bar and all inner ring bars given thicker outlines (feedback from MoonCannon)
 -- [New] Charge bar support for arc maul and cog sword (suggested by Bullgryn Onion)

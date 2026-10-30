@@ -49,9 +49,16 @@ return {
 			{
 				setting_id = "rc_friend_refetch_seconds",
 				type = "numeric",
-				range = {60, 600},
-				default_value = 60,
+				range = {300, 1800},
+				default_value = 600,
 				tooltip = "friend_refetch_seconds_tooltip",
+			},
+			{
+				setting_id = "rc_refresh_friends",
+				type = "button",
+				button_text = "rc_refresh_friends_button",
+				function_name = "rc_refresh_friends_pressed",
+				tooltip = "rc_refresh_friends_tooltip",
 			},
 			{
 				setting_id = "rc_auto_accept_friends",

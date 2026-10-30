@@ -1,0 +1,24 @@
+INPUT MOD 1.7.3 - DOG MARK RETRIES AND RANGE
+Author: joERodman
+
+1.7.3
+I stopped repeated dog marks after acknowledgement and extended automatic target selection to 30 metres, or 45 with Ranged Focus. Dog retries run only while no living target is marked; an accepted enemy remains selected until death or manual redirection. Dog automation remains off by default.
+INPUT MOD 1.7.3 - INSTALL / UPDATE
+Creator: joERodman.
+
+1. Close Darktide and back up your current mod folder and saved preferences.
+2. Extract this ZIP. Copy its mods/Input_Mod folder into your game's mods
+   folder and choose Copy and Replace. You can also extract into the game
+   root so the lowercase mods folder merges with the existing folder.
+3. Keep Input_Mod enabled exactly once in your existing mod_load_order.txt.
+   Preserve entries for your other mods. DML and DMF are required.
+
+When switching from a versioned testing folder, retire that older folder
+outside the game's mods folder and replace its load-order entry with
+Input_Mod. Do not load both copies. The public folder and manifest use
+the stable Input_Mod name for subsequent Copy and Replace updates.
+
+We're attempting to preserve your settings for future updates. DMF stores
+preferences separately, and retaining your choices is the intended workflow;
+this is not a guarantee for every future release. Keep a backup before updating.
+This archive contains no personal saved settings or private load order.

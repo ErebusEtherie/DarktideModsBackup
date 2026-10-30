@@ -97,12 +97,42 @@ local function apply_data(widget, data)
 	end
 end
 
+-- "Markers through walls" off: fade the marker out while the HUD's line-of-sight ray finds something in
+-- the way. check_line_of_sight is set on this marker's own template copy (the HUD clones the template per
+-- marker), so it only asks for rays when the option is off. No ray sent yet reads as visible, so a new
+-- marker never starts hidden. markers.lua corrects the ray result for this template's markers.
+local FADE_PER_SECOND = 8
+
+local function line_of_sight_alpha(widget, marker, data, dt)
+	local target = 1
+	if data.through_walls == false and marker.raycast_initialized and marker.raycast_result then
+		target = 0
+	end
+	local content = widget.content
+	local alpha = content.los_alpha or 1
+	local step = FADE_PER_SECOND * (dt or 0)
+	if alpha < target then
+		alpha = math.min(target, alpha + step)
+	elseif alpha > target then
+		alpha = math.max(target, alpha - step)
+	end
+	content.los_alpha = alpha
+	widget.alpha_multiplier = alpha
+end
+
 template.on_enter = function(widget, marker)
+	widget.content.los_alpha = 1
 	apply_data(widget, marker.data or {})
 end
 
-template.update_function = function(_parent, _ui_renderer, widget, marker, _template_instance, _dt, _t)
-	apply_data(widget, marker.data or {})
+template.update_function = function(_parent, _ui_renderer, widget, marker, _template_instance, dt, _t)
+	local data = marker.data or {}
+	apply_data(widget, data)
+	local own_template = marker.template
+	if own_template then
+		own_template.check_line_of_sight = data.through_walls == false
+	end
+	line_of_sight_alpha(widget, marker, data, dt)
 	return false
 end
 

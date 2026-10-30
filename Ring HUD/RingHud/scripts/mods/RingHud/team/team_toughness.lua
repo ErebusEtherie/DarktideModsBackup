@@ -1,18 +1,23 @@
 -- File: RingHud/scripts/mods/RingHud/team/team_toughness.lua
 local mod = get_mod("RingHud"); if not mod then return end
 
+local _unit_alive   = (mod.utils and mod.utils.unit_alive) or Unit.alive
+
 -- Centralised colours (single source of truth)
-local Colors       = mod.colors or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/RingHud_colors")
-local U            = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+local Colors        = mod.colors or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/RingHud_colors")
+local U             = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
 
 -- Expose on mod.* for cross-file access
-mod.team_toughness = mod.team_toughness or {}
-local T            = mod.team_toughness
+mod.team_toughness  = mod.team_toughness or {}
+local T             = mod.team_toughness
+
+-- Read-only default HP outline (RGBA 0..1). U.mv_set_outline copies from it, so it is never mutated.
+local DEFAULT_WHITE = { 1, 1, 1, 1 }
 
 -- Returns "overshield" | "broken" | nil
 function T.state(unit)
-    if not unit or not Unit.alive(unit) then return nil end
-    local ext = ScriptUnit.has_extension(unit, "toughness_system") and ScriptUnit.extension(unit, "toughness_system")
+    if not unit or not _unit_alive(unit) then return nil end
+    local ext = ScriptUnit.has_extension(unit, "toughness_system")
     if not ext then return nil end
 
     local pct            = ext.current_toughness_percent and ext:current_toughness_percent() or nil
@@ -37,8 +42,7 @@ end
 
 -- Returns (hp_outline_rgba, cor_outline_rgba) as material RGBA (0..1)
 function T.outlines_for(state)
-    local DEFAULT_WHITE = { 1, 1, 1, 1 }
-    local DEFAULT_COR   = mod.PALETTE_RGBA1.default_corruption_color_rgba
+    local DEFAULT_COR = mod.PALETTE_RGBA1.default_corruption_color_rgba
 
     if state == "broken" then
         local c = mod.PALETTE_RGBA1.TOUGHNESS_BROKEN
@@ -67,10 +71,11 @@ function T.update_text(widget, tough_int, tough_state, _force_show_unused)
 
     local changed = false
 
-    local new_text = tostring(tough_int or 0)
-    if content.toughness_text_value ~= new_text then
-        content.toughness_text_value = new_text
-        changed = true
+    local v = tough_int or 0
+    if content._rh_tough_int ~= v or content.toughness_text_value == nil then
+        content._rh_tough_int        = v
+        content.toughness_text_value = tostring(v)
+        changed                      = true
     end
 
     local col = mod.PALETTE_ARGB255.TOUGHNESS_TEAL

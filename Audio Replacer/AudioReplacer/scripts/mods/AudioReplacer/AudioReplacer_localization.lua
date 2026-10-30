@@ -75,6 +75,22 @@ return {
     en = "Pox Bomber Explosion",
   },
 
+  volume_settings = {
+    en = "General Settings",
+  },
+  master_volume = {
+    en = "Volume",
+  },
+  master_volume_tooltip = {
+    en = "Scale the volume of every sound replaced by Audio Replacer.",
+  },
+  stop_all_sounds = {
+    en = "Stop all audio replacer sounds"
+  },
+  stop_all_sounds_tooltip = {
+    en = "Stops all ongoing sounds from audio replacer."
+  },
+
   player_settings = {
     en = "Player Settings",
   },
@@ -267,9 +283,6 @@ return {
   forcesword_charge = {
 	en = "Force Greatsword Charge"
   },
-  staff_fire = {
-    en = "Psyker Staff Primary Fire (Silent by default)"
-  },
   renegade_plasma_gunner_settings = {
     en = "Plasma Gunner Settings (Not Reccomended, use Wobin's mod)"
   },
@@ -278,9 +291,6 @@ return {
   },
   renegade_plasma_gunner_charge = {
     en = "Plasma Gunner Charge"
-  },
-  staff_impact = {
-    en = "Psyker Staff Impact SFX (Silent by default, DOESNT WORK WITH SURGE!)"
   },
   warp_explosion = {
     en = "Psyker Peril Overload SFX (Unchained Sienna)"
@@ -351,6 +361,9 @@ return {
   light_lasgun = {
 	en = "Light Lasgun (Mk IIb) Firing SFX"
   },
+  medium_lasgun = {
+	en = "Medium Lasgun (Mk VII) Firing SFX"
+  },
   heavy_lasgun = {
 	en = "Heavy Lasgun (Mk IX) Firing SFX"
   },
@@ -362,5 +375,8 @@ return {
   },
   dual_stub_pistols_special = {
 	en = "Hive Scum Dual Stub Pistols Special Fire SFX"
+  },
+  light_shotgun_fire = {
+	en = "Agripinaa Shotgun Firing SFX"
   },
 }

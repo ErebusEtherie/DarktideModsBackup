@@ -10,6 +10,61 @@ local _os = Mods.lua.os
 
 local WeaponCatalog = {}
 
+-- Shared by the forge editor and loadout transaction admission.
+WeaponCatalog.MAX_MODIFIER_SLOTS = 99
+
+local warned_ui_icons = {}
+
+local function available_ui_icon(icon)
+  return type(icon) == "string" and icon ~= "" and Application.can_get_resource("material", icon)
+end
+
+-- Saved master-item snapshots can outlive renamed game resources. Resolve only
+-- presentation data here; never replace or migrate the stored weapon itself.
+function WeaponCatalog.ui_icon(item)
+  local name = item.name or item.id
+  local current = name and MasterItems.get_item(name)
+
+  if current and available_ui_icon(current.hud_icon) then
+    return current.hud_icon
+  end
+
+  if available_ui_icon(item.hud_icon) then
+    return item.hud_icon
+  end
+
+  local fallback = "content/ui/materials/icons/weapons/hud/debug_primary"
+  local icon = available_ui_icon(fallback) and fallback or nil
+  local warning_key = tostring(name) .. ":" .. tostring(item.hud_icon) .. ":" .. tostring(icon)
+
+  if not warned_ui_icons[warning_key] then
+    warned_ui_icons[warning_key] = true
+    mod:warning("RL weapon UI icon unavailable: item=%s saved=%s fallback=%s", tostring(name), tostring(item.hud_icon), tostring(icon))
+  end
+
+  return icon
+end
+
+local function hidden_ui_icon()
+  return false
+end
+
+-- Native list blueprints retain their default icon when element.icon is nil.
+-- Hide only the affected instance pass, before its first draw.
+function WeaponCatalog.hide_unavailable_grid_icons(grid)
+  for _, widget in ipairs(grid:widgets()) do
+    local element = widget.content.element
+
+    if element and (element.widget_type == "credits_goods_item" or element.widget_type == "weapon_mark") and not element.icon then
+      for _, pass in ipairs(widget.passes) do
+        if pass.value_id == "icon" then
+          pass.visibility_function = hidden_ui_icon
+        end
+      end
+    end
+  end
+end
+
 local CATALOG_VERSION = 1
 
 local WEAPON_SLOTS = {
@@ -1142,6 +1197,8 @@ local function make_local_weapon_instance(entry, slot_name)
     end
   end
 
+  instance.slots = { slot_name }
+
   return instance
 end
 
@@ -1162,6 +1219,11 @@ function WeaponCatalog.local_item_instance_from_data(profile, item_data, slot_na
       slots = { slot_name },
       overrides = item_data and item_data.overrides,
     }
+  elseif not entry.overrides and item_data and item_data.overrides then
+    -- Older catalog entries may have no override layer at all. Rebuild from
+    -- the saved snapshot without mutating the canonical catalog entry.
+    entry = table.shallow_copy(entry)
+    entry.overrides = item_data.overrides
   end
 
   if not entry.id then
@@ -1170,11 +1232,107 @@ function WeaponCatalog.local_item_instance_from_data(profile, item_data, slot_na
     return nil
   end
 
-  if item_data and item_data.overrides then
-    entry.overrides = item_data.overrides
+  return make_local_weapon_instance(entry, slot_name)
+end
+
+-- A source gear id identifies one RL-local weapon across every saved preset.
+-- Preset override snapshots are only a fallback when its catalog entry is gone.
+function WeaponCatalog.update_local_weapon(profile, source_gear_id, preview_item)
+  if not profile or type(source_gear_id) ~= "string" or type(preview_item) ~= "table" then
+    return nil, "invalid arguments"
   end
 
-  return make_local_weapon_instance(entry, slot_name)
+  local catalog = WeaponCatalog.ensure_catalog(profile)
+  local entry = catalog and catalog.by_source and catalog.by_source[source_gear_id]
+
+  if not entry or entry.removed or entry.unrestricted_human or not entry.id then
+    return nil, "local weapon unavailable"
+  end
+
+  if preview_item.source_gear_id ~= source_gear_id or (preview_item.name or preview_item.id) ~= entry.id then
+    return nil, "weapon identity changed"
+  end
+
+  local slot_name = first_forge_slot_name(entry.slots)
+  local current = slot_name and make_local_weapon_instance(entry, slot_name)
+
+  if not current then
+    return nil, "weapon instance unavailable"
+  end
+
+  local current_stats = current.base_stats
+  local requested_stats = preview_item.base_stats
+
+  if type(current_stats) ~= "table" or type(requested_stats) ~= "table" or #current_stats ~= #requested_stats or #current_stats == 0 then
+    return nil, "invalid base stats"
+  end
+
+  local stat_cap = mod:get("allow_uncapped_weapon_stats") and 1 or 0.8
+
+  for i = 1, #current_stats do
+    local previous = current_stats[i]
+    local requested = requested_stats[i]
+    local value = requested and tonumber(requested.value)
+
+    if not previous or not requested or requested.name ~= previous.name or not value or value < 0 or value > 1 then
+      return nil, "invalid base stats"
+    end
+
+    stat_cap = math.max(stat_cap, tonumber(previous.value) or 0)
+  end
+
+  local max_slots = mod:get("allow_uncapped_weapon_stats") and WeaponCatalog.MAX_MODIFIER_SLOTS or math.max(2, #(current.perks or {}), #(current.traits or {}))
+  local perks = copy_selected_forge_slots(preview_item.perks)
+  local traits = valid_forge_traits(preview_item.traits)
+
+  if #perks > max_slots or #traits > max_slots or #perks ~= #(preview_item.perks or {}) or #traits ~= #(preview_item.traits or {}) then
+    return nil, "invalid modifiers"
+  end
+
+  local base_stats = copy_forge_base_stats(requested_stats, stat_cap)
+  local updated_entry = table.clone_instance(entry)
+  local overrides = updated_entry.overrides or {}
+
+  overrides.base_stats = base_stats
+  overrides.baseItemLevel = forge_base_item_level(base_stats)
+  overrides.perks = perks
+  overrides.traits = traits
+  updated_entry.overrides = overrides
+  updated_entry.baseItemLevel = overrides.baseItemLevel
+
+  if type(updated_entry.__master_item) == "table" then
+    updated_entry.__master_item.base_stats = table.clone_instance(base_stats)
+    updated_entry.__master_item.baseItemLevel = overrides.baseItemLevel
+    updated_entry.__master_item.perks = table.clone_instance(perks)
+    updated_entry.__master_item.traits = table.clone_instance(traits)
+  end
+
+  local updated_item = make_local_weapon_instance(updated_entry, slot_name)
+
+  if not updated_item then
+    return nil, "failed to create weapon instance"
+  end
+
+  local staged = table.shallow_copy(catalog)
+  staged.items = {}
+  staged.by_source = table.shallow_copy(catalog.by_source)
+  staged.by_source[source_gear_id] = updated_entry
+  staged.generated_at = os.time()
+
+  for i = 1, #catalog.items do
+    staged.items[i] = catalog.items[i] == entry and updated_entry or catalog.items[i]
+  end
+
+  local saved = save_catalog(profile, staged)
+
+  if not saved then
+    return nil, "failed to save weapon catalog"
+  end
+
+  mod._weapon_catalog_cache = staged
+  mod._weapon_catalog_character_id = character_id(profile)
+
+  return updated_item
 end
 
 function WeaponCatalog.local_instances(profile, slot_name)

@@ -8,8 +8,9 @@ end
 ---@class EditorDoc
 
 ---@class Context : EditorDoc
----@field t number                  game time this frame
----@field dt number                 delta time this frame
+---@field t number                  game time now
+---@field dt number                 time since the calling owner's (block or node) last update
+---@field frame_dt number           the frame's dt, which the node loop's per-node `dt` never overwrites (shared workspace functions)
 ---@field player any?               the local player
 ---@field player_unit any?          the local player's unit, if alive
 ---@field gamemode string?          this frame's gamemode key ("mission"|"mourningstar"|"meatgrinder"); set by the canvas
@@ -24,6 +25,7 @@ local Context = {}
 local ctx = {
 	t = 0,
 	dt = 0,
+	frame_dt = 0,
 	player = nil,
 	player_unit = nil,
 
@@ -40,6 +42,7 @@ local ctx = {
 function Context.build(dt, t)
 	ctx.t = t
 	ctx.dt = dt
+	ctx.frame_dt = dt
 
 	local player = mod.dl.player and mod.dl.player.local_player and mod.dl.player.local_player()
 	ctx.player = player

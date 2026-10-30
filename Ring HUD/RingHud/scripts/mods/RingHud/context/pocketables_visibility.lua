@@ -4,8 +4,8 @@ local mod = get_mod("RingHud"); if not mod then return {} end
 ----------------------------------------------------------------
 -- Pocketables visibility context (player + team)
 --
--- This module centralises all the “when should stimm/crate icons
--- be shown and at what opacity?” rules for:
+-- This module centralises all the "when should stimm/crate icons
+-- be shown and at what opacity?" rules for:
 --  • The local player (ring pocketables)
 --  • Teammates (team tiles / nameplates)
 --
@@ -19,10 +19,11 @@ local mod = get_mod("RingHud"); if not mod then return {} end
 --  • PV.player_flags(hud_state, hotkey_override) → player stimm/crate flags
 --  • PV.team_flags_for_peer(peer_id, ctx)       → team stimm/crate flags
 --
--- “Flags” here are:
+-- "Flags" here are:
 --  { enabled = bool, alpha = 0–255, full = bool }
 -- plus overall containers:
 --  { stimm = {…}, crate = {…} }
+-- The returned tables are shared and overwritten by the next call; read them immediately.
 --
 -- Colour choice remains the responsibility of the feature / team
 -- rendering modules – they can use the alpha to tint their palette
@@ -32,23 +33,19 @@ local mod = get_mod("RingHud"); if not mod then return {} end
 mod.pocketables_visibility = mod.pocketables_visibility or {}
 local PV                   = mod.pocketables_visibility
 
--- Context providers
 local Intensity            = mod:io_dofile("RingHud/scripts/mods/RingHud/context/intensity_context")
 mod:io_dofile("RingHud/scripts/mods/RingHud/context/proximity_context")
 mod:io_dofile("RingHud/scripts/mods/RingHud/context/wield_context")
 
--- Team visibility wrapper (already aggregates proximity + wield latches)
 mod:io_dofile("RingHud/scripts/mods/RingHud/team/visibility")
 local V               = mod.team_visibility
 
--- Optional helpers for group crates (team-side only)
 local TeamPocketables = mod:io_dofile("RingHud/scripts/mods/RingHud/team/team_pocketables")
 
 ----------------------------------------------------------------
 -- Local helpers
 ----------------------------------------------------------------
 
--- Time helper (consistent with other modules)
 local function _now()
     local MT = Managers and Managers.time
     if MT and MT.time then
@@ -57,9 +54,25 @@ local function _now()
     return os.clock()
 end
 
--- Clamp to [0,1] using Darktide's math.lua
 local function _clamp01(x)
     return math.clamp(tonumber(x) or 0, 0, 1)
+end
+
+local _player_result = {
+    stimm = { enabled = false, alpha = 0, full = false },
+    crate = { enabled = false, alpha = 0, full = false },
+}
+local _team_result   = {
+    stimm = { enabled = false, alpha = 0, full = false },
+    crate = { enabled = false, alpha = 0, full = false },
+}
+local _EMPTY         = {}
+
+local function _reset_result(r)
+    local s, c = r.stimm, r.crate
+    s.enabled, s.alpha, s.full = false, 0, false
+    c.enabled, c.alpha, c.full = false, 0, false
+    return r
 end
 
 -- Map x in [hi .. lo] to [0 .. 255] (0 at >=hi, 255 at <=lo), clamped
@@ -109,10 +122,8 @@ local function _refresh_settings()
     _S.ads_visibility_mode        = s.ads_visibility_dropdown or "ads_vis_context"
 end
 
--- Call once on load
 _refresh_settings()
 
--- Centralised hook for the mod's on_setting_changed
 function mod.pockets_vis_on_setting_changed()
     _refresh_settings()
 end
@@ -121,7 +132,6 @@ end
 -- Known / special items
 ----------------------------------------------------------------
 
--- Local player + team use the same semantic names
 local STIMM_KIND_BY_NAME = {
     syringe_corruption_pocketable    = "corruption",
     syringe_power_boost_pocketable   = "power",
@@ -137,7 +147,6 @@ local CRATE_KIND_BY_NAME = {
     grimoire_pocketable      = "grimoire",
 }
 
--- Simple “is this a recognised template?” test
 local function _stimm_kind(name)
     if not name then return nil, false end
     local kind = STIMM_KIND_BY_NAME[name]
@@ -158,26 +167,19 @@ end
 
 -- Intensity helpers
 local function _high_intensity_window()
-    local active = false
-    if Intensity and Intensity.is_timer_active then
-        active = Intensity.is_timer_active() or active
-    end
     if Intensity and Intensity.high_intensity_active then
-        active = Intensity.high_intensity_active() or active
+        return Intensity.high_intensity_active() == true
     end
-    return active
+    return false
 end
 
--- Global “force show all HUD” (show-all hotkey / ADS-hotkey mode)
 local function _force_show_all()
-    -- Team visibility already centralises this (show_all_hud_hotkey and ADS-gated mode)
     if V and V.force_show_requested and V.force_show_requested() then
         return true
     end
     return false
 end
 
--- Local spectating state (dead / hogtied)
 local function _local_player_dead_or_hogtied()
     if Intensity and Intensity.local_player_dead_or_hogtied then
         return Intensity.local_player_dead_or_hogtied()
@@ -188,7 +190,6 @@ local function _local_player_dead_or_hogtied()
     return false
 end
 
--- Wield latched after local player wields any stimm/crate (team-side only)
 local function _any_stimm_wield_latched()
     return V and V.any_stimm_wield_latched and V.any_stimm_wield_latched() or false
 end
@@ -247,10 +248,8 @@ local function _alpha_ammo_crate(carrier_reserve_frac, group_need)
 
     local need_val
     if group_need ~= nil then
-        -- group_need is already a “need” scalar in [0,1]
         need_val = _clamp01(group_need)
     else
-        -- Derive a “need” from the carrier’s own reserve if we don't have a group value.
         local carrier_frac = _clamp01(carrier_reserve_frac or 1)
         need_val = 1.0 - carrier_frac
     end
@@ -269,20 +268,17 @@ end
 -- }
 --
 -- NOTE:
---  • “full” means 100% opacity (alpha = 255) due to a hard trigger:
+--  • "full" means 100% opacity (alpha = 255) due to a hard trigger:
 --      hotkey, intensity, wield proximity, being near a pickup, etc.
 --  • When full == false but enabled == true, alpha contains a
 --    0–255 value from the variable-opacity rules (corruption/ability/
 --    group health/ammo).
 function PV.player_flags(hud_state, hotkey_override)
-    local result = {
-        stimm = { enabled = false, alpha = 0, full = false },
-        crate = { enabled = false, alpha = 0, full = false },
-    }
+    local result = _reset_result(_player_result)
+    if not hud_state then return result end
 
     local mode = _S.pocketable_visibility_mode or "pocketable_context"
 
-    -- Global disable: nothing shown for the local player
     if mode == "pocketable_disabled" then
         return result
     end
@@ -293,7 +289,6 @@ function PV.player_flags(hud_state, hotkey_override)
     local stimm_exists = (stimm_name ~= nil) and (hud_state.stimm_icon_path ~= nil)
     local crate_exists = (crate_name ~= nil) and (hud_state.crate_icon_path ~= nil)
 
-    -- Always-on: show when carried at full opacity
     if mode == "pocketable_always" then
         if stimm_exists then
             result.stimm.enabled = true
@@ -317,22 +312,18 @@ function PV.player_flags(hud_state, hotkey_override)
     local stimm_alpha             = 0
     local crate_alpha             = 0
 
-    -- Force-show hotkey / ADS-hotkey: show what you carry at full opacity
     if hotkey_override or _force_show_all() then
         if stimm_exists then stimm_full = true end
         if crate_exists then crate_full = true end
     end
 
-    -- Special crates: grimoires always visible (100% opacity)
     if crate_name == "grimoire_pocketable" then
         crate_full = true
     end
 
-    -- Unknown/seasonal items: safest to show when carried (100% opacity)
     if stimm_exists and not stimm_known then stimm_full = true end
     if crate_exists and not crate_known then crate_full = true end
 
-    -- Intensity: highlight key pocketables during high-intensity windows
     if _high_intensity_window() then
         if stimm_kind == "power" or stimm_kind == "speed" or stimm_kind == "broker" then
             stimm_full = true
@@ -342,7 +333,6 @@ function PV.player_flags(hud_state, hotkey_override)
         end
     end
 
-    -- Near pickups: show the corresponding carried item (using new prox_* flags)
     if stimm_exists and _check_prox_and_echo_pv(hud_state.prox_stimm, "Near Stimm Source") then
         stimm_full = true
     end
@@ -350,7 +340,6 @@ function PV.player_flags(hud_state, hotkey_override)
         crate_full = true
     end
 
-    -- Recent pickup/change: burst of visibility for whichever item changed
     if (hud_state.pocketable_pickup_timer or 0) > 0 then
         if hud_state.last_picked_up_pocketable_name == stimm_name then
             stimm_full = true
@@ -359,7 +348,6 @@ function PV.player_flags(hud_state, hotkey_override)
         end
     end
 
-    -- Broker Stimm Hard Triggers (Ability Cooldown / Chem Dependency Active)
     if not stimm_full and stimm_kind == "broker" then
         -- 1. Ability on Cooldown
         local t_data = hud_state.timer_data
@@ -388,17 +376,14 @@ function PV.player_flags(hud_state, hotkey_override)
         end
     end
 
-    -- Variable-opacity rules (only if not already forced to full)
-    local health_data = hud_state.health_data or {}
-    local timer_data  = hud_state.timer_data or {}
+    local health_data = hud_state.health_data or _EMPTY
+    local timer_data  = hud_state.timer_data or _EMPTY
     local hp_frac     = health_data.current_fraction or 1
 
-    -- Stimm: corruption (player health threshold rule)
     if not stimm_full and stimm_kind == "corruption" then
         stimm_alpha = math.max(stimm_alpha, _alpha_corruption(hp_frac))
     end
 
-    -- Stimm: ability cooldown (player ability CD rule)
     if not stimm_full and stimm_kind == "ability" then
         local rem    = timer_data.ability_cooldown_remaining or 0
         local max_cd = timer_data.max_combat_ability_cooldown or 0
@@ -407,7 +392,6 @@ function PV.player_flags(hud_state, hotkey_override)
         end
     end
 
-    -- Crate: group health / corruption (player-side view)
     if not crate_full and crate_kind == "medical" then
         local group_hp = hud_state.team_average_health_fraction
         if group_hp ~= nil then
@@ -415,17 +399,14 @@ function PV.player_flags(hud_state, hotkey_override)
         end
     end
 
-    -- Crate: group ammo (reserve -> need)
     if not crate_full and crate_kind == "ammo" then
         local group_ammo = hud_state.team_average_ammo_fraction
         if group_ammo ~= nil then
-            -- Convert “average ammo fraction” into a “need” fraction in [0,1]
             local need = 1.0 - _clamp01(group_ammo)
             crate_alpha = math.max(crate_alpha, _alpha_ammo_crate(nil, need))
         end
     end
 
-    -- Finalise stimm flags
     if stimm_full and stimm_exists then
         result.stimm.enabled = true
         result.stimm.full    = true
@@ -436,7 +417,6 @@ function PV.player_flags(hud_state, hotkey_override)
         result.stimm.alpha   = math.clamp(stimm_alpha, 0, 255)
     end
 
-    -- Finalise crate flags
     if crate_full and crate_exists then
         result.crate.enabled = true
         result.crate.full    = true
@@ -476,14 +456,10 @@ end
 --   force_show           = per-ally force flag (revive, ping focus, etc.)
 -- }
 --
--- Returns the same structure as player_flags (stimm + crate tables).
 function PV.team_flags_for_peer(peer_id, ctx)
-    local result = {
-        stimm = { enabled = false, alpha = 0, full = false },
-        crate = { enabled = false, alpha = 0, full = false },
-    }
+    local result = _reset_result(_team_result)
+    if not ctx then return result end
 
-    -- Global “team HUD disabled” mode: hide pockets entirely
     local hud_mode = _S.team_hud_mode
     if hud_mode == "team_hud_disabled" then
         return result
@@ -491,7 +467,6 @@ function PV.team_flags_for_peer(peer_id, ctx)
 
     local team_pockets_opt = _S.team_pockets or "team_pockets_context"
 
-    -- Per-mod explicit pockets toggle
     if team_pockets_opt == "team_pockets_disabled" then
         return result
     end
@@ -514,7 +489,6 @@ function PV.team_flags_for_peer(peer_id, ctx)
     local group_ammo_need  = ctx.group_ammo_need
     local force_show       = ctx.force_show or false
 
-    -- Always-on team mode: visible if icon exists, at full opacity
     if team_pockets_opt == "team_pockets_always" then
         if s_icon ~= nil then
             result.stimm.enabled = true

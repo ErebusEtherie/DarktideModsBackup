@@ -53,6 +53,48 @@ return {
         en = "Bosses",
         ["zh-cn"] = "Boss",
     },
+    -- Soulblaze
+    soulblaze_group = {
+        en = "Soulblaze",
+        ["zh-cn"] = "灵火",
+    },
+    soulblaze_horde = {
+        en = "Fodder",
+        ["zh-cn"] = "炮灰",
+    },
+    soulblaze_elite = {
+        en = "Elites",
+        ["zh-cn"] = "精英",
+    },
+    soulblaze_special = {
+        en = "Specialists",
+        ["zh-cn"] = "专家",
+    },
+    soulblaze_monster = {
+        en = "Bosses",
+        ["zh-cn"] = "Boss",
+    },
+    -- Toxin
+    toxin_group = {
+        en = "Toxin",
+        ["zh-cn"] = "毒素",
+    },
+    toxin_horde = {
+        en = "Fodder",
+        ["zh-cn"] = "炮灰",
+    },
+    toxin_elite = {
+        en = "Elites",
+        ["zh-cn"] = "精英",
+    },
+    toxin_special = {
+        en = "Specialists",
+        ["zh-cn"] = "专家",
+    },
+    toxin_monster = {
+        en = "Bosses",
+        ["zh-cn"] = "Boss",
+    },
     -- Lightning
     lightning_group = {
         en = "Electrocution",

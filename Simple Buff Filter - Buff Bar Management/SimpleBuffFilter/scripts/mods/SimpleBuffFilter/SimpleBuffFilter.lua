@@ -1,10 +1,29 @@
--- File: scripts/mods/SimpleBuffFilter/SimpleBuffFilter.lua
 local mod = get_mod("SimpleBuffFilter")
 if not mod then return end
-mod.version = "Simple Buff Filter version 1.4.5"
+mod.version = "Simple Buff Filter version 1.6.1"
 
 --[[
 CHANGELOG
+1.6.1
+-- [New] Increased the maximum number of buff bars from 6 to 8
+-- [Better] Reduced memory handling when entering and leaving settings view (reported by tdopz)
+
+1.6.0
+-- [New] Most buffs in the game are now pre-learned on game start, in addition to in-game learning (discussed with tdopz)
+-- [New] Talent dropdown entries now show buff icons (discussed with Alf)
+-- [Fixed] Localisation for thunder hammer and ogryn cruncher Charged Swings (not retroactive)
+-- [Fixed] Localisation for Spillway screen effect and boss debuffs (not retroactive)
+
+1.5.1
+-- [Better] Assigned bar number shown next to buff name in dropdowns (suggested by autodidakto)
+-- [Better] Right alignment also reverses the buff order (suggested by DiminishedAC)
+
+1.5.0
+-- [New] Increased the maximum number of buff bars from 3 to 6
+-- [New] Per-bar alignment: Left, Centre, or Right
+-- [Better] Improved buff-to-talent mapping (not retroactive)
+-- [Fixed] Override for FS mis-mapping zealot CDR buffs (not retroactive)
+
 1.4.5
 -- [Fixed] Localisation for Skitarii force field blitz screen effect (not retroactive)
 
@@ -69,14 +88,23 @@ mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/core/settings")
 -- Core options builders: pre-tinted dropdowns + shared rule arrays
 mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/core/options_builders")
 
+-- Talent dropdown resource package lifecycle helpers
+mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/core/package_manager")
+
 -- Syringe → pickup description mapper
 mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/syringe_loc")
+
+-- Canonical talent/layout index (built lazily on first talent lookup)
+mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/talent_index")
 
 -- Resolve helpers (archetypes, talent fallback, player_buff display_title, breed groups)
 local Resolve = mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/resolve")
 if Resolve and Resolve.init_archetypes then
     Resolve.init_archetypes() -- discover archetypes (incl. adamant) early
 end
+
+-- One-shot static candidate catalogue (talents + blessings). Runtime discovery remains authoritative.
+mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/runtime/static_catalog")
 
 -- Runtime context (time, local player, buff extension)
 mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/runtime/context")
@@ -95,6 +123,9 @@ mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/hooks/hud_buffs")
 
 -- Hooks (Moods)
 mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/hooks/mood_hooks")
+
+-- DMF options talent dropdown buff icons
+mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/hooks/options_talent_icons")
 
 -- ===== Shared, cross-file state (always use mod.*) ==========================
 mod.NAME = "SimpleBuffFilter"
@@ -124,22 +155,14 @@ local custom_bar_visibility = {
     "player_in_danger_zone",
 }
 
--- Register Bar 2
-mod:register_hud_element({
-    class_name = "HudElementSbfBuffBar2",
-    filename = "SimpleBuffFilter/scripts/mods/SimpleBuffFilter/hud/hud_element_sbf_buff_bar",
-    use_hud_scale = true,
-    use_retained_mode = true,
-    visibility_groups = custom_bar_visibility,
-    context = { bar_index = 2 }
-})
-
--- Register Bar 3
-mod:register_hud_element({
-    class_name = "HudElementSbfBuffBar3",
-    filename = "SimpleBuffFilter/scripts/mods/SimpleBuffFilter/hud/hud_element_sbf_buff_bar",
-    use_hud_scale = true,
-    use_retained_mode = true,
-    visibility_groups = custom_bar_visibility,
-    context = { bar_index = 3 }
-})
+-- Bar 1 is vanilla. Register the additional SBF bars up to the shared limit.
+for bar_index = 2, mod.MAX_BUFF_BARS do
+    mod:register_hud_element({
+        class_name = "HudElementSbfBuffBar" .. tostring(bar_index),
+        filename = "SimpleBuffFilter/scripts/mods/SimpleBuffFilter/hud/hud_element_sbf_buff_bar",
+        use_hud_scale = true,
+        use_retained_mode = true,
+        visibility_groups = custom_bar_visibility,
+        context = { bar_index = bar_index }
+    })
+end

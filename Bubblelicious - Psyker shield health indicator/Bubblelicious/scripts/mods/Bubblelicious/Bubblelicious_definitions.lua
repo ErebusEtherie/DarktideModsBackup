@@ -27,7 +27,7 @@ mod.hudsettings = {
 		-140, --vertical position
 		1
 	},
-	icon_path = "content/ui/textures/icons/talents/psyker_2/psyker_2_tier_1_1" --hourglass look
+	icon_path = "content/ui/textures/icons/abilities/hud/combat_ability_protectorate_hud"
 }
 
 -- Timer/Counter text settings

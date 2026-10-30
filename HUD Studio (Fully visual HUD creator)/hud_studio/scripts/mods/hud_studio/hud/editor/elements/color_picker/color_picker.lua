@@ -1,15 +1,17 @@
 
 
+---@class mod : DL_Mod
 local mod = get_mod("hud_studio")
 
-if mod.color_picker then
-	return mod.color_picker
+if mod.hud_studio_color_picker then
+	return mod.hud_studio_color_picker
 end
 
 ---@class ColorPicker
 local ColorPicker = {}
 
-local floor = math.floor
+local floor, ceil, min = math.floor, math.ceil, math.min
+local hsla_to_argb = mod.dl.colors.hsla_to_argb
 
 local function clamp01(v)
 	if v < 0 then
@@ -23,8 +25,11 @@ end
 ColorPicker.PAD = 8
 ColorPicker.SLIDER_W = 16
 ColorPicker.GAP = 8
+ColorPicker.WIDTH = 330
+ColorPicker.HEIGHT = 160
+ColorPicker.PICKER_KNOB = 5
 
-ColorPicker.SAVED_COLS = 4
+ColorPicker.SAVED_COLS = 6
 ColorPicker.SWATCH = 18
 ColorPicker.SWATCH_GAP = 3
 ColorPicker.BUTTON_H = 18
@@ -53,7 +58,7 @@ end
 ---@return integer
 function ColorPicker.saved_capacity(saved)
 	local sz, g = ColorPicker.SWATCH, ColorPicker.SWATCH_GAP
-	local rows = floor((saved.h + g) / (sz + g))
+	local rows = ceil((saved.h + g) / (sz + g))
 	if rows < 0 then
 		rows = 0
 	end
@@ -70,7 +75,7 @@ end
 
 ---@return integer|nil
 function ColorPicker.saved_hit(saved, cx, cy, count)
-	for i = 1, math.min(count, ColorPicker.saved_capacity(saved)) do
+	for i = 1, min(count, ColorPicker.saved_capacity(saved)) do
 		local r = ColorPicker.saved_slot(saved, i)
 		if cx >= r.x and cx <= r.x + r.w and cy >= r.y and cy <= r.y + r.h then
 			return i
@@ -121,6 +126,31 @@ local function bands(start, length, n)
 	return edges
 end
 
+---@param cache table
+---@param name string
+---@return boolean
+local function stale(cache, name, a, b, c, d, e, f, g, h)
+	local key = cache[name]
+	if not key then
+		key = {}
+		cache[name] = key
+	end
+	if
+		key[1] == a
+		and key[2] == b
+		and key[3] == c
+		and key[4] == d
+		and key[5] == e
+		and key[6] == f
+		and key[7] == g
+		and key[8] == h
+	then
+		return false
+	end
+	key[1], key[2], key[3], key[4], key[5], key[6], key[7], key[8] = a, b, c, d, e, f, g, h
+	return true
+end
+
 ---@param lay table            result of ColorPicker.layout
 ---@param h number
 ---@param s number
@@ -134,61 +164,71 @@ function ColorPicker.build_cells(lay, h, s, l, a, opts)
 	local m = opts.slider or 24
 	local sl, hue, alpha = lay.sl, lay.hue, lay.alpha
 
-	local sl_cells = {}
-	local xs = bands(sl.x, sl.w, n)
-	local ys = bands(sl.y, sl.h, n)
-	for j = 0, n - 1 do
-		local l_v = n > 1 and 1 - j / (n - 1) or 1
-		for i = 0, n - 1 do
-			local s_v = n > 1 and i / (n - 1) or 0
-			sl_cells[#sl_cells + 1] = {
-				x = xs[i],
-				y = ys[j],
-				w = xs[i + 1] - xs[i],
-				h = ys[j + 1] - ys[j],
-				color = mod.dl.colors.hsla_to_argb(h, s_v, l_v, 1),
+	local cache = opts.cache or {}
+	local cells = cache.cells
+	if not cells then
+		cells = { knobs = { sl = {}, hue = {}, alpha = {} } }
+		cache.cells = cells
+	end
+
+	if stale(cache, "sl_key", h, sl.x, sl.y, sl.w, sl.h, n) then
+		local sl_cells = {}
+		local xs = bands(sl.x, sl.w, n)
+		local ys = bands(sl.y, sl.h, n)
+		for j = 0, n - 1 do
+			local l_v = n > 1 and 1 - j / (n - 1) or 1
+			for i = 0, n - 1 do
+				local s_v = n > 1 and i / (n - 1) or 0
+				sl_cells[#sl_cells + 1] = {
+					x = xs[i],
+					y = ys[j],
+					w = xs[i + 1] - xs[i],
+					h = ys[j + 1] - ys[j],
+					color = hsla_to_argb(h, s_v, l_v, 1),
+				}
+			end
+		end
+		cells.sl = sl_cells
+	end
+
+	if stale(cache, "hue_key", hue.x, hue.y, hue.w, hue.h, m) then
+		local hue_cells = {}
+		local hys = bands(hue.y, hue.h, m)
+		for k = 0, m - 1 do
+			hue_cells[#hue_cells + 1] = {
+				x = hue.x,
+				y = hys[k],
+				w = hue.w,
+				h = hys[k + 1] - hys[k],
+				color = hsla_to_argb((k + 0.5) / m, 1, 0.5, 1),
 			}
 		end
+		cells.hue = hue_cells
 	end
 
-	local hue_cells = {}
-	local alpha_cells = {}
-	local hys = bands(hue.y, hue.h, m)
-	for k = 0, m - 1 do
-		local t = (k + 0.5) / m
-		hue_cells[#hue_cells + 1] = {
-			x = hue.x,
-			y = hys[k],
-			w = hue.w,
-			h = hys[k + 1] - hys[k],
-			color = mod.dl.colors.hsla_to_argb(t, 1, 0.5, 1),
-		}
-
-		alpha_cells[#alpha_cells + 1] = {
-			x = alpha.x,
-			y = hys[k],
-			w = alpha.w,
-			h = hys[k + 1] - hys[k],
-			color = mod.dl.colors.hsla_to_argb(h, s, l, 1 - t),
-		}
+	if stale(cache, "alpha_key", h, s, l, alpha.x, alpha.w, hue.y, hue.h, m) then
+		local alpha_cells = {}
+		local hys = bands(hue.y, hue.h, m)
+		for k = 0, m - 1 do
+			alpha_cells[#alpha_cells + 1] = {
+				x = alpha.x,
+				y = hys[k],
+				w = alpha.w,
+				h = hys[k + 1] - hys[k],
+				color = hsla_to_argb(h, s, l, 1 - (k + 0.5) / m),
+			}
+		end
+		cells.alpha = alpha_cells
 	end
 
-	local slkx, slky = ColorPicker.sl_to_pos(sl, s, l)
-	local hkx, hky = ColorPicker.hue_to_pos(hue, h)
-	local akx, aky = ColorPicker.alpha_to_pos(alpha, a)
+	local knobs = cells.knobs
+	knobs.sl.x, knobs.sl.y = ColorPicker.sl_to_pos(sl, s, l)
+	knobs.hue.x, knobs.hue.y = ColorPicker.hue_to_pos(hue, h)
+	knobs.alpha.x, knobs.alpha.y = ColorPicker.alpha_to_pos(alpha, a)
 
-	return {
-		sl = sl_cells,
-		hue = hue_cells,
-		alpha = alpha_cells,
-		knobs = {
-			sl = { x = slkx, y = slky },
-			hue = { x = hkx, y = hky },
-			alpha = { x = akx, y = aky },
-		},
-	}
+	return cells
 end
 
-mod.color_picker = ColorPicker
+mod.hud_studio_color_picker = ColorPicker
 
 return ColorPicker

@@ -13,6 +13,9 @@ local ScoreboardView = class("ScoreboardView", "BaseView")
 
 local base_z = 100
 local default_vertical_offset = -100
+local end_scoreboard_hidden_offset = 0
+local end_scoreboard_rest_offset = -300
+local native_scoreboard_fade_duration = 0.12
 local max_player_hotspots = ViewSettings.scoreboard_max_players or 4
 
 local function setting_number(setting_id, fallback)
@@ -47,7 +50,9 @@ local function should_auto_save_history()
 end
 
 local function is_scoreboard_widget(name)
-	return name == "scoreboard" or string.sub(name or "", 1, 15) == "scoreboard_row_"
+	return name == "scoreboard"
+		or name == "native_scoreboard_prompt"
+		or string.sub(name or "", 1, 15) == "scoreboard_row_"
 end
 
 local function set_widget_visible(widget, visible)
@@ -84,6 +89,22 @@ local function set_player_hotspots_enabled(widget, enabled)
 	end
 end
 
+local function set_scoreboard_widgets_alpha(widgets_by_name, row_widgets, alpha)
+	for name, widget in pairs(widgets_by_name or {}) do
+		if is_scoreboard_widget(name) then
+			widget.alpha_multiplier = alpha
+		end
+	end
+
+	for _, widget in ipairs(row_widgets or {}) do
+		widget.alpha_multiplier = alpha
+	end
+end
+
+local function native_stats_toggle_pressed(input_service)
+	return input_service and input_service:get("hotkey_menu_special_1")
+end
+
 ScoreboardView.init = function(self, settings, context)
 	self._player_manager = Managers.player
 	self._definitions = mod:io_dofile("scores/scripts/mods/scores/views/scoreboard/scoreboard_view_definitions")
@@ -116,6 +137,15 @@ ScoreboardView.on_enter = function(self)
 
 	self.row_widgets = {}
 	self:setup_row_widgets()
+	if self.end_view then
+		self._end_scoreboard_visible = mod.end_scoreboard_visible ~= false
+		self._end_scoreboard_draw_visible = self._end_scoreboard_visible
+	else
+		set_widget_visible(self._widgets_by_name.native_scoreboard_prompt, false)
+	end
+	if self.end_view and self._end_scoreboard_visible then
+		self:update_scoreboard_offset(end_scoreboard_hidden_offset)
+	end
 	mod:announce_top_scores(self.sorted_rows or {}, self.groups, self.loaded_players, self.is_history, self.end_view)
 	if not self.is_history then
 		self:_setup_input_legend()
@@ -133,20 +163,22 @@ end
 ScoreboardView._setup_input_legend = function(self)
 	self._input_legend_element = self:_add_element(ViewElementInputLegend, "input_legend", 10)
 	for _, legend_input in ipairs(self._definitions.legend_inputs) do
-		local visibility_function = legend_input.visibility_function
-		self._input_legend_element:add_entry(
-			legend_input.display_name,
-			legend_input.input_action,
-			function()
-				if self.end_view and self._end_scoreboard_visible == false then
-					return false
-				end
+		if not (self.end_view and legend_input.input_action == "hotkey_menu_special_1") then
+			local visibility_function = legend_input.visibility_function
+			self._input_legend_element:add_entry(
+				legend_input.display_name,
+				legend_input.input_action,
+				function()
+					if self.end_view and self._end_scoreboard_visible == false then
+						return false
+					end
 
-				return visibility_function and visibility_function() or true
-			end,
-			legend_input.on_pressed_callback and callback(self, legend_input.on_pressed_callback),
-			legend_input.alignment
-		)
+					return visibility_function and visibility_function() or true
+				end,
+				legend_input.on_pressed_callback and callback(self, legend_input.on_pressed_callback),
+				legend_input.alignment
+			)
+		end
 	end
 end
 
@@ -190,22 +222,50 @@ ScoreboardView.set_end_scoreboard_visible = function(self, visible)
 	end
 
 	visible = visible ~= false
+	if self._end_scoreboard_visible == visible and not self.scoreboard_move then
+		return
+	end
+
 	self._end_scoreboard_visible = visible
-	mod._widget_timers = {}
+	self._end_scoreboard_draw_visible = true
 
 	for name, widget in pairs(self._widgets_by_name or {}) do
 		if is_scoreboard_widget(name) then
-			set_widget_visible(widget, visible)
+			set_widget_visible(widget, true)
 			set_player_hotspots_enabled(widget, visible)
 		end
 	end
 
 	for _, widget in ipairs(self.row_widgets or {}) do
-		set_widget_visible(widget, visible)
+		set_widget_visible(widget, true)
 		set_player_hotspots_enabled(widget, visible)
 	end
 
 	self._input_legend_hidden_by_end_scoreboard = visible == false
+
+	if visible then
+		mod._widget_timers = {}
+		self._end_scoreboard_fade = {
+			elapsed = 0,
+			duration = native_scoreboard_fade_duration,
+			from = 0,
+			to = 1,
+		}
+		set_scoreboard_widgets_alpha(self._widgets_by_name, self.row_widgets, 0)
+	else
+		self._end_scoreboard_fade = {
+			elapsed = 0,
+			duration = native_scoreboard_fade_duration,
+			from = 1,
+			to = 0,
+			hide_when_done = true,
+		}
+	end
+
+	if mod.set_native_end_scoreboard_prompt_visible then
+		mod:set_native_end_scoreboard_prompt_visible(mod.native_end_view, visible == false)
+		mod:set_native_end_scoreboard_prompt_visible(mod.native_end_player_view, visible == false)
+	end
 end
 
 ScoreboardView.on_exit = function(self)
@@ -219,6 +279,18 @@ end
 ScoreboardView.cb_on_save_pressed = function(self)
 	self:remove_input_legend()
 	mod:save_scoreboard_history_entry(self.sorted_rows or {})
+end
+
+ScoreboardView.cb_show_native_scoreboard_prompt = function(self) end
+
+ScoreboardView.cb_show_native_scoreboard = function(self)
+	if not self.end_view or mod.end_scoreboard_base_visible == false then
+		return
+	end
+
+	mod._scores_native_stats_tab_handled = true
+	mod.end_scoreboard_visible = false
+	mod:apply_end_scoreboard_visibility()
 end
 
 ScoreboardView.update_scoreboard_offset = function(self, offset_x)
@@ -236,6 +308,29 @@ ScoreboardView.update_scoreboard_offset = function(self, offset_x)
 end
 
 ScoreboardView.update_scoreboard = function(self, dt)
+	local fade = self._end_scoreboard_fade
+	if fade then
+		fade.elapsed = math.min(fade.elapsed + dt, fade.duration)
+		local progress = fade.elapsed / fade.duration
+		local alpha = math.lerp(fade.from, fade.to, progress)
+		set_scoreboard_widgets_alpha(self._widgets_by_name, self.row_widgets, alpha)
+
+		if progress >= 1 then
+			self._end_scoreboard_fade = nil
+			if fade.hide_when_done and self._end_scoreboard_visible == false then
+				self._end_scoreboard_draw_visible = false
+				for name, widget in pairs(self._widgets_by_name or {}) do
+					if is_scoreboard_widget(name) then
+						set_widget_visible(widget, false)
+					end
+				end
+				for _, widget in ipairs(self.row_widgets or {}) do
+					set_widget_visible(widget, false)
+				end
+			end
+		end
+	end
+
 	local move = self.scoreboard_move
 	if not move then
 		return
@@ -268,12 +363,31 @@ ScoreboardView.update = function(self, dt, t, input_service, view_data)
 	if self._popup_menu and input_service and input_service:get("back") then
 		self:_close_popup_menu()
 	end
+
+	if self.end_view and mod.end_scoreboard_base_visible ~= false then
+		local pressed = native_stats_toggle_pressed(input_service)
+		if pressed and not self._scores_native_stats_toggle_pressed and self._end_scoreboard_visible == false then
+			mod._scores_native_stats_tab_handled = true
+			mod.end_scoreboard_visible = true
+			mod:apply_end_scoreboard_visibility()
+		end
+		if not pressed then
+			mod._scores_native_stats_tab_handled = nil
+		end
+		self._scores_native_stats_toggle_pressed = pressed
+	end
+
+	if self.end_view and mod.set_native_end_scoreboard_prompt_visible then
+		mod:set_native_end_scoreboard_prompt_visible(mod.native_end_view, self._end_scoreboard_visible == false)
+		mod:set_native_end_scoreboard_prompt_visible(mod.native_end_player_view, self._end_scoreboard_visible == false)
+	end
+
 	self:update_scoreboard(dt)
 	return ScoreboardView.super.update(self, dt, t, input_service)
 end
 
 ScoreboardView.animate_rows = function(self, dt)
-	if self.end_view and self._end_scoreboard_visible == false then
+	if self.end_view and self._end_scoreboard_draw_visible == false then
 		return
 	end
 
@@ -293,7 +407,7 @@ ScoreboardView._draw_widgets = function(self, dt, input_service)
 	if self._popup_menu then
 		return
 	end
-	if self.end_view and self._end_scoreboard_visible == false then
+	if self.end_view and self._end_scoreboard_draw_visible == false then
 		return
 	end
 	local renderer = self._ui_renderer

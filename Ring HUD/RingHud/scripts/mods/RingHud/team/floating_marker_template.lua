@@ -1,6 +1,9 @@
 -- File: RingHud/scripts/mods/RingHud/team/floating_marker_template.lua
 local mod = get_mod("RingHud"); if not mod then return end
 
+-- [Performance] ALIVE-table liveness check (falls back to Unit.alive); see U.unit_alive in systems/utils_player.lua.
+local _unit_alive = (mod.utils and mod.utils.unit_alive) or Unit.alive
+
 local C                           = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
 local WM                          = mod:io_dofile("RingHud/scripts/mods/RingHud/core/RingHud_definitions_team_nameplate")
 
@@ -161,85 +164,23 @@ local _build_opts_pool = {
     peer_id = false
 }
 
-local function _hash_state(vm)
-    local hash = 0
+-- Pooled apply options (apply_all does not retain opts).
+local _apply_opts_pool = {
+    unit = nil,
+    screen_margins = nil,
+}
 
-    hash = hash + (vm.icon_only and 7 or 0)
-
-    local nm = vm.name_markup or ""
-    hash = hash + #nm * 31
-
-    local hp = vm.hp
-    if hp then
-        hash = hash + (hp.hp_frac or 0) * 10000
-        hash = hash + (hp.cor_frac or 0) * 10000
-        hash = hash + (hp.wounds or 0) * 97
-        hash = hash + (hp.bars_enabled and 13 or 0)
-
-        local ts = hp.tough_state
-        hash = hash + (
-            ts == "ok" and 1
-            or ts == "broken" and 2
-            or ts == "overshield" and 3
-            or 0
-        ) * 41
-    end
-
-    local ct = vm.counters
-    if ct then
-        hash = hash + (ct.reserve_frac or 0) * 10000
-        hash = hash + (ct.ability_secs or 0) * 100
-        hash = hash + (ct.show_cd and 19 or 0)
-        hash = hash + (ct.tough_int or 0) * 53
-    end
-
-    local st = vm.status
-    if st then
-        hash = hash + (st.show_icon and 23 or 0)
-
-        local sk = st.kind
-        hash = hash + (
-            sk == "netted" and 1
-            or sk == "hogtied" and 2
-            or sk == "knocked_down" and 3
-            or sk == "ledge_hanging" and 4
-            or sk == "dead" and 5
-            or sk == "pounced" and 6
-            or 0
-        ) * 67
-    end
-
-    local assist = vm.assist
-    if assist then
-        hash = hash + (assist.show and 29 or 0)
-        hash = hash + (assist.amount or 0) * 1000
-        hash = hash + (assist.respawn_digits and tonumber(assist.respawn_digits) or 0) * 71
-    end
-
-    local pockets = vm.pockets
-    if pockets then
-        hash = hash + (pockets.stimm_enabled and 37 or 0)
-        hash = hash + (pockets.crate_enabled and 43 or 0)
-
-        local stimm_icon = pockets.stimm_icon
-        if stimm_icon then
-            hash = hash + #stimm_icon * 11
-        end
-
-        local crate_icon = pockets.crate_icon
-        if crate_icon then
-            hash = hash + #crate_icon * 13
-        end
-    end
-
-    return hash
-end
+-- NOTE: The additive _hash_state skip was removed. It could collide (different states summing to the
+-- same value) and it never covered tint, name text (only its length), pocket alpha, or live values
+-- that apply_all reads straight from the unit (grenade count / icon, health integer), so tiles could
+-- miss updates. apply_all now runs on every 30 Hz state tick, matching the docked panel; it is
+-- allocation-free after the recent pooling work.
 
 local STATE_THROTTLE_RATE = 1 / 30 -- ~33ms
 
 function template.update_function(parent, ui_renderer, widget, marker, tpl, dt, t)
     local unit = marker.unit
-    if not (unit and Unit.alive(unit)) then
+    if not (unit and _unit_alive(unit)) then
         marker.remove = true
         return
     end
@@ -283,19 +224,12 @@ function template.update_function(parent, ui_renderer, widget, marker, tpl, dt, 
             return
         end
 
-        local state_hash = _hash_state(vm)
-        marker._last_state_hash = marker._last_state_hash or -1
+        _apply_opts_pool.unit           = unit
+        _apply_opts_pool.screen_margins = template.screen_margins
 
-        if state_hash ~= marker._last_state_hash then
-            marker._last_state_hash = state_hash
+        Apply.apply_all(widget, marker, vm, _apply_opts_pool)
 
-            Apply.apply_all(widget, marker, vm, {
-                unit = unit,
-                screen_margins = template.screen_margins,
-            })
-
-            did_apply = true
-        end
+        did_apply = true
     end
 
     -- Freeze distance scaling while clamped (vanilla pattern).

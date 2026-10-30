@@ -1,7 +1,7 @@
 {
   "name": "Realms Loadout",
   "description": "Unified local loadouts, Forge, talent and Scum stimm management for SoloPlay and Realms.",
-  "version": "0.6.1",
+  "version": "0.7.1",
   "author": "TOKYOVANIA AND IRONCROWY",
   "dependencies": {
     "required": [

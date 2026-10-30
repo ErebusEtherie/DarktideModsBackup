@@ -4,6 +4,7 @@ local Action = require("scripts/utilities/action/action")
 local DefaultViewInputSettings = require("scripts/settings/input/default_view_input_settings")
 local InputDevice = require("scripts/managers/input/input_device")
 local Items = require("scripts/utilities/items")
+local WeaponCatalog = require("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
 local ProfileUtils = require("scripts/utilities/profile_utils")
 local Text = require("scripts/utilities/ui/text")
 local UIFontSettings = require("scripts/managers/ui/ui_font_settings")
@@ -2191,8 +2192,11 @@ local function _generate_blueprints_function(grid_size, optional_item)
 				{
 					pass_type = "texture",
 					style_id = "icon",
-					value = "content/ui/materials/icons/weapons/hud/combat_blade_01",
+					value = "content/ui/materials/icons/weapons/hud/debug_primary",
 					value_id = "icon",
+					visibility_function = function (content)
+						return content.icon ~= nil
+					end,
 					style = {
 						horizontal_alignment = "right",
 						vertical_alignment = "top",
@@ -2280,7 +2284,7 @@ local function _generate_blueprints_function(grid_size, optional_item)
 
 				content.sub_display_name = sub_display_name
 				content.rarity_name = rarity_name
-				content.icon = item.hud_icon or "content/ui/materials/icons/weapons/hud/combat_blade_01"
+				content.icon = WeaponCatalog.ui_icon(item)
 
 				local rarity_name_style = style.rarity_name
 				local height_margin = -2

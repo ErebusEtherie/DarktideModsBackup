@@ -7,7 +7,7 @@ Sync.__index = Sync
 -- Older editors/hosts enforce a narrower policy and must not acknowledge it.
 Sync.RPC = "loadout_rules_v1"
 Sync.VERSION = 9
-Sync.DEPLOYMENT_VERSION = "0.6.1"
+Sync.DEPLOYMENT_VERSION = "0.7.1"
 local RETRY = 1
 local REFRESH = 5
 local LEASE = 15

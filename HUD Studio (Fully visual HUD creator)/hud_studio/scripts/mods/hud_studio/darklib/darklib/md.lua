@@ -5,13 +5,17 @@ local COLORS = {
 		base = { 255, 210, 210, 210 },
 		base_bold = Color.terminal_text_warning_light(255, true),
 		code = { 255, 63, 150, 255 },
+		mention = { 255, 255, 80, 200 },
 	},
 	light = {
 		base = { 255, 30, 30, 30 },
 		base_bold = { 255, 10, 10, 10 },
 		code = { 255, 23, 83, 177 },
+		mention = { 255, 220, 20, 150 },
 	},
 }
+
+local m1_glyph, m2_glyph = "", ""
 
 ---@class DarkLib
 ---@field md DL_Markdown
@@ -24,6 +28,9 @@ return function(mod)
 	local Markdown = {}
 
 	local function sanitized(text)
+
+		text = text:gsub("[Ll][Ee][Ff][Tt]%p?%s?[Cc][Ll][Ii][Cc][Kk]", m1_glyph)
+			:gsub("[Rr][Ii][Gg][Hh][Tt]%p?%s?[Cc][Ll][Ii][Cc][Kk]", m2_glyph)
 
 		return text
 	end
@@ -87,6 +94,19 @@ return function(mod)
 
 					i = i + 1
 				end
+
+			elseif text:sub(i, i) == "@" and not text:sub(i - 1, i - 1):find("%w") then
+				local close = text:find("[%s%(%)%[%]{}]", i + 1) or length + 1
+
+				if close > i + 1 then
+					add_plain(plain_start, i - 1)
+
+					result[#result + 1] = to_rt(text:sub(i, close - 1), colors.mention)
+
+					plain_start = close
+				end
+
+				i = close
 			else
 				i = i + 1
 			end

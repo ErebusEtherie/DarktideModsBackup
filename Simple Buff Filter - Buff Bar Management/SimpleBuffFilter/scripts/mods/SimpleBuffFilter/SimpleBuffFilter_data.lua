@@ -9,21 +9,18 @@ if not mod then
     }
 end
 
--- Make sure option builders exist even if DMF loads this file first
-mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/core/options_builders")
+mod.MAX_BUFF_BARS = 8
 
--- Init archetypes & ordering
+mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/core/options_builders")
+mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/talent_index")
 local Resolve = mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/resolve")
 Resolve.init_archetypes()
 
--- For glyphs/colors on group headers + rule tinting
 local UiSettings = require("scripts/settings/ui/ui_settings")
 local Colors     = mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/colors")
 
 local Localize   = Localize
 
--- ---- Rule option lists (pre-tinted) ---------------------------------------
--- Simplified set: Allow, Hide, Only in Psykhanium
 local function _rule_options()
     local function tint(lbl, val)
         return { text = Colors.tint_rule(lbl, val), value = val, localize = false }
@@ -35,7 +32,6 @@ local function _rule_options()
     }
 end
 
--- Same subset for weapon traits/misc (identical now, kept for consistency)
 local function _weapon_rule_options()
     local function tint(lbl, val)
         return { text = Colors.tint_rule(lbl, val), value = val, localize = false }
@@ -47,7 +43,6 @@ local function _weapon_rule_options()
     }
 end
 
--- Builders (items are pre-colored upstream by core/options_builders)
 local function _get_talent_options_for(archetype)
     return mod.get_talent_options_for and mod.get_talent_options_for(archetype) or {
         {
@@ -99,18 +94,15 @@ local function _get_misc_buff_options()
     }
 end
 
--- Build wipe target dropdown options
 local function _wipe_target_options()
     local opts = { { text = Localize("loc_talent_menu_action_clear_all_points"), value = "__all__" } }
 
-    -- Per-archetype
     for _, archetype in ipairs(Resolve.sorted_archetypes()) do
         local keys = Resolve.archetype_loc_keys(archetype)
         local name = (keys and keys.name_loc) and Localize(keys.name_loc) or archetype
         opts[#opts + 1] = { text = name, value = archetype, localize = false }
     end
 
-    -- Weapon trait groups (game loc; pre-resolve)
     opts[#opts + 1] = {
         text = Localize("loc_glossary_term_melee_weapons"),
         value = "__traits_melee__",
@@ -122,14 +114,12 @@ local function _wipe_target_options()
         localize = false
     }
 
-    -- "Misc Buffs" (game loc; pre-resolve)
     opts[#opts + 1] = {
         text = Localize("loc_settings_menu_group_other_settings"),
         value = "__misc__",
         localize = false
     }
 
-    -- Moods
     opts[#opts + 1] = {
         text = Localize("loc_setting_screen_mode"),
         value = "__moods__",
@@ -142,7 +132,6 @@ end
 local widgets = {}
 
 -- One grouped section per base archetype. ADE reads the optional `tab` metadata
--- when installed; DMF ignores it when ADE is not installed.
 local function _build_archetype_group(archetype)
     local keys    = Resolve.archetype_loc_keys(archetype)
     local name    = (keys and keys.name_loc) and Localize(keys.name_loc) or archetype
@@ -158,42 +147,42 @@ local function _build_archetype_group(archetype)
         label = label,
         primary = primary,
         widget = {
-        setting_id  = ("group_%s"):format(archetype),
-        type        = "group",
-        title       = header,
-        subtitle    = desc,
-        localize    = false,
-        sub_widgets = {
-            {
-                setting_id    = ("arch_%s_talent"):format(archetype),
-                title         = Localize("loc_talent_view_display_name"),
-                text          = Localize("loc_talent_view_display_name"),
-                type          = "dropdown",
-                default_value = "__collect__",
-                options       = _get_talent_options_for(archetype),
-                description   = "tbuff_talent_dropdown_tt",
-                localize      = false,
+            setting_id  = ("group_%s"):format(archetype),
+            type        = "group",
+            title       = header,
+            subtitle    = desc,
+            localize    = false,
+            sub_widgets = {
+                {
+                    setting_id    = ("arch_%s_talent"):format(archetype),
+                    title         = Localize("loc_talent_view_display_name"),
+                    text          = Localize("loc_talent_view_display_name"),
+                    type          = "dropdown",
+                    default_value = "__collect__",
+                    options       = _get_talent_options_for(archetype),
+                    description   = "tbuff_talent_dropdown_tt",
+                    localize      = false,
+                },
+                {
+                    setting_id    = ("arch_%s_rule"):format(archetype),
+                    title         = Localize("loc_settings_menu_group_gameplay_settings"),
+                    type          = "dropdown",
+                    default_value = "allow",
+                    options       = _rule_options(),
+                    text          = Localize("loc_settings_menu_group_gameplay_settings"),
+                    localize      = false,
+                },
+                {
+                    setting_id      = ("arch_%s_bar"):format(archetype),
+                    type            = "numeric",
+                    default_value   = 1,
+                    range           = { 1, mod.MAX_BUFF_BARS },
+                    decimals_number = 0,
+                    title           = mod:localize("buff_bar"),
+                    text            = mod:localize("buff_bar"),
+                    localize        = false,
+                },
             },
-            {
-                setting_id    = ("arch_%s_rule"):format(archetype),
-                title         = Localize("loc_settings_menu_group_gameplay_settings"),
-                type          = "dropdown",
-                default_value = "allow",
-                options       = _rule_options(),
-                text          = Localize("loc_settings_menu_group_gameplay_settings"),
-                localize      = false,
-            },
-            {
-                setting_id      = ("arch_%s_bar"):format(archetype),
-                type            = "numeric",
-                default_value   = 1,
-                range           = { 1, 3 },
-                decimals_number = 0,
-                title           = mod:localize("buff_bar"),
-                text            = mod:localize("buff_bar"),
-                localize        = false,
-            },
-        },
         },
     }
 end
@@ -280,7 +269,7 @@ do
                 setting_id      = "traits_melee_bar",
                 type            = "numeric",
                 default_value   = 1,
-                range           = { 1, 3 },
+                range           = { 1, mod.MAX_BUFF_BARS },
                 decimals_number = 0,
                 title           = mod:localize("buff_bar"),
                 text            = mod:localize("buff_bar"),
@@ -319,7 +308,7 @@ do
                 setting_id      = "traits_ranged_bar",
                 type            = "numeric",
                 default_value   = 1,
-                range           = { 1, 3 },
+                range           = { 1, mod.MAX_BUFF_BARS },
                 decimals_number = 0,
                 title           = mod:localize("buff_bar"),
                 text            = mod:localize("buff_bar"),
@@ -346,7 +335,7 @@ do
     local moods_color       = Colors.color_arr("item_rarity_4")
     local moods_title       = Colors.tint_text(moods_icon .. " " .. Localize("loc_setting_screen_mode"), moods_color)
 
-    widgets[#widgets + 1] = {
+    widgets[#widgets + 1]   = {
         setting_id  = "group_misc_buffs",
         type        = "group",
         title       = misc_title,
@@ -378,7 +367,7 @@ do
                 setting_id      = "misc_bar",
                 type            = "numeric",
                 default_value   = 1,
-                range           = { 1, 3 },
+                range           = { 1, mod.MAX_BUFF_BARS },
                 decimals_number = 0,
                 title           = mod:localize("buff_bar"),
                 text            = mod:localize("buff_bar"),
@@ -387,7 +376,7 @@ do
         },
     }
 
-    widgets[#widgets + 1] = {
+    widgets[#widgets + 1]   = {
         setting_id  = "group_moods",
         type        = "group",
         title       = moods_title,
@@ -438,11 +427,26 @@ do
                 setting_id      = "bars_target_bar",
                 type            = "numeric",
                 default_value   = 1,
-                range           = { 1, 3 },
+                range           = { 1, mod.MAX_BUFF_BARS },
                 decimals_number = 0,
                 title           = mod:localize("buff_bar"),
                 text            = mod:localize("buff_bar"),
                 localize        = false,
+            },
+            {
+                setting_id    = "bars_alignment",
+                type          = "dropdown",
+                default_value = "left",
+                title         = Localize("loc_settings_menu_group_buff_interface_settings") ..
+                " (" .. Localize("loc_setting_com_wheel_tap_ping") .. ")",
+                text          = Localize("loc_settings_menu_group_buff_interface_settings") ..
+                " (" .. Localize("loc_setting_com_wheel_tap_ping") .. ")",
+                localize      = false,
+                options       = {
+                    { text = Localize("loc_alias_view_left"),               value = "left" },
+                    { text = Localize("loc_setting_dlss_quality_balanced"), value = "center" },
+                    { text = Localize("loc_alias_view_right"),              value = "right" },
+                },
             },
             {
                 setting_id      = "bars_x_offset",

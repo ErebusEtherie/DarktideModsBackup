@@ -209,6 +209,11 @@ function RealmsWeaponForgeView:_build_forge_weapon_layout()
 		return a.weapon_level_requirement > b.weapon_level_requirement
 	end)
 
+	-- Keep unlock levels for ordering, but do not lock local forging by trust level.
+	for i = 1, #layout do
+		layout[i].weapon_level_requirement = nil
+	end
+
 	return layout
 end
 
@@ -221,9 +226,7 @@ function RealmsWeaponForgeView:_make_forge_weapon_layout_entry(master_item, weap
 		} or {}
 	end
 
-	local hud_icon = master_item.hud_icon
-
-	hud_icon = hud_icon or "content/ui/materials/icons/weapons/hud/combat_blade_01"
+	local hud_icon = WeaponCatalog.ui_icon(master_item)
 
 	return {
 		widget_type = "credits_goods_item",
@@ -267,7 +270,12 @@ function RealmsWeaponForgeView:present_grid_layout(layout, on_present_callback)
 	widgets_by_name.description_text.content.visible = not show_info
 	widgets_by_name.divider.content.visible = not show_info
 
-	RealmsWeaponForgeView.super.present_grid_layout(self, layout, on_present_callback)
+	RealmsWeaponForgeView.super.present_grid_layout(self, layout, function ()
+		WeaponCatalog.hide_unavailable_grid_icons(self._item_grid)
+		if on_present_callback then
+			on_present_callback()
+		end
+	end)
 end
 
 function RealmsWeaponForgeView:_setup_item_grid()
@@ -872,7 +880,7 @@ local function build_forge_preview_item(item, profile)
 
 	local base_stats = forge_base_stats_from_template(preview_item, profile)
 	local uncapped_weapon_stats = mod:get("allow_uncapped_weapon_stats")
-	local perk_trait_slot_count = uncapped_weapon_stats and 99 or 2
+	local perk_trait_slot_count = uncapped_weapon_stats and WeaponCatalog.MAX_MODIFIER_SLOTS or 2
 	local perks = {}
 	local traits = {}
 

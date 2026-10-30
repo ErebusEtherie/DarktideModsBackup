@@ -174,6 +174,18 @@ return {
 		ru = "Движение вперёд во время замаха тяжёлой атаки само переводит персонажа в спринт, без каких-либо функций спринта — только на оружии, чьи собственные данные это разрешают. Остальное оружие не затронуто.",
 		["zh-tw"] = "蓄力重攻擊時向前移動會自行進入衝刺，無需任何衝刺功能，僅限自身資料允許蓄力衝刺的武器。禁止的武器不受影響。",
 	},
+	charge_cancel_keybind = {
+		en = "Cancel Melee Charge",
+		["zh-cn"] = "取消近战蓄力",
+		ru = "Отмена замаха",
+		["zh-tw"] = "取消近戰蓄力",
+	},
+	charge_cancel_keybind_description = {
+		en = "Press while charging a heavy attack to drop the charge without swinging, so you keep your pace.\nStill holding attack starts a fresh charge straight away.",
+		["zh-cn"] = "蓄力重攻击时按下，可放弃蓄力而不挥砍，保持移动速度。\n仍按住攻击键时会立即开始新的蓄力。",
+		ru = "Нажмите во время замаха тяжёлой атаки, чтобы сбросить его без удара и не терять темп.\nЕсли атака всё ещё зажата, сразу начинается новый замах.",
+		["zh-tw"] = "蓄力重攻擊時按下，可放棄蓄力而不揮砍，保持移動速度。\n仍按住攻擊鍵時會立即開始新的蓄力。",
+	},
 	sprint_charge_slide = {
 		en = "Slide While Charging Melee",
 		["zh-cn"] = "蓄力近战时滑铲",
@@ -880,10 +892,10 @@ return {
 		["zh-tw"] = "簡單訊息",
 	},
 	debug_notify_description = {
-		en = "One-line confirmations in chat when features switch on or off from their keybinds. Off means the mod never speaks in chat unless a debug channel is on.",
-		["zh-cn"] = "功能通过按键开关时在聊天中显示单行确认信息。关闭后，除非某个调试频道开启，模组不会在聊天中发出任何信息。",
-		ru = "Однострочные подтверждения в чате при включении и выключении функций с привязок. В выключенном состоянии мод молчит в чате, если не включён один из каналов отладки.",
-		["zh-tw"] = "功能透過按鍵開關時在聊天中顯示單行確認訊息。關閉後，除非某個除錯頻道開啟，模組不會在聊天中發出任何訊息。",
+		en = "One-line confirmations in chat when features switch on or off from their keybinds. Off means the mod never posts to chat.",
+		["zh-cn"] = "功能通过按键开关时在聊天中显示单行确认信息。关闭后，模组不会在聊天中发出任何信息。",
+		ru = "Однострочные подтверждения в чате при включении и выключении функций с привязок. В выключенном состоянии мод ничего не пишет в чат.",
+		["zh-tw"] = "功能透過按鍵開關時在聊天中顯示單行確認訊息。關閉後，模組不會在聊天中發出任何訊息。",
 	},
 	debug_sprint = {
 		en = "Sprint Messages",

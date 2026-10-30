@@ -39,6 +39,7 @@ local Field = {
 		["status.toughness_gold"] = { section = "vitals" },
 		["status.toughness_percent"] = { section = "vitals" },
 		["status.has_golden_toughness"] = { section = "vitals" },
+		["status.toughness_color"] = { section = "vitals" },
 		["status.stamina"] = { section = "vitals" },
 		["status.stamina_max"] = { section = "vitals" },
 		["status.stamina_percent"] = { section = "vitals" },

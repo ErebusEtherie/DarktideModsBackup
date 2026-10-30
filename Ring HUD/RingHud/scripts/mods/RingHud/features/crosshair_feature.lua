@@ -2,14 +2,25 @@
 local mod = get_mod("RingHud"); if not mod then return {} end
 
 -- Public namespace (cross-file): attach to `mod.` per your rule.
-mod.crosshair = mod.crosshair or {}
-local Crosshair = mod.crosshair
+mod.crosshair             = mod.crosshair or {}
+local Crosshair           = mod.crosshair
 
 -- Private state
-Crosshair._installed = Crosshair._installed or false
-Crosshair._dx = 0
-Crosshair._dy = 0
+Crosshair._installed      = Crosshair._installed or false
+Crosshair._dx             = 0
+Crosshair._dy             = 0
 Crosshair._override_color = nil
+
+-- Reusable override buffer (callers' tables are copied in, never kept).
+local _override_buf       = { 255, 255, 255, 255 }
+
+-- Crosshair parts tinted while an override is active (dot / projectile / standard crosses).
+local TINT_STYLE_IDS      = {
+    "charge_mask_left", "charge_mask_right",
+    "left", "right", "top", "bottom",
+    "dot", "center",
+}
+local TINT_STYLE_COUNT    = #TINT_STYLE_IDS
 
 -- Public API ---------------------------------------------------------------
 
@@ -20,7 +31,15 @@ end
 
 -- Set or clear the vanilla crosshair override color (expects ARGB255 table).
 function Crosshair.set_override_color(color_argb255_or_nil)
-    Crosshair._override_color = color_argb255_or_nil and table.clone(color_argb255_or_nil) or nil
+    local c = color_argb255_or_nil
+    if type(c) ~= "table" then
+        Crosshair._override_color = nil
+        return
+    end
+
+    local buf = _override_buf
+    buf[1], buf[2], buf[3], buf[4] = c[1] or 255, c[2] or 255, c[3] or 255, c[4] or 255
+    Crosshair._override_color = buf
 end
 
 function Crosshair.clear_override_color()
@@ -67,23 +86,13 @@ function Crosshair.init()
         -- Apply RGB tint to common crosshair parts while preserving their current Alpha.
         -- This ensures we support Dot (Force Swords), Projectiles, and standard crosses,
         -- without breaking vanilla fade/spread animations.
-        local function _tint(style_id)
-            local pass_style = style[style_id]
-            if pass_style and pass_style.color then
-                pass_style.color[2] = r
-                pass_style.color[3] = g
-                pass_style.color[4] = b
+        for i = 1, TINT_STYLE_COUNT do
+            local pass_style = style[TINT_STYLE_IDS[i]]
+            local pc         = pass_style and pass_style.color
+            if pc then
+                pc[2], pc[3], pc[4] = r, g, b
             end
         end
-
-        _tint("charge_mask_left")
-        _tint("charge_mask_right")
-        _tint("left")
-        _tint("right")
-        _tint("top")
-        _tint("bottom")
-        _tint("dot")
-        _tint("center")
 
         widget.dirty = true
     end)

@@ -1,31 +1,79 @@
 -- File: RingHud/scripts/mods/RingHud/core/RingHud_state_player.lua
-
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
 mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
-mod:io_dofile("RingHud/scripts/mods/RingHud/systems/buff_handler")
 
-local Action                    = require("scripts/utilities/action/action")
-local Intensity                 = mod:io_dofile("RingHud/scripts/mods/RingHud/context/intensity_context")
-local RingHudState              = {}
+local Intensity    = mod:io_dofile("RingHud/scripts/mods/RingHud/context/intensity_context")
+local RingHudState = {}
 
-local math_clamp                = math.clamp
-local math_max                  = math.max
+local math_clamp   = math.clamp
+local math_max     = math.max
 
--- Broker Chemical Dependency Cache
-local _broker_chem_next_t       = 0
-local _broker_chem_cache        = { stacks = 0, end_time = 0 }
 
-local _ogryn_maul_cache         = { cooldown_end = 0 }
+-- Only reload actions have a timed reload indicator. Template/action lookup is memoised.
+local _reload_kinds = { reload_state = true, reload_shotgun = true }
+local _reload_actions = {}
+local BAR_RELOAD_MODES = {
+    ammo_clip_bar = true,
+    ammo_clip_bar_text = true,
+    ammo_clip_bar_forecast = true,
+    ammo_clip_bar_always = true,
+    ammo_clip_bar_text_always = true,
+    ammo_clip_bar_forecast_always = true,
+    ammo_clip_bar_ads = true,
+    ammo_clip_bar_forecast_ads = true,
+}
+local _weapon_templates
+local function _is_reloading(template_name, action_name)
+    if not template_name or not action_name then return false end
+    local by_action = _reload_actions[template_name]
+    if not by_action then
+        by_action = {}
+        _reload_actions[template_name] = by_action
+    end
+    if by_action[action_name] == nil then
+        _weapon_templates = _weapon_templates or require("scripts/settings/equipment/weapon_templates/weapon_templates")
+        local template = _weapon_templates[template_name]
+        local action = template and template.actions and template.actions[action_name]
+        by_action[action_name] = action ~= nil and _reload_kinds[action.kind] == true
+    end
+    return by_action[action_name]
+end
 
 -- State Tracking for Triggers
 local _prev_health_fraction     = -1
 local _prev_corruption_fraction = -1
 local _prev_reserve_frac        = nil
 
+-- Per-slot weapon template cache, keyed by the inventory component's item name for that slot.
+-- After an item change the template is re-read every frame for SLOT_SETTLE_S, because the visual
+-- loadout can equip a frame or more after the inventory component updates; then it is reused.
+local SLOT_SETTLE_S             = 1.0
+local _slot_cache               = {
+    slot_secondary        = { item = false, vload = false, settle_until = 0, template = nil },
+    slot_pocketable_small = { item = false, vload = false, settle_until = 0, template = nil },
+    slot_pocketable       = { item = false, vload = false, settle_until = 0, template = nil },
+}
+
+local function _template_for_slot(vload, inv_comp, slot, t)
+    local entry = _slot_cache[slot]
+    local item  = inv_comp[slot]
+
+    if item ~= entry.item or vload ~= entry.vload then
+        entry.item, entry.vload = item, vload
+        entry.settle_until      = t + SLOT_SETTLE_S
+        entry.template          = vload:weapon_template_from_slot(slot)
+    elseif t < entry.settle_until then
+        -- Still settling: keep re-reading. (A new mission/respawn brings a new vload, which resets this.)
+        entry.template = vload:weapon_template_from_slot(slot)
+    end
+
+    return entry.template
+end
+
 -- Reusable state table to reduce GC pressure
-local _cached_hud_state         = {
+local _cached_hud_state = {
     gameplay_t                         = 0,
     player_extensions                  = nil,
     unit_data                          = nil,
@@ -44,6 +92,7 @@ local _cached_hud_state         = {
     is_peril_driven_by_warp            = false,
 
     stamina_fraction                   = 0,
+    reload_progress                    = nil,
 
     charge_fraction                    = 0,
     charge_system_type                 = nil,
@@ -90,15 +139,24 @@ local _cached_hud_state         = {
     },
 
     ammo_data                          = {
-        current_clip         = 0,
-        max_clip             = 0,
-        uses_ammo            = false,
-        current_reserve      = 0,
-        max_reserve          = 0,
-        wielded_slot_name    = nil,
-        has_infinite_reserve = false,
-        is_needle_pistol     = false,
-        special_active       = false,
+        current_clip                = 0,
+        max_clip                    = 0,
+        uses_ammo                   = false,
+        current_reserve             = 0,
+        max_reserve                 = 0,
+        wielded_slot_name           = nil,
+        weapon_template_name        = nil,
+        has_infinite_reserve        = false,
+        free_ammunition_transfer    = false,
+        uses_weapon_special_charges = false,
+        is_needle_pistol            = false,
+        special_active              = false,
+        lucky_bullet_next           = nil,
+        lucky_bullet_chance         = nil,
+        lucky_bullet_colour_state   = 0,
+        lucky_bullet_guaranteed     = false,
+        lucky_bullet_roll_pending   = false,
+        lucky_bullet_confirmed      = false,
     },
 
     most_recent_shot_cost_this_mission = 0,
@@ -167,27 +225,6 @@ local _cached_hud_state         = {
     team_average_ammo_fraction         = 1.0,
 }
 
-local ALLOWED_BUFF_NAMES        = {
-    psyker_overcharge_stance_infinite_casting = true, -- Warp Unbound
-    veteran_combat_ability_stance_master      = true, -- Volley Fire/Executioner Stance
-    veteran_invisibility                      = true, -- Infiltrate
-    zealot_invisibility                       = true, -- Shroudfield
-    zealot_invisibility_increased_duration    = true, -- Longer Shroudfield
-    ogryn_ranged_stance                       = true, -- Point Blank Barrage
-    broker_focus_stance                       = true, -- Desperado
-    broker_focus_stance_improved              = true, -- Improved Desperado
-    broker_punk_rage_stance                   = true, -- Rampage
-}
-
-local function _now()
-    local MT = Managers and Managers.time
-    if MT and MT.time then
-        return MT:time("gameplay") or MT:time("ui") or os.clock()
-    end
-
-    return os.clock()
-end
-
 -- ####################################################################################################
 -- ## Public Module Functions
 -- ####################################################################################################
@@ -209,7 +246,6 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
     hud_state.charge_weapon_template_name         = nil
     hud_state.charge_weapon_slot                  = nil
     hud_state.charge_is_dual_shivs                = false
-    hud_state.peril_data.other_overheat_slot_name = nil
 
     hud_state.triggers.recent_health_change       = false
     hud_state.triggers.recent_ammo_reserve_change = false
@@ -266,16 +302,25 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
     end
 
     do
-        local ad                = hud_state.ammo_data
-        ad.current_clip         = 0
-        ad.max_clip             = 0
-        ad.uses_ammo            = false
-        ad.current_reserve      = 0
-        ad.max_reserve          = 0
-        ad.wielded_slot_name    = nil
-        ad.has_infinite_reserve = false
-        ad.is_needle_pistol     = false
-        ad.special_active       = false
+        local ad                       = hud_state.ammo_data
+        ad.current_clip                = 0
+        ad.max_clip                    = 0
+        ad.uses_ammo                   = false
+        ad.current_reserve             = 0
+        ad.max_reserve                 = 0
+        ad.wielded_slot_name           = nil
+        ad.weapon_template_name        = nil
+        ad.has_infinite_reserve        = false
+        ad.free_ammunition_transfer    = false
+        ad.uses_weapon_special_charges = false
+        ad.is_needle_pistol            = false
+        ad.special_active              = false
+        ad.lucky_bullet_next           = nil
+        ad.lucky_bullet_chance         = nil
+        ad.lucky_bullet_colour_state   = 0
+        ad.lucky_bullet_guaranteed     = false
+        ad.lucky_bullet_roll_pending   = false
+        ad.lucky_bullet_confirmed      = false
     end
 
     do
@@ -322,6 +367,7 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
     hud_state.ability_data.max_cooldown           = 0
     hud_state.ability_data.paused                 = false
 
+    hud_state.reload_progress                     = nil
     hud_state.is_veteran_deadshot_adsing          = false
 
     local archetype_name                          = mod.get_local_archetype()
@@ -334,12 +380,12 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
 
     local player_unit                             = player and player.player_unit
 
+    local parent_hud                              = ring_hud_instance and ring_hud_instance._parent
+    hud_state.player_extensions                   = parent_hud and parent_hud:player_extensions()
+
     if player_unit and type(mod.talent_update_state) == "function" then
         mod.talent_update_state(player, player_unit, hud_state)
     end
-
-    local parent_hud = ring_hud_instance and ring_hud_instance._parent
-    hud_state.player_extensions = parent_hud and parent_hud:player_extensions()
 
     if not hud_state.player_extensions or not gameplay_t then
         _prev_health_fraction                    = -1
@@ -388,19 +434,21 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
     local secondary_weapon_template
 
     if player_unit then
-        visual_loadout_extension = ScriptUnit.has_extension(player_unit, "visual_loadout_system")
-            and ScriptUnit.extension(player_unit, "visual_loadout_system")
+        visual_loadout_extension = hud_state.player_extensions.visual_loadout
+            or ScriptUnit.has_extension(player_unit, "visual_loadout_system")
 
         if visual_loadout_extension and visual_loadout_extension.weapon_template_from_slot then
-            secondary_weapon_template = visual_loadout_extension:weapon_template_from_slot("slot_secondary")
+            secondary_weapon_template = _template_for_slot(visual_loadout_extension, inv_comp, "slot_secondary",
+                gameplay_t)
 
-            local stimm_template = visual_loadout_extension:weapon_template_from_slot("slot_pocketable_small")
+            local stimm_template = _template_for_slot(visual_loadout_extension, inv_comp, "slot_pocketable_small",
+                gameplay_t)
             if stimm_template and stimm_template.name then
                 hud_state.stimm_item_name = stimm_template.name
                 hud_state.stimm_icon_path = stimm_template.hud_icon_small
             end
 
-            local crate_template = visual_loadout_extension:weapon_template_from_slot("slot_pocketable")
+            local crate_template = _template_for_slot(visual_loadout_extension, inv_comp, "slot_pocketable", gameplay_t)
             if crate_template and crate_template.name then
                 hud_state.crate_item_name = crate_template.name
                 hud_state.crate_icon_path = crate_template.hud_icon_small
@@ -422,227 +470,25 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
         hud_state.last_picked_up_pocketable_name = ring_hud_instance._last_picked_up_pocketable_name
     end
 
-    -- Peril (warp vs overheat)
-    local warp_charge_comp = unit_data_comp_access_point:read_component("warp_charge")
-    local warp_level       = warp_charge_comp and warp_charge_comp.current_percentage or 0
-
-    local wielded_slot     = inv_comp and inv_comp.wielded_slot
-    local current_template = weapon_ext and weapon_ext:weapon_template()
-
-    local overheat_source  = "overheat:none"
-    local overheat_level   = 0
-
-    local has_peril_funcs  = mod.peril_slot_is_weapon
-        and mod.peril_template_generates_overheat
-        and mod.peril_read_slot_overheat
-
-    if has_peril_funcs then
-        if mod.peril_slot_is_weapon(wielded_slot)
-            and mod.peril_template_generates_overheat(current_template)
-        then
-            overheat_level  = mod.peril_read_slot_overheat(unit_data_comp_access_point, wielded_slot)
-            overheat_source = "overheat:wielded"
-        else
-            local primary_heat   = mod.peril_read_slot_overheat(unit_data_comp_access_point, "slot_primary")
-            local secondary_heat = mod.peril_read_slot_overheat(unit_data_comp_access_point, "slot_secondary")
-
-            if primary_heat >= secondary_heat then
-                overheat_level  = primary_heat
-                overheat_source = "overheat:slot_primary"
-            else
-                overheat_level  = secondary_heat
-                overheat_source = "overheat:slot_secondary"
-            end
-        end
-    end
-
-    hud_state.is_peril_driven_by_warp = warp_level > overheat_level
-    hud_state.peril_fraction          = hud_state.is_peril_driven_by_warp and warp_level or overheat_level
-    hud_state.peril_data.value        = hud_state.peril_fraction
-    hud_state.peril_data.source       = hud_state.is_peril_driven_by_warp and "warp" or overheat_source
-
-    do
-        hud_state.peril_data.other_overheat_fraction  = 0
-        hud_state.peril_data.other_overheat_slot_name = nil
-
-        if has_peril_funcs and not hud_state.is_peril_driven_by_warp then
-            local current_slot_name
-
-            if overheat_source == "overheat:slot_primary" then
-                current_slot_name = "slot_primary"
-            elseif overheat_source == "overheat:slot_secondary" then
-                current_slot_name = "slot_secondary"
-            elseif overheat_source == "overheat:wielded"
-                and mod.peril_slot_is_weapon(wielded_slot)
-                and (wielded_slot == "slot_primary" or wielded_slot == "slot_secondary")
-            then
-                current_slot_name = wielded_slot
-            end
-
-            if current_slot_name then
-                local other_slot = current_slot_name == "slot_primary"
-                    and "slot_secondary"
-                    or "slot_primary"
-
-                local other_heat = mod.peril_read_slot_overheat(unit_data_comp_access_point, other_slot)
-
-                if (other_heat or 0) > 0 then
-                    hud_state.peril_data.other_overheat_fraction  = math_clamp(other_heat, 0, 1)
-                    hud_state.peril_data.other_overheat_slot_name = other_slot
-                end
-            end
-        end
+    if mod.peril_update_state then
+        mod.peril_update_state(unit_data_comp_access_point, inv_comp, weapon_ext, hud_state)
     end
 
     -- Stamina
     local stamina_comp_data    = unit_data_comp_access_point:read_component("stamina")
     hud_state.stamina_fraction = stamina_comp_data and stamina_comp_data.current_fraction or 0
 
-    -- Charge mechanics
-    local wielded_slot_charge  = inv_comp.wielded_slot
-
-    if weapon_ext and wielded_slot_charge and wielded_slot_charge ~= "none" then
-        local current_wep_template = weapon_ext:weapon_template()
-
-        hud_state.charge_weapon_slot = wielded_slot_charge
-
-        if current_wep_template and current_wep_template.name then
-            hud_state.charge_weapon_template_name = current_wep_template.name
-        end
-
-        local is_missile_launcher = hud_state.charge_weapon_template_name == "missile_launcher"
-
-        if not is_missile_launcher then
-            if archetype_name == "ogryn"
-                and hud_state.charge_weapon_template_name
-                and string.find(hud_state.charge_weapon_template_name, "ogryn_powermaul_p1")
-            then
-                local inv_comp_slot = unit_data_comp_access_point:read_component(wielded_slot_charge)
-                local charges       = inv_comp_slot and inv_comp_slot.num_special_charges or 0
-                local t             = gameplay_t
-
-                if charges > 0 then
-                    hud_state.charge_fraction = 1
-                    _ogryn_maul_cache.cooldown_end = 0
-                else
-                    if _ogryn_maul_cache.cooldown_end == 0 then
-                        _ogryn_maul_cache.cooldown_end = t + 10
-                    end
-
-                    local remaining = _ogryn_maul_cache.cooldown_end - t
-
-                    if remaining <= 0 then
-                        hud_state.charge_fraction = 1
-                    else
-                        hud_state.charge_fraction = math_clamp(1 - remaining / 10, 0, 1)
-                    end
-                end
-
-                hud_state.charge_system_type = "ogryn_powermaul"
-            end
-
-            local special_tweak = current_wep_template and current_wep_template.weapon_special_tweak_data
-            local template_name = hud_state.charge_weapon_template_name
-            local action_module_charge = unit_data_comp_access_point:read_component("action_module_charge")
-            local charge_level = action_module_charge and action_module_charge.charge_level or 0
-            local is_power_sword_special_windup = false
-
-            if template_name == "powersword_p3_m1" and current_wep_template then
-                local weapon_action_component = unit_data_comp_access_point:read_component("weapon_action")
-
-                if weapon_action_component then
-                    local _, current_action = Action.current_action(weapon_action_component, current_wep_template)
-
-                    is_power_sword_special_windup = current_action
-                        and current_action.kind == "windup"
-                        and current_action.activate_special_during_windup == true
-                        or false
-                end
-            end
-
-            if special_tweak and special_tweak.max_charges then
-                local wielded_wep_comp = unit_data_comp_access_point:read_component(wielded_slot_charge)
-                local max_charges = special_tweak.max_charges or 0
-                local current_charges = wielded_wep_comp and wielded_wep_comp.num_special_charges or 0
-
-                hud_state.charge_max_charges = max_charges
-                hud_state.charge_current_charges = current_charges
-
-                if template_name == "powermaul_p3_m1" then
-                    local segment_count = 8
-                    local charges_per_segment = max_charges > 0 and max_charges / segment_count or 0
-
-                    hud_state.charge_system_type = "other_segmented"
-                    hud_state.charge_max_charges = segment_count
-                    hud_state.charge_current_charges = charges_per_segment > 0
-                        and current_charges / charges_per_segment
-                        or 0
-                elseif template_name == "powersword_p3_m1" then
-                    hud_state.charge_system_type = "other_segmented"
-                    hud_state.charge_max_charges = 6
-                    hud_state.charge_current_charges = math_clamp(current_charges, 0, 6)
-                elseif special_tweak.charge_remove_time and not special_tweak.passive_charge_add_interval then
-                    hud_state.charge_system_type = "kill_count"
-                elseif special_tweak.passive_charge_add_interval then
-                    hud_state.charge_system_type = "block_passive"
-                end
-
-                if max_charges > 0
-                    and (hud_state.charge_system_type == "kill_count"
-                        or hud_state.charge_system_type == "block_passive"
-                        or hud_state.charge_system_type == "other_segmented")
-                then
-                    hud_state.charge_fraction = current_charges / max_charges
-                end
-
-                if wielded_slot_charge == "slot_primary"
-                    and template_name
-                    and string.sub(template_name, 1, 13) == "dual_shivs_p1"
-                then
-                    hud_state.charge_is_dual_shivs = true
-
-                    mod._latched_dual_shiv_max = hud_state.charge_max_charges
-                    mod._latched_dual_shiv_current = hud_state.charge_current_charges
-                end
-            end
-
-            if not hud_state.charge_system_type and charge_level > 0 then
-                hud_state.charge_system_type = "action_module"
-                hud_state.charge_fraction = charge_level
-            end
-
-            if wielded_slot_charge == "slot_primary"
-                and template_name
-                and player_unit
-                and mod.update_thrust_state
-                and (not hud_state.charge_system_type or is_power_sword_special_windup)
-            then
-                mod.update_thrust_state(
-                    player_unit,
-                    template_name,
-                    charge_level,
-                    is_power_sword_special_windup,
-                    hud_state
-                )
-
-                if hud_state.charge_has_thrust and not hud_state.charge_system_type then
-                    hud_state.charge_system_type = "action_module"
-                end
-            elseif wielded_slot_charge == "slot_secondary"
-                and player_unit
-                and mod.update_ranged_windup_state
-                and not hud_state.charge_system_type
-            then
-                mod.update_ranged_windup_state(player_unit, hud_state)
-
-                if hud_state.charge_has_thrust and not hud_state.charge_system_type then
-                    hud_state.charge_system_type = "action_module"
-                end
-            end
-        end
+    if mod.charge_update_state then
+        mod.charge_update_state(
+            unit_data_comp_access_point,
+            inv_comp,
+            weapon_ext,
+            buff_ext,
+            archetype_name,
+            gameplay_t,
+            hud_state
+        )
     end
-
-    hud_state.charge_fraction = math_clamp(hud_state.charge_fraction, 0, 1)
 
     -- Dodge
     do
@@ -697,20 +543,22 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
         unit_data_comp_access_point,
         ability_ext,
         player_unit,
-        hud_state.grenade_data
+        hud_state.grenade_data,
+        buff_ext,
+        gameplay_t
     )
 
     -- Ability info
     if ability_ext and ability_ext:ability_is_equipped("combat_ability") then
-        hud_state.ability_data.remaining_cooldown =
-            ability_ext:remaining_ability_cooldown("combat_ability") or 0
-        hud_state.ability_data.max_cooldown =
-            ability_ext:max_ability_cooldown("combat_ability") or 0
-        hud_state.ability_data.paused =
-            ability_ext:is_cooldown_paused("combat_ability") or false
-        hud_state.ability_data.remaining_charges =
+        local remaining_cooldown, max_cooldown, paused =
+            mod.ability_cooldown_state(ability_ext, "combat_ability")
+
+        hud_state.ability_data.remaining_cooldown      = remaining_cooldown
+        hud_state.ability_data.max_cooldown            = max_cooldown
+        hud_state.ability_data.paused                  = paused
+        hud_state.ability_data.remaining_charges       =
             ability_ext:remaining_ability_charges("combat_ability") or 0
-        hud_state.ability_data.max_charges =
+        hud_state.ability_data.max_charges             =
             ability_ext:max_ability_charges("combat_ability") or 0
     end
 
@@ -721,24 +569,41 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
         local secondary_comp = unit_data_comp_access_point:read_component("slot_secondary")
 
         if mod.ammo_clip_update_state then
-            mod.ammo_clip_update_state(
+            hud_state.most_recent_shot_cost_this_mission = mod.ammo_clip_update_state(
                 secondary_comp,
                 secondary_weapon_template,
                 inv_comp,
                 ammo_data,
                 archetype_name
-            )
+            ) or 0
         end
 
         if mod.ammo_reserve_update_state then
             mod.ammo_reserve_update_state(secondary_comp, ammo_data)
         end
 
+        -- Predict for single-round secondary weapons even when their magazine
+        -- is empty or stowed; the bar will show a coloured background outline.
+        -- Talent ownership is verified in lucky_bullet_update_state.
+        if archetype_name == "ogryn" and mod.lucky_bullet_update_state
+            and (mod._settings.timer_buff_dropdown == "all"
+                or mod._settings.ammo_clip_dropdown ~= "ammo_clip_disabled")
+            and ammo_data.uses_ammo == true
+            and ammo_data.max_clip == 1 then
+            mod.lucky_bullet_update_state(unit_data_comp_access_point, buff_ext, player_unit, ammo_data)
+        end
+
         local max_reserve = tonumber(ammo_data.max_reserve) or 0
         local cur_reserve = tonumber(ammo_data.current_reserve) or 0
 
         if max_reserve > 0 then
-            local reserve_fraction = math.min(cur_reserve / max_reserve, 1)
+            local reserve_fraction_max = max_reserve
+
+            if ammo_data.free_ammunition_transfer == true then
+                reserve_fraction_max = max_reserve + (tonumber(ammo_data.max_clip) or 0)
+            end
+
+            local reserve_fraction = math.min(cur_reserve / reserve_fraction_max, 1)
 
             if _prev_reserve_frac ~= nil
                 and math.abs(reserve_fraction - _prev_reserve_frac) > 0.001
@@ -750,32 +615,22 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
         else
             _prev_reserve_frac = nil
         end
+    end
 
-        if ammo_data.wielded_slot_name == "slot_secondary" and ammo_data.uses_ammo then
-            local current_clip  = ammo_data.current_clip
-            local max_clip      = ammo_data.max_clip
-            local previous_clip = mod._prev_secondary_clip_ammo
-
-            if previous_clip ~= nil and current_clip < previous_clip then
-                local difference = previous_clip - current_clip
-
-                if difference > 0 then
-                    if current_clip > 0 or max_clip == 1 then
-                        mod._most_recent_shot_cost_this_mission = difference
-                    end
-                end
+    -- ADS stamina drain for Deadshot
+    -- Populate progress from the weapon action for the existing ammo-clip ring.
+    -- The ammo ring's own visibility rules decide whether to display this progress.
+    if unit_data_comp_access_point and mod._settings and BAR_RELOAD_MODES[mod._settings.ammo_clip_dropdown] then
+        local wa = unit_data_comp_access_point:read_component("weapon_action")
+        if wa and wa.current_action_name ~= "none" and not wa.is_infinite_duration
+            and _is_reloading(wa.template_name, wa.current_action_name) then
+            local start_t, end_t = wa.start_t, wa.end_t
+            if start_t and end_t and end_t > start_t then
+                hud_state.reload_progress = math_clamp((gameplay_t - start_t) / (end_t - start_t), 0, 1)
             end
-
-            mod._prev_secondary_clip_ammo = current_clip
-        else
-            mod._prev_secondary_clip_ammo = nil
         end
     end
 
-    hud_state.most_recent_shot_cost_this_mission =
-        mod._most_recent_shot_cost_this_mission
-
-    -- ADS stamina drain for Deadshot
     hud_state.is_veteran_deadshot_adsing = false
 
     if player and unit_data_comp_access_point then
@@ -797,185 +652,12 @@ function RingHudState.get_hud_data_state(ring_hud_instance)
 
     -- Buff timers + ability timer
     if player_unit then
-        local player_unit_timer = player_unit
-        local broker_data       = hud_state.broker_stimm_data
-
-        if archetype_name == "broker" then
-            broker_data.is_broker            = true
-            broker_data.buff_remaining       = 0
-            broker_data.buff_duration        = 0
-            broker_data.cooldown_remaining   = 0
-            broker_data.cooldown_max         = 0
-            broker_data.chem_stacks          = 0
-            broker_data.chem_decay_remaining = 0
-
-            local buff_ext_broker            =
-                ScriptUnit.has_extension(player_unit_timer, "buff_system")
-                and ScriptUnit.extension(player_unit_timer, "buff_system")
-
-            if buff_ext_broker then
-                if buff_ext_broker._buffs_by_index then
-                    for _, buff_instance in pairs(buff_ext_broker._buffs_by_index) do
-                        local name = mod.buff_template_name(buff_instance)
-
-                        if name == "syringe_broker_buff" then
-                            local duration = buff_instance:duration()
-                            local progress = buff_instance:duration_progress() or 0
-
-                            if duration and duration > 0 then
-                                local remaining = duration * progress
-
-                                if remaining > 0 then
-                                    broker_data.buff_duration  = duration
-                                    broker_data.buff_remaining = remaining
-                                end
-                            end
-
-                            break
-                        end
-                    end
-                end
-
-                local t_game = gameplay_t
-
-                if t_game >= _broker_chem_next_t
-                    or t_game < _broker_chem_next_t - 5
-                then
-                    _broker_chem_next_t = t_game + 0.5
-
-                    local chem_buff = buff_ext_broker._stacking_buffs
-                        and buff_ext_broker._stacking_buffs[
-                        "broker_keystone_chemical_dependency_stack"
-                        ]
-
-                    if chem_buff then
-                        _broker_chem_cache.stacks = chem_buff:stack_count() or 0
-
-                        local duration            = chem_buff:duration()
-                        local start_time          = chem_buff:start_time()
-
-                        if duration and start_time then
-                            _broker_chem_cache.end_time = start_time + duration
-                        else
-                            _broker_chem_cache.end_time = 0
-                        end
-                    else
-                        _broker_chem_cache.stacks   = 0
-                        _broker_chem_cache.end_time = 0
-                    end
-                end
-
-                broker_data.chem_stacks = _broker_chem_cache.stacks
-
-                if _broker_chem_cache.end_time > 0 then
-                    broker_data.chem_decay_remaining =
-                        math_max(0, _broker_chem_cache.end_time - t_game)
-                else
-                    broker_data.chem_decay_remaining = 0
-                end
-            end
-
-            local ability_ext_broker =
-                ScriptUnit.has_extension(player_unit_timer, "ability_system")
-                and ScriptUnit.extension(player_unit_timer, "ability_system")
-
-            local STIMM_ABILITY_TYPE = "pocketable_ability"
-
-            if ability_ext_broker
-                and ability_ext_broker:ability_is_equipped(STIMM_ABILITY_TYPE)
-            then
-                local equipped = ability_ext_broker:equipped_abilities()
-                local pocketable_ability = equipped and equipped[STIMM_ABILITY_TYPE]
-
-                if pocketable_ability
-                    and pocketable_ability.ability_group == "broker_syringe"
-                then
-                    local remaining =
-                        ability_ext_broker:remaining_ability_cooldown(STIMM_ABILITY_TYPE)
-
-                    if remaining and remaining > 0 then
-                        broker_data.cooldown_remaining = remaining
-                        broker_data.cooldown_max =
-                            ability_ext_broker:max_ability_cooldown(STIMM_ABILITY_TYPE) or 0
-                    else
-                        broker_data.cooldown_remaining = 0
-                    end
-                end
-            end
+        if archetype_name == "broker" and mod.broker_stimm_update_state then
+            mod.broker_stimm_update_state(buff_ext, ability_ext, gameplay_t, hud_state.broker_stimm_data)
         end
 
-        local longest_buff_time_remaining = 0
-        local longest_buff_duration       = 0
-
-        local buff_ext_timer              =
-            ScriptUnit.has_extension(player_unit_timer, "buff_system")
-            and ScriptUnit.extension(player_unit_timer, "buff_system")
-
-        if buff_ext_timer and buff_ext_timer._buffs_by_index then
-            for _, buff_instance in pairs(buff_ext_timer._buffs_by_index) do
-                local name = mod.buff_template_name(buff_instance)
-
-                if name and ALLOWED_BUFF_NAMES[name] then
-                    local has_duration =
-                        buff_instance.duration ~= nil
-                        and type(buff_instance.duration) == "function"
-
-                    local has_progress =
-                        buff_instance.duration_progress ~= nil
-                        and type(buff_instance.duration_progress) == "function"
-
-                    if has_duration and has_progress then
-                        local duration = buff_instance:duration()
-
-                        if duration and duration > 0 then
-                            local progress       = buff_instance:duration_progress() or 0
-                            local time_remaining = duration * progress
-
-                            if time_remaining > longest_buff_time_remaining then
-                                longest_buff_time_remaining = time_remaining
-                                longest_buff_duration       = duration
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        hud_state.timer_data.buff_timer_value  = longest_buff_time_remaining
-        hud_state.timer_data.buff_max_duration = longest_buff_duration
-
-        local unit_data_system                 =
-            ScriptUnit.has_extension(player_unit_timer, "unit_data_system")
-            and ScriptUnit.extension(player_unit_timer, "unit_data_system")
-
-        local ability_comp                     =
-            unit_data_system
-            and unit_data_system:read_component("combat_ability")
-
-        local absolute_next_charge_at          = ability_comp and ability_comp.cooldown
-
-        if absolute_next_charge_at and absolute_next_charge_at > gameplay_t then
-            hud_state.timer_data.ability_cooldown_remaining =
-                absolute_next_charge_at - gameplay_t
-        else
-            hud_state.timer_data.ability_cooldown_remaining = 0
-        end
-
-        local ability_ext_for_cd = hud_state.player_extensions.ability
-
-        if ability_ext_for_cd then
-            hud_state.timer_data.max_combat_ability_cooldown =
-                ability_ext_for_cd:max_ability_cooldown("combat_ability") or 0
-        end
-
-        hud_state.timer_data.is_ability_on_cooldown_for_timer =
-            hud_state.timer_data.ability_cooldown_remaining > 0
-
-        if hud_state.timer_data.buff_timer_value > 0
-            and hud_state.timer_data.buff_max_duration > 0
-        then
-            hud_state.timer_data.is_ability_on_cooldown_for_timer = false
-            hud_state.timer_data.ability_cooldown_remaining       = 0
+        if mod.ability_timer_update_state then
+            mod.ability_timer_update_state(buff_ext, hud_state)
         end
     end
 

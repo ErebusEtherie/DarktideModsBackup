@@ -1,5 +1,10 @@
 local mod = get_mod("scores")
 local Breed = mod:original_require("scripts/utilities/breed")
+local string_find = string.find
+local string_format = string.format
+local string_lower = string.lower
+local tostring = tostring
+local type = type
 
 mod.bosses = {
 	chaos_beast_of_nurgle = true,
@@ -14,6 +19,25 @@ mod.bosses = {
 	chaos_mutator_daemonhost = true,
 	chaos_ogryn_houndmaster = true,
 }
+
+local function is_boss_breed(breed)
+	if not breed then
+		return false
+	end
+
+	if breed.is_boss then
+		return true
+	end
+
+	local breed_name = breed.name
+	if breed_name and mod.bosses[breed_name] then
+		return true
+	end
+
+	local tags = breed.tags
+	return tags and (tags.monster or tags.captain or tags.cultist_captain or tags.witch) or false
+end
+
 mod.current_health = setmetatable({}, {__mode = "k"})
 mod.player_account_ids_by_unit = setmetatable({}, {__mode = "k"})
 mod.accuracy_shot_snapshots = mod.accuracy_shot_snapshots or {}
@@ -22,7 +46,102 @@ mod.accuracy_shot_snapshot_modes = mod.accuracy_shot_snapshot_modes or {}
 mod.accuracy_last_hit_shot_count = mod.accuracy_last_hit_shot_count or {}
 mod.accuracy_pending_end_time_skips = mod.accuracy_pending_end_time_skips or {}
 mod.accuracy_pending_ammo_skips = mod.accuracy_pending_ammo_skips or {}
-mod.include_overkill_damage = mod:get("split_damage_dealt") == true
+mod.overkill_damage_mode = tonumber(mod:get("overkill_damage_mode")) or 2
+
+local diagnostic_key_patterns = {
+	"stagger",
+	"impact",
+	"hit",
+	"attack",
+	"damage",
+	"result",
+	"source",
+	"target",
+	"unit",
+	"breed",
+	"profile",
+	"type",
+}
+
+local function safe_tostring(value)
+	local ok, text = pcall(tostring, value)
+	return ok and text or "<tostring failed>"
+end
+
+local function diagnostic_enabled()
+	return mod.get
+		and mod:get("dev_mode") == true
+		and mod:get("native_scoreboard_diagnostics") == true
+end
+
+local function value_summary(value)
+	local value_type = type(value)
+	if value_type == "string" or value_type == "number" or value_type == "boolean" or value == nil then
+		return safe_tostring(value)
+	end
+
+	return value_type.." "..safe_tostring(value)
+end
+
+local function key_matches(key)
+	local text = string_lower(safe_tostring(key))
+	for i = 1, #diagnostic_key_patterns do
+		if string_find(text, diagnostic_key_patterns[i], 1, true) then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function append_matching_table_fields(lines, label, value, limit)
+	if type(value) ~= "table" then
+		lines[#lines+1] = label..": "..value_summary(value)
+		return
+	end
+
+	local count = 0
+	for key, child in pairs(value) do
+		if key_matches(key) then
+			count = count + 1
+			lines[#lines+1] = string_format("%s.%s = %s", label, safe_tostring(key), value_summary(child))
+			if count >= limit then
+				break
+			end
+		end
+	end
+
+	if count == 0 then
+		lines[#lines+1] = label..": table "..safe_tostring(value).." (no matching keys)"
+	end
+end
+
+local function log_mission_scoreboard_diagnostic(kind, lines)
+	if mod.info then
+		mod:info("[Scores mission scoreboard diagnostics] "..kind.."\n"..table.concat(lines, "\n"))
+	end
+end
+
+local function maybe_log_attack_result_diagnostic(damage_profile, attacked_unit, attacking_unit, attack_result, attack_type, damage_efficiency)
+	if not diagnostic_enabled() then
+		return
+	end
+
+	mod.attack_result_diagnostic_count = (mod.attack_result_diagnostic_count or 0) + 1
+	if mod.attack_result_diagnostic_count > 25 then
+		return
+	end
+
+	local lines = {
+		"attack_result = "..value_summary(attack_result),
+		"attack_type = "..value_summary(attack_type),
+		"attacking_unit = "..value_summary(attacking_unit),
+		"attacked_unit = "..value_summary(attacked_unit),
+	}
+	append_matching_table_fields(lines, "damage_profile", damage_profile, 16)
+	append_matching_table_fields(lines, "damage_efficiency", damage_efficiency, 16)
+	log_mission_scoreboard_diagnostic("AttackReportManager.add_attack_result", lines)
+end
 
 local function extension_number(extension, method_name)
 	local method = extension and extension[method_name]
@@ -42,7 +161,7 @@ local function seed_current_health(unit, health)
 end
 
 mod.damage_score_value = function(self, raw_damage, actual_damage)
-	if self.include_overkill_damage then
+	if self.overkill_damage_mode == 1 then
 		return raw_damage or 0
 	end
 	return actual_damage or 0
@@ -257,6 +376,8 @@ mod:register_tracking_hook({
 	method = "add_attack_result",
 	handler = function(self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage,
 	attack_result, attack_type, damage_efficiency, ...)
+	maybe_log_attack_result_diagnostic(damage_profile, attacked_unit, attacking_unit, attack_result, attack_type, damage_efficiency)
+
 	local account_id = attacking_unit and mod.player_account_ids_by_unit[attacking_unit]
 	if not account_id and attacking_unit then
 		local player = mod:player_from_unit(attacking_unit)
@@ -363,7 +484,7 @@ mod:register_tracking_hook({
 				mod:update_stat("overkill_damage_dealt", account_id, overkill_damage)
 			end
 
-			if track_boss_damage and mod.bosses[breed_or_nil.name] then
+			if track_boss_damage and is_boss_breed(breed_or_nil) then
 				mod:update_stat("boss_damage_dealt", account_id, score_damage)
 			end
 		end

@@ -175,63 +175,131 @@ end, function()
 	end)
 end)
 
-local BUFFS_CLASS = "HudElementPlayerBuffs"
-local BUFFS_DEFINITIONS = "scripts/ui/hud/elements/player_buffs/hud_element_player_buffs_definitions"
-local BUFFS_SCENEGRAPH_ID = "background"
+defer(function()
+	return off("subtitles")
+end, function()
+	mod:hook("ConstantElementSubtitles", "_draw_widgets", function(next, self, ...)
+		if is_hidden("subtitles") then
+			return
+		end
+		return next(self, ...)
+	end)
+end)
 
+---@type table<string, { class: string, definitions: string?, node: string, live: boolean? }>
+local MOVED = {
+	buffs_offset = {
+		class = "HudElementPlayerBuffs",
+		definitions = "scripts/ui/hud/elements/player_buffs/hud_element_player_buffs_definitions",
+		node = "background",
+	},
+	killfeed_offset = {
+		class = "HudElementCombatFeed",
+		definitions = "scripts/ui/hud/elements/combat_feed/hud_element_combat_feed_definitions",
+		node = "background",
+	},
+	objectives_offset = {
+		class = "HudElementMissionObjectiveFeed",
+		definitions = "scripts/ui/hud/elements/mission_objective_feed/hud_element_mission_objective_feed_definitions",
+		node = "area",
+	},
+	objective_popup_offset = {
+		class = "HudElementMissionObjectivePopup",
+		definitions = "scripts/ui/hud/elements/mission_objective_popup/hud_element_mission_objective_popup_definitions",
+		node = "mission_popup",
+	},
+	chat_offset = {
+		class = "ConstantElementChat",
+		node = "chat_window",
+		live = true,
+	},
+}
+
+---@param field string
 ---@return number x, number y
-local function buffs_offset()
+local function authored_offset(field)
 	if not mod:is_enabled() then
 		return 0, 0
 	end
-	local offset = Session.canvas().buffs_offset
+	local offset = Session.canvas()[field]
 	if not offset then
 		return 0, 0
 	end
 	return offset[1] or 0, offset[2] or 0
 end
 
----@type number[]?
-local buffs_base_position
-
+---@param moved { definitions: string, node: string }
 ---@return number[]?
-local function base_position()
-	if buffs_base_position then
-		return buffs_base_position
-	end
-	local ok, definitions = pcall(require, BUFFS_DEFINITIONS)
+local function base_position(moved)
+	local ok, definitions = pcall(require, moved.definitions)
 	local scenegraph = ok and definitions and definitions.scenegraph_definition
-	local node = scenegraph and scenegraph[BUFFS_SCENEGRAPH_ID]
+	local node = scenegraph and scenegraph[moved.node]
 	local position = node and node.position
 	if not position then
 		return nil
 	end
-	buffs_base_position = { position[1], position[2] }
-	return buffs_base_position
+	return { position[1], position[2] }
 end
 
----@type table<table, number[]>
-local buffs_applied_offset = setmetatable({}, { __mode = "k" })
+---@param self table
+---@param node string
+---@param offset_x number
+---@param offset_y number
+local function apply_live(self, node, offset_x, offset_y)
+	local position = self._ui_scenegraph[node].position
+	local state = self.__hud_studio_moved
+	if not state then
+		state = { base = { position[1], position[2] }, applied = { 0, 0 } }
+		self.__hud_studio_moved = state
+	end
+	local base, applied = state.base, state.applied
+	for axis = 1, 2 do
+		if position[axis] ~= base[axis] + applied[axis] then
+			base[axis] = position[axis]
+			applied[axis] = 0
+		end
+	end
+	if applied[1] ~= offset_x or applied[2] ~= offset_y then
+		self:set_scenegraph_position(node, base[1] + offset_x, base[2] + offset_y)
+		applied[1], applied[2] = offset_x, offset_y
+	end
+end
 
-defer(function()
-	return Session.canvas().buffs_offset ~= nil
-end, function()
-	mod:hook(BUFFS_CLASS, "update", function(next, self, ...)
-		local base = base_position()
-		if not base then
+for field, moved in pairs(MOVED) do
+
+	---@type number[]?
+	local base
+
+	---@type table<table, number[]>
+	local applied_offset = setmetatable({}, { __mode = "k" })
+
+	defer(function()
+		local offset = Session.canvas()[field]
+		return offset ~= nil and ((offset[1] or 0) ~= 0 or (offset[2] or 0) ~= 0)
+	end, function()
+		mod:hook(moved.class, "update", function(next, self, ...)
+			if moved.live then
+				local offset_x, offset_y = authored_offset(field)
+				apply_live(self, moved.node, offset_x, offset_y)
+				return next(self, ...)
+			end
+
+			base = base or base_position(moved)
+			if not base then
+				return next(self, ...)
+			end
+
+			local offset_x, offset_y = authored_offset(field)
+			local applied = applied_offset[self]
+			if not applied or applied[1] ~= offset_x or applied[2] ~= offset_y then
+				self:set_scenegraph_position(moved.node, base[1] + offset_x, base[2] + offset_y)
+				applied_offset[self] = { offset_x, offset_y }
+			end
+
 			return next(self, ...)
-		end
-
-		local offset_x, offset_y = buffs_offset()
-		local applied = buffs_applied_offset[self]
-		if not applied or applied[1] ~= offset_x or applied[2] ~= offset_y then
-			self:set_scenegraph_position(BUFFS_SCENEGRAPH_ID, base[1] + offset_x, base[2] + offset_y)
-			buffs_applied_offset[self] = { offset_x, offset_y }
-		end
-
-		return next(self, ...)
+		end)
 	end)
-end)
+end
 
 VanillaHud.sync()
 

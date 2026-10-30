@@ -1,0 +1,734 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_gibs/laalaa/head"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_bc"
+      },
+      "role": "primary",
+      "path": "head_material_0_bc.texture",
+      "size": 30998
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/46c07d3653b353ee.stream",
+      "size": 316297
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_nm"
+      },
+      "role": "primary",
+      "path": "head_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/2dc8d52fe679bf68.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_orm"
+      },
+      "role": "primary",
+      "path": "head_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/b58c21840e384db2.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0"
+      },
+      "role": "primary",
+      "path": "head_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/7c9bc3b14e94a201",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_bc"
+      },
+      "role": "primary",
+      "path": "head_material_1_bc.texture",
+      "size": 26536
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/cd399965d201d4e2.stream",
+      "size": 52708
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_nm"
+      },
+      "role": "primary",
+      "path": "head_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/64039f53066f7000.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_orm"
+      },
+      "role": "primary",
+      "path": "head_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/5192b768e858ece2.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1"
+      },
+      "role": "primary",
+      "path": "head_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/9cd0817590ee0334",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_bc"
+      },
+      "role": "primary",
+      "path": "head_material_2_bc.texture",
+      "size": 27581
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/429ac90f35ab90d8.stream",
+      "size": 273122
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_nm"
+      },
+      "role": "primary",
+      "path": "head_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/65bed106a0ba3d4e.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_orm"
+      },
+      "role": "primary",
+      "path": "head_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/6277ea65850b98ff.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2"
+      },
+      "role": "primary",
+      "path": "head_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/dae5945b576d8f43",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/laalaa/head"
+      },
+      "role": "primary",
+      "path": "head.unit",
+      "size": 17023
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_bc"
+      },
+      "name_hash": "2de247576b614143",
+      "file": {
+        "path": "head_material_0_bc.texture",
+        "size": 30998,
+        "crc32": "490a0845"
+      },
+      "stream": {
+        "name": "data/am/46c07d3653b353ee.stream",
+        "file": {
+          "path": "data/am/46c07d3653b353ee.stream",
+          "size": 316297,
+          "crc32": "e36937c0"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_nm"
+      },
+      "name_hash": "96dd6344a51eab96",
+      "file": {
+        "path": "head_material_0_nm.texture",
+        "size": 357,
+        "crc32": "d66d1f7c"
+      },
+      "stream": {
+        "name": "data/am/2dc8d52fe679bf68.stream",
+        "file": {
+          "path": "data/am/2dc8d52fe679bf68.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_orm"
+      },
+      "name_hash": "e86b9f0338f32777",
+      "file": {
+        "path": "head_material_0_orm.texture",
+        "size": 349,
+        "crc32": "1fc2595f"
+      },
+      "stream": {
+        "name": "data/am/b58c21840e384db2.stream",
+        "file": {
+          "path": "data/am/b58c21840e384db2.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_0"
+      },
+      "name_hash": "f90b5709fc28d265",
+      "file": {
+        "path": "head_material_0.material",
+        "size": 68,
+        "crc32": "1ac04871"
+      },
+      "stream": {
+        "name": "data/am/7c9bc3b14e94a201",
+        "file": {
+          "path": "data/am/7c9bc3b14e94a201",
+          "size": 760,
+          "crc32": "43772b77"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_bc"
+      },
+      "name_hash": "08d4b0db67555436",
+      "file": {
+        "path": "head_material_1_bc.texture",
+        "size": 26536,
+        "crc32": "5f37816e"
+      },
+      "stream": {
+        "name": "data/am/cd399965d201d4e2.stream",
+        "file": {
+          "path": "data/am/cd399965d201d4e2.stream",
+          "size": 52708,
+          "crc32": "afb03507"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_nm"
+      },
+      "name_hash": "dcdd614e63e0a8fe",
+      "file": {
+        "path": "head_material_1_nm.texture",
+        "size": 357,
+        "crc32": "54abd806"
+      },
+      "stream": {
+        "name": "data/am/64039f53066f7000.stream",
+        "file": {
+          "path": "data/am/64039f53066f7000.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_orm"
+      },
+      "name_hash": "29e8edae125e8e16",
+      "file": {
+        "path": "head_material_1_orm.texture",
+        "size": 349,
+        "crc32": "7c89efad"
+      },
+      "stream": {
+        "name": "data/am/5192b768e858ece2.stream",
+        "file": {
+          "path": "data/am/5192b768e858ece2.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_1"
+      },
+      "name_hash": "a4c36ae2a7812d2d",
+      "file": {
+        "path": "head_material_1.material",
+        "size": 68,
+        "crc32": "a74e1a0e"
+      },
+      "stream": {
+        "name": "data/am/9cd0817590ee0334",
+        "file": {
+          "path": "data/am/9cd0817590ee0334",
+          "size": 760,
+          "crc32": "f90daaae"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_1_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_bc"
+      },
+      "name_hash": "74816976f338ea60",
+      "file": {
+        "path": "head_material_2_bc.texture",
+        "size": 27581,
+        "crc32": "84d61246"
+      },
+      "stream": {
+        "name": "data/am/429ac90f35ab90d8.stream",
+        "file": {
+          "path": "data/am/429ac90f35ab90d8.stream",
+          "size": 273122,
+          "crc32": "78fe78af"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_nm"
+      },
+      "name_hash": "f39399d672aede28",
+      "file": {
+        "path": "head_material_2_nm.texture",
+        "size": 357,
+        "crc32": "33040bad"
+      },
+      "stream": {
+        "name": "data/am/65bed106a0ba3d4e.stream",
+        "file": {
+          "path": "data/am/65bed106a0ba3d4e.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_orm"
+      },
+      "name_hash": "3ddb2575c175be48",
+      "file": {
+        "path": "head_material_2_orm.texture",
+        "size": 349,
+        "crc32": "3bb29c37"
+      },
+      "stream": {
+        "name": "data/am/6277ea65850b98ff.stream",
+        "file": {
+          "path": "data/am/6277ea65850b98ff.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/laalaa/head_material_2"
+      },
+      "name_hash": "54cbb958a143e36f",
+      "file": {
+        "path": "head_material_2.material",
+        "size": 68,
+        "crc32": "237e6b9a"
+      },
+      "stream": {
+        "name": "data/am/dae5945b576d8f43",
+        "file": {
+          "path": "data/am/dae5945b576d8f43",
+          "size": 760,
+          "crc32": "71c9ce1e"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_2_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/laalaa/head"
+      },
+      "name_hash": "f6de6c5d8fa41613",
+      "file": {
+        "path": "head.unit",
+        "size": 17023,
+        "crc32": "9772655f"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/laalaa/head_material_2"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ]
+}

@@ -330,6 +330,25 @@ local function source_text(index, source, account_id)
     return type(value) == "string" and value ~= "" and value or nil
 end
 
+local function filtered_source_text(category, value)
+    local tracker = mod.damage_source_tracker
+    if type(value) ~= "string" or not tracker or type(tracker.is_source_visible) ~= "function" then
+        return value
+    end
+    local visible = {}
+    local has_more = false
+    for part in string.gmatch(value, "[^,]+") do
+        local label = part:gsub("^%s+", ""):gsub("%s+$", "")
+        if label == "..." then
+            has_more = true
+        elseif label ~= "" and tracker:is_source_visible(category, label) then
+            visible[#visible + 1] = label
+        end
+    end
+    if has_more and #visible > 0 then visible[#visible + 1] = "..." end
+    return #visible > 0 and table.concat(visible, ", ") or nil
+end
+
 -- Read the persisted display value used by visible metric labels.
 local function source_display_value(index, source, account_id, visited)
     local row = index[source]
@@ -353,6 +372,23 @@ local function source_display_value(index, source, account_id, visited)
 
     visited[source] = nil
     return value
+end
+
+-- Scores 1.3 History rows retain the rendered percent sign in text_data,
+-- while Scores 1.1 rows carry normalize=true. This also keeps legacy entries
+-- without complete metadata on the established team-share conversion.
+local function coherency_is_absolute_percent(row)
+    if not row or row.normalize == true then return false end
+    if row.suffix == "%" then return true end
+
+    for _, data in pairs(row.data or {}) do
+        local text = data and (data.text_data or data.text)
+        if type(text) == "string" and string.match(text, "%%%s*$") then
+            return true
+        end
+    end
+
+    return false
 end
 
 local function ordered_players(entry)
@@ -556,12 +592,19 @@ local function metric_result_for_entry(entry, metric, direction, focus_account_i
     if not source_recorded(index, metric.source) then
         return nil
     end
+    local absolute_coherency = metric.source == "coherency_efficiency"
+        and coherency_is_absolute_percent(index[metric.source])
     local total = 0
     local mine = 0
     local scores = {}
 
     local function metric_score(player)
         local score = source_score(index, metric.source, player.account_id)
+        local tracker = mod.damage_source_tracker
+        if metric.source == "damage_taken" and tracker
+            and type(tracker.history_filtered_damage) == "function" then
+            score = tracker:history_filtered_damage(index, player.account_id, score)
+        end
         return score
     end
 
@@ -609,6 +652,15 @@ local function metric_result_for_entry(entry, metric, direction, focus_account_i
         end
     end
 
+    local raw_display
+    if metric.source == "coherency_efficiency" then
+        raw_display = string.format("%.0f", absolute_coherency
+            and mine
+            or ((#players > 0 and total > 0) and (mine / (total / math.min(#players, 4)) * 100) or 0))
+    elseif metric.source ~= "damage_taken" then
+        raw_display = source_display_value(index, metric.source, me.account_id)
+    end
+
     return {
         is_local = mod:is_local_history_player(me),
         total = total,
@@ -621,9 +673,11 @@ local function metric_result_for_entry(entry, metric, direction, focus_account_i
         -- Scores persists the exact formatted value shown to the player
         -- (for example 131.1k boss damage or 99 coherency) in text_data. Use
         -- that for victory callouts while retaining numeric score for shares.
-        raw_display = metric.source == "coherency_efficiency"
-            and string.format("%.0f", (#players > 0 and total > 0) and (mine / (total / math.min(#players, 4)) * 100) or 0)
-            or source_display_value(index, metric.source, me.account_id),
+        absolute_percent = absolute_coherency,
+        -- Damage Taken can be filtered, so its stored Scores text_data no
+        -- longer necessarily matches the evaluated value. Leaving this nil
+        -- makes the normal formatter use the filtered numeric result.
+        raw_display = raw_display,
     }
 end
 
@@ -1231,8 +1285,13 @@ local function populate_defense_prototype(self, entry, role)
 
     local source_values, source_total = {}, 0
     if has_source_data then
+        local tracker = mod.damage_source_tracker
+        local filtered = tracker and type(tracker.history_filtered_sources) == "function"
+            and tracker:history_filtered_sources(index, local_player.account_id)
+            or nil
         for _, category in ipairs(source_order) do
-            local value = math.max(0, source_score(index, source_rows[category], local_player.account_id))
+            local value = math.max(0, filtered and filtered[category]
+                or source_score(index, source_rows[category], local_player.account_id))
             source_values[category] = value
             source_total = source_total + value
         end
@@ -1245,7 +1304,8 @@ local function populate_defense_prototype(self, entry, role)
     widget.content.source_other_label = L("iy_damage_other")
     local source_details = {}
     for _, category in ipairs(source_order) do
-        source_details[category] = local_player and source_text(index, source_detail_rows[category], local_player.account_id) or ""
+        local text = local_player and source_text(index, source_detail_rows[category], local_player.account_id) or ""
+        source_details[category] = filtered_source_text(category, text) or ""
         widget.content["source_" .. category .. "_detail"] = ""
     end
 
@@ -1999,7 +2059,9 @@ local function populate_teamplay_widget(self, entry, role)
         local raw = result and tonumber(result.mine) or nil
         local share = result and tonumber(result.share) or 0
         if metric.source == "coherency_efficiency" and result then
-            raw = math.floor((share or 0) * 4 + 0.5)
+            raw = result.absolute_percent
+                and math.floor((tonumber(result.mine) or 0) + 0.5)
+                or math.floor((share or 0) * 4 + 0.5)
         end
         local is_context = item.context == true
         local target = metric_target(role, metric)

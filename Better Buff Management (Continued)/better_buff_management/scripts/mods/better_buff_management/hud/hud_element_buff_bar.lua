@@ -318,17 +318,37 @@ local function _clear_array(tbl)
     end
 end
 
+-- Local player aiming down sights this frame. alternate_fire.is_active is only ever
+-- set through AlternateFire.start, which needs weapon_template.alternate_fire_settings
+-- (ranged weapons + the auspex scan; melee has none), same test the vanilla
+-- crosshair uses. Resolved once per frame (keyed on t) and shared by every bar.
+local _ads_t = -1
+local _ads = false
+
+local function _is_ads(hud, t)
+    if t ~= _ads_t then
+        _ads_t = t
+        local extensions = hud and hud:player_extensions()
+        local unit_data = extensions and extensions.unit_data
+        local alternate_fire = unit_data and unit_data:read_component('alternate_fire')
+        _ads = (alternate_fire and alternate_fire.is_active) and true or false
+    end
+    return _ads
+end
+
 -- -------------------------------
 -- --------- Constructor ---------
 -- -------------------------------
-local HudElementBuffBar = class('HudElementBuffBar', 'HudElementPlayerBuffs')
+local HudElementBuffBar = class('HudElementBBMBuffBar', 'HudElementPlayerBuffs')
 function HudElementBuffBar:init(parent, draw_layer, start_scale, filter, bar_config)
-    -- Per-bar position/direction/order, baked at creation (recreate_hud on edit).
+    -- Per-bar position/direction/order, baked at creation (the editor live-edits them via
+    -- apply_bar_config; other edits recreate_hud).
     local pos_x, pos_y = 0, 0
     local direction = 'left_right'
     local order_mode = 'activation'
     local order_index = nil
     local opacity = 1
+    local ads_mode = 'show'
     -- nil = show on all classes; otherwise a map { archetype_name = true }.
     local classes = nil
     if type(bar_config) == 'table' then
@@ -339,6 +359,7 @@ function HudElementBuffBar:init(parent, draw_layer, start_scale, filter, bar_con
         order_index = bar_config.order_index
         opacity = tonumber(bar_config.opacity) or 1
         if opacity < 0 then opacity = 0 elseif opacity > 1 then opacity = 1 end
+        ads_mode = bar_config.ads_mode or ads_mode
         if type(bar_config.classes) == 'table' then
             classes = bar_config.classes
         end
@@ -354,6 +375,12 @@ function HudElementBuffBar:init(parent, draw_layer, start_scale, filter, bar_con
     self._order_mode = order_mode
     self._order_index = order_index
     self._opacity = opacity
+    self._ads_mode = ads_mode
+    -- Out-of-combat fade settings, read by the HudElementPlayerBuffs.draw hook (hud/combat_fade.lua).
+    self._bbm_fade = type(bar_config) == 'table' and bar_config or nil
+    -- Last gate verdict (class / ADS). Retained-mode widgets stay on screen until
+    -- destroyed, so a change toggles set_visible instead of just skipping draw.
+    self._bbm_hidden = false
     -- Class restriction + lazily-resolved verdict for the local player (archetype
     -- is fixed for a mission, so cache once resolved). nil classes => always shown.
     self._classes = classes
@@ -578,6 +605,20 @@ end
 -- ------- Public Functions ------
 -- -------------------------------
 
+-- Live edit from the editor: position / direction / order mode / opacity / ADS mode / combat fade. Everything else
+-- (filter, class restriction, order_index) stays baked; those edits recreate the HUD.
+-- The moved scenegraph is rebuilt on the next update; the forced alignment snaps the icons
+-- to the new layout, and update() eases their opacity toward the new cap.
+function HudElementBuffBar:apply_bar_config(cfg)
+    self:set_scenegraph_position('background', tonumber(cfg.pos_x) or 0, tonumber(cfg.pos_y) or 0)
+    self._direction = cfg.direction or 'left_right'
+    self._order_mode = cfg.order_mode or 'activation'
+    self._opacity = math.clamp(tonumber(cfg.opacity) or 1, 0, 1)
+    self._ads_mode = cfg.ads_mode or 'show'
+    self._bbm_fade = cfg
+    self:_update_buff_alignments(true, 0)
+end
+
 -- Resolve the local player's archetype (class) name, tolerating either the
 -- HumanPlayer:archetype_name() helper or a raw profile.archetype.name. Returns nil
 -- if it can't be read yet (e.g. profile not populated during early frames).
@@ -639,7 +680,20 @@ function HudElementBuffBar:draw(dt, t, ui_renderer, render_settings, input_servi
         return
     end
 
-    if not self:_is_class_allowed() then
+    -- 'hide' hides the bar while aiming, 'only' hides it while not aiming.
+    local ads_mode = self._ads_mode
+    local hidden = not self:_is_class_allowed()
+        or (ads_mode ~= 'show' and _is_ads(self._parent, t) == (ads_mode == 'hide'))
+
+    -- The bars are retained-mode: skipping draw alone leaves the already submitted
+    -- widgets on screen. Go through the same set_visible the HUD visibility groups
+    -- use (destroys the retained widgets on hide, re-dirties them on show).
+    if hidden ~= self._bbm_hidden then
+        self._bbm_hidden = hidden
+        self:set_visible(not hidden, ui_renderer, true)
+    end
+
+    if hidden then
         return
     end
 

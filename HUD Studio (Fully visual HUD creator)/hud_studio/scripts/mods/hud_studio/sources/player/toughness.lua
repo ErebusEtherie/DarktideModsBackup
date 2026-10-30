@@ -7,6 +7,10 @@ end
 
 local Player = mod.dl.player
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+local UIHudSettings = mod:original_require("scripts/settings/ui/ui_hud_settings")
+
+local TOUGHNESS_COLOR = UIHudSettings.color_tint_6
+local GOLDEN_TOUGHNESS_COLOR = UIHudSettings.color_tint_10
 
 ---@type PlayerField
 local Field = {
@@ -24,6 +28,10 @@ local Field = {
 				"[0..100+n] "
 			),
 			has_golden_toughness = DataTypes.field("boolean", "whether golden toughness is active"),
+			toughness_color = DataTypes.field(
+				"rgba",
+				"the vanilla toughness bar colour: gold while golden toughness is active, otherwise blue"
+			),
 		},
 	},
 	write = function(values, player, unit)
@@ -32,6 +40,7 @@ local Field = {
 		if not player then
 
 			status.has_golden_toughness = false
+			status.toughness_color = TOUGHNESS_COLOR
 			status.toughness_broken = true
 			status.toughness = 0
 			status.toughness_regular_max = 0
@@ -43,10 +52,12 @@ local Field = {
 			local blue_and_gold = Player.toughness(player) or 0 
 			local toughness_broken = blue_and_gold <= 0
 			local has_gold = not toughness_broken and (Player.has_golden_toughness(player) or false)
-			local blue_max = Player.max_toughness_visual(player) or 0 
-			local blue = has_gold and blue_max or blue_and_gold
+			local blue_max = Player.max_toughness_visual(player) or 0
+
+			local blue = has_gold and blue_max or math.min(blue_and_gold, blue_max)
 			status.toughness_broken = toughness_broken
 			status.has_golden_toughness = has_gold
+			status.toughness_color = has_gold and GOLDEN_TOUGHNESS_COLOR or TOUGHNESS_COLOR
 			status.toughness = blue_and_gold
 			status.toughness_regular_max = blue_max
 			status.toughness_regular = blue

@@ -1,34 +1,31 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.ide_func_desc_component then
-	return mod.ide_func_desc_component
+if mod.hud_studio_ide_func_desc_component then
+	return mod.hud_studio_ide_func_desc_component
 end
 
-local C = mod:core(mod.editor_constants, "hud/editor/constants")
-local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/text_metrics")
-local Button = mod:core(mod.hud_studio_button_component, "hud/editor/elements/button/button")
-local CodeRichText = mod:core(mod.ide_code_rich_text, "hud/editor/editors/code_editor/code_rich_text")
+local Singleton = mod:core(mod.hud_studio_layout_singleton, "hud/editor/elements/layout/singleton")
+local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
+local IdeRichText = mod:core(mod.hud_studio_ide_rich_text_component, "hud/editor/elements/ide/ide_rich_text")
 
 local PROSE = {
 	style = mod:localize("ide_prose_style"),
 	visible = mod:localize("ide_prose_visible"),
-	script = mod:localize("ide_prose_script"),
+	script = function(hz)
+		return mod:localize("ide_prose_script", hz)
+	end,
 	value = mod:localize("ide_prose_value"),
 
 	threshold = mod:localize("ide_prose_threshold"),
 	condition = mod:localize("ide_prose_condition"),
+	when = "Compute this event's trigger condition",
 }
 
 local RETURN_DESCRIPTION = {
-	visible = "",
-
-	script = mod:localize("ide_return_block"),
 	text = mod:localize("ide_return_text"),
 	color = "{ a, r, g, b } 0..255",
-	font_size = "",
 	size = "{ w, h }",
-	shadow = "",
 	shift = "{ shift_x, shift_y }",
 
 	current = mod:localize("ide_return_current"),
@@ -39,56 +36,62 @@ local RETURN_TYPES = {
 	visible = "boolean",
 
 	script = "nil",
+	fill_material = "string",
+	bg_material = "string",
 	text = "string|number",
 	color = "number[]",
 	font_size = "number",
 	size = "number[]",
 	shadow = "boolean",
 	shift = "number[]",
+	opacity = "number",
 
 	current = "number",
 	max = "number",
+
+	when = "any",
+	bg_color = "number[]",
+	fill_shadow_color = "number[]",
+	ghost_color = "number[]",
+	orientation = "string",
+	rotation = "number",
+	segment_gap = "number",
+	segments = "number",
+	offset = "number[]",
+	outline_color = "number[]",
 }
 
 local FONT_SIZE = 14
+local FONT = "arial"
 local LINE_H = 14 
 local RET_GAP = 4 
-local TOP_PAD = 4 
-local NAME_PAD = 2
+local TOP_PAD = 4
+local COMMENT = "--- "
+local RETURN_COLOR = { 255, 130, 175, 140 }
 
-local RESET_W = 96
-local RESET_H = 18
-local RESET_GAP = 8 
-local RESET_LABEL = mod:localize("ide_reset_button_text")
+---@return string font, number size
+local function face()
+	return TextMetrics.code_face(FONT, FONT_SIZE)
+end
 
-local COLOR = {
-	PROSE = C.COLOR.NOTE_TEXT,
-	RETURN = { 255, 130, 175, 140 }, 
-	RULE = C.COLOR.PANEL_RULE,
-}
-
-local MEASURE_FONT_SIZE = 14
-local MEASURE_SCALE = FONT_SIZE / MEASURE_FONT_SIZE
-
-local function wrap_measured(ui_renderer, text, max_w)
-	local rows = {}
+---@param rows string[]
+local function wrap_measured(ui_renderer, text, max_w, rows)
+	local count = 0
 	local line = ""
+	local font, size = face()
 	for word in tostring(text):gmatch("%S+") do
-		local cand = (line == "") and word or (line .. " " .. word)
-		if line ~= "" and TextMetrics.measure(ui_renderer, cand) * MEASURE_SCALE > max_w then
-			rows[#rows + 1] = line
+		local candidate = (line == "") and word or (line .. " " .. word)
+		if line ~= "" and TextMetrics.measure(ui_renderer, candidate, false, size, font) > max_w then
+			count = count + 1
+			rows[count] = COMMENT .. line
 			line = word
 		else
-			line = cand
+			line = candidate
 		end
 	end
-	if line ~= "" then
-		rows[#rows + 1] = line
-	end
-	if #rows == 0 then
-		rows[1] = ""
-	end
-	return rows
+	count = count + 1
+	rows[count] = COMMENT .. line
+	Singleton.trim(rows, count)
 end
 
 local FuncDesc = {}
@@ -102,6 +105,21 @@ local function carrier_phrase(target)
 	return subject(target) .. string.lower(target.segments[1])
 end
 
+---@param model FuncDescModel
+---@return string|nil
+local function rate_label(model)
+	local block = model.block
+	if not (block and block.rate_of) then
+		return nil
+	end
+	local tier, hz = block:rate_of(model.node)
+	if not tier then
+		return nil
+	end
+	local rate = hz == math.huge and "every frame" or hz
+	return rate
+end
+
 local function resolve(model)
 	local rv = model.rv
 	local target = model.target
@@ -111,9 +129,7 @@ local function resolve(model)
 	end
 
 	if target and target.threshold_slot then
-		return PROSE.threshold .. " Feeds " .. carrier_phrase(target) .. ".",
-			RETURN_DESCRIPTION[rv],
-			RETURN_TYPES[rv]
+		return PROSE.threshold .. " Feeds " .. carrier_phrase(target) .. ".", RETURN_DESCRIPTION[rv], RETURN_TYPES[rv]
 	end
 
 	if rv == "style" then
@@ -126,98 +142,78 @@ local function resolve(model)
 	end
 
 	if rv == "visible" then
-		return PROSE.visible, RETURN_DESCRIPTION.visible, "boolean"
+		return PROSE.visible, nil, "boolean"
 	end
 
 	if rv == "script" then
-		return PROSE.script, RETURN_DESCRIPTION.script, "nil"
+		return PROSE.script(rate_label(model)), nil, "nil"
 	end
 
-	return PROSE.value .. subject(target) .. tostring(rv) .. " value", RETURN_DESCRIPTION[rv], RETURN_TYPES[rv]
+	local type_descriptions = model.node_type and model.node_type.return_descriptions
+	local description = (type_descriptions and type_descriptions[rv]) or RETURN_DESCRIPTION[rv]
+
+	if rv == "when" then
+		return PROSE.when, description, RETURN_TYPES[rv]
+	end
+
+	return PROSE.value .. subject(target) .. tostring(rv) .. " value", description, RETURN_TYPES[rv]
 end
+
+---@type FuncDescLayout
+local L = Singleton.rect()
+L.lines = {}
+L.text = Singleton.rect()
+L.ret = Singleton.rect()
 
 function FuncDesc.prepare(model, x, y, w, ui_renderer)
 	local prose, ret_text, ret_type = resolve(model)
+	ret_text = ret_text or ""
 
-	local text_w = w - NAME_PAD * 2 - RESET_W - RESET_GAP
-	local lines = wrap_measured(ui_renderer, prose, text_w)
-
-	local h = TOP_PAD + #lines * LINE_H
-	if ret_type and ret_type ~= "" then
-		h = h + RET_GAP + LINE_H
+	if prose ~= L.prose or w ~= L.w then
+		wrap_measured(ui_renderer, prose, w, L.lines)
+		L.prose = prose
+	end
+	if ret_type ~= L.ret_type or ret_text ~= L.ret_text then
+		L.ret_type, L.ret_text = ret_type, ret_text
+		L.ret_line = ret_type
+				and ret_type ~= ""
+				and IdeRichText.format_string(COMMENT .. "@return " .. ret_type .. " " .. ret_text)
+			or nil
 	end
 
-	local reset_rect = model.reset and { x = x + w - RESET_W, y = y + TOP_PAD, w = RESET_W, h = RESET_H } or nil
-	local min_h = TOP_PAD + RESET_H
-	if reset_rect and h < min_h then
-		h = min_h
-	end
-
-	return {
-		lines = lines,
-		ret_type = ret_type,
-		ret_text = ret_text,
-		reset_rect = reset_rect,
-		text_w = text_w,
-		x = x,
-		y = y,
-		w = w,
-		h = h,
-	}
+	local text = Singleton.set(L.text, x, y + TOP_PAD, w, #L.lines * LINE_H)
+	local ret = Singleton.set(L.ret, x, text.y + text.h + RET_GAP, w, LINE_H)
+	local bottom = L.ret_line and (ret.y + ret.h) or (text.y + text.h)
+	return Singleton.set(L, x, y, w, bottom - y)
 end
 
-function FuncDesc.draw(d, lay, z, ctx)
-	if not lay then
-		return
-	end
-
-	local reset = lay.reset_rect
-	if reset then
-		Button.draw(d, "ide_reset_changes", reset.x, reset.y, z + 1, reset.w, reset.h, RESET_LABEL, {
-			text_size = 12,
-			tooltip = mod:localize("ide_reset_button_tooltip"),
-			on_click = ctx and ctx.on_reset,
-		})
-	end
-
-	local cursor_y = lay.y + TOP_PAD
+function FuncDesc.draw(d, lay, z, window)
+	local window_bottom = window.y + window.h
+	local text = lay.text
+	local font, size = face()
 	for i = 1, #lay.lines do
-		d:text_left(
-			"--- " .. lay.lines[i],
-			FONT_SIZE,
-			lay.x + NAME_PAD,
-			cursor_y,
-			z + 1,
-			lay.text_w,
-			LINE_H,
-			CodeRichText.colors.COMMENT,
-			"arial"
-		)
-		cursor_y = cursor_y + LINE_H
+		local line_y = text.y + (i - 1) * LINE_H
+		if line_y >= window.y and line_y + LINE_H <= window_bottom then
+			d:text_left(
+				lay.lines[i],
+				size,
+				text.x,
+				line_y,
+				z + 1,
+				text.w,
+				LINE_H,
+				IdeRichText.colors.COMMENT,
+				font
+			)
+		end
 	end
 
-	if lay.ret_type and lay.ret_type ~= "" then
-		cursor_y = cursor_y + RET_GAP
-		d:text_left(
-			mod.dl.str.join(
-				"",
-				mod.dl.str.rich_text("--- ", { color = CodeRichText.colors.COMMENT }),
-				mod.dl.str.rich_text("@return ", { color = CodeRichText.colors.RESERVED }),
-				mod.dl.str.rich_text(lay.ret_type .. " ", { color = CodeRichText.colors.CLASS }),
-				mod.dl.str.rich_text(lay.ret_text, { color = CodeRichText.colors.COMMENT })
-			),
-			FONT_SIZE,
-			lay.x + NAME_PAD,
-			cursor_y,
-			z + 1,
-			lay.w,
-			LINE_H,
-			COLOR.RETURN,
-			"arial"
-		)
+	local ret = lay.ret
+	if lay.ret_line and ret.y >= window.y and ret.y + ret.h <= window_bottom then
+		d:text_left(lay.ret_line, size, ret.x, ret.y, z + 1, ret.w, LINE_H, RETURN_COLOR, font)
 	end
 end
 
-mod.ide_func_desc_component = FuncDesc
+mod.hud_studio_ide_func_desc_component = FuncDesc
 
 return FuncDesc

@@ -18,7 +18,6 @@ local Breeds = require("scripts/settings/breed/breeds")
 local Items = require("scripts/utilities/items")
 local ItemSlotSettings = require("scripts/settings/item/item_slot_settings")
 local MasterItems = require("scripts/backend/master_items")
-local Mastery = require("scripts/utilities/mastery")
 local PlayerProgressionUnlocks = require("scripts/settings/player/player_progression_unlocks")
 local ProfileUtils = require("scripts/utilities/profile_utils")
 local Promise = require("scripts/foundation/utilities/promise")
@@ -43,7 +42,8 @@ local RealmsInventoryBackgroundView = class("RealmsInventoryBackgroundView", "Ba
 
 local BACKGROUND_INVENTORY = "inventory"
 local BACKGROUND_BRUNT = "brunt"
-local WORKSPACE_PANEL_INDEX = { equipment = 1, cosmetics = 2, forge = 3 }
+local BACKGROUND_SHRINE = "shrine"
+local WORKSPACE_PANEL_INDEX = { equipment = 1, cosmetics = 2, forge = 3, shrine = 4 }
 
 local BRUNT_BACKGROUND_WORLD_PARAMS = {
 	level_name = "content/levels/ui/credits_vendor/credits_vendor",
@@ -55,6 +55,18 @@ local BRUNT_BACKGROUND_WORLD_PARAMS = {
 	viewport_type = "default",
 	world_layer = 1,
 	world_name = "ui_credits_vendor_world"
+}
+
+local SHRINE_BACKGROUND_WORLD_PARAMS = {
+	level_name = "content/levels/ui/crafting_view_itemization/crafting_view_itemization",
+	register_camera_event = "event_register_crafting_view_camera",
+	shading_environment = "content/shading_environments/ui/crafting_view",
+	timer_name = "ui",
+	viewport_layer = 1,
+	viewport_name = "ui_crafting_world_viewport",
+	viewport_type = "default",
+	world_layer = 1,
+	world_name = "ui_crafting_world",
 }
 
 local function _is_valid_item_change(new_item, previous_item)
@@ -155,7 +167,6 @@ function RealmsInventoryBackgroundView:on_enter()
 
 	self:_register_event("event_weapon_cosmetic_updated", "event_weapon_cosmetic_updated")
 	self:_register_event("event_switch_mark", "event_switch_mark")
-	self:_register_event("event_mastery_traits_update", "event_mastery_traits_update")
 	self:_setup_input_legend()
 	self:_switch_background_world(BACKGROUND_INVENTORY)
 
@@ -217,7 +228,7 @@ function RealmsInventoryBackgroundView:_setup_background_frames_by_archetype(pro
 
 	local widgets_by_name = self._widgets_by_name
 
-	widgets_by_name.corner_top_left.content.texture = frame_textures.left_upper
+	widgets_by_name.corner_top_left.content.texture = frame_textures.left_upper_inventory
 	widgets_by_name.corner_bottom_left.content.texture = frame_textures.left_lower
 	widgets_by_name.corner_top_right.content.texture = frame_textures.right_upper
 	widgets_by_name.corner_bottom_right.content.texture = frame_textures.right_lower
@@ -1433,6 +1444,20 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				}
 			}
 		}
+		self._views_settings[#self._views_settings + 1] = {
+			unlocalized_display_name = mod:localize("workspace_shrine"),
+			view_name = "realms_weapon_shrine_view",
+			update = function(content, style, dt)
+				content.hotspot.disabled = not self:is_inventory_synced()
+			end,
+			context = { can_exit = true, player_mode = true },
+			view_context = {
+				can_exit = true,
+				draw_wallet = false,
+				player_mode = true,
+				camera_settings = { { "event_inventory_set_camera_default_focus" } }
+			}
+		}
 	end
 
 	local views_settings = self._views_settings
@@ -1475,7 +1500,7 @@ end
 function RealmsInventoryBackgroundView:can_select_workspace_page(tab)
     local index = WORKSPACE_PANEL_INDEX[tab]
     return self._context.workspace and index and self._top_panel and self._views_settings[index]
-        and self:is_inventory_synced() and (tab ~= "forge" or self._is_own_player and not self._is_readonly)
+        and self:is_inventory_synced() and ((tab ~= "forge" and tab ~= "shrine") or self._is_own_player and not self._is_readonly)
         and self:can_exit() or false
 end
 
@@ -1531,7 +1556,7 @@ function RealmsInventoryBackgroundView:_on_panel_option_pressed(index)
 end
 
 function RealmsInventoryBackgroundView:_can_swap_weapon()
-	return self._active_view ~= "realms_masteries_overview_view"
+	return true
 end
 
 function RealmsInventoryBackgroundView:_force_select_panel_index(index)
@@ -1554,7 +1579,7 @@ function RealmsInventoryBackgroundView:_switch_active_view(view_name, additional
 
 	if active_view and Managers.ui:view_active(active_view) then
 
-		local force_close_active_view = active_view == "realms_weapon_forge_view"
+		local force_close_active_view = active_view == "realms_weapon_forge_view" or active_view == "realms_weapon_shrine_view"
 
 		Managers.ui:close_view(active_view, force_close_active_view)
 
@@ -1699,7 +1724,7 @@ function RealmsInventoryBackgroundView:event_on_profile_preset_changed(profile_p
 		Managers.event:trigger("event_inventory_set_cosmetics_target_camera_offset", false, 1.25, math.ease_out_back)
 	end
 
-	self:_auto_save_loadout()
+	Storage.apply_active_on_host({ source = "preset_select", select_workspace = "realms" })
 end
 
 function RealmsInventoryBackgroundView:_has_loadout_slot(slots)
@@ -1816,16 +1841,6 @@ function RealmsInventoryBackgroundView:_setup_inventory_background_world()
 
 	self:_register_background_event(default_camera_event_id)
 
-	local mastery_camera_event_id = "event_register_inventory_mastery_camera"
-
-	self[mastery_camera_event_id] = function(self, camera_unit)
-		self._mastery_camera = camera_unit
-
-		self:_unregister_event(mastery_camera_event_id)
-	end
-
-	self:_register_background_event(mastery_camera_event_id)
-
 	self._item_camera_by_slot_name = {}
 
 	for slot_name, slot in pairs(ItemSlotSettings) do
@@ -1864,7 +1879,6 @@ function RealmsInventoryBackgroundView:_setup_inventory_background_world()
 	self:_register_background_event("event_inventory_set_target_camera_rotation")
 	self:_register_background_event("event_inventory_set_camera_item_slot_focus")
 	self:_register_background_event("event_inventory_set_camera_default_focus")
-	self:_register_background_event("event_mastery_set_camera")
 	self:_update_viewport_resolution()
 end
 
@@ -1894,8 +1908,7 @@ function RealmsInventoryBackgroundView:_unregister_background_events()
 	self._background_event_names = {}
 end
 
-function RealmsInventoryBackgroundView:_setup_brunt_background_world()
-	local world_params = BRUNT_BACKGROUND_WORLD_PARAMS
+function RealmsInventoryBackgroundView:_setup_vendor_background_world(world_params, spawn_character)
 	local camera_event_id = world_params.register_camera_event
 
 	self[camera_event_id] = function(instance, camera_unit)
@@ -1912,12 +1925,18 @@ function RealmsInventoryBackgroundView:_setup_brunt_background_world()
 			world_params.viewport_layer,
 			world_params.shading_environment
 		)
+		if world_params == SHRINE_BACKGROUND_WORLD_PARAMS then
+			instance._world_spawner:set_listener(world_params.viewport_name)
+			instance._world_spawner:play_story("camera_recipe_enter_anim")
+		end
 
 		instance:_unregister_event(camera_event_id)
 	end
 
 	self:_register_background_event(camera_event_id)
-	self:_register_background_event("event_register_character_spawn_point")
+	if spawn_character then
+		self:_register_background_event("event_register_character_spawn_point")
+	end
 
 	local world_name = world_params.world_name
 	local world_layer = world_params.world_layer
@@ -1957,7 +1976,6 @@ function RealmsInventoryBackgroundView:_teardown_background_world()
 
 	self._player_spawned = false
 	self._default_camera_unit = nil
-	self._mastery_camera = nil
 	self._item_camera_by_slot_name = nil
 	self._spawn_point_unit = nil
 	self._companion_spawn_point_unit = nil
@@ -1977,7 +1995,9 @@ function RealmsInventoryBackgroundView:_switch_background_world(background_name)
 	self:_teardown_background_world()
 
 	if background_name == BACKGROUND_BRUNT then
-		self:_setup_brunt_background_world()
+		self:_setup_vendor_background_world(BRUNT_BACKGROUND_WORLD_PARAMS, true)
+	elseif background_name == BACKGROUND_SHRINE then
+		self:_setup_vendor_background_world(SHRINE_BACKGROUND_WORLD_PARAMS, false)
 	else
 		self:_setup_inventory_background_world()
 	end
@@ -1986,7 +2006,8 @@ function RealmsInventoryBackgroundView:_switch_background_world(background_name)
 end
 
 function RealmsInventoryBackgroundView:_ensure_background_for_active_view(view_name)
-	local background_name = view_name == "realms_weapon_forge_view" and BACKGROUND_BRUNT or BACKGROUND_INVENTORY
+	local background_name = view_name == "realms_weapon_forge_view" and BACKGROUND_BRUNT
+		or view_name == "realms_weapon_shrine_view" and BACKGROUND_SHRINE or BACKGROUND_INVENTORY
 
 	self:_switch_background_world(background_name)
 end
@@ -2048,10 +2069,6 @@ function RealmsInventoryBackgroundView:event_inventory_set_camera_item_slot_focu
 	local slot_camera = self._item_camera_by_slot_name[slot_name] or self._default_camera_unit
 
 	world_spawner:interpolate_to_camera(slot_camera, 1, instant_change and 0 or InventoryBackgroundViewSettings.camera_time, math.easeCubic)
-end
-
-function RealmsInventoryBackgroundView:event_mastery_set_camera(instant_change)
-	self._world_spawner:interpolate_to_camera(self._mastery_camera, 1, instant_change and 0 or InventoryBackgroundViewSettings.camera_time, math.easeCubic)
 end
 
 function RealmsInventoryBackgroundView:event_inventory_set_camera_default_focus(instant_change)
@@ -2354,10 +2371,6 @@ function RealmsInventoryBackgroundView:update(dt, t, input_service)
 		end
 	end
 
-	if self._mastery_previous_state then
-		self:_check_mastery_sync_status()
-	end
-
 	if self._talent_icons_loading and self._inventory_items and self:is_inventory_synced() then
 		if load_talent_icons_for_view(self) then
 			self._talent_icons_loading = false
@@ -2608,96 +2621,18 @@ function RealmsInventoryBackgroundView:_fetch_inventory_items()
 		Storage.cache_inventory_items(player:profile(), items)
 		Storage.seed_profile_presets(player:profile(), items)
 
-		return Managers.data_service.mastery:get_all_masteries()
-	end):next(function(masteries_data)
-		if self._destroyed then
-			return
-		end
-
-		self._syncing_mastery = {}
-		self.masteries_data = masteries_data or {}
-		self._mastery_traits = Managers.data_service.mastery:get_all_traits_data(masteries_data)
-
-		Managers.data_service.mastery:check_and_claim_all_masteries_levels(masteries_data):next(function(data)
-			if self._destroyed then
-				return
-			end
-
-			if data then
-				for id, mastery_data in pairs(data) do
-					self.masteries_data[id] = mastery_data
-				end
-			end
-
-			for id, mastery_data in pairs(self.masteries_data) do
-				self._syncing_mastery[id] = nil
-			end
-
-			self._has_mastery_points_available = Mastery.has_available_points(self.masteries_data, self._mastery_traits)
-		end)
-
-		self._has_mastery_points_available = Mastery.has_available_points(self.masteries_data, self._mastery_traits)
 		self._inventory_synced = true
-
-		for id, mastery_data in pairs(self.masteries_data) do
-			local claiming = Managers.data_service.mastery:is_mastery_claim_in_progress(id)
-
-			self._syncing_mastery[id] = claiming or nil
-		end
-
-		self:_check_mastery_sync_status()
-	end):catch(function()
+	end):catch(function(error)
 		if self._destroyed then
 			return
 		end
 
+		mod:error("RL inventory initialization failed: %s", tostring(error))
 		Managers.event:trigger("event_add_notification_message", "alert", {
 			text = Localize("loc_popup_description_backend_error")
 		})
 		self:cb_on_close_pressed()
 	end)
-end
-
-function RealmsInventoryBackgroundView:event_mastery_traits_update(mastery_id, traits_data)
-	local mastery_data = self.masteries_data[mastery_id]
-
-	if mastery_data then
-		for i = 1, #self._mastery_traits[mastery_id] do
-			local traits = self._mastery_traits[mastery_id][i]
-
-			if traits.trait_name == traits_data.trait_name then
-				if traits.trait_status[traits_data.rarity] then
-					traits.trait_status[traits_data.rarity] = "seen"
-				end
-
-				break
-			end
-		end
-
-		self._has_mastery_points_available = Mastery.has_available_points(self.masteries_data, self._mastery_traits)
-	end
-end
-
-function RealmsInventoryBackgroundView:_check_mastery_sync_status()
-	self._mastery_previous_state = self._mastery_previous_state or {}
-
-	for id, mastery_data in pairs(self.masteries_data) do
-		mastery_data.syncing = self._syncing_mastery[id]
-
-		if self._mastery_previous_state[id] ~= mastery_data.syncing then
-			if not mastery_data.syncing then
-				Managers.event:trigger("event_mastery_updated", id)
-			end
-
-			self._mastery_previous_state[id] = mastery_data.syncing
-		end
-	end
-
-	local all_claimed = self._syncing_mastery and table.is_empty(self._syncing_mastery)
-
-	if all_claimed then
-		self._mastery_previous_state = nil
-	end
 end
 
 function RealmsInventoryBackgroundView:_inventory_item_from_fallback_item(fallback_item)

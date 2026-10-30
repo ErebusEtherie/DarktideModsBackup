@@ -65,6 +65,9 @@ local function write_json(file_path, data)
 
   mod._persisted_json = mod._persisted_json or {}
   if mod._persisted_json[file_path] == encoded then return true end
+  if mod._loadouts_cache and mod._loadouts_cache[file_path] == data then
+    if mod.invalidate_custom_talent_build then mod.invalidate_custom_talent_build() end
+  end
   local file = _io.open(file_path, "wb")
   if not file then
     -- Existing installations need no blocking directory subprocess at all.
@@ -188,6 +191,7 @@ local function rebuild_local_item_instances(source, target)
         if local_item then
           target.loadout[slot_name] = local_item
           target.visual_loadout[slot_name] = local_item
+          item_data.overrides = clone_table(local_item.overrides)
         end
       end
     end
@@ -320,6 +324,7 @@ function Storage.profile_from_loadout(base_profile, saved)
         if local_item then
           profile.loadout[slot_name] = local_item
           profile.visual_loadout[slot_name] = local_item
+          item_data.overrides = clone_table(local_item.overrides)
         end
       end
     end
@@ -492,6 +497,7 @@ end
 function Storage.refresh_loadouts_cache()
   mod._loadouts_cache = nil
   mod._persisted_json = nil
+  if mod.invalidate_custom_talent_build then mod.invalidate_custom_talent_build() end
 end
 
 function Storage.loadouts_data(profile)
@@ -879,7 +885,7 @@ end
 
 function Storage.save_active_loadout(profile, context)
   local data, path = Storage.loadouts_data(profile)
-  local active_id = data.active_id or data.loadouts[1] and data.loadouts[1].id or nil
+  local active_id = context and context.preset_id or data.active_id or data.loadouts[1] and data.loadouts[1].id or nil
 
   if not active_id then
     return false, "no active loadout"
@@ -901,11 +907,13 @@ function Storage.save_active_loadout(profile, context)
     return false, "active loadout not found"
   end
 
-  data.active_id = active_id
+  if not (context and context.preset_id) then data.active_id = active_id end
   data.applied = true
 
   local saved, save_error = write_json(path, data)
-  if saved and context and type(mod.realms_loadout_submit_active) == "function"
+  if saved and context and context.select_workspace == "realms"
+    and (not context.preset_id or context.preset_id == data.active_id)
+    and type(mod.realms_loadout_submit_active) == "function"
     and Storage.realms_profile_changes_allowed()
   then
     mod.realms_loadout_submit_active(context)
@@ -934,10 +942,15 @@ function Storage.save_inventory_view(view)
     return false, prepare_error or "inventory profile is unavailable"
   end
 
+  local preset_id = Storage.get_active_profile_preset_id()
+  view._rl_pending_inventory_save = { profile = snapshot, preset_id = preset_id }
   local saved, save_error = Storage.save_active_loadout(snapshot, {
     source = "inventory_edit",
     select_workspace = "realms",
+    preset_id = preset_id,
   })
+
+  if saved then view._rl_pending_inventory_save = nil end
 
   if not saved then
     mod:warning("realms_loadout auto-save failed: %s", tostring(save_error or "unknown save error"))
@@ -1109,20 +1122,16 @@ local function call_override_singleplay_profile(synchronizer_host, peer_id, loca
 end
 
 function Storage.exit_and_apply_inventory_view(view)
-  local profile = Storage.prepare_inventory_view_profile(view)
-
-  if not profile then
-    return false, "inventory profile is unavailable"
-  end
-
-  -- Closing an editor only persists its draft. User edits submit separately
-  -- while permitted; closing after permission changes must not replay a draft.
-  local saved, save_error = Storage.save_active_loadout(profile)
+  local pending = view and view._rl_pending_inventory_save
+  if not pending then return true end
+  -- Edits save at their action. Closing may retry that frozen failed write,
+  -- never write a display/official profile into whichever slot is active now.
+  local saved, save_error = Storage.save_active_loadout(pending.profile, { preset_id = pending.preset_id })
 
   if not saved then
     return false, save_error or "failed to save local loadout"
   end
-
+  view._rl_pending_inventory_save = nil
   return true
 end
 
@@ -2494,13 +2503,12 @@ function Storage.active_realms_profile()
 	local profile = mod._realms_official_profile_snapshot or player:profile()
 	local loadouts_data = Storage.loadouts_data(profile)
 
-	if not loadouts_data.applied then
+	local saved = Storage.get_active_loadout(profile)
+	if not saved and not loadouts_data.applied then
 		-- An explicit first talent/stimm edit may select RL while the live owner
 		-- is still official. Until equipment is saved, use the official base.
 		return Storage.rebuild_profile(table.clone_instance(profile))
 	end
-
-  local saved = Storage.get_active_loadout(profile)
 
 	if not saved then
 		return nil, "no saved Realms loadout"
@@ -2605,8 +2613,22 @@ function Storage.mark_realms_workspace_entered(view)
     return false, "Realms workspace belongs to a different player"
   end
 
+  local connection = Managers.connection and (Managers.connection._connection_host or Managers.connection._connection_client)
+  if view._connection and view._connection ~= connection then
+    return false, "Realms workspace belongs to a different connection"
+  end
+  if view._realms_entry_submitted then return true end
+  view._realms_entry_submitted = true
+
   -- UI ownership is not live-profile ownership. Only a confirmed loadout
   -- transaction may change _realms_active_workspace or the applied snapshot.
+  -- Entry is an explicit selection of RL: capture its active saved loadout
+  -- once, while forbidden entries remain draft-only for their whole lifetime.
+  if (is_realms_host() or is_realms_client()) and Storage.realms_profile_changes_allowed()
+    and Storage.get_active_loadout(player:profile()) then
+    local accepted, reason = Storage.apply_active_on_host({ source = "workspace_open", select_workspace = "realms" })
+    if not accepted then mod:warning("Could not submit the active RL loadout on workspace entry: %s", tostring(reason)) end
+  end
   return true
 end
 

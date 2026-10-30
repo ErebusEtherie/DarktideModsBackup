@@ -44,4 +44,10 @@ CHANGELOG:
 	‣Version 1.7.2
 		fix for Beyond the Hive update
 	‣Version 1.7.3
-		fix for crash caused by ' Void-Touched Grenades' in mortis trials
+		fix for crash caused by 'Void-Touched Grenades' in mortis trials
+	‣Version 1.7.4
+		fix for missing icon in indicator (showing a question mark)
+			-changed indicator icon as original is missing
+	‣Version 1.8.0
+		added ability for the shield failing voiceline to be heard by teammates
+		updated color pickers in the mod menu

@@ -111,7 +111,7 @@ add("damage_dealt", "row_damage_dealt", {
 	summary = {"actual_damage_dealt"},
 })
 add("actual_damage_dealt", "row_actual_damage_dealt", {visible = false})
-hidden("overkill_damage_dealt", "row_overkill_damage_dealt")
+add("overkill_damage_dealt", "row_overkill_damage_dealt", {setting = "overkill_damage_mode = 3"})
 add("boss_damage_dealt", "row_boss_damage_dealt", {setting = "show_boss_damage_dealt"})
 add("weakspot_hits", "row_weakspot_hits", {setting = "show_weakspot_hits"})
 add("weakspot_hit_percent", "row_weakspot_hit_percent", {
@@ -172,18 +172,18 @@ local ranged_threats = {
 	"renegade_plasma_gunner",
 }
 local elite_labels = {
-	cultist_berzerker = "Dreg Rager",
-	renegade_berzerker = "Scab Rager",
-	renegade_executor = "Scab Mauler",
-	chaos_ogryn_bulwark = "Bulwark",
-	chaos_ogryn_executor = "Crusher",
-	cultist_gunner = "Dreg Gunner",
-	renegade_gunner = "Scab Gunner",
-	cultist_shocktrooper = "Dreg Shotgunner",
-	renegade_shocktrooper = "Scab Shotgunner",
-	chaos_ogryn_gunner = "Reaper",
-	renegade_radio_operator = "Scab Radio Operator",
-	renegade_plasma_gunner = "Scab Plasma Gunner",
+	cultist_berzerker = "row_enemy_dreg_rager",
+	renegade_berzerker = "row_enemy_scab_rager",
+	renegade_executor = "row_enemy_scab_mauler",
+	chaos_ogryn_bulwark = "row_enemy_bulwark",
+	chaos_ogryn_executor = "row_enemy_crusher",
+	cultist_gunner = "row_enemy_dreg_gunner",
+	renegade_gunner = "row_enemy_scab_gunner",
+	cultist_shocktrooper = "row_enemy_dreg_shotgunner",
+	renegade_shocktrooper = "row_enemy_scab_shotgunner",
+	chaos_ogryn_gunner = "row_enemy_reaper",
+	renegade_radio_operator = "row_enemy_scab_radio_operator",
+	renegade_plasma_gunner = "row_enemy_scab_plasma_gunner",
 }
 local melee_ranged_threats = {}
 for i = 1, #melee_threats do melee_ranged_threats[#melee_ranged_threats + 1] = melee_threats[i] end
@@ -215,12 +215,12 @@ local disablers = {
 	"chaos_armored_hound",
 }
 local disabler_labels = {
-	chaos_hound = "Pox Hound",
-	chaos_hound_mutator = "Pox Hound",
-	cultist_mutant = "Mutant",
-	cultist_mutant_mutator = "Mutant",
-	renegade_netgunner = "Scab Trapper",
-	chaos_armored_hound = "Armoured Pox Hound",
+	chaos_hound = "row_enemy_pox_hound",
+	chaos_hound_mutator = "row_enemy_pox_hound",
+	cultist_mutant = "row_enemy_mutant",
+	cultist_mutant_mutator = "row_enemy_mutant",
+	renegade_netgunner = "row_enemy_scab_trapper",
+	chaos_armored_hound = "row_enemy_armoured_pox_hound",
 }
 
 -- Specials list; include explicit special types plus disablers so they
@@ -234,12 +234,12 @@ local specials = {
 	"cultist_flamer",
 }
 local special_labels = {
-	chaos_poxwalker_bomber = "Pox Burster",
-	renegade_grenadier = "Scab Bomber",
-	cultist_grenadier = "Dreg Bomber",
-	renegade_sniper = "Scab Sniper",
-	renegade_flamer = "Scab Flamer",
-	cultist_flamer = "Dreg Tox Flamer",
+	chaos_poxwalker_bomber = "row_enemy_pox_burster",
+	renegade_grenadier = "row_enemy_scab_bomber",
+	cultist_grenadier = "row_enemy_dreg_bomber",
+	renegade_sniper = "row_enemy_scab_sniper",
+	renegade_flamer = "row_enemy_scab_flamer",
+	cultist_flamer = "row_enemy_dreg_tox_flamer",
 }
 -- Combine specials and disablers for the special summary and labels
 local combined_specials = {}

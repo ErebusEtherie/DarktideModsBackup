@@ -1,0 +1,1080 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough",
+    "material:3:specular_to_metalrough",
+    "material:4:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_bc"
+      },
+      "profile": "substance_basic_bc_static_control_bc1_srgb",
+      "source_width": 256,
+      "source_height": 256,
+      "stored_width": 512,
+      "stored_height": 512
+    }
+  ],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 61,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies/dipsy_guard"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies/dipsy_guard_bones"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_bones.bones",
+      "size": 1219
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_bc"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_0_bc.texture",
+      "size": 30694
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/6ad20dcd3e88aa08.stream",
+      "size": 333920
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_nm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/465181464c69119b.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_orm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/fe17eae3c667538a.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/725ab129828bee9a",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_bc"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_1_bc.texture",
+      "size": 26642
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/7ddc4ef8b4383ea9.stream",
+      "size": 57893
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_nm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/a2b619fbb2d5f946.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_orm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/fc7e57cdb18c01ac.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/1c20340d3d76147e",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_bc"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_2_bc.texture",
+      "size": 27234
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/897d9bb154b7ea53.stream",
+      "size": 296869
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_nm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/8dbccc28def86e8c.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_orm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/bc51e3e9096e936b.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/e620d4aebbe11ccd",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_bc"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_3_bc.texture",
+      "size": 308
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_bc"
+      },
+      "role": "stream",
+      "path": "data/am/4fe812b9cf9c4adf.stream",
+      "size": 12
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_nm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_3_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_nm"
+      },
+      "role": "stream",
+      "path": "data/am/ee2d86a571442163.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_orm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_3_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_orm"
+      },
+      "role": "stream",
+      "path": "data/am/3643f8021e0f98a3.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_3.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3"
+      },
+      "role": "stream",
+      "path": "data/am/6aa476e31e07e7d3",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_bc"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_4_bc.texture",
+      "size": 41525
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_bc"
+      },
+      "role": "stream",
+      "path": "data/am/3afa32c20de677e1.stream",
+      "size": 126158
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_nm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_4_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_nm"
+      },
+      "role": "stream",
+      "path": "data/am/91794cc9cc2c4fbf.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_orm"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_4_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_orm"
+      },
+      "role": "stream",
+      "path": "data/am/0ceae6aa63d14a3a.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4"
+      },
+      "role": "primary",
+      "path": "dipsy_guard_material_4.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4"
+      },
+      "role": "stream",
+      "path": "data/am/f2b37183ee94d99d",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies/dipsy_guard"
+      },
+      "role": "primary",
+      "path": "dipsy_guard.unit",
+      "size": 67941
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies/dipsy_guard_bones"
+      },
+      "name_hash": "7015a105c0add330",
+      "file": {
+        "path": "dipsy_guard_bones.bones",
+        "size": 1219,
+        "crc32": "f0956c4e"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_bc"
+      },
+      "name_hash": "e7aeadd48fde593f",
+      "file": {
+        "path": "dipsy_guard_material_0_bc.texture",
+        "size": 30694,
+        "crc32": "b9c37793"
+      },
+      "stream": {
+        "name": "data/am/6ad20dcd3e88aa08.stream",
+        "file": {
+          "path": "data/am/6ad20dcd3e88aa08.stream",
+          "size": 333920,
+          "crc32": "fcf3318d"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_nm"
+      },
+      "name_hash": "db531815393c16c6",
+      "file": {
+        "path": "dipsy_guard_material_0_nm.texture",
+        "size": 357,
+        "crc32": "43ec6373"
+      },
+      "stream": {
+        "name": "data/am/465181464c69119b.stream",
+        "file": {
+          "path": "data/am/465181464c69119b.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0_orm"
+      },
+      "name_hash": "1f3b55cc813be9ff",
+      "file": {
+        "path": "dipsy_guard_material_0_orm.texture",
+        "size": 349,
+        "crc32": "2f0b5faa"
+      },
+      "stream": {
+        "name": "data/am/fe17eae3c667538a.stream",
+        "file": {
+          "path": "data/am/fe17eae3c667538a.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_0"
+      },
+      "name_hash": "34416da9a17a381a",
+      "file": {
+        "path": "dipsy_guard_material_0.material",
+        "size": 68,
+        "crc32": "850f269d"
+      },
+      "stream": {
+        "name": "data/am/725ab129828bee9a",
+        "file": {
+          "path": "data/am/725ab129828bee9a",
+          "size": 120,
+          "crc32": "ab41ed09"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_0_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_bc"
+      },
+      "name_hash": "119da11b0f455d4c",
+      "file": {
+        "path": "dipsy_guard_material_1_bc.texture",
+        "size": 26642,
+        "crc32": "035a53bd"
+      },
+      "stream": {
+        "name": "data/am/7ddc4ef8b4383ea9.stream",
+        "file": {
+          "path": "data/am/7ddc4ef8b4383ea9.stream",
+          "size": 57893,
+          "crc32": "f12a7fee"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_nm"
+      },
+      "name_hash": "3700326826ec1ce6",
+      "file": {
+        "path": "dipsy_guard_material_1_nm.texture",
+        "size": 357,
+        "crc32": "b42a9119"
+      },
+      "stream": {
+        "name": "data/am/a2b619fbb2d5f946.stream",
+        "file": {
+          "path": "data/am/a2b619fbb2d5f946.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1_orm"
+      },
+      "name_hash": "e0f225ec1fb1e4ad",
+      "file": {
+        "path": "dipsy_guard_material_1_orm.texture",
+        "size": 349,
+        "crc32": "f06fc079"
+      },
+      "stream": {
+        "name": "data/am/fc7e57cdb18c01ac.stream",
+        "file": {
+          "path": "data/am/fc7e57cdb18c01ac.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_1"
+      },
+      "name_hash": "143bc35f1276d229",
+      "file": {
+        "path": "dipsy_guard_material_1.material",
+        "size": 68,
+        "crc32": "805b4c5b"
+      },
+      "stream": {
+        "name": "data/am/1c20340d3d76147e",
+        "file": {
+          "path": "data/am/1c20340d3d76147e",
+          "size": 120,
+          "crc32": "3c4a45de"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_1_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_bc"
+      },
+      "name_hash": "958f299efbc25ba8",
+      "file": {
+        "path": "dipsy_guard_material_2_bc.texture",
+        "size": 27234,
+        "crc32": "d6ced0f5"
+      },
+      "stream": {
+        "name": "data/am/897d9bb154b7ea53.stream",
+        "file": {
+          "path": "data/am/897d9bb154b7ea53.stream",
+          "size": 296869,
+          "crc32": "e8cc3229"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_nm"
+      },
+      "name_hash": "70894b920354a10a",
+      "file": {
+        "path": "dipsy_guard_material_2_nm.texture",
+        "size": 357,
+        "crc32": "3f30966f"
+      },
+      "stream": {
+        "name": "data/am/8dbccc28def86e8c.stream",
+        "file": {
+          "path": "data/am/8dbccc28def86e8c.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2_orm"
+      },
+      "name_hash": "84ac1c475703fed3",
+      "file": {
+        "path": "dipsy_guard_material_2_orm.texture",
+        "size": 349,
+        "crc32": "041524da"
+      },
+      "stream": {
+        "name": "data/am/bc51e3e9096e936b.stream",
+        "file": {
+          "path": "data/am/bc51e3e9096e936b.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_2"
+      },
+      "name_hash": "fc4ef2faecdb3ea1",
+      "file": {
+        "path": "dipsy_guard_material_2.material",
+        "size": 68,
+        "crc32": "87bff8ca"
+      },
+      "stream": {
+        "name": "data/am/e620d4aebbe11ccd",
+        "file": {
+          "path": "data/am/e620d4aebbe11ccd",
+          "size": 120,
+          "crc32": "a95c1c3d"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_2_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_bc"
+      },
+      "name_hash": "11ea22dc576449c7",
+      "file": {
+        "path": "dipsy_guard_material_3_bc.texture",
+        "size": 308,
+        "crc32": "ce8cd0d0"
+      },
+      "stream": {
+        "name": "data/am/4fe812b9cf9c4adf.stream",
+        "file": {
+          "path": "data/am/4fe812b9cf9c4adf.stream",
+          "size": 12,
+          "crc32": "2d2cefbc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_nm"
+      },
+      "name_hash": "2f5acf1a7388db37",
+      "file": {
+        "path": "dipsy_guard_material_3_nm.texture",
+        "size": 357,
+        "crc32": "5b9f13a1"
+      },
+      "stream": {
+        "name": "data/am/ee2d86a571442163.stream",
+        "file": {
+          "path": "data/am/ee2d86a571442163.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3_orm"
+      },
+      "name_hash": "86142d31adec5c13",
+      "file": {
+        "path": "dipsy_guard_material_3_orm.texture",
+        "size": 349,
+        "crc32": "2a576310"
+      },
+      "stream": {
+        "name": "data/am/3643f8021e0f98a3.stream",
+        "file": {
+          "path": "data/am/3643f8021e0f98a3.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_3"
+      },
+      "name_hash": "885ef5fd69fc50ff",
+      "file": {
+        "path": "dipsy_guard_material_3.material",
+        "size": 68,
+        "crc32": "61e13b0c"
+      },
+      "stream": {
+        "name": "data/am/6aa476e31e07e7d3",
+        "file": {
+          "path": "data/am/6aa476e31e07e7d3",
+          "size": 120,
+          "crc32": "1fa76ef7"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_3_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_3_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_3_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_bc"
+      },
+      "name_hash": "6a7ec5f9a329b833",
+      "file": {
+        "path": "dipsy_guard_material_4_bc.texture",
+        "size": 41525,
+        "crc32": "2dfd4617"
+      },
+      "stream": {
+        "name": "data/am/3afa32c20de677e1.stream",
+        "file": {
+          "path": "data/am/3afa32c20de677e1.stream",
+          "size": 126158,
+          "crc32": "65b94bdc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_nm"
+      },
+      "name_hash": "820ed66c0e4aca81",
+      "file": {
+        "path": "dipsy_guard_material_4_nm.texture",
+        "size": 357,
+        "crc32": "70d6cc01"
+      },
+      "stream": {
+        "name": "data/am/91794cc9cc2c4fbf.stream",
+        "file": {
+          "path": "data/am/91794cc9cc2c4fbf.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4_orm"
+      },
+      "name_hash": "0a7b5e918fe89414",
+      "file": {
+        "path": "dipsy_guard_material_4_orm.texture",
+        "size": 349,
+        "crc32": "fc433938"
+      },
+      "stream": {
+        "name": "data/am/0ceae6aa63d14a3a.stream",
+        "file": {
+          "path": "data/am/0ceae6aa63d14a3a.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/dipsy_guard_material_4"
+      },
+      "name_hash": "6afe24015534526c",
+      "file": {
+        "path": "dipsy_guard_material_4.material",
+        "size": 68,
+        "crc32": "757ed6a5"
+      },
+      "stream": {
+        "name": "data/am/f2b37183ee94d99d",
+        "file": {
+          "path": "data/am/f2b37183ee94d99d",
+          "size": 120,
+          "crc32": "b00b58ee"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "content/parent_materials/substance_basic"
+        },
+        {
+          "type": "material",
+          "name": "#ID[cfe7f61e8e475a1a]"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_4_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_4_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies/dipsy_guard_material_4_orm"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies/dipsy_guard"
+      },
+      "name_hash": "7f4b84aab8ee7a92",
+      "file": {
+        "path": "dipsy_guard.unit",
+        "size": 67941,
+        "crc32": "1d1693fe"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies/dipsy_guard_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/dipsy_guard_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/dipsy_guard_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/dipsy_guard_material_2"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/dipsy_guard_material_3"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies/dipsy_guard_material_4"
+        },
+        {
+          "type": "material",
+          "name": "#ID[365ea051cdf53ac8]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[e6481945702287a1]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[4ddb0491c07af985]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[213bf6c76d71db74]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[25d04d84ed77da44]"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[cfe7f61e8e475a1a]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/parent_materials/substance_basic"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[213bf6c76d71db74]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[25d04d84ed77da44]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[365ea051cdf53ac8]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[4ddb0491c07af985]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[e6481945702287a1]"
+      },
+      "package_member": true
+    }
+  ],
+  "outline_unit_profile": "Five native layers; only binding table changed, source geometry and renderer flags untouched",
+  "source_shape_profile": "source-preserved-0.2.8"
+}

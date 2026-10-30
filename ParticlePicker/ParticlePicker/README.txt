@@ -1,10 +1,10 @@
 Particle Picker / 粒子选择器
 ============================
 
-A Darktide (DMF) mod that breaks the game's visual effects into 90
+A Darktide (DMF) mod that breaks the game's visual effects into 92
 independent toggles across 20 groups. Turn a toggle off to hide that kind
 of effect; everything else stays vanilla.
-把游戏里的视觉特效拆成 90 个独立开关、分成 20 个分组。想隐藏哪一类就
+把游戏里的视觉特效拆成 92 个独立开关、分成 20 个分组。想隐藏哪一类就
 关掉对应开关，其余一切保持原版。
 
 作者 Author: josef0464（B站 / Bilibili @josef0464）
@@ -24,7 +24,8 @@ means the vanilla picture. Turn one off to hide that kind of effect.
   flamer, force staff flames, burning damage glow.
 - Foundry and carried flames - the flame VFX on the foundry-line maps, plus
   the servo-skull flamer and holy-light glow that follow units around.
-- Toxic - gas grenade clouds, poison, tox, venom.
+- Toxic - gas grenade clouds, the Hive Scum chem grenade cloud, poison,
+  tox, venom.
 - Nurgle - nurgle effects, rotten armour.
 - Sniper and lasers - sniper aim lines, laser sights.
 - Psyker - staff charge, smite lightning, venting, souls, block aura,
@@ -44,7 +45,9 @@ means the vanilla picture. Turn one off to hide that kind of effect.
 - Range circles and colours - liquid area circles (fire / gas / rotten /
   tox / corruption), daemonhost wake and aura circles, poxburster blast
   radius, explosive and fire barrels, flamer ground fire, psyker bubble
-  shield. Every circle has its own R/G/B sliders.
+  shield, and a white circle showing where your charged Trauma staff shot
+  will land and how big the blast is. Every colored circle has its own
+  R/G/B sliders.
 - Effect replacements - swap how an effect is DRAWN instead of hiding it.
   Enemy toxic gas can be drawn as a low ground-hugging cloud; ground fire
   can use a different flame material; the smoke grenade can get a low fog
@@ -112,6 +115,55 @@ mod_load_order.txt. Requires DML + DMF.
 
 Changelog / 更新记录
 --------------------
+
+1.0.35
+- New: "Hive Scum chem grenade cloud" in Toxic & Poison. Turn it off to hide
+  the poison cloud a chem grenade leaves on the ground. The grenade in hand,
+  its trail and the burst when it lands stay. On by default.
+- Changed: "Carried flames" now also hides the burst on an Arbitrator at the
+  end of their charge ability.
+- Fixed: a fire that did not belong to a teammate could still get stuck on
+  them. The mod already stopped this on your own character and now does the
+  same for teammates.
+- 新增：「毒气与毒素」里的「巢都渣滓化学手雷毒云」。关掉就隐藏化学手雷落地后
+  留下的那摊毒云；手里的雷、飞行拖尾和落地爆开那一下照旧。默认开。
+- 改动：「随身火焰」现在也会隐藏法务官冲锋技能撞到底时，身上炸开的那一下。
+- 修复：队友身上偶尔还会粘上一团不属于他们的火。这种情况本 mod 之前只在你
+  自己身上拦，现在队友身上也拦。
+
+1.0.34
+- Fixed: after an Ogryn, Veteran or Arbites used their combat ability, an
+  unrelated effect, often a big fire, could get stuck on them. This came from
+  the game's own shout effect; the mod now cleans up after it.
+- Changed: "Daemonhost effects" now also hides the summoners' chant: the
+  green lightning in their hands, the beam to the daemonhost and the
+  distortion at its end.
+- Changed: "Carried flames" now also hides the Zealot's relic prayer (the
+  glow on the raised relic and the pulses rolling out of it) and the Ogryn's
+  taunt shout shockwave.
+- 修复：欧格林、老兵或法务官放完战斗技能后，身上偶尔会粘上一团不相干的特效，
+  多半是一团大火。这是游戏自带的吼叫特效留下的问题，现在由本 mod 替它收拾干净。
+- 改动：「恶魔宿主特效」现在也会隐藏召唤师念咒：手里的绿色闪电、
+  连到恶魔宿主的那道光和那头的扭曲。
+- 改动：「随身火焰」现在也会隐藏狂信徒举起圣物祈祷时，圣物上的光焰和一圈圈
+  往外扩的脉冲，以及欧格林嘲讽吼的冲击波。
+
+1.0.33
+- New: "Trauma staff blast circle" in Range Circles & Colors. While you
+  charge the Trauma force staff, a white circle shows where the blast will
+  land and how far it reaches. It grows as the charge builds and goes away
+  when you release, fire or switch weapons. Only your own staff gets one.
+  On by default.
+- Fixed: turning off "Force staff explosions" also hid the small marker
+  that shows where a charged Trauma staff shot will land. The marker now
+  always stays; only the blast itself is hidden.
+- Works with the September 29 game update.
+- 新增：「范围圈与圈颜色」里的「地板杖打击范围圈」。创伤力场法杖右键蓄力时，
+  在落点画一个白圈，就是这一下能打到的范围，蓄得越久圈越大；松手、放出或
+  切武器时圈就撤掉。只画你自己的杖，默认开。
+- 修复：关掉「力杖爆炸」时，蓄力落点那个小标记也跟着没了。现在标记一直保留，
+  只隐藏爆炸本身。
+- 适配 9 月 29 日的游戏更新。
 
 1.0.32
 - Fixed: a huge fire you had hidden could come back and stick to you, mostly
@@ -527,5 +579,5 @@ Changelog / 更新记录
 Feedback / 反馈
 ---------------
 
-Discord: https://discord.gg/KM4gsVbns
+Discord: https://discord.gg/XQHduCapd
 QQ 群 / QQ group: 611624374

@@ -2,6 +2,7 @@ local mod = get_mod("SoloPlay")
 local Promise = require("scripts/foundation/utilities/promise")
 local MissionTemplates = require("scripts/settings/mission/mission_templates")
 local DangerSettings = require("scripts/settings/difficulty/danger_settings")
+local DANGER_LEVELS = DangerSettings.danger_levels
 local MatchmakingConstants = require("scripts/settings/network/matchmaking_constants")
 local DifficultyManager = require("scripts/managers/difficulty/difficulty_manager")
 local GameModeSurvival = require("scripts/managers/game_mode/game_modes/game_mode_survival")
@@ -14,10 +15,6 @@ local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 local WwiseGameSyncSettings = require("scripts/settings/wwise_game_sync/wwise_game_sync_settings")
 local ExpeditionLevelsLoader = require("scripts/loading/loaders/expedition_levels_loader")
 local SoloPlaySettings = mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/SoloPlaySettings")
-mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/havoc")
-mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/mission_brief")
-mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/system_menu")
-mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/workarounds/workarounds")
 
 local HOST_TYPES = MatchmakingConstants.HOST_TYPES
 local DISTRIBUTION_TYPES = PickupSettings.distribution_types
@@ -72,6 +69,11 @@ mod.load_package = function (package_name)
 	end
 end
 
+mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/havoc")
+mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/mission_brief")
+mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/system_menu")
+mod:io_dofile("SoloPlay/scripts/mods/SoloPlay/workarounds/workarounds")
+
 mod.parse_mission_params = function (mission_name_value)
 	local parts = string.split(mission_name_value, "|")
 	if #parts < 2 then
@@ -94,7 +96,7 @@ end
 
 mod.gen_normal_mission_context = function ()
 	local mission_name, params = mod.parse_mission_params(mod:get("choose_mission"))
-	local difficulty = DangerSettings[mod:get("choose_difficulty")]
+	local difficulty = DANGER_LEVELS[mod:get("choose_difficulty")]
 	local mission_context = {
 		mission_name = mission_name,
 		challenge = difficulty.challenge,

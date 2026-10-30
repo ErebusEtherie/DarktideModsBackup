@@ -90,6 +90,21 @@ shrines.status = function ()
 	return { enabled = state.enabled == true, limit = state.limit, pending = pending, alive = alive, completed = completed }
 end
 
+-- 1.13.3 moved activate_on_load activation out of _load_mutators into the
+-- later GameplayInitStepMutator, and MutatorGameplay.activate now calls
+-- Managers.state.mutator, which is still nil while MutatorManager.init runs.
+-- load_mutator_from_name activates immediately (it is meant for mid-mission
+-- live events), so construct inactive here exactly as _load_mutators does and
+-- let the native step activate. Older builds keep the stock call.
+local function load_inactive(manager, id)
+	if not manager.activate_on_load_mutators then return manager:load_mutator_from_name(id) end
+	local template = MutatorTemplates[id]
+	local instance = require(template.class):new(manager._is_server, manager._network_event_delegate,
+		template, manager._nav_world, manager._world, manager._level_seed)
+	manager._mutators[id] = instance
+	return instance
+end
+
 -- Called at the common loader boundary, before its package-loading wait and
 -- spawn-point generation. Existing Maelstrom/Havoc mutators remain untouched.
 local function setup(manager)
@@ -112,7 +127,7 @@ local function setup(manager)
 	-- Only the host spawner selects locations; level instances replicate them.
 	for _, id in ipairs({ SPAWNER, GAMEPLAY }) do
 		local instance = manager:mutator(id)
-		if not instance then instance = manager:load_mutator_from_name(id) end
+		if not instance then instance = load_inactive(manager, id) end
 		if id == SPAWNER and instance and manager._is_server then
 			instance._num_to_spawn = state.limit
 		end

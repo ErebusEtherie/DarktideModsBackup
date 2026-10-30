@@ -6,6 +6,7 @@ if mod.hud_studio_player_appearance then
 end
 
 local Player = mod.dl.player
+local Gameplay = mod.dl.gameplay
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 
 local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
@@ -36,26 +37,19 @@ local Field = {
 		profile = {
 			insignia = DataTypes.field(
 				"material",
-				"[string|table|nil] the player's equipped insignia (nameplate badge)"
+				"[string|table|nil] the player's equipped insignia (nameplate badge). nil while the slot is empty"
 			),
 			portrait_frame = DataTypes.field(
 				"material",
-				"[string|table|nil] the player's equipped portrait frame, empty in the middle -- "
-					.. "layer it over anything, or just bind `portrait` instead, which already draws "
-					.. "the portrait inside this frame"
+				"[string|table|nil] the player's equipped portrait frame, empty in the middle. nil while the slot is empty"
 			),
 			portrait = DataTypes.field(
 				"material",
-				"[table|nil] the player's rendered character portrait, inside their equipped frame. "
-					.. "Rendered on demand: for the first frames after it is first read this is the "
-					.. "empty frame on its own, which the finished portrait then replaces. nil while "
-					.. "the slot is empty"
+				"[table|nil] the player's rendered character portrait, inside their equipped frame. nil while the slot is empty"
 			),
 			portrait_unframed = DataTypes.field(
 				"material",
-				"[table|nil] the player's rendered character portrait with NO frame around it. "
-					.. "Rendered on demand like `portrait`, and nil until the render lands -- "
-					.. "there is no frame to stand in for it"
+				"[table|nil] the player's rendered character portrait with NO frame around it. nil while the slot is empty"
 			),
 		},
 	},
@@ -138,6 +132,48 @@ local function stable_material(previous, current)
 		return current
 	end
 	return previous
+end
+
+---@param state table
+---@param key string
+local function release_icon(state, key)
+	local hold = state[key]
+	if not hold then
+		return
+	end
+	state[key] = nil
+	local Managers = _G.Managers
+	local ui_manager = Managers and Managers.ui or nil
+	if hold.load_id and ui_manager then
+		pcall(ui_manager.unload_item_icon, ui_manager, hold.load_id)
+	end
+end
+
+---@param state table
+---@param key string   which hold on `state` (one per cosmetic slot)
+---@param item table|nil
+---@return boolean
+local function icon_ready(state, key, item)
+	local gear_id = type(item) == "table" and (item.gear_id or item.name) or nil
+	local hold = state[key]
+	if hold and hold.gear_id == gear_id then
+		return hold.loaded
+	end
+	release_icon(state, key)
+	local Managers = _G.Managers
+	local ui_manager = Managers and Managers.ui or nil
+	if not gear_id or not ui_manager then
+		return false
+	end
+	hold = { gear_id = gear_id, loaded = false }
+	state[key] = hold
+	local ok, load_id = pcall(ui_manager.load_item_icon, ui_manager, item, function()
+		hold.loaded = true
+	end)
+	if ok then
+		hold.load_id = load_id
+	end
+	return hold.loaded
 end
 
 ---@type table<table, table>
@@ -333,18 +369,30 @@ function Field.write(values, player, unit)
 		profile.insignia = stable_material(profile.insignia, nil)
 		profile.portrait_frame = stable_material(profile.portrait_frame, nil)
 		state.frame_material, state.frame_values = nil, nil
+		release_icon(state, "insignia_hold")
+		release_icon(state, "frame_hold")
 		return
 	end
 
-	local shadowed = player ~= nil and (unit == nil or not Unit.alive(unit) or Player.is_disabled(unit)) or false
+	local shadowed = player ~= nil
+			and not Gameplay.is_social_space()
+			and (unit == nil or not Unit.alive(unit) or Player.is_disabled(unit))
+		or false
 	if state.shadowed ~= shadowed then
 		state.shadowed = shadowed
 		rebuild_descriptor(state)
 	end
 
 	local frame_item = loadout_item(player, "slot_portrait_frame")
+	if not icon_ready(state, "frame_hold", frame_item) then
+		frame_item = nil
+	end
+	local insignia_item = loadout_item(player, "slot_insignia")
+	if not icon_ready(state, "insignia_hold", insignia_item) then
+		insignia_item = nil
+	end
 
-	local insignia = item_material(loadout_item(player, "slot_insignia"), INSIGNIA_BASE_MATERIAL, INSIGNIA_TEXTURE_SLOT)
+	local insignia = item_material(insignia_item, INSIGNIA_BASE_MATERIAL, INSIGNIA_TEXTURE_SLOT)
 	profile.insignia = stable_material(profile.insignia, insignia)
 
 	profile.portrait_frame = stable_material(profile.portrait_frame, frame_empty_material(frame_item))
@@ -383,6 +431,8 @@ function Field.release_all()
 		release_portrait(state)
 		state.frame_material, state.frame_values = nil, nil
 		state.profile, state.demanded_at, state.shadowed = nil, nil, nil
+		release_icon(state, "insignia_hold")
+		release_icon(state, "frame_hold")
 		local profile = values.profile
 		if type(profile) == "table" then
 			CompositeMaterial.release(profile.insignia)

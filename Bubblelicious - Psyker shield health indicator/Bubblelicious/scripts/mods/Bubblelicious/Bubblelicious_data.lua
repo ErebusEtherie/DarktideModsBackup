@@ -31,7 +31,7 @@ local settings = {
 				tooltip		  = "hud_element_scale_tooltip",
 				type		  = "numeric",
 				range		  = { 30, 130 },
-				default_value = 100
+				default_value = 90
 			},
 			{
 				setting_id 	  = "color_shift_enabled",
@@ -71,6 +71,12 @@ local settings = {
 				default_value = false
 			},
 			{
+				setting_id	  = "play_vline_globally",
+				tooltip		  = "play_vline_globally_tooltip",
+				type		  = "checkbox",
+				default_value = false
+			},
+			{
 				setting_id	  = "vline_threshold",
 				tooltip		  = "vline_threshold_tooltip",
 				type		  = "numeric",
@@ -89,76 +95,22 @@ local settings = {
 				default_value = false
 			},
 			{
-				setting_id 	= "start_color", --pastel green
-				type 		= "group",
-				sub_widgets = {
-					{
-						setting_id 	  = "start_color_red",
-						type 		  = "numeric",
-						range		  = { 0, 255 },
-						default_value = 119
-					},
-					{
-						setting_id 	  = "start_color_green",
-						type 		  = "numeric",
-						range		  = { 0, 255 },
-						default_value = 221
-					},
-					{
-						setting_id 	  = "start_color_blue",
-						type 		  = "numeric",
-						range 		  = { 0, 255 },
-						default_value = 119
-					}
-				}
+				setting_id = "start_color",
+				type = "color",
+				default_value = { 255, 119, 221, 119 }, --pastel green
+				has_alpha = false,
 			},
 			{
-				setting_id 	= "mid_color", --pastel yellow
-				type 		= "group",
-				sub_widgets = {
-					{
-						setting_id 	  = "mid_color_red",
-						type 		  = "numeric",
-						range		  = { 0, 255 },
-						default_value = 253
-					},
-					{
-						setting_id 	  = "mid_color_green",
-						type 		  = "numeric",
-						range		  = { 0, 255 },
-						default_value = 253
-					},
-					{
-						setting_id 	  = "mid_color_blue",
-						type 		  = "numeric",
-						range 		  = { 0, 255 },
-						default_value = 151
-					}
-				}
+				setting_id = "mid_color",
+				type = "color",
+				default_value = { 255, 253, 253, 151 }, --pastel yellow
+				has_alpha = false,
 			},
 			{
-				setting_id 	= "end_color",	--pastel red
-				type 		= "group",
-				sub_widgets = {
-					{
-						setting_id 	  = "end_color_red",
-						type 		  = "numeric",
-						range		  = { 0, 255 },
-						default_value = 255
-					},
-					{
-						setting_id 	  = "end_color_green",
-						type 		  = "numeric",
-						range		  = { 0, 255 },
-						default_value = 105
-					},
-					{
-						setting_id 	  = "end_color_blue",
-						type 		  = "numeric",
-						range 		  = { 0, 255 },
-						default_value = 97
-					}
-				}
+				setting_id = "end_color",
+				type = "color",
+				default_value = { 255, 255, 105, 97 }, --pastel red
+				has_alpha = false,
 			},
 		}
 	}

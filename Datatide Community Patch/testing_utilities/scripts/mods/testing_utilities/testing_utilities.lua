@@ -886,13 +886,15 @@ end
 -- Reset Combat Abilities
 mod.Reset_Combat_Ability = function(self)
     local ability_extension = ScriptUnit.has_extension(local_player_unit, "ability_system")     
+    if not ability_extension then return end
     local combat_ability_max_charges = ability_extension:max_ability_charges("combat_ability")
-    ability_extension:reduce_ability_cooldown_percentage("combat_ability", 100)
     ability_extension:restore_ability_charge("combat_ability", combat_ability_max_charges)
+    ability_extension:restore_ability_resource_percentage("combat_ability", 1)
 end
 
 mod.Reset_Grenade_Ability = function(self)
     local ability_extension = ScriptUnit.has_extension(local_player_unit, "ability_system")  
+    if not ability_extension then return end
     local grenade_ability_max_charges = ability_extension:max_ability_charges("grenade_ability")
     ability_extension:restore_ability_charge("grenade_ability", grenade_ability_max_charges)
 end

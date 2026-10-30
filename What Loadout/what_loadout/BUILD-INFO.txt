@@ -1,0 +1,6 @@
+mod=what_loadout
+mod_version=0.7.0
+source_revision=cda0588fb736282f9e171a9633ede46b99f313d2
+what_scaffold_version=0.5.0
+lunajson_version=1.2.3
+lunajson_sha256=0a11c16c0dad038f467cb5fa9331682b3f91c73d77dde4b4696ba6ca63e46daa

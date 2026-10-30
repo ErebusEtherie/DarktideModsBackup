@@ -20,7 +20,7 @@ local color_table = {
 
 ---@param unit Unit | nil
 ---@param slot string
----@return string | nil, string | nil, string | nil, table | nil
+---@return string | nil, string | nil, string | nil, table | nil, string | nil
 function Pocketable.read(unit, slot)
 	local unit_data, visual_loadout = Player.extensions(unit, "unit_data_system", "visual_loadout_system")
 
@@ -40,7 +40,9 @@ function Pocketable.read(unit, slot)
 	local icon = (weapon_template and weapon_template.hud_icon) or (item and (item.hud_icon or item.icon))
 	local icon_small = (weapon_template and weapon_template.hud_icon_small)
 
-	return item_name, icon, icon_small, color_table[weapon_template.name]
+	local template_name = weapon_template and weapon_template.name
+
+	return item_name, icon, icon_small, template_name and color_table[template_name], template_name
 end
 
 mod.hud_studio_player_pocketable_read = Pocketable

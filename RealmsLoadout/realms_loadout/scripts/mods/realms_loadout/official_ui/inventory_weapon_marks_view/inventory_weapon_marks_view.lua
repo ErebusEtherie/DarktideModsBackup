@@ -12,7 +12,7 @@ local InputDevice = require("scripts/managers/input/input_device")
 local InventoryWeaponMarksViewSettings = require("scripts/ui/views/inventory_weapon_marks_view/inventory_weapon_marks_view_settings")
 local Items = require("scripts/utilities/items")
 local MasterItems = require("scripts/backend/master_items")
-local Mastery = require("scripts/utilities/mastery")
+local Promise = require("scripts/foundation/utilities/promise")
 local ScriptWorld = require("scripts/foundation/utilities/script_world")
 local UIRenderer = require("scripts/managers/ui/ui_renderer")
 local UISettings = require("scripts/settings/ui/ui_settings")
@@ -249,49 +249,14 @@ function RealmsInventoryWeaponMarksView:on_enter()
 			return
 		end
 
-		local mastery_data = result and result.mastery_data
 		local marks = result and result.marks
 		local layout = {}
-		local mastery_id = mastery_data and mastery_data.mastery_id or self._presentation_item.parent_pattern
-		local pattern_data = mastery_id and UISettings.weapon_patterns[mastery_id]
+		local pattern_name = self._presentation_item.parent_pattern
+		local pattern_data = pattern_name and UISettings.weapon_patterns[pattern_name]
+		local display_name = pattern_data and pattern_data.display_name and Localize(pattern_data.display_name)
 
-		if not marks or table.is_empty(marks) then
-			marks = {}
-
-			local items_data = {}
-
-			if mastery_data then
-				local mark_item = Mastery.get_default_mark_for_mastery(mastery_data)
-				local item = mark_item and MasterItems.get_item(mark_item)
-
-				if item then
-					items_data[#items_data + 1] = {
-						comparison_text = nil,
-						item = item
-					}
-				end
-			end
-
-			for i = 1, #items_data do
-				local item_data = items_data[i]
-				local item = item_data.item
-				local comparison_text = item_data.comparison_text
-
-				marks[#marks + 1] = {
-					level = 1,
-					unlocked = true,
-					icon = item.hud_icon,
-					display_name = Items.weapon_card_sub_display_name(item),
-					comparison_text = comparison_text,
-					item = item
-				}
-			end
-		end
-
-		local mastery_name = pattern_data and pattern_data.display_name and Localize(pattern_data.display_name)
-
-		self._widgets_by_name.display_name.content.text = mastery_name and Utf8.upper(Localize("loc_inventory_weapon_marks_title", true, {
-			pattern_name = mastery_name
+		self._widgets_by_name.display_name.content.text = display_name and Utf8.upper(Localize("loc_inventory_weapon_marks_title", true, {
+			pattern_name = display_name
 		})) or ""
 
 		for i = 1, #marks do
@@ -307,12 +272,6 @@ function RealmsInventoryWeaponMarksView:on_enter()
 
 			local display_name = mark.display_name
 
-			if not mark.unlocked then
-				display_name = Localize("loc_inventory_mark_locked", true, {
-					mastery_level = mark.level
-				})
-			end
-
 			if preview_item then
 				layout[#layout + 1] = {
 					widget_type = "weapon_mark",
@@ -320,7 +279,6 @@ function RealmsInventoryWeaponMarksView:on_enter()
 					level = mark.level,
 					mark_name = display_name,
 					is_unlocked = mark.unlocked,
-					mastery_name = mastery_name,
 					comparison_text = mark.comparison_text,
 					preview_item = preview_item,
 					equipped = preview_item.name == self._presentation_item.name
@@ -489,6 +447,7 @@ function RealmsInventoryWeaponMarksView:present_grid_layout(layout)
 	local grow_direction = "down"
 
 	local function on_present_callback()
+		WeaponCatalog.hide_unavailable_grid_icons(self._item_grid)
 		self:_setup_weapon_preview()
 		self._weapon_stats:present_item(self._presentation_item)
 		self:_preview_item(self._presentation_item)
@@ -576,20 +535,35 @@ function RealmsInventoryWeaponMarksView:_setup_input_legend()
 end
 
 function RealmsInventoryWeaponMarksView:_fetch_marks()
-	local pattern_name = self._presentation_item.parent_pattern
+	local item = self._presentation_item
+	local pattern = item.parent_pattern and UISettings.weapon_patterns[item.parent_pattern]
+	local marks = {}
 
-	return Managers.data_service.mastery:get_mastery_by_pattern(pattern_name):next(function(mastery_data)
-		if self._destroyed then
-			return
+	-- RL marks come from weapon definitions, not account progression.
+	for _, definition in ipairs(pattern and pattern.marks or {}) do
+		local master_item = MasterItems.get_item(definition.item)
+
+		if master_item then
+			marks[#marks + 1] = {
+				unlocked = true,
+				icon = WeaponCatalog.ui_icon(master_item),
+				display_name = Items.weapon_card_sub_display_name(master_item),
+				comparison_text = definition.comparison_text,
+				item = master_item
+			}
 		end
+	end
 
-		local mark_milestones = Mastery.get_all_mastery_marks(mastery_data)
-
-		return {
-			mastery_data = mastery_data,
-			marks = mark_milestones
+	if #marks == 0 then
+		marks[1] = {
+			unlocked = true,
+			icon = WeaponCatalog.ui_icon(item),
+			display_name = Items.weapon_card_sub_display_name(item),
+			item = item
 		}
-	end)
+	end
+
+	return Promise.resolved({ marks = marks })
 end
 
 function RealmsInventoryWeaponMarksView:_equip_weapon_mark()

@@ -50,7 +50,10 @@ function Store.resolve(mod, setting, character, snapshot, legacy, fallback, inhe
       end
     end
   end
-  if changed then mod:set(key, data) end
+  if changed then
+    mod:set(key, data)
+    if mod.invalidate_custom_talent_build then mod.invalidate_custom_talent_build() end
+  end
   return record, data, key
 end
 
@@ -73,6 +76,7 @@ function Store.write(mod, data, key, record, build, preset_key)
   build.revision = record.revision
   record.slots[target] = copy(build)
   mod:set(key, data)
+  if mod.invalidate_custom_talent_build then mod.invalidate_custom_talent_build() end
   return build
 end
 

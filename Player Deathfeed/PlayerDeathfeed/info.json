@@ -1,0 +1,17 @@
+{
+    "name": "Player Deathfeed",
+    "author": "MeowBeep & IndicaBunny",
+    "version": "2.10",
+    "homepage": "https://www.nexusmods.com/warhammer40kdarktide/mods/581",
+    "source": "https://github.com/MaddyMarv/Player-Deathfeed",
+    "funding": {
+        "kofi": "https://ko-fi.com/indicabunny"
+    },
+    "description": "Shows player and teammate downs and deaths in the killfeed, including damage taken, attack type, and status.",
+    "dependencies": {
+        "required": [],
+        "self_after": [],
+        "self_before": []
+    },
+    "localization": {}
+}

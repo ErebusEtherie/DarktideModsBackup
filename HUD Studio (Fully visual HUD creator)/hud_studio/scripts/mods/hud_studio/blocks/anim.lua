@@ -12,14 +12,20 @@ local Context = mod:core(mod.hud_studio_context, "engine/context")
 ---@field approach_array fun(current: number[], target: number[], speed: number?): number[]  ease every component of `current` toward `target`, in place
 ---@field approach_xy fun(current_xy: number[], target_xy: number[], speed: number?): number[]  ease `current_xy` toward `target_xy`; expects { x, y }
 ---@field approach_rgba fun(current_rgba: number[], target_rgba: number[], speed: number?): number[]  ease a colour toward another; expects { a, r, g, b }
----@field since fun(state: table, key: string, value: any): number               seconds since `value` last changed under `key`; 0 on the frame it changes
----@field changed fun(state: table, key: string, value: any): boolean            true only on the frame `value` differs from last frame's
+---@field since fun(state: table, key: string, value: any): number               seconds since `value` last changed under `key`; 0 on the update it changes
+---@field changed fun(state: table, key: string, value: any): boolean            true only on the update `value` differs from the previous update's
+---@field increased fun(state: table, key: string, value: any): boolean          true only on the update `value` is higher than the previous update's (numbers)
+---@field decreased fun(state: table, key: string, value: any): boolean          true only on the update `value` is lower than the previous update's (numbers)
 ---@field ease fun(k: number, name: string?): number                             shape a 0..1 progress: linear | in_quad | out_quad | in_out | out_back
 ---@field remap fun(v: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number, clamp: boolean?): number  rescale v from one range to another
 ---@field osc fun(period: number, lo: number?, hi: number?, phase: number?): number  sine oscillation over `period` seconds, in lo..hi (default 0..1)
 ---@field mix fun(a: table, b: table, k: number, out: table?): table             blend two { r, g, b, a } / { x, y } arrays; pass `out` to reuse a table
----@field every fun(state: table, key: string, period: number): boolean       true on one frame per `period` seconds -- a repeating tick, no maths on t
+---@field every fun(state: table, key: string, period: number): boolean       true on one update per `period` seconds; a repeating tick, no maths on t
 ---@field shake fun(amp : number, out: table?): number[] | number, number       smooth sine shake for amplitude 'amp', reuses 'out' if passed
+---@field play fun(state: table, key: string, trigger: any, sequence_length: (number|(string|number)[])?): number  seconds since `trigger` last turned on; -1 if it never has. Pass a length (seconds or a step list) to ignore re-triggers until it has run
+---@field stop fun(state: table, key: string)                                  stop a `play` clock: it reads -1 until its trigger turns on again
+---@field steps fun(seconds_elapsed: number, step_list: (string|number)[], loop: boolean?): string?, number  which step of { name, seconds, ... } is running, and how far through it (0..1)
+---@field window fun(seconds_elapsed: number, slice_start_seconds: number, slice_duration_seconds: number, ease_name: string?): number  progress (0..1) through one slice of time, eased
 local Anim = {}
 
 local exp = math.exp
@@ -27,7 +33,7 @@ local sin = math.sin
 local pi = math.pi
 local math_sin = math.sin
 
-local function frame()
+local function live()
 	return Context.current()
 end
 
@@ -48,7 +54,7 @@ function Anim.approach(current, target, speed)
 	if speed <= 0 then
 		return target
 	end
-	local dt = frame().dt or 0
+	local dt = live().dt or 0
 	if dt <= 0 then
 		return current
 	end
@@ -66,7 +72,7 @@ function Anim.approach_array(current, target, speed)
 
 	speed = speed or 8
 
-	local dt = frame().dt or 0
+	local dt = live().dt or 0
 
 	local factor = 0
 	if speed > 0 then
@@ -111,12 +117,13 @@ local function slot(key)
 end
 
 local every_slots = {}
-local function every_slot(key)
-	local name = key ~= nil and every_slots[key]
+local play_slots = {}
+local function suffixed_slot(cache, key, suffix)
+	local name = key ~= nil and cache[key]
 	if not name then
-		name = slot(key) .. "_every"
+		name = slot(key) .. suffix
 		if key ~= nil then
-			every_slots[key] = name
+			cache[key] = name
 		end
 	end
 	return name
@@ -132,7 +139,7 @@ function Anim.since(state, key, value)
 	end
 	local k = slot(key)
 	local rec = state[k]
-	local t = frame().t or 0
+	local t = live().t or 0
 	if rec == nil then
 
 		state[k] = { value = value, t = t }
@@ -157,15 +164,55 @@ function Anim.changed(state, key, value)
 	local k = slot(key)
 	local rec = state[k]
 	if rec == nil then
-		state[k] = { value = value, t = frame().t or 0 }
+		state[k] = { value = value, t = live().t or 0 }
 		return false
 	end
 	if rec.value ~= value then
 		rec.value = value
-		rec.t = frame().t or 0
+		rec.t = live().t or 0
 		return true
 	end
 	return false
+end
+
+---@return integer
+local function direction(state, key, value)
+	if type(state) ~= "table" then
+		return 0
+	end
+	local k = slot(key)
+	local rec = state[k]
+	if rec == nil then
+		state[k] = { value = value, t = live().t or 0 }
+		return 0
+	end
+	local previous = rec.value
+	if previous == value then
+		return 0
+	end
+	rec.value = value
+	rec.t = live().t or 0
+	local from, to = tonumber(previous), tonumber(value)
+	if not from or not to or from == to then
+		return 0
+	end
+	return to > from and 1 or -1
+end
+
+---@param state table
+---@param key string
+---@param value any
+---@return boolean
+function Anim.increased(state, key, value)
+	return direction(state, key, value) == 1
+end
+
+---@param state table
+---@param key string
+---@param value any
+---@return boolean
+function Anim.decreased(state, key, value)
+	return direction(state, key, value) == -1
 end
 
 ---@param state table
@@ -176,8 +223,8 @@ function Anim.every(state, key, period)
 	if type(state) ~= "table" or type(period) ~= "number" or period <= 0 then
 		return false
 	end
-	local k = every_slot(key)
-	local t = frame().t or 0
+	local k = suffixed_slot(every_slots, key, "_every")
+	local t = live().t or 0
 	local due = state[k]
 	if due == nil or t < due - period then
 
@@ -187,8 +234,137 @@ function Anim.every(state, key, period)
 	if t < due then
 		return false
 	end
-	state[k] = t + period
+
+	local next_due = due + period
+	if t >= next_due then
+		next_due = t + period
+	end
+	state[k] = next_due
 	return true
+end
+
+---@class AnimPlayRecord
+---@field trigger_was_on boolean
+---@field started_at number?  `t` of the last start; nil until the first one
+
+---@param step_list (string|number)[]
+---@return number
+local function step_list_seconds(step_list)
+	local total_seconds = 0
+	for duration_index = 2, #step_list, 2 do
+		total_seconds = total_seconds + step_list[duration_index]
+	end
+	return total_seconds
+end
+
+---@param state table   your binding's scratch (the `state` in scope)
+---@param key string    a name unique within this body
+---@param trigger any   starts the clock each time it turns truthy
+---@param sequence_length (number|(string|number)[])?  ignore re-triggers until this has run
+---@return number seconds_elapsed  -1 when not started
+function Anim.play(state, key, trigger, sequence_length)
+	if type(state) ~= "table" then
+		return -1
+	end
+	local slot_name = suffixed_slot(play_slots, key, "_play")
+	---@type AnimPlayRecord
+	local record = state[slot_name]
+	if record == nil then
+		record = { trigger_was_on = false }
+		state[slot_name] = record
+	end
+
+	local now = live().t or 0
+	local trigger_is_on = trigger and true or false
+	if trigger_is_on and not record.trigger_was_on then
+		local started_at = record.started_at
+		local running_seconds = started_at and now - started_at
+		local still_running = false
+		if running_seconds and running_seconds >= 0 and sequence_length then
+			local length_seconds = type(sequence_length) == "table" and step_list_seconds(sequence_length)
+				or sequence_length
+			still_running = running_seconds < length_seconds
+		end
+		if not still_running then
+			record.started_at = now
+		end
+	end
+	record.trigger_was_on = trigger_is_on
+
+	local started_at = record.started_at
+	if started_at == nil then
+		return -1
+	end
+	if now < started_at then
+		record.started_at = nil
+		return -1
+	end
+	return now - started_at
+end
+
+---@param state table
+---@param key string
+function Anim.stop(state, key)
+	if type(state) ~= "table" then
+		return
+	end
+	---@type AnimPlayRecord?
+	local record = state[suffixed_slot(play_slots, key, "_play")]
+	if record then
+		record.started_at = nil
+	end
+end
+
+---@param seconds_elapsed number
+---@param step_list (string|number)[]  { name, seconds, name, seconds, ... }
+---@param loop boolean?
+---@return string? current_step_name
+---@return number step_progress  0..1 through the current step
+function Anim.steps(seconds_elapsed, step_list, loop)
+	if type(seconds_elapsed) ~= "number" or seconds_elapsed < 0 or type(step_list) ~= "table" then
+		return nil, 0
+	end
+	local entry_count = #step_list
+
+	if loop then
+		local total_seconds = step_list_seconds(step_list)
+		if total_seconds > 0 then
+			seconds_elapsed = seconds_elapsed % total_seconds
+		end
+	end
+
+	local step_start = 0
+	local last_step_name = nil
+	for name_index = 1, entry_count - 1, 2 do
+		local step_name = step_list[name_index]
+		local step_end = step_start + step_list[name_index + 1]
+		if seconds_elapsed < step_end then
+
+			return step_name, (seconds_elapsed - step_start) / (step_end - step_start)
+		end
+		step_start = step_end
+		last_step_name = step_name
+	end
+	if last_step_name == nil then
+		return nil, 0
+	end
+	return last_step_name, 1
+end
+
+---@param seconds_elapsed number
+---@param slice_start_seconds number
+---@param slice_duration_seconds number
+---@param ease_name string?  see `ease`; default linear
+---@return number slice_progress
+function Anim.window(seconds_elapsed, slice_start_seconds, slice_duration_seconds, ease_name)
+	if type(seconds_elapsed) ~= "number" or seconds_elapsed < 0 then
+		return 0
+	end
+	local seconds_into_slice = seconds_elapsed - (slice_start_seconds or 0)
+	if type(slice_duration_seconds) ~= "number" or slice_duration_seconds <= 0 then
+		return seconds_into_slice >= 0 and 1 or 0
+	end
+	return Anim.ease(seconds_into_slice / slice_duration_seconds, ease_name)
 end
 
 local EASES = {
@@ -268,7 +444,7 @@ function Anim.osc(period, lo, hi, phase)
 	if type(period) ~= "number" or period <= 0 then
 		return lo
 	end
-	local t = frame().t or 0
+	local t = live().t or 0
 	local k = 0.5 + 0.5 * sin(((t / period) + (phase or 0)) * 2 * pi)
 	return lo + (hi - lo) * k
 end
@@ -310,7 +486,7 @@ end
 ---@param out table?
 ---@return number, number | table
 function Anim.shake(amp, out)
-	if amp <= 0 then
+	if type(amp) ~= "number" or amp <= 0 then
 		if out then
 			return out
 		end
@@ -318,11 +494,11 @@ function Anim.shake(amp, out)
 		return 0, 0
 	end
 
-	local t = frame().t or 0
+	local t = live().t or 0
 
 	if out then
 		out[1] = (math_sin(t * 53.0) + math_sin(t * 97.0)) * 0.5 * amp
-		out[2] = (math_sin(t * 53.0) + math_sin(t * 97.0)) * 0.5 * amp
+		out[2] = (math_sin(t * 61.0) + math_sin(t * 89.0)) * 0.5 * amp
 
 		return out
 	end

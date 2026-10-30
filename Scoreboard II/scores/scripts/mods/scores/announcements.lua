@@ -171,7 +171,7 @@ mod.top_score_announcement_parts = function(self, sorted_rows, groups, loaded_pl
 			local model = self:row_display_model(row, sorted_rows, groups, loaded_players, false, true)
 			local winner_account_id, winner_player, score, is_unique = unique_winner(model, tracked.direction)
 			if is_unique and winner_account_id == local_account_id and (not tracked.require_positive or score > 0) then
-				local player_name = self:safe_player_call(winner_player, "name") or "Player"
+				local player_name = self:safe_player_call(winner_player, "name") or self:localize("fallback_player_name")
 				parts[#parts + 1] = string_format(self:localize(tracked.label), player_name, rounded_score(score))
 			end
 		end

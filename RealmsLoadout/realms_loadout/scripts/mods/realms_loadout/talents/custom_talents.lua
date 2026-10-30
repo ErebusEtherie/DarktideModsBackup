@@ -489,6 +489,10 @@ local function validate_selected_nodes(profile, selected_nodes, cap, rules)
 		return nil, string.format("Talent build spends %d points but the host allows %d", total_points, cap)
 	end
 
+	if not TalentRules.valid_target_slots(profile.archetype, layout, sanitized) then
+		return nil, "Talent build selects conflicting abilities for the same target slot"
+	end
+
 	local exclusive_groups = {}
 	local reachable_nodes = reachable_nodes_from_start(sanitized, nodes_by_name)
 
@@ -746,16 +750,52 @@ local function stored_build(profile)
 	local build = PresetStore.read(preset_record(profile, is_realms_client()))
 	local layout = profile_layout(profile)
 
-	if type(build) ~= "table"
-		or type(build.selected_nodes) ~= "table"
-		or build.archetype ~= profile_archetype_name(profile)
-		or not layout
-		or build.layout_version ~= layout.version
-	then
-		return nil
-	end
+	if build == nil then return nil end
+	if type(build) ~= "table" or type(build.selected_nodes) ~= "table"
+		or build.archetype ~= profile_archetype_name(profile) then return nil, "saved_build_invalid" end
+	if not layout then return nil, "talent_layout_unavailable" end
+	-- Node IDs, not the version number, are the saved build's identity. The
+	-- current-layout projection below filters removed nodes without replacing
+	-- this source with the player's currently equipped official talent tree.
+	build.layout_version = layout.version
 
 	return build
+end
+
+local active_build_cache = {}
+
+mod.invalidate_custom_talent_build = function()
+	active_build_cache.valid = false
+	state.profile_update_pending = true
+end
+
+mod.custom_talents_profile_changed = function(player, profile)
+	state.profile_update_pending = true
+	if player ~= (Managers.player and Managers.player:local_player_safe(1)) then return end
+	local marker = profile and profile.tamm_custom_talents
+	if not marker or marker.source ~= "local" or marker.revision ~= active_build_cache.revision then
+		state.local_apply_signature = nil
+	end
+end
+
+local function cached_local_build_revision(profile)
+	local character_id = profile.character_id
+	local archetype = profile_archetype_name(profile)
+	local layout_path = type(profile.archetype) == "table" and profile.archetype.talent_layout_file_path
+	local guest = is_realms_client()
+	local cache = active_build_cache
+
+	if not cache.valid
+		or cache.character_id ~= character_id or cache.archetype ~= archetype
+		or cache.layout_path ~= layout_path or cache.guest ~= guest
+	then
+		local build = stored_build(profile)
+		cache.character_id, cache.archetype, cache.layout_path = character_id, archetype, layout_path
+		cache.guest = guest
+		cache.revision, cache.valid = build and build.revision or nil, true
+	end
+
+	return cache.revision
 end
 
 local function save_build(profile, selected_nodes, cap, preset_key)
@@ -800,7 +840,10 @@ local function build_for_profile(profile, cap, explicit_rules, captured)
 		return nil, "The current archetype has no talent layout"
 	end
 
-	local build = captured and captured.build or not captured and stored_build(profile)
+	local build, read_error
+	if captured then build, read_error = captured.build, captured.error
+	else build, read_error = stored_build(profile) end
+	if read_error then return nil, read_error end
 	local desired_nodes = build and build.selected_nodes or filtered_profile_nodes(profile)
 	local salt = profile.character_id or profile_archetype_name(profile)
 	local selected_nodes = project_nodes_to_cap(profile, desired_nodes, cap, salt, explicit_rules)
@@ -905,30 +948,23 @@ local function apply_nodes_to_profile(profile, selected_nodes, cap, source, revi
 
 	local new_profile = table.clone_instance(profile)
 	local new_selected_nodes = clone_map(new_profile.selected_nodes)
-	local new_talents = clone_map(new_profile.talents)
-	local main_talents = {}
+	local new_talents = {}
 
 	for i = 1, #layout.nodes do
 		local node = layout.nodes[i]
 
 		new_selected_nodes[node.widget_name] = nil
-
-		if node.talent and node.talent ~= "not_selected" then
-			new_talents[node.talent] = nil
-		end
 	end
 
 	for widget_name, tier in pairs(sanitized) do
 		new_selected_nodes[widget_name] = tier
 	end
 
-	TalentLayoutParser.selected_talents_from_selected_nodes(layout, sanitized, main_talents)
-
-	for talent_name, tier in pairs(main_talents) do
-		new_talents[talent_name] = tier
+	-- Rebuild native 1.13 records from nodes, rather than retaining mutable
+	-- talent records/base tiers from the previously applied profile.
+	for _, active_layout in ipairs(TalentLayoutParser.archetype_layouts(new_profile.archetype)) do
+		TalentLayoutParser.selected_talents_from_selected_nodes(active_layout, new_selected_nodes, new_talents)
 	end
-
-	PlayerTalents.add_archetype_base_talents(new_profile.archetype, new_talents)
 
 	new_profile.selected_nodes = new_selected_nodes
 	new_profile.talents = new_talents
@@ -949,6 +985,7 @@ local function apply_nodes_to_profile(profile, selected_nodes, cap, source, revi
     end
     Stimm.apply(new_profile, specialization_nodes, Stimm.cap(new_profile, rules.stimm_points))
   end
+	PlayerTalents.add_archetype_base_talents(new_profile.archetype, new_talents)
 	return new_profile
 end
 
@@ -1203,8 +1240,7 @@ local function apply_local_profile_if_needed()
 
 	local profile = latest_player_profile(player)
 	local cap = custom_talent_ui_cap(player)
-	local stored = stored_build(profile)
-	local desired_revision = stored and stored.revision or 0
+	local desired_revision = cached_local_build_revision(profile) or 0
 	local signature = string.format("%s:%s:%s", tostring(profile.character_id), tostring(desired_revision), tostring(cap))
 
 	if state.local_apply_signature == signature then
@@ -1535,8 +1571,8 @@ mod.realms_loadout_transaction_rules_revision = function (peer)
 end
 
 mod.realms_loadout_capture_talent_intent = function (profile)
-	local build = stored_build(profile)
-	return { build = build and table.clone_instance(build) or nil }
+	local build, read_error = stored_build(profile)
+	return { build = build and table.clone_instance(build) or nil, error = read_error }
 end
 
 mod.realms_loadout_build_talent_transaction = function (profile, captured)
@@ -1713,6 +1749,7 @@ state.sync = TalentSync.new({
 	end,
 	rules_changed = function(rules, initial)
 		state.session_rules = rules
+		state.profile_update_pending = true
 		state.editor_refresh_pending = true
 		if transaction_owns_realms_profiles()
 			and type(mod.realms_loadout_transaction_rules_changed) == "function"
@@ -1778,9 +1815,19 @@ local function register_realms_network(replay)
 	end
 end
 
+mod.custom_talents_context_changed = function()
+	state.network_context_pending = true
+	mod.invalidate_custom_talent_build()
+	state.local_apply_signature = nil
+	state.host_reconcile_pending = true
+end
+
 local function update_realms_network(dt)
-	local changed = sync_network_context()
-	register_realms_network(changed)
+	if state.network_context_pending then
+		state.network_context_pending = false
+		local changed = sync_network_context()
+		register_realms_network(changed)
+	end
 	if state.rules_broadcast_pending then
 		state.rules_broadcast_pending = false
 		state.sync:rules_updated()
@@ -1844,6 +1891,7 @@ mod.set_realms_talent_player_rules = function(peer, values, connection)
 	state.rules_serial = math.max(state.rules_serial, state.host_rules_revision) + 1
 	state.host_player_rules[peer] = { points = values.points, auras = values.auras,
 		keystones = values.keystones, stimm_points = stimm_points, revision = state.rules_serial }
+	state.profile_update_pending = true
 	if transaction_owns_realms_profiles() then
 		state.editor_refresh_pending = peer == local_peer_id() or state.editor_refresh_pending
 		state.sync:rules_updated(peer ~= local_peer_id() and peer or nil)
@@ -1927,20 +1975,21 @@ host_loadout = function(profile, talents)
 			local rules = configured_player_rules(peer)
 			local layout = profile_layout(profile)
 			if not rules.enabled or not layout then return profile, talents end
-			local nodes = {}
-			for _, node in ipairs(layout.nodes) do
-				if node.type ~= "start" and talents[node.talent] then nodes[node.widget_name] = talents[node.talent] end
-			end
+			-- Native 1.13 talent records aggregate tiers from repeated stat nodes;
+			-- their single node_name cannot reconstruct the original selection.
+			-- The host-owned profile retains the authoritative per-node allocation.
+			local nodes = filtered_profile_nodes(profile)
 			if validate_selected_nodes(profile, nodes, rules.realms_player_points, rules) then return profile, talents end
 			local selected = project_nodes_to_cap(profile, nodes, rules.realms_player_points, peer, rules)
-			local adjusted, adjusted_talents = clone_map(profile), clone_map(talents)
+			local adjusted, adjusted_talents = clone_map(profile), {}
 			adjusted.selected_nodes = clone_map(profile.selected_nodes)
 			for _, node in ipairs(layout.nodes) do
 				adjusted.selected_nodes[node.widget_name] = nil
-				if node.talent then adjusted_talents[node.talent] = nil end
 			end
 			for name, tier in pairs(selected) do adjusted.selected_nodes[name] = tier end
-			TalentLayoutParser.selected_talents_from_selected_nodes(layout, selected, adjusted_talents)
+			for _, active_layout in ipairs(TalentLayoutParser.archetype_layouts(profile.archetype)) do
+				TalentLayoutParser.selected_talents_from_selected_nodes(active_layout, adjusted.selected_nodes, adjusted_talents)
+			end
 			PlayerTalents.add_archetype_base_talents(profile.archetype, adjusted_talents)
 			adjusted.talents = adjusted_talents
 			return adjusted, adjusted_talents
@@ -2047,7 +2096,7 @@ local function install_ui_hooks()
 		return func(profile, layout_key, nodes, ...)
 	end)
 
-	mod:hook(TalentBuilderView, "_max_node_points", function(func, self, ...)
+	mod:hook(TalentBuilderView, "_max_layout_points", function(func, self, ...)
 		if owns_custom_editor(self._preview_player) then
 			return custom_talent_ui_cap(self._preview_player)
 		end
@@ -2110,7 +2159,8 @@ local function install_ui_hooks()
 				return false
 			end
 			local result = func(self, ...)
-			if self._tamm_custom_talent_mode and result ~= false then
+			if self._tamm_custom_talent_mode and result ~= false
+				and not mod._custom_talent_view_initializing and not self._tamm_loading_saved_build then
 				self._tamm_user_edited = true
 				local parent = self._context and self._context.parent
 				if parent then
@@ -2179,7 +2229,7 @@ local function install_ui_hooks()
 
 		local player = self._preview_player
 		if self._is_readonly or not is_own_player(player) then return Promise.resolved(false) end
-		if is_realms_client() and not self._tamm_user_edited then return Promise.resolved(true) end
+		if not self._tamm_user_edited then return Promise.resolved(true) end
 		local profile = player:profile()
 		local cap = custom_talent_ui_cap(player)
 		local selected_nodes = self._valid_profile_equipped_talents
@@ -2379,11 +2429,14 @@ local function restore_native_talent_ui()
 end
 
 mod.custom_talents_on_all_mods_loaded = function()
+	mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/preparation_loadout").install(mod)
 	migrate_wote_settings_once()
+	mod.custom_talents_context_changed()
 	update_realms_network(0)
 end
 
 mod.custom_talents_on_setting_changed = function(changed_setting)
+	mod.invalidate_custom_talent_build()
 	if changed_setting == "stimm_points"
         or changed_setting == "enable_custom_talent_points"
 		or changed_setting == "local_talent_points"
@@ -2419,11 +2472,15 @@ mod.custom_talents_on_setting_changed = function(changed_setting)
 end
 
 mod.update_custom_talents = function(dt)
+	update_realms_network(dt)
+	if state.editor_refresh_pending then refresh_talent_editor() end
+	if state.suspended or not state.profile_update_pending then return end
+	state.profile_update_pending = false
 	local preset_player = Managers.player and Managers.player:local_player_safe(1)
 	local preset_profile = preset_player and not preset_player.__deleted and preset_player:profile()
 	if mod:is_enabled() and preset_profile and preset_profile.character_id and preset_profile.archetype then
-		local selected = stored_build(preset_profile)
-		local signature = tostring(preset_player:character_id()) .. ":" .. tostring(selected and selected.revision)
+		local revision = cached_local_build_revision(preset_profile)
+		local signature = tostring(preset_player:character_id()) .. ":" .. tostring(revision)
 		if state.preset_signature ~= signature then
 			state.preset_signature = signature
 			state.local_apply_signature = nil
@@ -2434,11 +2491,6 @@ mod.update_custom_talents = function(dt)
 			end
 		end
 	end
-	update_realms_network(dt)
-	-- The preparation screen can open the talent editor between Run states.
-	-- Keep its rule display/projection responsive while profile writes pause.
-	if state.editor_refresh_pending then refresh_talent_editor() end
-	if state.suspended then return end
 	remember_local_official_profile()
 	if transaction_owns_realms_profiles() then
 		-- Human profiles belong to the transaction; Bot profiles still use the
@@ -2522,6 +2574,7 @@ mod.resume_custom_talents = function()
 	state.suspended = false
 	state.allow_suspended_profile_restore = false
 	mod._realms_profile_writes_suspended = false
+	mod.custom_talents_context_changed()
 	-- Native/other equipment updates can replace a profile between states even
 	-- when the saved build revision and cap have not changed.
 	state.local_apply_signature = nil

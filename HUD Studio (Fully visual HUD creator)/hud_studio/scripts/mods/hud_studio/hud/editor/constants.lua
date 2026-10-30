@@ -1,9 +1,14 @@
 ---@class mod : DL_Mod
 local mod = get_mod("hud_studio")
 
-if mod.editor_constants then
-	return mod.editor_constants
+if mod.hud_studio_editor_constants then
+	return mod.hud_studio_editor_constants
 end
+
+local control_plt = mod.dl.component_color.new({ 255, 73, 73, 73 }, { 255, 230, 230, 230 })
+
+control_plt.backing.hover = control_plt.backing:darken(0.04)
+control_plt.backing.active = control_plt.backing:darken(0.08)
 
 local Constants = {
 
@@ -13,47 +18,52 @@ local Constants = {
 
 	Z = {
 
-		GRID = 399,
-		BLOCK = 400,
-		CANVAS = 400,
-		PANEL_BLOCKS = 450,
-		PANEL_PROPERTIES = 500,
+		GRID = 299,
+		BLOCK = 300,
+		CANVAS = 300,
 
-		PANEL_LIBSAVE = 540,
-		PANEL_THRESHOLD = 550,
+		PANEL_BASE = 300,
+		PANEL_STEP = 50,
 
-		PANEL_CONDITION = 600,
-		PANEL_IDE = 800,
-		PANEL_BROWSER = 650,
+		MODAL = 850,
+		POPPER = 950,
 
-		PANEL_LIBRARY = 660,
-		PANEL = 450,
-		POPPER = 700,
+		TOOLTIP = 995,
 	},
 
 	PANEL = {
 
-		TITLE_H = 26, 
-		PAD = 8, 
-		BLOCKS_WIDTH = 350,
+		TITLE_H = 28, 
+		PAD = 12, 
+		BLOCKS_WIDTH = 325,
 		DESIGNER_WIDTH = 450,
 
-		DESIGNER_WIDTH_LABELLED = 542,
+		DESIGNER_WIDTH_LABELLED = 500,
 		MIN_H = 70,
 
 		SECTION_H = 24, 
 		SECTION_ACTION_INSET = 3, 
 		FIELD_LABEL_H = 15, 
-		FIELD_H = 20, 
-		FIELD_GAP = 8, 
-		NOTE_LINE_H = 15, 
+		FIELD_H = 18, 
+		FIELD_GAP = 14, 
+		TAB_H = 26, 
+		TAB_CORNER_H = 18, 
+		TAB_CORNER_W = 130, 
+		TAB_CORNER_PAD = 8, 
+		TAB_CORNER_TEXT_SIZE = 11,
+		TAB_CLIP_TOP = 0.75, 
+		NOTE_LINE_H = 15,
+
+		HELP_NOTE_SIZE = 12, 
+		HELP_NOTE_LINE_H = 13, 
+		HELP_NOTE_LIFT = 8, 
 		SECTION_GAP = 3, 
 		STEP_W = 22,
 
 		MODE_COL_W = 112, 
 		COL_GAP = 6,
 
-		LABEL_COL_W = 86,
+		LABEL_COL_W = 90,
 
 		MULTILINE_LINE_H = 18, 
 		MULTILINE_PAD = 4,
@@ -62,16 +72,22 @@ local Constants = {
 
 		BROWSER_WIDTH = 700,
 
-		THRESHOLD_WIDTH = 380,
+		HELP_WIDTH = 800,
+
+		THRESHOLD_WIDTH = 625,
 
 		CONDITION_WIDTH = 900,
 
-		PICKER_W = 285, 
-		PICKER_H = 150,
-		PICKER_KNOB = 5, 
+		TEXT_CHAIN_WIDTH = 792,
 	},
 
 	BEGIN_DRAG_THRESHOLD = 1,
+
+	MOVE_DRAG_THRESHOLD = 2,
+
+	BOX_SELECT_THRESHOLD = 3,
+
+	BOX_SELECT_MODE = "touch",
 
 	BLOCK_GRAB_PAD = 0,
 
@@ -87,13 +103,7 @@ local Constants = {
 
 	BLOCK_SCALE_SNAP = 0.1,
 
-	NODE_EXTENT = {
-		rect = { 80, 24 },
-		text = { 160, 28 },
-		progress_bar = { 100, 20 },
-		texture = { 48, 48 },
-		default = { 80, 24 },
-	},
+	NODE_EXTENT_DEFAULT = { 80, 24 },
 
 	COLOR = {
 		PANEL_RULE = { 255, 56, 56, 56 },
@@ -101,15 +111,18 @@ local Constants = {
 		ROW_TEXT = { 255, 210, 210, 220 },
 		ROW_NODE_TEXT = { 255, 240, 240, 240 }, 
 		ROW_SELECTED = { 255, 107, 107, 107 },
+		TREE_LINE = { 255, 120, 120, 120 }, 
 		IDE_BG = { 255, 40, 44, 52 },
 
-		CTRL_BG = { 255, 69, 69, 69 }, 
-		CTRL_BG_HOVER = { 235, 48, 48, 48 },
-		CTRL_BORDER = { 150, 0, 0, 0 },
-		CTRL_TEXT = { 255, 225, 225, 225 }, 
-		CTRL_BG_DISABLED = { 255, 52, 52, 52 }, 
+		CTRL_BG = control_plt.backing.neutral, 
+		CTRL_BG_HOVER = control_plt.backing.hover,
+		CTRL_BORDER = control_plt.border.neutral,
+		CTRL_TEXT = control_plt.text.neutral,
+
+		CTRL_BG_DISABLED = { 255, 55, 55, 55 },
 		CTRL_TEXT_MUTED = { 255, 200, 200, 200 }, 
-		CTRL_TEXT_HOVER = { 255, 235, 235, 235 }, 
+		CTRL_TEXT_PLACEHOLDER = { 125, 200, 200, 200 },
+		CTRL_TEXT_HOVER = control_plt.text.hover, 
 		CHECK_ON = { 255, 240, 240, 240 }, 
 		CHECK_OFF = { 255, 110, 110, 110 }, 
 		STEP_BG = { 255, 69, 69, 69 }, 
@@ -119,10 +132,14 @@ local Constants = {
 		DROPDOWN_CARET = { 190, 230, 230, 242 },
 		FOCUS_BORDER = { 255, 120, 180, 255 },
 
-		NOTE_TEXT = { 255, 140, 145, 160 }, 
+		NOTE_TEXT = { 255, 140, 145, 150 },
+
+		FORCE_HIDDEN = { 255, 220, 145, 75 },
+
+		CTRL_PALETTE = control_plt,
 	},
 }
 
-mod.editor_constants = Constants
+mod.hud_studio_editor_constants = Constants
 
 return Constants

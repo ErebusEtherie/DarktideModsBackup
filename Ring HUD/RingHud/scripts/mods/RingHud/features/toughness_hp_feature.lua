@@ -2,12 +2,10 @@
 local mod = get_mod("RingHud")
 if not mod then return {} end
 
--- Deps (presentation only)
 local Notch              = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
 local UIWidget           = require("scripts/managers/ui/ui_widget")
 local U                  = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
 
--- Centralized visibility (context/toughness_hp_visibility.lua)
 local THV                = mod.toughness_hp_visibility or
     mod:io_dofile("RingHud/scripts/mods/RingHud/context/toughness_hp_visibility")
 
@@ -18,7 +16,7 @@ local TOUGH_ARC_MIN      = -0.150
 local TOUGH_ARC_MAX      = 0.160
 local TOUGH_TOTAL        = TOUGH_ARC_MAX - TOUGH_ARC_MIN
 
-local _shared_ctx_pool = {
+local _shared_ctx_pool   = {
     hp_fraction         = 0,
     corruption_fraction = 0,
     toughness_fraction  = 0,
@@ -26,6 +24,15 @@ local _shared_ctx_pool = {
     near_health_station = false,
     near_med_crate      = false,
 }
+
+-- Fraction of [bottom..top] covered up to `target`.
+local function _segment_fill(top, bottom, target)
+    local len = top - bottom
+    if len > EPS then
+        return math.clamp((target - bottom) / len, 0, 1)
+    end
+    return (target >= bottom) and 1 or 0
+end
 
 -- Helper: drive base+edge with a notch split for a segment
 local function _drive_notch(base_style, base_mv, edge_style, edge_mv, seg_top, seg_bottom, seg_fill, edge_color)
@@ -211,12 +218,11 @@ function ToughnessHpFeature.update(hud_element, widgets, hud_state, _hotkey_over
     ctx.near_health_station = hud_state.near_health_station == true
     ctx.near_med_crate      = mod.near_medical_crate_deployable == true
 
-    local vis_result        = { bar = true, text = false }
+    local overall_vis       = true
     if THV and mod.thv_player then
-        vis_result = mod.thv_player(ctx)
+        overall_vis = mod.thv_player(ctx).bar
     end
 
-    local overall_vis = vis_result.bar
     local cor_mv, hp_mv, dmg_mv = cor_s.material_values, hp_s.material_values, dmg_s.material_values
 
     if not overall_vis then
@@ -229,12 +235,12 @@ function ToughnessHpFeature.update(hud_element, widgets, hud_state, _hotkey_over
     end
 
     -- ── Presentation logic ────────────────────────────────────────────────────
-    local changed                      = false
+    local changed        = false
 
-    local display_tough                = math.clamp(ctx.toughness_fraction or 0, 0, 1)
-    local health_frac                  = math.clamp(ctx.hp_fraction or 0, 0, 1)
-    local corrupt_frac                 = math.clamp(ctx.corruption_fraction or 0, 0, 1)
-    local has_overshield               = ctx.has_overshield == true
+    local display_tough  = math.clamp(ctx.toughness_fraction or 0, 0, 1)
+    local health_frac    = math.clamp(ctx.hp_fraction or 0, 0, 1)
+    local corrupt_frac   = math.clamp(ctx.corruption_fraction or 0, 0, 1)
+    local has_overshield = ctx.has_overshield == true
 
     if mod._settings.toughness_bar_dropdown == "toughness_bar_always" then
         health_frac = 1.0
@@ -260,25 +266,18 @@ function ToughnessHpFeature.update(hud_element, widgets, hud_state, _hotkey_over
     if cor_bottom_env > TOUGH_ARC_MAX then cor_bottom_env = TOUGH_ARC_MAX end
 
     -- Set base envelopes (these are the full segment spans)
-    changed = U.mv_set_arc(hp_mv, hp_top_envelope, TOUGH_ARC_MIN, changed)
-    changed = U.mv_set_arc(dmg_mv, dmg_top_env, dmg_bottom_env, changed)
-    changed = U.mv_set_arc(cor_mv, TOUGH_ARC_MAX, cor_bottom_env, changed)
+    changed          = U.mv_set_arc(hp_mv, hp_top_envelope, TOUGH_ARC_MIN, changed)
+    changed          = U.mv_set_arc(dmg_mv, dmg_top_env, dmg_bottom_env, changed)
+    changed          = U.mv_set_arc(cor_mv, TOUGH_ARC_MAX, cor_bottom_env, changed)
 
     -- Compute where the *toughness fill* lies
     local fill_point = TOUGH_ARC_MIN + (TOUGH_TOTAL * display_tough)
 
-    local function segment_fill(top, bottom, target)
-        local len = top - bottom
-        if len > EPS then
-            return math.clamp((target - bottom) / len, 0, 1)
-        end
-        return (target >= bottom) and 1 or 0
-    end
-
-    local hp_fill  = segment_fill(hp_mv.arc_top_bottom[1], hp_mv.arc_top_bottom[2], fill_point)
-    local dmg_fill = (hp_fill >= 1) and segment_fill(dmg_mv.arc_top_bottom[1], dmg_mv.arc_top_bottom[2], fill_point) or 0
-    local cor_fill = (hp_fill >= 1 and dmg_fill >= 1)
-        and segment_fill(cor_mv.arc_top_bottom[1], cor_mv.arc_top_bottom[2], fill_point) or 0
+    local hp_fill    = _segment_fill(hp_mv.arc_top_bottom[1], hp_mv.arc_top_bottom[2], fill_point)
+    local dmg_fill   = (hp_fill >= 1) and _segment_fill(dmg_mv.arc_top_bottom[1], dmg_mv.arc_top_bottom[2], fill_point) or
+    0
+    local cor_fill   = (hp_fill >= 1 and dmg_fill >= 1)
+        and _segment_fill(cor_mv.arc_top_bottom[1], cor_mv.arc_top_bottom[2], fill_point) or 0
 
     -- Colors
     local main_outline, damage_outline, corrupt_outline
@@ -371,10 +370,10 @@ function ToughnessHpFeature.update_health_text(_hud_element, widget, hud_state, 
 
     if visible then
         local health = math.floor((hud_state.health_data and hud_state.health_data.current_health) or 0)
-        local text = string.format("%d", health)
+        local toughness, c -- stay nil unless the health+toughness text mode is active
 
         if mod._settings and mod._settings.toughness_bar_dropdown == "toughness_bar_always_text_always" then
-            local toughness = 0
+            toughness = 0
 
             local t_ext = hud_state.player_extensions and hud_state.player_extensions.toughness
 
@@ -382,8 +381,7 @@ function ToughnessHpFeature.update_health_text(_hud_element, widget, hud_state, 
                 local player = Managers.player:local_player_safe(1)
                 local unit = player and player.player_unit
                 if unit and Unit.alive(unit) then
-                    t_ext = ScriptUnit.has_extension(unit, "toughness_system") and
-                        ScriptUnit.extension(unit, "toughness_system")
+                    t_ext = ScriptUnit.has_extension(unit, "toughness_system")
                 end
             end
 
@@ -398,18 +396,22 @@ function ToughnessHpFeature.update_health_text(_hud_element, widget, hud_state, 
             end
             toughness = math.floor((toughness or 0) + 0.5)
 
-            local c = mod.PALETTE_ARGB255.TOUGHNESS_TEAL
+            c = mod.PALETTE_ARGB255.TOUGHNESS_TEAL
             if ctx.has_overshield then
                 c = mod.PALETTE_ARGB255.TOUGHNESS_OVERSHIELD
             end
-
-            -- Format: Health (white) + Space + Toughness (colored)
-            text = string.format("%d {#color(%d,%d,%d)}%d{#reset()}", health, c[2], c[3], c[4], toughness)
         end
 
-        if content.health_text_value ~= text then
-            content.health_text_value = text
-            changed                   = true
+        if content and (content._rh_hp ~= health or content._rh_tough ~= toughness or content._rh_col ~= c) then
+            content._rh_hp, content._rh_tough, content._rh_col = health, toughness, c
+            if c then
+                -- Format: Health (white) + Space + Toughness (colored)
+                content.health_text_value = string.format("%d {#color(%d,%d,%d)}%d{#reset()}",
+                    health, c[2] or 255, c[3] or 255, c[4] or 255, toughness)
+            else
+                content.health_text_value = string.format("%d", health)
+            end
+            changed = true
         end
     end
 

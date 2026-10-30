@@ -8,7 +8,7 @@ local PeerEvents = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/tal
 -- A new RPC name keeps incompatible clients out of this acknowledgement protocol.
 local RPC = "loadout_transaction_v4"
 local PROTOCOL = 3
-local RETRY_INTERVAL, SNAPSHOT_INTERVAL, STABLE_FRAMES = 1, 0.2, 2
+local RETRY_INTERVAL = 1
 local MAX_ID, MAX_WIRE_SIZE = 2147483647, 92 * 1024
 local LOCAL_BUILD_WAIT_REASONS = {
 	player_loading = true, workspace_transition = true, official_write_pending = true,
@@ -17,9 +17,11 @@ local LOCAL_BUILD_WAIT_REASONS = {
 local lifetime = mod:persistent_table("loadout_transaction_lifetime")
 local state = {
 	role = "local", elapsed = 0, serial = 0, dirty = true,
-	next_hello = 0, next_snapshot = 0, peers = {}, peer_sessions = {}, retired_sessions = {}, retired_hosts = {},
+	next_hello = 0, peers = {}, peer_sessions = {}, retired_sessions = {}, retired_hosts = {},
+	context_pending = true, policy_pending = true, wake = true, build_pending = true,
 }
 local ProfileSection, installed_preparation
+local native_preparation_hooks = setmetatable({}, { __mode = "k" })
 mod._realms_loadout_transaction_v2 = true
 
 local function normalize_peer_id(peer)
@@ -132,6 +134,8 @@ local function invalidate_ready(peer)
 	if not peer or not network_active() then return end
 	local controller = preparation()
 	if controller and controller.invalidate_ready then controller.invalidate_ready(peer) end
+	if controller and not controller.invalidate_ready and controller.local_ready and controller.local_ready()
+		and controller.allows_profile_changes() then controller.perform_action() end
 end
 local function request(peer, resubmit, client_session)
 	client_session = client_session or state.peer_sessions[peer]
@@ -186,7 +190,8 @@ local function apply_host(transaction, peer)
 	if not player or player.__deleted then return false, "player_loading", true end
 	if not equal(identity(player), message.identity) then return false, "identity" end
 	if message.mode == "official" then
-		transaction.status, transaction.stable_frames = "applying", 0
+		transaction.status = "applying"
+		transaction.needs_check = true
 		return true
 	end
 	local profile, reason = unpack_profile(message.profile, message.identity.character_id)
@@ -224,7 +229,8 @@ local function apply_host(transaction, peer)
 	if not called or not applied then return false, tostring(called and apply_error or applied), true end
 	transaction.target = queued_profile(sync, player) or canonical
 	transaction.snapshot, transaction.catalog = snapshot, catalog
-	transaction.status, transaction.stable_frames = "applying", 0
+	transaction.status = "applying"
+	transaction.needs_check = true
 	return true
 end
 local function attempt_host(transaction, peer)
@@ -256,6 +262,7 @@ local function receive_submit(peer, message)
 end
 local function receive(peer, message)
 	if not mod:is_enabled() or not network_active() or type(message) ~= "table" or message.protocol ~= PROTOCOL then return end
+	state.wake, state.build_pending = true, true
 	peer = normalize_peer_id(peer)
 	if message.type == "hello" and state.role == "host" and token(message.client_session) then
 		local retired = state.retired_sessions[peer] or {}
@@ -295,7 +302,6 @@ local function receive(peer, message)
 			state.dirty = new_host or message.resubmit == true or state.dirty
 			state.force_resubmit = message.resubmit == true or state.force_resubmit
 		end
-		state.next_snapshot = state.elapsed
 		if not state.host_supported then
 			send(peer, { type = "hello", client_session = state.session, host_session = state.host_session })
 			state.next_hello = state.elapsed + RETRY_INTERVAL
@@ -329,7 +335,8 @@ local function receive(peer, message)
 				if not profile then transaction.reason = reason return end
 				transaction.target = profile
 			end
-			transaction.status, transaction.reason, transaction.stable_frames = "confirming", nil, 0
+			transaction.status, transaction.reason = "confirming", nil
+			transaction.needs_check = true
 		elseif message.retry == true then
 			transaction.status, transaction.reason = "submitting", message.reason
 			transaction.next_send = state.elapsed + RETRY_INTERVAL
@@ -349,6 +356,7 @@ local function register_network(replay)
 	end
 	if replay then
 		PeerEvents.set_joined("loadout_transaction", function (peer)
+			state.wake, state.context_pending, state.build_pending = true, true, true
 			peer = normalize_peer_id(peer)
 			if state.role == "host" then
 				-- A successful send only confirms RPC registration, not enablement.
@@ -356,6 +364,7 @@ local function register_network(replay)
 			elseif state.role == "client" and peer == state.host then state.next_hello = state.elapsed end
 		end)
 		PeerEvents.set_left("loadout_transaction", function (peer)
+			state.wake, state.context_pending = true, true
 			peer = normalize_peer_id(peer)
 			forget_peer(peer)
 			if state.role == "client" and peer == state.host then
@@ -384,9 +393,10 @@ local function sync_context()
 	state.retired_hosts = {}
 	state.serial, state.dirty, state.force_resubmit = 0, true, false
 	state.intent, state.accepted_profile, state.capture_pending = nil, nil, true
+	state.build_pending = true
 	state.observed_mode, state.in_preparation = nil, nil
 	state.reason = nil
-	state.next_snapshot, state.next_hello = state.elapsed, state.elapsed
+	state.next_hello = state.elapsed
 	mod.realms_loadout_forget_catalog_transaction()
 	return true
 end
@@ -409,7 +419,8 @@ local function capture_local_intent(context)
 			and mod.realms_loadout_capture_talent_intent(intent.profile) or nil
 	end
 	state.intent, state.capture_pending = intent, false
-	state.dirty, state.next_snapshot = true, state.elapsed
+	state.dirty = true
+	state.wake, state.build_pending = true, true
 	return true
 end
 local function build_local_submission()
@@ -460,8 +471,8 @@ local function set_local_build_reason(reason)
 	end
 end
 local function refresh_local()
-	if state.role == "local" or not changes_allowed() or state.elapsed < state.next_snapshot then return end
-	state.next_snapshot = state.elapsed + SNAPSHOT_INTERVAL
+	if not state.build_pending or state.role == "local" or not changes_allowed() then return end
+	state.build_pending = false
 	if state.capture_pending then
 		local captured, reason = capture_local_intent()
 		if not captured then state.dirty = true set_local_build_reason(reason) return end
@@ -487,13 +498,15 @@ local function refresh_local()
 	message.host_session = state.role == "host" and state.session or state.host_session
 	local transaction = {
 		message = message, transaction_id = state.serial, request_profile = target, target = target,
-		catalog = catalog, status = "submitting", stable_frames = 0, next_send = state.elapsed,
+		catalog = catalog, status = "submitting", next_send = state.elapsed,
 		select_workspace = state.intent.select_workspace, intent = state.intent,
 	}
 	state.local_tx, state.committed_profile = transaction, nil
 	invalidate_ready(local_peer_id())
 	if state.role == "host" then attempt_host(transaction, local_peer_id())
-	elseif state.unsupported and message.mode == "official" then transaction.status = "confirming" end
+	elseif state.unsupported and message.mode == "official" then
+		transaction.status, transaction.needs_check = "confirming", true
+	end
 end
 local function commit_local(transaction)
 	local mode = transaction.message.mode
@@ -507,7 +520,8 @@ local function commit_local(transaction)
 	else mod.realms_loadout_forget_catalog_transaction(local_peer_id()) end
 end
 local function check_transaction(transaction, peer, own)
-	if not transaction or not transaction.message then return end
+	if not transaction or not transaction.message or not transaction.needs_check then return end
+	transaction.needs_check = false
 	local matches = live_matches(transaction, peer)
 	local sync, player = synchronizer(), player_for_peer(peer, transaction.message.identity.local_player_id)
 	local idle = player and not player.__deleted and sync
@@ -516,13 +530,13 @@ local function check_transaction(transaction, peer, own)
 	-- after synchronization is idle; package/replication work is not a conflict.
 	local applying_conflict = transaction.status == "applying" and idle and not matches
 	if changes_allowed() and ((transaction.status == "committed" and not matches) or applying_conflict) then
-		transaction.status, transaction.reason, transaction.stable_frames = "awaiting", "profile_changed_after_commit", 0
+		transaction.status, transaction.reason = "awaiting", "profile_changed_after_commit"
 		invalidate_ready(peer)
-		if own then state.committed_profile, state.force_resubmit, state.dirty = nil, true, true
+		if own then
+			state.committed_profile, state.force_resubmit, state.dirty, state.build_pending = nil, true, true, true
 		else request(peer, true) transaction.next_retry = state.elapsed + RETRY_INTERVAL end
 	elseif transaction.status == "applying" or transaction.status == "confirming" then
-		transaction.stable_frames = matches and (transaction.stable_frames or 0) + 1 or 0
-		if transaction.stable_frames >= STABLE_FRAMES then
+		if matches then
 			if own then commit_local(transaction)
 			else
 				transaction.status = "committed"
@@ -576,8 +590,18 @@ end
 local function local_ready()
 	if not network_active() then return false end
 	local mode, transaction = local_transaction_mode(), state.local_tx
+	if state.dirty or state.force_resubmit or not mode or not transaction
+		or transaction.message.mode ~= mode or transaction.status ~= "committed" then return false end
+	local matches = live_matches(transaction, local_peer_id())
+	if not matches then transaction.needs_check, state.wake = true, true end
+	return matches
+end
+local function local_status_ready()
+	if state.role == "local" then return false end
+	local mode, transaction = local_transaction_mode(), state.local_tx
 	return not state.dirty and not state.force_resubmit and mode ~= nil and transaction ~= nil
-		and transaction.message.mode == mode and transaction.status == "committed" and live_matches(transaction, local_peer_id())
+		and transaction.message.mode == mode and transaction.status == "committed"
+		and not transaction.needs_check
 end
 local function start_guard(connection, peer)
 	if not mod:is_enabled() or state.role == "local" or not preparation_active() then return true end
@@ -603,23 +627,68 @@ local function install_guard()
 	if controller and controller.register_start_guard then
 		controller.register_start_guard("realms_loadout_transaction", start_guard)
 		installed_preparation = controller
+	elseif controller and controller.perform_action and not native_preparation_hooks[controller] then
+		-- Current Realms exposes ready/unready actions instead of guard registration.
+		-- Validate at the user action; managed hooks follow RL's enabled lifetime.
+		native_preparation_hooks[controller] = true
+		mod:hook(controller, "perform_action", function(func, ...)
+			if not controller.local_ready() and not start_guard(current_connection()) then return false end
+			local result = func(...)
+			if mod.loadout_preparation_action_changed then mod.loadout_preparation_action_changed() end
+			return result
+		end)
 	end
+end
+function mod.loadout_transaction_context_changed()
+	state.context_pending, state.policy_pending, state.wake, state.build_pending = true, true, true, true
+end
+function mod.loadout_transaction_workspace_changed()
+	local mode = Storage.transaction_mode()
+	if mode and mode ~= state.observed_mode then
+		state.capture_pending, state.dirty, state.wake, state.build_pending = changes_allowed(), true, true, true
+		state.observed_mode = mode
+	end
+end
+function mod.loadout_transaction_profile_changed(peer, id)
+	peer = normalize_peer_id(peer)
+	local transaction = peer == local_peer_id() and state.local_tx or state.peers[peer]
+	if transaction and transaction.message and transaction.message.identity.local_player_id == id then
+		transaction.needs_check = true
+	end
+	state.wake, state.build_pending = true, true
+end
+local function pending_work()
+	if state.role == "local" then return false end
+	if state.context_pending or state.policy_pending or state.build_pending then return true end
+	if state.role == "client" and not state.host_supported then return true end
+	local function waiting(transaction)
+		return transaction and (transaction.needs_check or transaction.status == "waiting"
+			or transaction.status == "submitting" or transaction.status == "awaiting")
+	end
+	if waiting(state.local_tx) then return true end
+	for _, transaction in pairs(state.peers) do if waiting(transaction) then return true end end
+	return false
 end
 function mod.update_loadout_transaction(dt)
 	if not mod:is_enabled() then return end
+	if not state.wake and not state.has_pending_work then return end
+	state.wake = false
 	state.elapsed = state.elapsed + math.max(0, dt or 0)
-	local changed = sync_context()
-	if not register_network(changed) then return end
-	install_guard()
-	-- Keep context cleanup and early RPC registration above this boundary.
-	if state.role == "local" then return end
-	local mode, in_preparation = Storage.transaction_mode(), preparation_active()
-	if changes_allowed() and ((mode and mode ~= state.observed_mode)
-		or in_preparation and not state.in_preparation) then
-		state.capture_pending = true
+	if state.context_pending then
+		state.context_pending = false
+		local changed = sync_context()
+		if not register_network(changed) then return end
+		install_guard()
 	end
-	if mode then state.observed_mode = mode end
-	state.in_preparation = in_preparation
+	-- Keep context cleanup and early RPC registration above this boundary.
+	if state.role == "local" then state.has_pending_work = false return end
+	if state.policy_pending then
+		state.policy_pending = false
+		local in_preparation = preparation_active()
+		if changes_allowed() and in_preparation and not state.in_preparation then state.capture_pending = true end
+		state.in_preparation = in_preparation
+		mod.loadout_transaction_workspace_changed()
+	end
 	if state.role == "client" and not state.host_supported and state.elapsed >= state.next_hello then
 		local _, reason = send(state.host, { type = "hello", client_session = state.session, host_session = state.host_session })
 		state.unsupported = reason == "target_rpc_unsupported"
@@ -631,6 +700,7 @@ function mod.update_loadout_transaction(dt)
 	if state.role == "host" then
 		for peer, transaction in pairs(state.peers) do check_transaction(transaction, peer, false) end
 	end
+	state.has_pending_work = pending_work()
 end
 function mod.realms_loadout_submit_active(context)
 	if not changes_allowed() then return false, "profile_changes_disallowed" end
@@ -638,7 +708,8 @@ function mod.realms_loadout_submit_active(context)
 end
 function mod.realms_loadout_pause_transaction()
 	if state.role == "local" then return end
-	state.dirty, state.force_resubmit, state.next_snapshot = true, true, state.elapsed
+	state.wake, state.build_pending = true, true
+	state.dirty, state.force_resubmit = true, true
 	state.local_tx, state.committed_profile = nil, nil
 	state.serial = state.serial + 1
 	invalidate_ready(local_peer_id())
@@ -650,11 +721,12 @@ function mod.realms_loadout_pause_transaction()
 	end
 end
 function mod.realms_loadout_transaction_rules_changed(peer)
+	state.wake, state.build_pending = true, true
 	peer = normalize_peer_id(peer)
 	if not changes_allowed() then return end
 	if peer == local_peer_id() then
 		if state.intent then state.intent.message = nil end
-		state.dirty, state.next_snapshot = true, state.elapsed
+		state.dirty = true
 	elseif changes_allowed() and state.role == "host" and state.peers[peer] then
 		local transaction = state.peers[peer]
 		if transaction.message and transaction.message.mode == "official" then return end
@@ -668,13 +740,13 @@ function mod.realms_loadout_transaction_status(peer)
 	peer = normalize_peer_id(peer)
 	if not peer or peer == local_peer_id() then
 		if state.unsupported and local_transaction_mode() == "realms" then return "unsupported" end
-		if state.local_tx and state.local_tx.status == "committed" and not local_ready() then return "awaiting" end
+		if state.local_tx and state.local_tx.status == "committed" and not local_status_ready() then return "awaiting" end
 		return state.local_tx and state.local_tx.status or state.unsupported and "unsupported" or "idle"
 	end
 	return state.peers[peer] and state.peers[peer].status or "unsupported"
 end
 function mod.realms_loadout_committed_profile()
-	return local_ready() and state.committed_profile or nil
+	return local_status_ready() and state.committed_profile or nil
 end
 function mod.realms_loadout_accepted_profile()
 	local player = local_player()
@@ -699,6 +771,8 @@ function mod.cleanup_loadout_transaction(full_exit)
 	state.peers, state.peer_sessions, state.retired_sessions = {}, {}, {}
 	state.host_session, state.host_supported, state.unsupported = nil, false, false
 	state.connection, state.role, state.dirty = nil, "local", true
+	state.context_pending, state.policy_pending, state.wake = true, true, true
+	state.has_pending_work, state.build_pending = false, true
 	state.host, state.session = nil, nil
 	state.reason = nil
 	mod.realms_loadout_forget_catalog_transaction()

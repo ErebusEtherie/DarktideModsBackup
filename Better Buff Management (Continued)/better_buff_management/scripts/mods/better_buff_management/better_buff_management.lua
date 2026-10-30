@@ -8,10 +8,11 @@ local HudElementBuffBar = mod:io_dofile(
 local HudElementBuffObserver = mod:io_dofile(
 'better_buff_management/scripts/mods/better_buff_management/hud/hud_element_buff_observer')
 local BarConfig = mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/models/bar_config')
-local management_window = mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/ui/window'):new()
+local Catalog = mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/models/catalog')
+mod.editor = mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/editor/bbm_editor')
+local CombatFade = mod:io_dofile('better_buff_management/scripts/mods/better_buff_management/hud/combat_fade')
 
 local BUFFS_DATA_SETTING_ID = 'buffs_data'
-local BUFFS_CATALOG_SETTING_ID = 'buffs_catalog'
 local BARS_SETTING_ID = 'bars'
 local TOGGLE_DEFAULT_BAR_SETTING_ID = 'toggle_default_bar'
 local LEAVE_DEFAULT_BAR_ALONE_SETTING_ID = 'leave_default_bar_alone'
@@ -164,9 +165,9 @@ local function add_buff_bar_hud_definitions(definitions)
 
     if not table.is_nil_or_empty(buffs_data) and not table.is_nil_or_empty(bars) then
         for _, bar_name in ipairs(bars) do
-            -- Per-bar position/direction/order, baked at HUD-creation time. Edits
-            -- in the config window take effect on the next recreate_hud (window
-            -- close), same as buff-to-bar assignment changes.
+            -- Per-bar position/direction/order, baked at HUD-creation time. The
+            -- editor pushes position/direction/order/opacity edits live into the
+            -- element (apply_bar_config); other edits recreate_hud on close.
             local bar_config = BarConfig.get(bar_name)
             bar_config.order_index = build_order_index_for_bar(buffs_data, bar_name)
 
@@ -281,30 +282,30 @@ mod.record_recent_buff = function(_, buff_name)
 end
 
 mod.configure_buffs = function()
-    if management_window.is_open then
-        management_window:close()
-        recreate_hud()
-    elseif not mod:is_in_hub() then
-        recreate_hud()
-        management_window:open()
+    -- The keybind also fires while typing in an editor text field (DMF non-global keybinds are
+    -- not blocked by views); a typed key must not close the editor.
+    if mod.editor.is_open() and mod.editor.is_writing() then
+        return
     end
+    -- Mission / Psykhanium only: needs the player HUD (and with it a populated master-item cache;
+    -- building the catalog in the main menu would index an empty one).
+    if mod:is_in_hub() or not (Managers.ui and Managers.ui._hud) then
+        mod:notify(mod:localize('bbm_not_in_hub'))
+        return
+    end
+    mod.editor.toggle()
 end
 
 mod.reindex_buffs_catalog = function()
-    if management_window and management_window.reindex_catalog then
-        management_window:reindex_catalog()
-    end
+    Catalog.reindex()
 end
 
 mod.clear_buffs_catalog = function()
-    mod:set(BUFFS_CATALOG_SETTING_ID, {})
-
-    if management_window and management_window.invalidate_catalog_cache then
-        management_window:invalidate_catalog_cache()
-    end
+    Catalog.clear()
 end
 
 mod.on_setting_changed = function(setting_id)
+    CombatFade.on_setting_changed(setting_id)
     if setting_id == TOGGLE_DEFAULT_BAR_SETTING_ID
         or setting_id == ENABLE_RECENT_BUFF_OBSERVER_SETTING_ID
         or setting_id == LEAVE_DEFAULT_BAR_ALONE_SETTING_ID
@@ -314,18 +315,32 @@ mod.on_setting_changed = function(setting_id)
 end
 
 -- utilities/mod.lua already defines on_game_state_changed (invalidates the
--- is_in_hub cache). Chain it: also force the configure window closed on every
--- state transition so its open/cursor/imgui state can never get stuck and
--- freeze input (e.g. leaving/re-entering the Psykhanium with it open).
+-- is_in_hub cache). Chain it: also close the editor on every state transition
+-- and drop a pending HUD rebuild -- the new state builds a fresh HUD anyway, and
+-- recreate_hud must never run from here (local_player(1) C-crashes with no human
+-- players bound during a transition; pcall does not catch it).
+-- The serial tags a pending rebuild with the game state it was requested in (see mod.update).
+mod._state_serial = 0
+
 local _prev_on_game_state_changed = mod.on_game_state_changed
 mod.on_game_state_changed = function(status, state_name)
     if _prev_on_game_state_changed then
         _prev_on_game_state_changed(status, state_name)
     end
 
-    if management_window.is_open then
-        management_window:close()
-    end
+    mod._state_serial = mod._state_serial + 1
+    CombatFade.reset()
+    mod.editor.close_all()
+    mod._pending_recreate = nil
+end
+
+mod.on_all_mods_loaded = function()
+    mod.editor.register()
+end
+
+mod.on_unload = function()
+    mod.editor.close_all()
+    mod.editor.release()
 end
 
 mod.update = function(dt)
@@ -342,16 +357,28 @@ mod.update = function(dt)
         end
     end
 
-    management_window:update()
+    -- Deferred HUD rebuild after the editor closed with changes (its on_exit stores the state
+    -- serial the edits were made in). A rebuild from an earlier state is dropped: the view can
+    -- close after on_game_state_changed, and the new state builds its HUD from settings anyway.
+    -- Waits until the view is fully gone and a human player + HUD exist; recreate_hud reads
+    -- local_player(1), which C-crashes without one.
+    if mod._pending_recreate ~= nil and mod._pending_recreate ~= mod._state_serial then
+        mod._pending_recreate = nil
+    end
+    if mod._pending_recreate and not mod.editor.is_open()
+        and Managers.player and Managers.player._num_human_players > 0
+        and Managers.ui and Managers.ui._hud then
+        mod._pending_recreate = nil
+        local ok, err = pcall(recreate_hud)
+        if not ok then
+            mod:error('hud recreate failed: %s', tostring(err))
+        end
+    end
 end
 
 -- -- -------------------------------
 -- -- ------------ Hooks ------------
 -- -- -------------------------------
-
-mod:hook('UIManager', 'using_input', function(func, ...)
-    return management_window.is_open or func(...)
-end)
 
 mod:hook('UIHud', 'init', function(func, self, definitions, visibility_groups, params)
     add_or_remove_default_buff_bar(definitions)

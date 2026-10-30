@@ -86,7 +86,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
         widget.content.ringhud_pass_neutralized = true -- Set flag so this logic only runs once.
     end
 
-    -- Original update logic from RingHud
     local animating = false
     local content = widget.content
     local distance = content.distance

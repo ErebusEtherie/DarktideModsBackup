@@ -156,6 +156,7 @@ local g_toxin = group("g_toxin")
 g_toxin.sub_widgets = {
     toggle("hide_gas_grenade", true),
     toggle("hide_toxin_poison", true),
+    toggle("hide_chem_grenade", true),
 }
 
 local g_nurgle = group("g_nurgle")
@@ -298,6 +299,8 @@ g_circles.sub_widgets = {
     toggle("circle_corruption", false),
     toggle("circle_flamer_ground", true),
     toggle("circle_shield", true),
+-- 地板杖打击范围圈：明确要求要的新功能，默认开（与 circle_shield 同理）
+    toggle("circle_staff_aoe", true),
 }
 -- 圈颜色全部改为 RGB 拉条（R/G/B 各自 0~255），每个颜色三条拉条。
 -- default 取原预设色的 0~255 值（见 lua 端 CIRCLE_COLORS / CIRCLE_MAP

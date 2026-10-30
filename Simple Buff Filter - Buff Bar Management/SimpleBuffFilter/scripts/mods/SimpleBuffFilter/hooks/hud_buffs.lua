@@ -3,8 +3,7 @@ local mod = get_mod("SimpleBuffFilter"); if not mod then return end
 --[[
 hud_buffs.lua – the HUD integration. Hooks the stock buffs HUD class to apply visibility rules, handle discovery, and apply transforms.
 
-Updated:
-• Added multi-bar targeting support using element._context.bar_index.
+• Multi-bar targeting support using element._context.bar_index.
 • Resolution: always use RAW template id for prefs/rules (never talent-alias),
   while talent resolution can apply Option-B normalization internally.
 • Robustness: avoid nil HudElementPlayerBuffsSettings access; avoid double-hooking on reload.
@@ -88,6 +87,18 @@ local function _buff_id(buff)
     return nil
 end
 
+local function _entry_allows_on_bar(entry, bar_index)
+    if not entry then
+        return bar_index == 1
+    end
+
+    local rule = entry.rule
+    if rule == "hide" then return false end
+    if rule == "only_in_psykhanium" and not mod.tbf_ctx.is_psykhanium() then return false end
+
+    return (entry.bar or 1) == bar_index
+end
+
 -- Core Logic: Resolve buff identity -> Record -> Check Rule & Bar
 local function _resolve_and_check(buff, bar_index)
     local id = _buff_id(buff)
@@ -95,53 +106,44 @@ local function _resolve_and_check(buff, bar_index)
         return true
     end
 
-    -- 1. Check if already known (Fast Path)
     local entry = mod.prefs.buffs[id]
-    if entry then
-        local rule = entry.rule
-        if rule == "hide" then return false end
-        if rule == "only_in_psykhanium" and not mod.tbf_ctx.is_psykhanium() then return false end
 
-        local assigned_bar = entry.bar or 1
-        if assigned_bar ~= bar_index then return false end
-
-        return true
+    -- Runtime/legacy entries are authoritative and stay on the fast path.
+    -- Static candidates deliberately take the slow path once when actually observed.
+    if entry and entry.source ~= "static" then
+        return _entry_allows_on_bar(entry, bar_index)
     end
 
-    -- 1.5 Check if we already tried and failed to resolve this ID this session
-    if mod.tbf_session_ignore[id] then return bar_index == 1 end
+    -- If live resolution already failed twice this session, retain any static candidate as fallback.
+    if mod.tbf_session_ignore[id] then
+        return entry and _entry_allows_on_bar(entry, bar_index) or bar_index == 1
+    end
 
-    -- 2. Resolve (Slow Path / Discovery)
+    -- Resolve from the live buff instance. This remains authoritative over static catalogue data.
     local group, loc = nil, nil
     if not group and mod.tbf_talents.resolve then group, loc = mod.tbf_talents.resolve(buff) end
     if not group and mod.tbf_traits.resolve then group, loc = mod.tbf_traits.resolve(buff) end
     if not group and mod.tbf_misc.resolve then group, loc = mod.tbf_misc.resolve(buff) end
 
-    -- 3. Record
     if group and loc then
-        mod.prefs_record_buff(id, group, loc, "allow", 1)
-        local new_entry = mod.prefs.buffs[id]
-        if new_entry then
-            local rule = new_entry.rule
-            if rule == "hide" then return false end
-            if rule == "only_in_psykhanium" and not mod.tbf_ctx.is_psykhanium() then return false end
-
-            local assigned_bar = new_entry.bar or 1
-            if assigned_bar ~= bar_index then return false end
-        end
-        return true
-    else
-        -- Retry once next frame (parent index etc may be assigned after _add_buff returns)
-        if type(buff) == "table" then
-            buff._tbf_retry_resolve = true
-        else
-            -- If we can't tag it, avoid wasting time re-trying constantly.
-            mod.tbf_session_ignore[id] = true
-        end
-
-        -- Unknown buffs go to Bar 1 by default
-        return bar_index == 1
+        mod.prefs_record_buff(id, group, loc, "allow", 1, "runtime")
+        return _entry_allows_on_bar(mod.prefs.buffs[id], bar_index)
     end
+
+    -- Retry once next frame (parent index etc may be assigned after _add_buff returns).
+    if type(buff) == "table" then
+        buff._tbf_retry_resolve = true
+    else
+        mod.tbf_session_ignore[id] = true
+    end
+
+    -- A reliable static candidate remains usable until/if runtime can improve it.
+    if entry then
+        return _entry_allows_on_bar(entry, bar_index)
+    end
+
+    -- Unknown buffs go to Bar 1 by default.
+    return bar_index == 1
 end
 
 -- Hook Add (Discovery + Initial Filter)
@@ -225,7 +227,7 @@ if not mod._tbf_hud_rules_hooked then
 
                 local id = _buff_id(buff)
                 if group and loc and id then
-                    mod.prefs_record_buff(id, group, loc, "allow", 1)
+                    mod.prefs_record_buff(id, group, loc, "allow", 1, "runtime")
                 elseif id then
                     -- Failed twice -> Ignore for session
                     mod.tbf_session_ignore[id] = true
@@ -276,6 +278,7 @@ if not mod._tbf_update_buff_alignments_hooked then
         local bar_index = (self._context and self._context.bar_index) or 1
         local p = mod.prefs_get_hud and mod.prefs_get_hud(bar_index)
         local current_scale = p and p.scale or 1.0
+        local alignment = p and p.alignment or "left"
 
         -- Enforce bar-specific horizontal scaling isolated from the global class setting
         local base_spacing = mod._tbf_base_spacing or 42
@@ -296,6 +299,22 @@ if not mod._tbf_update_buff_alignments_hooked then
 
         local category_starts = {}
         local category_counts = {}
+        local positive_visible_count = 0
+        local negative_visible_count = 0
+
+        for i = 1, num_active_buffs do
+            local d = active_buffs_data[i]
+            if d.show then
+                if d.is_negative then
+                    negative_visible_count = negative_visible_count + 1
+                else
+                    positive_visible_count = positive_visible_count + 1
+                end
+            end
+        end
+
+        local positive_row_width = math.max(positive_visible_count - 1, 0) * horizontal_spacing
+        local negative_row_width = math.max(negative_visible_count - 1, 0) * horizontal_spacing
 
         if use_categories then
             local counts_total = {}
@@ -318,7 +337,18 @@ if not mod._tbf_update_buff_alignments_hooked then
                 end
                 category_counts[cat] = 0
             end
+
+            if current_px > 0 then
+                positive_row_width = current_px - gap_width - horizontal_spacing
+            else
+                positive_row_width = 0
+            end
         end
+
+        local positive_origin = alignment == "center" and (-positive_row_width * 0.5)
+            or (alignment == "right" and -positive_row_width or 0)
+        local negative_origin = alignment == "center" and (-negative_row_width * 0.5)
+            or (alignment == "right" and -negative_row_width or 0)
 
         local previous_positive_buff_offset = 0
         local previous_negative_buff_offset = 0
@@ -354,7 +384,12 @@ if not mod._tbf_update_buff_alignments_hooked then
                     end
                 end
 
-                target_x = target_x - comp_x
+                if alignment == "right" then
+                    local row_width = is_negative and negative_row_width or positive_row_width
+                    target_x = row_width - target_x
+                end
+
+                target_x = target_x + (is_negative and negative_origin or positive_origin) - comp_x
 
                 if force_update then
                     offset[1] = target_x

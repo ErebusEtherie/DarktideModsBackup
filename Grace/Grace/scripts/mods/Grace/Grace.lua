@@ -31,8 +31,12 @@ local _say = function(channel, key_or_text, is_literal)
 		return
 	end
 
-	mod:echo(is_literal and key_or_text or mod:localize(key_or_text))
+	local text = is_literal and key_or_text or mod:localize(key_or_text)
+
+	mod:echo((tostring(text):gsub("^%l", string.upper)))
 end
+
+local CLOCK_NAMES = { "gameplay", "main" }
 
 local _now = function()
 	local time_manager = Managers.time
@@ -41,10 +45,8 @@ local _now = function()
 		return nil
 	end
 
-	local names = { "gameplay", "main" }
-
-	for i = 1, #names do
-		local ok, t = pcall(time_manager.time, time_manager, names[i])
+	for i = 1, #CLOCK_NAMES do
+		local ok, t = pcall(time_manager.time, time_manager, CLOCK_NAMES[i])
 
 		if ok and type(t) == "number" then
 			return t
@@ -107,7 +109,23 @@ local _get_player_unit = function()
 	return player and player.player_unit or nil
 end
 
+local MOVE_READ = {
+	at = nil,
+	x = nil,
+	y = nil,
+}
+
+local _axis_of = function(move)
+	return move.x, move.y
+end
+
 local _read_move_axis = function()
+	local now = _now()
+
+	if now and MOVE_READ.at == now then
+		return MOVE_READ.x, MOVE_READ.y
+	end
+
 	local input_manager = Managers.input
 	local service = input_manager and input_manager:get_input_service("Ingame")
 
@@ -121,13 +139,15 @@ local _read_move_axis = function()
 		return nil, nil
 	end
 
-	local axis_read, x, y = pcall(function()
-		return move.x, move.y
-	end)
+	local axis_read, x, y = pcall(_axis_of, move)
 
 	if not axis_read or type(x) ~= "number" or type(y) ~= "number" then
 		return nil, nil
 	end
+
+	MOVE_READ.at = now
+	MOVE_READ.x = x
+	MOVE_READ.y = y
 
 	return x, y
 end
@@ -293,6 +313,22 @@ local _apply = function(id, value)
 	S.applying = false
 end
 
+local _capture_vanilla_base = function()
+	for i = 1, #VANILLA_SETTINGS do
+		local entry = VANILLA_SETTINGS[i]
+		local value = _read_game_setting and _read_game_setting(entry.game_id)
+
+		if value ~= nil then
+			value = value and true or false
+
+			mod:set(_base_key(entry.mod_id), value)
+			_apply(entry.mod_id, value)
+		else
+			mod:set(_base_key(entry.mod_id), nil)
+		end
+	end
+end
+
 local _capture_base = function()
 	for i = 1, #PER_CLASS_SETTINGS do
 		local id = PER_CLASS_SETTINGS[i]
@@ -301,11 +337,7 @@ local _capture_base = function()
 	end
 
 	if S.per_class_vanilla then
-		for i = 1, #VANILLA_SETTINGS do
-			local id = VANILLA_SETTINGS[i].mod_id
-
-			mod:set(_base_key(id), mod:get(id))
-		end
+		_capture_vanilla_base()
 	end
 end
 
@@ -491,6 +523,8 @@ _write_game_setting = function(game_id, value)
 
 	settings[game_id] = value and true or false
 
+	_say(S.debug_class, string.format("game setting %s written %s", game_id, value and "on" or "off"), true)
+
 	save_manager:queue_save()
 end
 
@@ -505,6 +539,8 @@ local _sync_vanilla_settings = function()
 			value = value and true or false
 
 			if (mod:get(entry.mod_id) and true or false) ~= value then
+				_say(S.debug_class, string.format("mirror corrected from the game: %s is %s", entry.game_id, value and "on" or "off"), true)
+
 				_apply(entry.mod_id, value)
 
 				if S.per_class and S.per_class_vanilla then
@@ -513,6 +549,56 @@ local _sync_vanilla_settings = function()
 			end
 		end
 	end
+end
+
+-- ───────────────────── ❀ ─────────────────────
+--  Hybrid Sprint
+-- ───────────────────── ❀ ─────────────────────
+
+K.HTS_RIVAL = "hybrid_sprint"
+K.HTS_WANTED_KEY = "hold_to_sprint_wanted"
+
+S.hts_rival = nil
+S.hts_recheck = true
+
+local _restore_wanted_hold_to_sprint = function()
+	if S.hts_rival == nil then
+		S.hts_rival = get_mod(K.HTS_RIVAL) and true or false
+	end
+
+	if not S.hts_rival then
+		S.hts_recheck = false
+
+		return
+	end
+
+	local wanted = mod:get(K.HTS_WANTED_KEY)
+
+	if wanted == nil then
+		S.hts_recheck = false
+
+		return
+	end
+
+	local value = _read_game_setting("hold_to_sprint")
+
+	if value == nil then
+		return
+	end
+
+	S.hts_recheck = false
+
+	if (value and true or false) == wanted then
+		return
+	end
+
+	_write_game_setting("hold_to_sprint", wanted)
+	_apply("vanilla_hold_to_sprint", wanted)
+
+	S.sprint_hold_mode = wanted
+	S.sprint_hold_mode_known = true
+
+	_say(S.debug_sprint, string.format("hold to sprint put back to %s after Hybrid Sprint changed it", wanted and "on" or "off"), true)
 end
 
 -- ───────────────────── ❀ ─────────────────────
@@ -525,6 +611,7 @@ local DODGE = {
 	slide_diagonal = mod:get("dodge_slide_diagonal") and true or false,
 	walk_slide = mod:get("dodge_walk_slide") and true or false,
 	walk_slide_pending = false,
+	walk_carry = false,
 	easy_slide = mod:get("dodge_easy_slide") and true or false,
 	walk_last = false,
 	walk_edge_t = nil,
@@ -1093,7 +1180,15 @@ _refresh_sprint_hold_mode = function()
 	local value = _read_game_setting and _read_game_setting("hold_to_sprint")
 
 	if value ~= nil then
-		S.sprint_hold_mode = value and true or false
+		local mode = value and true or false
+
+		if mode ~= S.sprint_hold_mode_said then
+			S.sprint_hold_mode_said = mode
+
+			_say(S.debug_sprint, string.format("hold to sprint read from the game: %s", mode and "on" or "off"), true)
+		end
+
+		S.sprint_hold_mode = mode
 		S.sprint_hold_mode_known = true
 	end
 end
@@ -1506,7 +1601,7 @@ local _filter_sprint_input = function(action_name, val, now)
 		DODGE.drop_until = nil
 	end
 
-	local resume_active = DODGE.resume_until and now and now < DODGE.resume_until and not (S.sprint_enabled and S.sprint_hold_down)
+	local resume_active = (DODGE.resume_until and now and now < DODGE.resume_until or DODGE.walk_carry and S.sprint_hold_mode) and not (S.sprint_enabled and S.sprint_hold_down)
 
 	local raw_held = S.sprint_perseverance and not (S.sprint_enabled and S.sprint_hold_down) and S.raw_sprint_held_at and now and now - S.raw_sprint_held_at < K.RAW_HELD_FRESHNESS
 
@@ -1586,6 +1681,10 @@ local _filter_sprint_input = function(action_name, val, now)
 
 	local _, forward = _move_axis()
 	local forward_held = type(forward) == "number" and forward >= K.SPRINT_FORWARD_MIN
+
+	if DODGE.walk_carry and not forward_held then
+		DODGE.walk_carry = false
+	end
 
 	local should_force = (_sprint_active() or resume_active or charge_intent) and forward_held and S.sprint_hold_mode and not reload_wait and not fire_wait and not special_wait and not channel_wait and not ability_wait
 
@@ -2991,6 +3090,71 @@ mod._kb_hold_swing = function(held)
 end
 
 -- ───────────────────── ❀ ─────────────────────
+--  Charge Cancel
+-- ───────────────────── ❀ ─────────────────────
+
+K.CANCEL_PRESS_TIMEOUT = 0.25
+
+local CANCEL = {
+	charge_action = nil,
+	pending_until = nil,
+	frame = nil,
+}
+
+local _reset_charge_cancel = function()
+	CANCEL.charge_action = nil
+	CANCEL.pending_until = nil
+	CANCEL.frame = nil
+end
+
+mod._kb_cancel_charge = function()
+	_ensure_class_synced()
+
+	local now = _now()
+
+	if not now or not S.class_enabled or S.in_hub then
+		return
+	end
+
+	local _, action_component = _reload_components()
+	local current = action_component and action_component.current_action_name
+
+	if not CANCEL.charge_action or current ~= CANCEL.charge_action then
+		_say(S.debug_sprint, "charge cancel pressed, no melee charge to cancel", true)
+
+		return
+	end
+
+	CANCEL.pending_until = now + K.CANCEL_PRESS_TIMEOUT
+	CANCEL.frame = nil
+
+	_say(S.debug_sprint, string.format("charge cancel pressed, cancelling %s", tostring(current)), true)
+end
+
+local _filter_charge_cancel_input = function(action_name, val, now)
+	if action_name == "action_two_pressed" and CANCEL.pending_until then
+		if now and now < CANCEL.pending_until then
+			if not CANCEL.frame then
+				CANCEL.frame = now
+
+				return true
+			end
+
+			if now == CANCEL.frame then
+				return true
+			end
+		end
+
+		CANCEL.pending_until = nil
+		CANCEL.frame = nil
+
+		return val
+	end
+
+	return val
+end
+
+-- ───────────────────── ❀ ─────────────────────
 --  Modifier Assist
 -- ───────────────────── ❀ ─────────────────────
 
@@ -3200,6 +3364,8 @@ HOOK_STATE.on_slide_state_changed = function(unit, sliding)
 			DODGE.resume_until = now and now + K.DODGE_RESUME_WINDOW or nil
 
 			_say(S.debug_dodge, "dodge slide ended, sprint resuming", true)
+		else
+			DODGE.walk_carry = false
 		end
 	end
 end
@@ -3229,7 +3395,12 @@ HOOK_STATE.on_sprint_enter = function(unit, state)
 
 	S.is_sprinting = true
 	S.sprint_entered_at = _now()
-	DODGE.resume_until = nil
+
+	if DODGE.walk_slide_pending then
+		DODGE.walk_carry = true
+	else
+		DODGE.resume_until = nil
+	end
 
 	_reset_sprint_press()
 
@@ -3251,6 +3422,7 @@ HOOK_STATE.on_sprint_exit = function(unit, next_state)
 	if next_state ~= "sliding" then
 		DODGE.slide_until = nil
 		DODGE.slide_resume = false
+		DODGE.walk_carry = false
 
 		if S.crouch_latch_on and not S.crouch_release_pending then
 			S.crouch_release_pending = true
@@ -3258,6 +3430,10 @@ HOOK_STATE.on_sprint_exit = function(unit, next_state)
 		end
 	elseif S.slide_keep_sprint and S.class_enabled then
 		DODGE.slide_resume = true
+	end
+
+	if DODGE.walk_slide_pending then
+		DODGE.resume_until = nil
 	end
 
 	_clear_queued_slide()
@@ -3287,7 +3463,7 @@ HOOK_STATE.on_air_state_changed = function(unit, inside, state)
 end
 
 HOOK_STATE.on_wielded_slot = function(slot, unit)
-	if unit and unit ~= _get_player_unit() then
+	if unit and unit ~= (STATE_CHECK.unit or _get_player_unit()) then
 		return
 	end
 
@@ -3319,6 +3495,12 @@ HOOK_STATE.on_weapon_action_started = function(id, action_name, action_settings,
 		CHANNEL.action_name = action_name
 	else
 		CHANNEL.action_name = nil
+	end
+
+	if type(action_settings) == "table" and action_settings.kind == "windup" and action_settings.stop_input == "attack_cancel" then
+		CANCEL.charge_action = action_name
+	else
+		CANCEL.charge_action = nil
 	end
 
 	local charge = PRESS.charge
@@ -3410,6 +3592,10 @@ HOOK_STATE.filter_input = function(action_name, val, site, service, original)
 		_ensure_class_synced()
 	end
 
+	if S.hts_recheck then
+		_restore_wanted_hold_to_sprint()
+	end
+
 	if S.modifier_assists and #S.modifier_assists > 0 then
 		_update_modifier_assists(now)
 	end
@@ -3425,6 +3611,7 @@ HOOK_STATE.filter_input = function(action_name, val, site, service, original)
 	val = _filter_sprint_input(action_name, val, now)
 	val = _filter_crouch_input(action_name, val, now)
 	val = _filter_reload_swap_input(action_name, val, now)
+	val = _filter_charge_cancel_input(action_name, val, now)
 
 	if ATTACKS then
 		val = ATTACKS.filter(action_name, val, now, service, original)
@@ -3886,6 +4073,10 @@ mod.on_setting_changed = function(id)
 	if game_id then
 		_write_game_setting(game_id, mod:get(id) and true or false)
 
+		if game_id == "hold_to_sprint" then
+			mod:set(K.HTS_WANTED_KEY, mod:get(id) and true or false)
+		end
+
 		if S.per_class and S.per_class_vanilla then
 			_record_edit(id)
 		end
@@ -3906,11 +4097,7 @@ mod.on_setting_changed = function(id)
 		S.per_class_vanilla = mod:get(id) and true or false
 
 		if S.per_class_vanilla then
-			for i = 1, #VANILLA_SETTINGS do
-				local mod_id = VANILLA_SETTINGS[i].mod_id
-
-				mod:set(_base_key(mod_id), mod:get(mod_id))
-			end
+			_capture_vanilla_base()
 
 			if S.per_class and S.synced_class then
 				_apply_class(S.synced_class)
@@ -3967,6 +4154,7 @@ end
 -- ───────────────────── ❀ ─────────────────────
 
 mod.on_game_state_changed = function(status, state_name)
+	S.hts_recheck = true
 	S.is_sprinting = false
 	S.sprint_entered_at = nil
 	diag_counts = {}
@@ -4010,6 +4198,7 @@ mod.on_game_state_changed = function(status, state_name)
 	DODGE.walk_last = false
 	DODGE.walk_edge_t = nil
 	DODGE.walk_slide_pending = false
+	DODGE.walk_carry = false
 	DODGE.hold_down = false
 	DODGE.hold_since = nil
 	DODGE.hold_engaged = false
@@ -4017,6 +4206,8 @@ mod.on_game_state_changed = function(status, state_name)
 	PRESS.charge.allowed = false
 	PRESS.charge.action_name = nil
 	PRESS.charge.said = false
+	_reset_charge_cancel()
+	MOVE_READ.at = nil
 	PRESS.undo.sprint_down_at = nil
 	PRESS.undo.slide_down_at = nil
 	S.in_hub = false
@@ -4159,6 +4350,7 @@ mod.on_disabled = function()
 	DODGE.walk_last = false
 	DODGE.walk_edge_t = nil
 	DODGE.walk_slide_pending = false
+	DODGE.walk_carry = false
 	DODGE.hold_down = false
 	DODGE.hold_since = nil
 	DODGE.hold_engaged = false
@@ -4166,6 +4358,8 @@ mod.on_disabled = function()
 	PRESS.charge.allowed = false
 	PRESS.charge.action_name = nil
 	PRESS.charge.said = false
+	_reset_charge_cancel()
+	MOVE_READ.at = nil
 	PRESS.undo.sprint_down_at = nil
 	PRESS.undo.slide_down_at = nil
 	S.in_air_state = false

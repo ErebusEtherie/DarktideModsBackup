@@ -11,6 +11,8 @@ return {
   packages = {
       "content/levels/ui/inventory/inventory",
       "content/levels/ui/credits_vendor/credits_vendor",
+      "content/levels/ui/crafting_view_itemization/crafting_view_itemization",
+      "packages/ui/views/crafting_view/crafting_view",
       "content/levels/ui/inventory_weapon_view/inventory_weapon_view",
       -- Forge adds the Curios tab from CreditsVendorView. Its devices material
       -- is not in the weapon-only CreditsGoodsVendorView package; keep an owned

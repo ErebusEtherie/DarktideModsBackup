@@ -3,6 +3,8 @@ mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/enemies_improved_l
 
 local ScriptUnit_has_extension = ScriptUnit.has_extension
 
+local INDIVIDUAL_DISTANCE_DEFAULT = 30
+
 local function table_clear(t)
 	for k in pairs(t) do
 		t[k] = nil
@@ -25,13 +27,6 @@ local function ensure_array_indexed(t, i2, i3, i4)
 	return t
 end
 
--- Maps a saved value onto the 3-state dropdown.
---   v == old checkbox default -> dont_override (behaviour unchanged: following the
---     global toggle reproduces what the old default did)
---   the other boolean         -> the matching force on/off override
---   nil                       -> dont_override
--- So old "on" for a default-off setting becomes "force on" (as requested), while old
--- "off" for a default-on setting becomes "force off".
 local function override_value(v, old_default)
 	if v == "true_override" or v == "false_override" or v == "dont_override" then
 		return v
@@ -53,18 +48,13 @@ mod.build_frame_settings = function(dt)
 	local fs = mod.frame_settings
 
 	fs.dt = dt or 0
+	fs._gen = (fs._gen or 0) + 1
 
 	fs.mod_enabled = mod:get("mod_enabled")
 	fs.global_scale = mod:get("global_scale") or 1
-
-	-- Draw distance
 	fs.draw_distance = mod:get("draw_distance")
-
-	-- broadphase range: must encompass all individual distance overrides
-	-- Also build per-breed cache tables to avoid mod:get() + string concat in hot paths
 	fs.draw_distance_broadphase = fs.draw_distance
 
-	-- Initialize sub-tables on first call, clear on subsequent calls
 	if not fs._initialized then
 		fs._initialized = true
 		fs.breed_dist_enabled = {}
@@ -88,6 +78,8 @@ mod.build_frame_settings = function(dt)
 		fs.breed_type_debuff_show_on_body_override = {}
 		fs.breed_debuff_show_on_body_override = {}
 		fs.breed_marker_type_enabled = {}
+		fs.breed_type_show_dps = {}
+		fs.breed_show_dps = {}
 	else
 		table_clear(fs.breed_dist_enabled)
 		table_clear(fs.breed_dist_value)
@@ -110,6 +102,8 @@ mod.build_frame_settings = function(dt)
 		table_clear(fs.breed_type_debuff_show_on_body_override)
 		table_clear(fs.breed_debuff_show_on_body_override)
 		table_clear(fs.breed_marker_type_enabled)
+		table_clear(fs.breed_type_show_dps)
+		table_clear(fs.breed_show_dps)
 	end
 
 	-- INDIVIDUAL OVERRIDES
@@ -119,9 +113,9 @@ mod.build_frame_settings = function(dt)
 			local dist_enabled = mod:get("distance_" .. enemy .. "_enable")
 			fs.breed_dist_enabled[enemy] = dist_enabled
 			if dist_enabled then
-				local ind_dist = mod:get("distance_" .. enemy .. "_value")
+				local ind_dist = mod:get("distance_" .. enemy .. "_value") or INDIVIDUAL_DISTANCE_DEFAULT
 				fs.breed_dist_value[enemy] = ind_dist
-				if ind_dist and ind_dist > fs.draw_distance_broadphase then
+				if ind_dist > fs.draw_distance_broadphase then
 					fs.draw_distance_broadphase = ind_dist
 				end
 			end
@@ -129,9 +123,9 @@ mod.build_frame_settings = function(dt)
 			local outline_enabled = mod:get("outline_distance_" .. enemy .. "_enable")
 			fs.breed_outline_dist_enabled[enemy] = outline_enabled
 			if outline_enabled then
-				local outline_dist = mod:get("outline_distance_" .. enemy .. "_value")
+				local outline_dist = mod:get("outline_distance_" .. enemy .. "_value") or INDIVIDUAL_DISTANCE_DEFAULT
 				fs.breed_outline_dist_value[enemy] = outline_dist
-				if outline_dist and outline_dist > fs.draw_distance_broadphase then
+				if outline_dist > fs.draw_distance_broadphase then
 					fs.draw_distance_broadphase = outline_dist
 				end
 			end
@@ -149,6 +143,8 @@ mod.build_frame_settings = function(dt)
 				or nil
 
 			fs.breed_debuff_show_on_body_override[enemy] = mod:get("debuff_" .. enemy .. "_show_on_body_override")
+
+			fs.breed_show_dps[enemy] = override_value(mod:get("healthbar_" .. enemy .. "_show_dps"), false)
 		end
 	end
 
@@ -166,6 +162,8 @@ mod.build_frame_settings = function(dt)
 				or nil
 			fs.breed_marker_type_enabled[breed] = override_value(mod:get("marker_" .. breed .. "_enable"), false)
 			fs.breed_type_debuff_show_on_body_override[breed] = mod:get("debuff_" .. breed .. "_show_on_body_override")
+
+			fs.breed_type_show_dps[breed] = override_value(mod:get("healthbar_" .. breed .. "_show_dps"), false)
 		end
 	end
 
@@ -203,10 +201,10 @@ mod.build_frame_settings = function(dt)
 	end
 
 	fs.secondary_colour = ensure_array(fs.secondary_colour, 255, rs, gs, bs)
-
 	fs.global_opacity = mod:get("global_opacity") or 1
 	fs.only_in_meatgrinder = mod:get("only_in_meatgrinder")
 	fs.always_show_in_meatgrinder = mod:get("always_show_in_meatgrinder")
+
 	-- MARKERS
 	fs.markers_enable = mod:get("markers_enable")
 	fs.markers_horde_enable = mod:get("markers_horde_enable")
@@ -225,6 +223,7 @@ mod.build_frame_settings = function(dt)
 			marker_visual_style = "diamond"
 		end
 	end
+
 	fs.marker_visual_style = marker_visual_style
 	local a = mod:get("marker_bg_colour_A")
 	local r = mod:get("marker_bg_colour_R")
@@ -250,10 +249,12 @@ mod.build_frame_settings = function(dt)
 	if fs.hb_enable_bar == nil then
 		fs.hb_enable_bar = true
 	end
+
 	fs.hb_enable_text = mod:get("hb_enable_text")
 	if fs.hb_enable_text == nil then
 		fs.hb_enable_text = true
 	end
+
 	fs.healthbar_type_icon_enable = mod:get("healthbar_type_icon_enable")
 	fs.show_damage_numbers = mod:get("hb_show_damage_numbers")
 	fs.show_armor_types = mod:get("hb_show_armour_types")
@@ -271,6 +272,15 @@ mod.build_frame_settings = function(dt)
 	fs.hb_text_bottom_left_02 = mod:get("hb_text_bottom_left_02")
 	fs.hb_gap_padding_scale = mod:get("hb_gap_padding_scale") * fs.global_scale
 	fs.healthbar_type_icon_scale = (mod:get("healthbar_type_icon_scale") or 1) * fs.global_scale
+	fs.healthbar_type_icon_background_shape = mod:get("healthbar_type_icon_background_shape") or "hexagon"
+	local ibr = mod:get("healthbar_type_icon_background_colour_R")
+	local ibg = mod:get("healthbar_type_icon_background_colour_G")
+	local ibb = mod:get("healthbar_type_icon_background_colour_B")
+	local iba = mod:get("healthbar_type_icon_background_colour_A")
+	if not ibr or not ibg or not ibb then
+		ibr, ibg, ibb, iba = 15, 15, 15, 255
+	end
+	fs.healthbar_type_icon_background_colour = { iba or 255, ibr, ibg, ibb }
 	fs.hb_text_show_damage = mod:get("hb_text_show_damage")
 	fs.frame_type = mod:get("hb_frame")
 	fs.hb_padding_scale = mod:get("hb_padding_scale")
@@ -286,19 +296,15 @@ mod.build_frame_settings = function(dt)
 	fs.hb_ghostbar_opacity = mod:get("hb_ghostbar_opacity")
 	fs.hb_toggle_ghostbar_colour = mod:get("hb_toggle_ghostbar_colour")
 	fs.hb_ghostbar_speed = mod:get("hb_ghostbar_speed") or 1
+	fs.hb_text_alignment = mod:get("hb_text_alignment") or "left"
 
 	local r_ghost = mod:get("hb_ghostbar_colour_R")
 	local g_ghost = mod:get("hb_ghostbar_colour_G")
 	local b_ghost = mod:get("hb_ghostbar_colour_B")
-	fs.hb_ghostbar_colour = ensure_array(
-		fs.hb_ghostbar_colour,
-		255,
-		r_ghost or 255,
-		g_ghost or 255,
-		b_ghost or 255
-	)
+	fs.hb_ghostbar_colour = ensure_array(fs.hb_ghostbar_colour, 255, r_ghost or 255, g_ghost or 255, b_ghost or 255)
 	fs.readable_max_damage_numbers = mod:get("readable_max_damage_numbers")
 	fs.readable_damage_number_gap = mod:get("readable_damage_number_gap") or 1
+	fs.readable_damage_number_x_offset = mod:get("readable_damage_number_x_offset") or 0
 	fs.hb_show_dps = mod:get("hb_show_dps")
 	fs.widget_removal_delay = mod:get("widget_removal_delay") or 0
 	fs.damage_number_scale = mod:get("damage_number_scale")
@@ -384,14 +390,18 @@ mod.build_frame_settings = function(dt)
 	local r = mod:get("outline_stagger_colour_R")
 	local g = mod:get("outline_stagger_colour_G")
 	local b = mod:get("outline_stagger_colour_B")
+	local a = mod:get("outline_stagger_colour_A")
 
 	if not r or not g or not b then
 		r = 220
 		g = 220
 		b = 220
 	end
+	if not a then
+		a = 255
+	end
 
-	fs.outline_stagger_colour = ensure_array(fs.outline_stagger_colour, 255, r, g, b)
+	fs.outline_stagger_colour = ensure_array(fs.outline_stagger_colour, a, r, g, b)
 
 	-- DEBUFFS
 	fs.debuff_enable = mod:get("debuff_enable")

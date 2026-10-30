@@ -32,6 +32,22 @@ local widgets = {
         },
     },
     {
+        setting_id = "group_manage_damage_sources",
+        type = "group",
+        text = "group_manage_damage_sources",
+        sub_widgets = {
+            { setting_id = "show_damage_melee", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_ranged", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_barrel_fire", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_barrel_explosion", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_falling", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_corruption", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_warp_overheat", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_self", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+            { setting_id = "show_damage_untracked", type = "checkbox", default_value = true, tooltip_text = "damage_source_filter_description" },
+        },
+    },
+    {
         setting_id = "group_role_generalist",
         type = "group",
         text = "role_generalist",

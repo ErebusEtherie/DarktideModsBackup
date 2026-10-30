@@ -1,6 +1,8 @@
 local mod = get_mod("AutoLoot")
 
+local Ammo = require("scripts/utilities/ammo")
 local Pickups = require("scripts/settings/pickup/pickups")
+local SpecialRulesSettings = require("scripts/settings/ability/special_rules_settings")
 
 -- ───────────────────── ❀ ─────────────────────
 --  Press State
@@ -25,19 +27,25 @@ local MIN_PRESS_COOLDOWN = 0.1
 -- ───────────────────── ❀ ─────────────────────
 
 local AIM_TURN_COS = math.cos(0.07)
+local MIN_SETTLE = 0.035
+local AIM_STILL_RATE = 1.0
 
 local press_locked = false
 local locked_fx, locked_fy, locked_fz = 0, 0, 0
 local aim_fx, aim_fy, aim_fz = 0, 0, 0
+local aim_valid = false
+local aim_rate = 0.0
 local settled_unit = nil
 local settled_for = 0.0
 
-local function read_aim(unit_data_extension)
-    local ok, eye, forward = pcall(function()
-        local first_person = unit_data_extension:read_component("first_person")
+local function read_aim_pose(unit_data_extension)
+    local first_person = unit_data_extension:read_component("first_person")
 
-        return first_person.position, Vector3.normalize(Quaternion.forward(first_person.rotation))
-    end)
+    return first_person.position, Vector3.normalize(Quaternion.forward(first_person.rotation))
+end
+
+local function read_aim(unit_data_extension)
+    local ok, eye, forward = pcall(read_aim_pose, unit_data_extension)
 
     if ok and eye and forward then
         return eye, forward
@@ -46,32 +54,32 @@ local function read_aim(unit_data_extension)
     return nil, nil
 end
 
+local function measure_aim_offset(eye, forward, target_unit)
+    local boxed, pose, extents = pcall(Unit.box, target_unit)
+
+    if not (boxed and pose and extents) then
+        return nil
+    end
+
+    local centre = Matrix4x4.translation(pose)
+    local reach = math.min(extents.x, extents.y, extents.z)
+
+    local to_target = centre - eye
+    local along = Vector3.dot(forward, to_target)
+
+    if along <= 0 then
+        return math.huge
+    end
+
+    return math.max(0, Vector3.length(to_target - forward * along) - reach)
+end
+
 local function aim_offset(eye, forward, target_unit)
     if not eye or not forward or not target_unit or not ALIVE[target_unit] then
         return nil
     end
 
-    local ok, offset = pcall(function()
-        local boxed, pose, extents = pcall(Unit.box, target_unit)
-        local centre, reach
-
-        if boxed and pose and extents then
-            centre = Matrix4x4.translation(pose)
-            reach = math.min(extents.x, extents.y, extents.z)
-        else
-            centre = Unit.world_position(target_unit, 1)
-            reach = 0.0
-        end
-
-        local to_target = centre - eye
-        local along = Vector3.dot(forward, to_target)
-
-        if along <= 0 then
-            return math.huge
-        end
-
-        return math.max(0, Vector3.length(to_target - forward * along) - reach)
-    end)
+    local ok, offset = pcall(measure_aim_offset, eye, forward, target_unit)
 
     if ok and type(offset) == "number" and offset == offset then
         return offset
@@ -146,11 +154,21 @@ local function pickup_reserve_fraction(pickup_name, fallback_fraction)
     return fraction
 end
 
-local function ammo_pickup_fits(pickup_name, fallback_fraction, modifier, curr_reserve, max_reserve)
+local function ammo_pickup_fits(pickup_name, fallback_fraction, modifier, curr_reserve, max_reserve, missing_clip)
     local fraction = pickup_reserve_fraction(pickup_name, fallback_fraction)
     local amount = math.ceil(fraction * modifier * max_reserve)
 
-    return max_reserve - curr_reserve >= amount
+    return max_reserve - curr_reserve + missing_clip >= amount
+end
+
+local function read_missing_clip(wieldable_component)
+    local ok, missing = pcall(Ammo.missing_ammo_in_clips, wieldable_component)
+
+    if ok and type(missing) == "number" and missing == missing and missing > 0 then
+        return missing
+    end
+
+    return 0
 end
 
 local function automatic_threshold(pickup_name, fallback_fraction, modifier)
@@ -239,6 +257,9 @@ function mod.on_setting_changed(setting_id)
             refresh_menu_class()
         else
             menu_class = nil
+            for parked in pairs(unclassed_edits) do
+                unclassed_edits[parked] = nil
+            end
             sync_menu_from_store(nil)
         end
         return
@@ -416,26 +437,74 @@ local function get_current_ammo(unit_data_extension, weapon_slot_configuration)
         local wieldable_component = unit_data_extension:read_component(slot)
         if wieldable_component.max_ammunition_reserve > 0 then
             return wieldable_component.current_ammunition_reserve,
-                wieldable_component.max_ammunition_reserve
+                wieldable_component.max_ammunition_reserve,
+                wieldable_component
         end
     end
-    return nil, nil
+    return nil, nil, nil
 end
+
+local watch_values = {
+    ammo = false,
+    grenades = 0,
+    stimm = false,
+    crate = false,
+}
 
 local function read_watch_values(unit_data_extension, weapon_slot_configuration, pocketable_template, stimm_template)
     local ammo_reserve = get_current_ammo(unit_data_extension, weapon_slot_configuration)
 
-    return {
-        ammo = ammo_reserve or false,
-        grenades = unit_data_extension:read_component("grenade_ability").num_charges,
-        stimm = stimm_template and stimm_template.swap_pickup_name or false,
-        crate = pocketable_template ~= nil,
-    }
+    watch_values.ammo = ammo_reserve or false
+    watch_values.grenades = unit_data_extension:read_component("grenade_ability").num_charges
+    watch_values.stimm = stimm_template and stimm_template.swap_pickup_name or false
+    watch_values.crate = pocketable_template ~= nil
+
+    return watch_values
+end
+
+local function ammo_refills_knives(player_unit)
+    local talent_extension = ScriptUnit.has_extension(player_unit, "talent_system")
+    local rule = SpecialRulesSettings.special_rules and SpecialRulesSettings.special_rules.ammo_pickups_refills_grenades
+
+    return talent_extension ~= nil and rule ~= nil and talent_extension:has_special_rule(rule) == true
+end
+
+local GRENADE_REGEN_BUFFS = {
+    "veteran_grenade_replenishment",
+    "adamant_grenade_replenishment",
+    "broker_passive_blitz_charge_on_kill",
+}
+
+local function has_grenade_regen(player_unit)
+    local buff_extension = ScriptUnit.has_extension(player_unit, "buff_system")
+
+    if not buff_extension then
+        return false
+    end
+
+    for i = 1, #GRENADE_REGEN_BUFFS do
+        if buff_extension:has_buff_using_buff_template(GRENADE_REGEN_BUFFS[i]) then
+            return true
+        end
+    end
+
+    return false
 end
 
 -- ───────────────────── ❀ ─────────────────────
 --  Frame Pass
 -- ───────────────────── ❀ ─────────────────────
+
+local function approve(target_unit)
+    pickup = true
+    pickup_unit = target_unit
+end
+
+local function approve_watched(target_unit, kind, value)
+    approve(target_unit)
+    arm_kind = kind
+    arm_value = value
+end
 
 function mod.update(dt)
     if cooldown > 0 then
@@ -479,7 +548,18 @@ function mod.update(dt)
     end
 
     if forward then
+        if aim_valid and dt > 0 then
+            local turn = aim_fx * forward.x + aim_fy * forward.y + aim_fz * forward.z
+            aim_rate = math.acos(math.max(-1, math.min(1, turn))) / dt
+        else
+            aim_rate = 0.0
+        end
+
         aim_fx, aim_fy, aim_fz = forward.x, forward.y, forward.z
+        aim_valid = true
+    else
+        aim_valid = false
+        aim_rate = 0.0
     end
 
     if press_locked then
@@ -499,19 +579,8 @@ function mod.update(dt)
     end
 
     local hud_description = interactor_extension:hud_description()
-    if hud_description == nil then
+    if hud_description == nil or not ALIVE[target_unit] then
         return
-    end
-
-    local function approve()
-        pickup = true
-        pickup_unit = target_unit
-    end
-
-    local function approve_watched(kind, value)
-        approve()
-        arm_kind = kind
-        arm_value = value
     end
 
     local visual_loadout_extension = ScriptUnit.extension(player_unit, "visual_loadout_system")
@@ -527,7 +596,7 @@ function mod.update(dt)
         end
     end
 
-    if press_locked or settled_for < get_number("press_delay_seconds", 0, 0) then
+    if press_locked or aim_rate > AIM_STILL_RATE or settled_for < math.max(MIN_SETTLE, get_number("press_delay_seconds", 0, 0)) then
         return
     end
 
@@ -542,22 +611,22 @@ function mod.update(dt)
     -- ───────────────────── ❀ ─────────────────────
 
     if mod:get("open_chests") and (hud_description == "loc_chest") then
-        approve()
+        approve(target_unit)
         return
     end
 
     if mod:get("pickup_materials") and (hud_description == "loc_pickup_small_metal" or hud_description == "loc_pickup_large_metal") then
-        approve()
+        approve(target_unit)
         return
     end
 
     if mod:get("pickup_materials") and (hud_description == "loc_pickup_small_platinum" or hud_description == "loc_pickup_large_platinum") then
-        approve()
+        approve(target_unit)
         return
     end
 
     if mod:get("pickup_expedition_materials") and (hud_description:find("loc_expeditions_pickup_loot_quality_", 1, true) or hud_description:find("loc_expeditions_pickup_currency_quality_", 1, true) or hud_description == "loc_expeditions_pickup_loot_player_drop") then
-        approve()
+        approve(target_unit)
         return
     end
 
@@ -565,18 +634,18 @@ function mod.update(dt)
         local pickup_name = Unit.get_data(target_unit, "pickup_type")
         local pickup_settings = pickup_name and Pickups.by_name[pickup_name]
         if pickup_settings and pickup_settings.group == "rewards" then
-            approve()
+            approve(target_unit)
             return
         end
     end
 
     if mod:get("pickup_crates") and not pending.crate and (hud_description == "loc_pickup_pocketable_medical_crate_01" and not pocketable_template) then
-        approve_watched("crate", watch_values.crate)
+        approve_watched(target_unit, "crate", watch_values.crate)
         return
     end
 
     if mod:get("pickup_crates") and not pending.crate and (hud_description == "loc_pickup_pocketable_ammo_crate_01" and not pocketable_template) then
-        approve_watched("crate", watch_values.crate)
+        approve_watched(target_unit, "crate", watch_values.crate)
         return
     end
 
@@ -591,17 +660,15 @@ function mod.update(dt)
 
             if stimm_enabled(ground_key) then
                 if not stimm_template then
-                    approve_watched("stimm", watch_values.stimm)
+                    approve_watched(target_unit, "stimm", watch_values.stimm)
                     return
                 end
 
                 local held_pickup = stimm_template.swap_pickup_name
                 local held_key = held_pickup and STIMM_SETTING_BY_PICKUP[held_pickup]
-                local ground_rank = stimm_rank(ground_key)
-                local held_rank = held_key and stimm_rank(held_key) or math.huge
 
-                if ground_rank < held_rank then
-                    approve_watched("stimm", watch_values.stimm)
+                if held_key and stimm_rank(ground_key) < stimm_rank(held_key) then
+                    approve_watched(target_unit, "stimm", watch_values.stimm)
                     return
                 end
             end
@@ -618,7 +685,12 @@ function mod.update(dt)
     local is_large_bag = hud_description == "loc_pickup_consumable_large_clip_01"
 
     if mod:get("pickup_ammo") and (is_small_clip or is_large_bag) and not pending.ammo then
-        local curr_reserve, max_reserve = get_current_ammo(unit_data_extension, weapon_slot_configuration)
+        local curr_reserve, max_reserve, ammo_component = get_current_ammo(unit_data_extension, weapon_slot_configuration)
+
+        if not pending.grenades and watch_values.grenades == 0 and ammo_refills_knives(player_unit) then
+            approve_watched(target_unit, "grenades", watch_values.grenades)
+            return
+        end
 
         if max_reserve and max_reserve > 0 then
             local automatic = mod:get("auto_ammo_thresholds") == true
@@ -629,13 +701,13 @@ function mod.update(dt)
             if is_small_clip then
                 local take
                 if automatic then
-                    take = ammo_pickup_fits("small_clip", FALLBACK_CLIP_FRACTION, modifier, curr_reserve, max_reserve)
+                    take = ammo_pickup_fits("small_clip", FALLBACK_CLIP_FRACTION, modifier, curr_reserve, max_reserve, read_missing_clip(ammo_component))
                 else
                     take = reserve_fill <= get_number("ammo_clip_threshold", 85) / 100
                 end
 
                 if take then
-                    approve_watched("ammo", watch_values.ammo)
+                    approve_watched(target_unit, "ammo", watch_values.ammo)
                     return
                 end
             end
@@ -643,13 +715,13 @@ function mod.update(dt)
             if is_large_bag then
                 local take
                 if automatic then
-                    take = ammo_pickup_fits("large_clip", FALLBACK_BAG_FRACTION, modifier, curr_reserve, max_reserve)
+                    take = ammo_pickup_fits("large_clip", FALLBACK_BAG_FRACTION, modifier, curr_reserve, max_reserve, read_missing_clip(ammo_component))
                 else
                     take = reserve_fill <= get_number("ammo_bag_threshold", 50) / 100
                 end
 
                 if take then
-                    approve_watched("ammo", watch_values.ammo)
+                    approve_watched(target_unit, "ammo", watch_values.ammo)
                     return
                 end
             end
@@ -658,8 +730,8 @@ function mod.update(dt)
 
     if mod:get("pickup_grenades") and not pending.grenades and (hud_description == "loc_pickup_consumable_small_grenade_01" or hud_description == "loc_pickup_consumable_large_grenade_01") then
         local num_charges = watch_values.grenades
-        if num_charges <= get_number("grenades_threshold", 1) then
-            approve_watched("grenades", num_charges)
+        if num_charges <= get_number("grenades_threshold", 1) and not (mod:get("skip_grenades_on_regen") and has_grenade_regen(player_unit)) then
+            approve_watched(target_unit, "grenades", num_charges)
             return
         end
     end

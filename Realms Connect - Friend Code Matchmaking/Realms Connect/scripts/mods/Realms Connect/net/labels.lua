@@ -11,6 +11,8 @@ local M = {}
 
 local DEFAULT_CIRCUMSTANCE = "default"
 
+M.NO_EXTRAS = {}
+
 local function noop() end
 
 local function called(fn, ...)
@@ -98,9 +100,34 @@ function M.new(deps)
         return out
     end
 
+    local cached_havoc
+    local cached_listed
+    local cached_main
+    local cached_extras
+
+    local function listed_in(havoc)
+        if havoc == cached_havoc then
+            return cached_listed
+        end
+
+        cached_havoc = havoc
+        cached_listed = nil
+        cached_extras = nil
+
+        if type(havoc) == "string" and type(parse_havoc) == "function" then
+            local parsed = called(parse_havoc, havoc)
+            local listed = type(parsed) == "table" and parsed.circumstances or nil
+            if type(listed) == "table" then
+                cached_listed = listed
+            end
+        end
+
+        return cached_listed
+    end
+
     function l.host_circumstances(data)
         if type(data) ~= "table" then
-            return nil, {}
+            return nil, M.NO_EXTRAS
         end
 
         local main = usable(data.circumstance_name)
@@ -108,21 +135,25 @@ function M.new(deps)
             main = nil
         end
 
+        local listed = listed_in(data.havoc_data)
+
+        if cached_extras and cached_main == main then
+            return main, cached_extras
+        end
+
         local extras = {}
 
-        if type(data.havoc_data) == "string" and type(parse_havoc) == "function" then
-            local parsed = called(parse_havoc, data.havoc_data)
-            local listed = type(parsed) == "table" and parsed.circumstances or nil
-
-            if type(listed) == "table" then
-                for i = 1, #listed do
-                    local id = usable(listed[i])
-                    if id and id ~= DEFAULT_CIRCUMSTANCE and id ~= main then
-                        extras[#extras + 1] = id
-                    end
+        if listed then
+            for i = 1, #listed do
+                local id = usable(listed[i])
+                if id and id ~= DEFAULT_CIRCUMSTANCE and id ~= main then
+                    extras[#extras + 1] = id
                 end
             end
         end
+
+        cached_main = main
+        cached_extras = extras
 
         return main, extras
     end

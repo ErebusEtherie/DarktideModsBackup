@@ -14,10 +14,4 @@ return {
 		"packages/ui/views/character_appearance_view/character_appearance_view",
 		"packages/ui/material_sets/circumstances",
 	},
-    load_after = {
-        "Alfs_DMF_Extensions",
-        "animation_events",
-    },
-	version = "26.08.25",
-	mod_id = "16",
 }

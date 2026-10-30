@@ -57,7 +57,20 @@ function mod.tbf_talents.resolve(buff)
         end
     end
 
-    -- 1. Check template for explicit related_talents
+    -- 1. Prefer exact evidence from the canonical talent index.
+    if Resolve.indexed_talent_from_template_key then
+        local hint = Resolve.archetype_from_talent_id(tname or tname_raw)
+        if tname then
+            local arch, _, disp = Resolve.indexed_talent_from_template_key(tname, hint)
+            if arch and disp then return arch, disp end
+        end
+        if tname_raw and tname_raw ~= tname then
+            local arch, _, disp = Resolve.indexed_talent_from_template_key(tname_raw, hint)
+            if arch and disp then return arch, disp end
+        end
+    end
+
+    -- 2. Check template for explicit related_talents
     local rel = t and (t.related_talents or t.realted_talents or t.related_talent)
     local talent_id = (type(rel) == "table" and rel[1]) or (type(rel) == "string" and rel) or nil
 
@@ -69,7 +82,7 @@ function mod.tbf_talents.resolve(buff)
         end
     end
 
-    -- 2. Check for parent buff (Internally Controlled Buff relationship)
+    -- 3. Check for parent buff (Internally Controlled Buff relationship)
     -- Some buffs are children of another buff which holds the talent link.
     -- We try to resolve the parent recursively.
     if type(buff) == "table" then
@@ -94,7 +107,7 @@ function mod.tbf_talents.resolve(buff)
         end
     end
 
-    -- 3. Fallback: Try to match the template name to a talent ID
+    -- 4. Fallback: Try to match the template name to a talent ID
     -- Prefer the talent-normalized id (Option B), but also try raw if different.
     if tname then
         local arch, tid, disp = Resolve.talent_from_template_key(t, tname)

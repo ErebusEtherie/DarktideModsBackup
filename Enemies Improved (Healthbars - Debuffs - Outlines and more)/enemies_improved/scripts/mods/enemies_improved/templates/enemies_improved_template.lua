@@ -3,8 +3,6 @@ local mod = get_mod("enemies_improved")
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local template = {}
 local fs = mod.frame_settings
-
--- Load sub-templates
 local EnemyHealthbarTemplate =
 	mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/templates/healthbars/healthbar_template")
 local EnemyMarkersTemplate = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/templates/markers_template")
@@ -126,6 +124,7 @@ template.on_enter = function(widget, marker, template)
 	local content = widget.content
 
 	content._ei_scale_snapped = false
+	content._ei_dead_at = nil
 
 	local unit = marker.unit
 	local unit_data_extension = ScriptUnit_extension(unit, "unit_data_system")
@@ -153,8 +152,14 @@ template.on_enter = function(widget, marker, template)
 	end
 
 	template.position_offset = { 0, 0, y_offset }
-	template.max_distance = fs.draw_distance_broadphase or fs.draw_distance
-	template.check_line_of_sight = fs.check_line_of_sight
+	local broadphase = fs.draw_distance_broadphase or fs.draw_distance
+	if template.max_distance ~= broadphase then
+		template.max_distance = broadphase
+	end
+
+	if template.check_line_of_sight ~= fs.check_line_of_sight then
+		template.check_line_of_sight = fs.check_line_of_sight
+	end
 
 	if breed then
 		local root_position = Unit.world_position(unit, 1)
@@ -192,7 +197,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		widget.alpha_multiplier = 0
 	end
 
-	-- Global aimed-only filter: hides ALL enemies_improved content
 	local unit = marker.unit
 	if not unit then
 		marker.draw = false
@@ -203,6 +207,12 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	end
 
 	local is_alive = mod.detect_alive(unit)
+
+	if is_alive then
+		content._ei_dead_at = nil
+	else
+		content._ei_dead_at = content._ei_dead_at or t
+	end
 
 	if not is_alive then
 		if not (fs.hb_show_dps or fs.widget_removal_delay > 0) then
@@ -219,7 +229,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		widget.alpha_multiplier = 0
 	end
 
-	-- Global tagged-only filter: hides ALL enemies_improved content for non-tagged enemies
 	if fs.only_tagged_enemies and unit and not mod.tagged_units[unit] then
 		marker.draw = false
 		marker.alpha_multiplier = 0
@@ -231,7 +240,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	widget._next_update = 0
 	marker.draw = true
 
-	if content.breed and mod.detect_alive(unit) then
+	if content.breed and is_alive then
 		local root_position = Unit.world_position(unit, 1)
 		root_position.z = root_position.z + content.breed.base_height + 0.5
 
@@ -250,7 +259,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		end
 	end
 
-	EnemyHealthbarTemplate.update_function(parent, ui_renderer, widget, marker, EnemyHealthbarTemplate, dt, t)
+	if fs.healthbar_enable then
+		EnemyHealthbarTemplate.update_function(parent, ui_renderer, widget, marker, EnemyHealthbarTemplate, dt, t)
+	end
 
 	widget._next_update = 0
 
@@ -274,7 +285,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	if individual_state == "true_override" or type_state == "true_override" then
 		debuffs_enabled = true
-	elseif individual_state == "false_override" or type_state == "false_override" then
+	elseif (individual_state == "false_override" or type_state == "false_override") and not fs.force_on_in_training then
 		debuffs_enabled = false
 	end
 
@@ -294,8 +305,14 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		widget._next_update = t + fs.general_throttle_rate * 2
 	end
 
-	template.max_distance = fs.draw_distance_broadphase or fs.draw_distance
-	template.check_line_of_sight = fs.check_line_of_sight
+	local broadphase = fs.draw_distance_broadphase or fs.draw_distance
+	if template.max_distance ~= broadphase then
+		template.max_distance = broadphase
+	end
+
+	if template.check_line_of_sight ~= fs.check_line_of_sight then
+		template.check_line_of_sight = fs.check_line_of_sight
+	end
 
 	local los = content.line_of_sight_progress or 1
 
@@ -303,7 +320,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local has_markers = content.m_built or false
 	local has_debuffs = content.dbf_built and fs.debuff_enable and widget._active and #widget._active > 0 or false
 	local dps_visible = fs.hb_show_dps
-	-- dead enemies keep their widget for the removal delay (or DPS window)
 	local dead_visible = dps_visible or fs.widget_removal_delay > 0
 
 	if fs.markers_show_only_aimed and unit and not mod.aimed_unit[unit] then
@@ -385,5 +401,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		end
 	end
 end
+
+mod.ei_template = setmetatable({
+	sub = { healthbar = EnemyHealthbarTemplate, markers = EnemyMarkersTemplate, debuffs = EnemyDebuffTemplate },
+}, { __index = template })
 
 return template

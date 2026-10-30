@@ -3,9 +3,32 @@
 local mod = get_mod("RingHud")
 if not mod then return end
 
+-- Original visual radii at ring_scale 1: half quad width times the
+-- untouched forcesword_bar SizeThicknessOutline[1] shader value.
+mod.PLAYER_RING_RADIUS_DEFAULTS = {
+    toughness = 95.4, -- 360 * 0.53 / 2
+    peril = 54,
+    stamina = 54,
+    charge = 54,
+    dodge = 54, -- 240 * 0.45 / 2
+    blitz = 38.88,
+    talent = 38.88,
+    ammo = 38.88, -- 192 * 0.405 / 2
+}
+-- Keep each band within its original shader quad so large values cannot clip.
+mod.PLAYER_RING_RADIUS_LIMITS = {
+    toughness = { 20, 160 },
+    peril = { 20, 110 },
+    stamina = { 20, 110 },
+    charge = { 20, 110 },
+    dodge = { 20, 110 },
+    blitz = { 20, 85 },
+    talent = { 20, 85 },
+    ammo = { 20, 85 },
+}
+
 mod:io_dofile("RingHud/scripts/mods/RingHud/systems/RingHud_colors")
 
--- Helper: only include flat ARGB255 tuples (four numbers), skip compound tables like color spectrums.
 local function _is_argb255_tuple(t)
     return type(t) == "table"
         and type(t[1]) == "number"
@@ -14,9 +37,6 @@ local function _is_argb255_tuple(t)
         and type(t[4]) == "number"
 end
 
--- Build dropdown options from the mod palette.
--- Each option's `text` is a localization key equal to the palette key.
--- The localization file will return a colored label for each of these keys.
 local function _palette_options()
     local opts, i = {}, 1
     for name, v in pairs(mod.PALETTE_ARGB255 or {}) do
@@ -24,7 +44,6 @@ local function _palette_options()
             opts[i] = { value = name, text = name }
             i = i + 1
         end
-        -- compound entries (e.g., *_spectrum) are intentionally skipped
     end
     table.sort(opts, function(a, b) return a.text < b.text end)
     return opts
@@ -37,27 +56,21 @@ local function _get_font_options()
     local i = 1
 
     for font_name, _ in pairs(fonts) do
-        -- Convert snake_case to Title Case for display (e.g. proxima_nova_bold -> Proxima Nova Bold)
         local readable = font_name:gsub("_", " "):gsub("(%a)([%w]*)", function(first, rest)
             return first:upper() .. rest
         end)
 
-        -- Apply the font itself to the dropdown text
         local text = string.format("{#font(%s)}%s{#reset()}", font_name, readable)
 
         options[i] = { text = text, value = font_name }
         i = i + 1
     end
 
-    -- Sort alphabetically by the underlying font name for consistency
     table.sort(options, function(a, b) return a.value < b.value end)
 
     return options
 end
 
---========================
--- Options schema
---========================
 local DATA = {
     name = mod:localize("mod_name"),
     description = mod:localize("mod_description"),
@@ -606,8 +619,137 @@ local DATA = {
                     },
                 },
             },
-        },
-    },
+            {
+                setting_id  = "advanced_settings_supergroup",
+                type        = "group",
+                sub_widgets = {
+                    {
+                        setting_id = "open_advanced_settings",
+                        type = "checkbox",
+                        default_value = false,
+                        sub_widgets = {
+                            { setting_id = "offset_toughness_x",           type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_toughness_y",           type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_toughness",            type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_toughness",           type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_toughness",             type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.toughness, range = mod.PLAYER_RING_RADIUS_LIMITS.toughness, decimals_number = 2 },
+                            { setting_id = "offset_peril_x",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_peril_y",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_peril",                type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_peril",               type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_peril",                 type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.peril,     range = mod.PLAYER_RING_RADIUS_LIMITS.peril,     decimals_number = 2 },
+                            { setting_id = "offset_stamina_x",             type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_stamina_y",             type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_stamina",              type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_stamina",             type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_stamina",               type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.stamina,   range = mod.PLAYER_RING_RADIUS_LIMITS.stamina,   decimals_number = 2 },
+                            { setting_id = "offset_charge_x",              type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_charge_y",              type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_charge",               type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_charge",              type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_charge",                type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.charge,    range = mod.PLAYER_RING_RADIUS_LIMITS.charge,    decimals_number = 2 },
+                            { setting_id = "offset_dodge_x",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_dodge_y",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_dodge",                type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_dodge",               type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_dodge",                 type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.dodge,     range = mod.PLAYER_RING_RADIUS_LIMITS.dodge,     decimals_number = 2 },
+                            { setting_id = "offset_blitz_x",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_blitz_y",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_blitz",                type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_blitz",               type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_blitz",                 type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.blitz,     range = mod.PLAYER_RING_RADIUS_LIMITS.blitz,     decimals_number = 2 },
+                            { setting_id = "offset_talent_x",              type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_talent_y",              type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_talent",               type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_talent",              type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_talent",                type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.talent,    range = mod.PLAYER_RING_RADIUS_LIMITS.talent,    decimals_number = 2 },
+                            { setting_id = "offset_ammo_x",                type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_ammo_y",                type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "ellipse_ammo",                 type = "numeric", default_value = 1.0,                                       range = { 0.4, 2.0 },                            decimals_number = 2 },
+                            { setting_id = "rotation_ammo",                type = "numeric", default_value = 0,                                         range = { -180, 180 },                           decimals_number = 0 },
+                            { setting_id = "radius_ammo",                  type = "numeric", default_value = mod.PLAYER_RING_RADIUS_DEFAULTS.ammo,      range = mod.PLAYER_RING_RADIUS_LIMITS.ammo,      decimals_number = 2 },
+                            -- Player text and pocketable placement: X/Y only, applied to each element's scenegraph node.
+                            -- Performance: settings declarations only; no runtime cost.
+                            { setting_id = "offset_peril_text_x",          type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_peril_text_y",          type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_reserve_text_x",        type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_reserve_text_y",        type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_clip_text_x",           type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_clip_text_y",           type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_health_text_x",         type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_health_text_y",         type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_ability_text_x",        type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_ability_text_y",        type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_stimm_x",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_stimm_y",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_crate_x",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "offset_crate_y",               type = "numeric", default_value = 0,                                         range = { -120, 120 },                           decimals_number = 0 },
+                            { setting_id = "team_health_off_x",            type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_health_off_y",            type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_health_scale",            type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_tough_off_x",             type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_tough_off_y",             type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_tough_scale",             type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_ammo_off_x",              type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ammo_off_y",              type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ammo_scale",              type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_ability_off_x",           type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ability_off_y",           type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ability_scale",           type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_name_off_x",              type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_name_off_y",              type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_name_scale",              type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_classicon_off_x",         type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_classicon_off_y",         type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_classicon_scale",         type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_statusicon_off_x",        type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_statusicon_off_y",        type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_statusicon_scale",        type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_grenade_off_x",           type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_grenade_off_y",           type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_grenade_scale",           type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_crate_off_x",             type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_crate_off_y",             type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_crate_scale",             type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_stimm_off_x",             type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_stimm_off_y",             type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_stimm_scale",             type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_health_docked_off_x",     type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_health_docked_off_y",     type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_health_docked_scale",     type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_tough_docked_off_x",      type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_tough_docked_off_y",      type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_tough_docked_scale",      type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_ammo_docked_off_x",       type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ammo_docked_off_y",       type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ammo_docked_scale",       type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_ability_docked_off_x",    type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ability_docked_off_y",    type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_ability_docked_scale",    type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_name_docked_off_x",       type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_name_docked_off_y",       type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_name_docked_scale",       type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_classicon_docked_off_x",  type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_classicon_docked_off_y",  type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_classicon_docked_scale",  type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_statusicon_docked_off_x", type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_statusicon_docked_off_y", type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_statusicon_docked_scale", type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_grenade_docked_off_x",    type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_grenade_docked_off_y",    type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_grenade_docked_scale",    type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_crate_docked_off_x",      type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_crate_docked_off_y",      type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_crate_docked_scale",      type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                            { setting_id = "team_stimm_docked_off_x",      type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_stimm_docked_off_y",      type = "numeric", default_value = 0,                                         range = { -200, 200 },                           decimals_number = 0 },
+                            { setting_id = "team_stimm_docked_scale",      type = "numeric", default_value = 1.0,                                       range = { 0.2, 3.0 },                            decimals_number = 2 },
+                        },
+                    },
+                },
+            },
+        }, -- widgets
+    },     -- options
 }
 
 return DATA

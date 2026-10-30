@@ -38,9 +38,9 @@ local localizations = {
 		de = "HUD-Elementgröße"
 	},
 	hud_element_scale_tooltip = {
-		en = "Default: 100",
-		es = "Predeterminado: 100",
-		de = "Standardeinstellung: 100"
+		en = "Default: 90",
+		es = "Predeterminado: 90",
+		de = "Standardeinstellung: 90"
 	},
 	color_shift_enabled = {
 		en = "HUD element color shifting",
@@ -94,8 +94,18 @@ local localizations = {
 	},
 	voiceline_enabled_tooltip = {
 		en = "Enables audio playback of the psyker's shield failing voiceline",
-		es = "Activa la reproducción de la línea de voz de escudo en fallo del psíquico",
-		de = "Aktiviert die Wiedergabe der Stimme für den fehlschlagenden Schild des Psykers"
+		es = "Activa la línea de voz de fallo del escudo del psíquico",
+		de = "Aktiviert die Sprachzeile für den Schildausfall des Psykers"
+	},
+	play_vline_globally = {
+		en = "Team-wide Voiceline",
+		es = "Línea de voz para todo el equipo",
+		de = "Teamweite Sprachzeile"
+	},
+	play_vline_globally_tooltip = {
+		en = "Allows your teammates to hear the shield failing voiceline\nNote: Triggering may vary based on the game's dialogue system queue",
+		es = "Permite que tus compañeros de equipo escuchen la línea de voz de fallo del escudo\nNota: La reproducción puede variar según la cola del sistema de diálogos",
+		de = "Ermöglicht es deinen Teammitgliedern, die Sprachzeile für den Schildausfall zu hören\nHinweis: Die Wiedergabe kann je nach Warteschlange des Dialogsystems variieren."
 	},
 	vline_threshold = {
 		en = "Shield failing voiceline threshold",
@@ -131,52 +141,7 @@ local localizations = {
 		en = "Final Color (0%% HP)",
 		es = "Color Final (0%% HP)",
 		de = "Endfarbe (0%% HP)"
-	},
-	start_color_red = {
-		en = "Red",
-		es = "Rojo",
-		de = "Rot"
-	},
-	start_color_green = {
-		en = "Green",
-		es = "Verde",
-		de = "Grün"
-	},
-	start_color_blue = {
-		en = "Blue",
-		es = "Azul",
-		de = "Blau"
-	},
-	mid_color_red = {
-		en = "Red",
-		es = "Rojo",
-		de = "Rot"
-	},
-	mid_color_green = {
-		en = "Green",
-		es = "Verde",
-		de = "Grün"
-	},
-	mid_color_blue = {
-		en = "Blue",
-		es = "Azul",
-		de = "Blau"
-	},
-	end_color_red = {
-		en = "Red",
-		es = "Rojo",
-		de = "Rot"
-	},
-	end_color_green = {
-		en = "Green",
-		es = "Verde",
-		de = "Grün"
-	},
-	end_color_blue = {
-		en = "Blue",
-		es = "Azul",
-		de = "Blau"
-	},
+	}
 }
 
 return localizations

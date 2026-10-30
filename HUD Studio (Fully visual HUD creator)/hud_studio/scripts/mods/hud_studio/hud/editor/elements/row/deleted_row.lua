@@ -1,12 +1,12 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.deleted_row_component then
-	return mod.deleted_row_component
+if mod.hud_studio_deleted_row_component then
+	return mod.hud_studio_deleted_row_component
 end
 
-local Row = mod:core(mod.row_component, "hud/editor/elements/row/row")
-local NodeRow = mod:core(mod.node_row_component, "hud/editor/elements/row/node_row")
+local Row = mod:core(mod.hud_studio_row_component, "hud/editor/elements/row/row")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
 
 local Deleted = {}
 
@@ -31,7 +31,7 @@ function Deleted.draw_header(d, count, x, row_y, w, z, hovered, collapsed, inden
 	})
 end
 
-function Deleted.draw_node(d, node, x, row_y, w, z, hovered, last, indent, trunks)
+function Deleted.draw_node(d, node, x, row_y, w, z, hovered, last, indent, trunks, trashed)
 	Row.draw(d, x, row_y, w, z, {
 
 		label = NodeRow.label(node),
@@ -39,15 +39,15 @@ function Deleted.draw_node(d, node, x, row_y, w, z, hovered, last, indent, trunk
 		hovered = hovered,
 		indent = indent,
 		tree = { last = last, trunks = trunks },
-		chip = {
+		chip = not trashed and {
 			id = chip_id(node),
 			text = mod:localize("chip_deleted"),
 			tooltip = mod:localize("chip_deleted_tooltip"),
 			show = true,
-		},
+		} or nil,
 	})
 end
 
-mod.deleted_row_component = Deleted
+mod.hud_studio_deleted_row_component = Deleted
 
 return Deleted

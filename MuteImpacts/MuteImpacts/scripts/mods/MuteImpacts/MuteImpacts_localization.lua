@@ -67,6 +67,9 @@ local localizations = {
 	mod_option_group_electrocution = {
 		en = "Electrocution",
 	},
+	mod_option_group_bomb = {
+		en = "Conventional Explosives",
+	},
 	mod_option_group_npc_shop_ui = {
 		en = "NPC Shop UI",
 	},
@@ -219,6 +222,30 @@ local localizations = {
 	},
 	shock_maul_hit = {
 		en = "Shock Maul Hit",
+	},
+	-- -------------
+    -- Explosions
+	-- -------------
+	bomb_frag = {
+		en = "Frag (Rumbler, Flamer Explosion, Frag Grenades, etc.)",
+	},
+	bomb_frag_ogryn = {
+		en = Localize("loc_ability_ogryn_grenade_demolition"),
+	},
+	bomb_barrel = {
+		en = "Barrel (and Warp/Plasma Overload)",
+	},
+	bomb_barrel_flame = {
+		en = "Flame Barrel",
+	},
+	bomb_reverb = {
+		en = "Explosive Echo",
+	},
+	bomb_reverb_small = {
+		en = "Explosive Echo Small",
+	},
+	bomb_reverb_huge = {
+		en = "Explosive Echo Huge (Ogryn Frag Bomb)",
 	},
 	-- -------------
     -- Menus

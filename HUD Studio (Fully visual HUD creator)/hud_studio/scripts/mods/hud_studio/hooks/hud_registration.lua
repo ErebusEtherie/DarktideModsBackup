@@ -5,9 +5,24 @@ if mod.hud_studio_registration then
 	return mod.hud_studio_registration
 end
 
-local CanvasConstants = mod:core(mod.canvas_constants, "hud/canvas/constants")
-local EditorConstants = mod:core(mod.editor_constants, "hud/editor/constants")
+local CanvasConstants = mod:core(mod.hud_studio_canvas_constants, "hud/canvas/constants")
+local EditorConstants = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local EditorInput = mod:core(mod.hud_studio_editor_input, "hooks/editor_input")
+
+local compatibility_patches = {
+	curve_your_hud = {
+		patch = function()
+			local external_mod = get_mod("curve_your_hud")
+			if external_mod and external_mod.enable and external_mod.disable then
+				if mod.hud_studio_editor_active then
+					external_mod.disable()
+				else
+					external_mod.enable()
+				end
+			end
+		end,
+	},
+}
 
 mod:register_hud_element({
 	class_name = CanvasConstants.CLASS_NAME,
@@ -53,6 +68,17 @@ function mod.toggle_editor(self, is_pressed, from_news)
 	mod.hud_studio_editor_active = not mod.hud_studio_editor_active
 
 	EditorInput.sync()
+	for key, value in pairs(compatibility_patches) do
+		value.patch()
+	end
+
+	if mod.hud_studio_editor_active and mod.hud_studio_simple_assets then
+		mod.hud_studio_simple_assets.refresh()
+	end
+
+	if mod.hud_studio_editor_active and mod.hud_studio_simple_audio then
+		mod.hud_studio_simple_audio.refresh()
+	end
 
 end
 

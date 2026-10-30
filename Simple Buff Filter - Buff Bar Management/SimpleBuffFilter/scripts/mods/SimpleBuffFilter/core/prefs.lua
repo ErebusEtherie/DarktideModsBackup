@@ -8,9 +8,10 @@ prefs.lua – Simplified flat storage.
 Structure:
   mod.prefs.buffs[id] = {
       group = "veteran"|"zealot"|"melee"|"misc"|"moods"|...,
-      loc   = "loc_string_key",
-      rule  = "allow"|"hide"|"only_in_psykhanium",
-      bar   = 1|2|3
+      loc    = "loc_string_key",
+      rule   = "allow"|"hide"|"only_in_psykhanium",
+      bar    = 1..mod.MAX_BUFF_BARS,
+      source = "static"|"runtime"|nil
   }
 
 Notes:
@@ -74,12 +75,18 @@ local function _decode_loc_args(arg1, arg2, arg3)
     return nil, arg1, arg2
 end
 
+local function _default_hud_for_bar(bar_index)
+    return { x = 0, y = -65 * (bar_index - 1), scale = 1.0, opacity = 255, alignment = "left" }
+end
+
 local function _init_default_hud()
-    return {
-        { x = 0, y = 0,    scale = 1.0, opacity = 255 },
-        { x = 0, y = -65,  scale = 1.0, opacity = 255 },
-        { x = 0, y = -130, scale = 1.0, opacity = 255 }
-    }
+    local hud = {}
+
+    for bar_index = 1, mod.MAX_BUFF_BARS do
+        hud[bar_index] = _default_hud_for_bar(bar_index)
+    end
+
+    return hud
 end
 
 -- Bootstrap
@@ -104,13 +111,24 @@ if not mod.prefs then
         p.hud[1] = old_hud -- Preserve their old settings into Bar 1
     end
 
-    -- Ensure HUD array is initialized if entirely missing
+    -- Ensure HUD array is initialized if entirely missing.
     if not p.hud or not p.hud[1] then
         p.hud = _init_default_hud()
     end
 
-    -- Backward Compatibility: Assign bar 1 to any existing buffs that lack a bar assignment
+    -- Backward compatibility: preserve Bars 1-3 and add defaults for newly available bars.
     local needs_save = false
+    for bar_index = 1, mod.MAX_BUFF_BARS do
+        if not p.hud[bar_index] then
+            p.hud[bar_index] = _default_hud_for_bar(bar_index)
+            needs_save = true
+        elseif p.hud[bar_index].alignment ~= "left" and p.hud[bar_index].alignment ~= "center" and p.hud[bar_index].alignment ~= "right" then
+            p.hud[bar_index].alignment = "left"
+            needs_save = true
+        end
+    end
+
+    -- Backward Compatibility: Assign bar 1 to any existing buffs that lack a bar assignment
     for id, entry in pairs(p.buffs) do
         if entry.bar == nil then
             entry.bar = 1
@@ -129,32 +147,29 @@ end
 
 -- Record or update an entry discovered during gameplay.
 -- Rules and Bars inherit only from other entries with the same (group + loc) scope.
-function mod.prefs_record_buff(id, group, loc, default_rule, default_bar)
+function mod.prefs_record_buff(id, group, loc, default_rule, default_bar, source, suppress_rebuild)
     if not (id and group and loc) then return end
 
     local p = mod.prefs.buffs
     local entry = p[id]
+    local options_changed = false
 
     if not entry then
         local inherited_rule = _find_scoped_rule(p, group, loc)
         local inherited_bar  = _find_scoped_bar(p, group, loc)
 
         p[id]                = {
-            group = group,
-            loc   = loc,
-            rule  = inherited_rule or default_rule or "allow",
-            bar   = inherited_bar or default_bar or 1
+            group  = group,
+            loc    = loc,
+            rule   = inherited_rule or default_rule or "allow",
+            bar    = inherited_bar or default_bar or 1,
+            source = source,
         }
 
+        options_changed = true
         mod._prefs_mark_dirty()
-
-        -- Trigger option rebuild if we found something new
-        local Rebuilder = mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/options_rebuilder")
-        if Rebuilder and Rebuilder.rebuild_debounced then
-            Rebuilder.rebuild_debounced()
-        end
     else
-        -- Update metadata if changed (e.g. better loc resolution found).
+        -- Update metadata if changed (e.g. a runtime observation corrects a static candidate).
         -- If the entry moves into a scope that already has a rule/bar, adopt that scoped rule/bar.
         if entry.group ~= group or entry.loc ~= loc then
             local old_rule = entry.rule
@@ -165,7 +180,22 @@ function mod.prefs_record_buff(id, group, loc, default_rule, default_bar)
             entry.rule     = _find_scoped_rule(p, group, loc, id) or old_rule or default_rule or "allow"
             entry.bar      = _find_scoped_bar(p, group, loc, id) or old_bar or default_bar or 1
 
+            options_changed = true
             mod._prefs_mark_dirty()
+        end
+
+        -- Legacy entries have no source and are already runtime-authoritative.
+        -- Static entries become runtime-authoritative as soon as live observation resolves them.
+        if source and entry.source ~= source then
+            entry.source = source
+            mod._prefs_mark_dirty()
+        end
+    end
+
+    if options_changed and not suppress_rebuild then
+        local Rebuilder = mod:io_dofile("SimpleBuffFilter/scripts/mods/SimpleBuffFilter/util/options_rebuilder")
+        if Rebuilder and Rebuilder.rebuild_debounced then
+            Rebuilder.rebuild_debounced()
         end
     end
 end
@@ -249,6 +279,8 @@ function mod.prefs_set_bar_by_loc(arg1, arg2, arg3)
     local target_group, target_loc, new_bar = _decode_loc_args(arg1, arg2, arg3)
     if not target_loc or not new_bar then return end
 
+    new_bar = math.clamp(math.floor(tonumber(new_bar) or 1), 1, mod.MAX_BUFF_BARS)
+
     local p = mod.prefs.buffs
     local changed = false
 
@@ -295,7 +327,7 @@ function mod.prefs_get_hud(bar_index)
     bar_index = bar_index or 1
     local h = mod.prefs.hud and mod.prefs.hud[bar_index]
     if not h then
-        h = { x = 0, y = 0, scale = 1.0, opacity = 255 }
+        h = _default_hud_for_bar(bar_index)
         if mod.prefs.hud then
             mod.prefs.hud[bar_index] = h
         end

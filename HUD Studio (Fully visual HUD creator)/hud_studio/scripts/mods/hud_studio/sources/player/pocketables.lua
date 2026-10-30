@@ -33,6 +33,7 @@ local DEPLOYABLE_COLOR = { 255, 255, 255, 255 }
 local Field = {
 	fields = {
 		pocketables = {
+			id = DataTypes.id_field("pocketable", "id of the carried item"),
 			icon = DataTypes.field("material", "path of material to the carried item's icon"),
 			icon_small = DataTypes.field("material", "path of material to the carried item's icon (small)"),
 			color = DataTypes.field("rgba", "the color tint for the carried item"),
@@ -45,7 +46,7 @@ local Field = {
 				"whether a deployable (ammo/health crate) is currently carried"
 			),
 			deployable_is_equipped = DataTypes.field(
-			"boolean",
+				"boolean",
 				"whether a deployable (ammo/health crate) is currently in hand"
 			),
 
@@ -57,12 +58,14 @@ local Field = {
 		},
 	},
 	sections = {
+		{ id = "id", label = "ID" },
 		{ id = "icon", label = "Icon" },
 		{ id = "status", label = "Status" },
 		{ id = "deployables", label = "Deployables" },
 		{ id = "tomes", label = "Tomes" },
 	},
 	field_meta = {
+		["pocketables.id"] = { section = "id" },
 		["pocketables.icon"] = { section = "icon" },
 		["pocketables.icon_small"] = { section = "icon" },
 		["pocketables.held"] = { section = "icon" },
@@ -78,7 +81,8 @@ local Field = {
 		local pocketables = values.pocketables or {}
 		values.pocketables = pocketables
 
-		local item_name, icon, icon_small = Pocketable.read(unit, POCKETABLE_SLOT)
+		local item_name, icon, icon_small, _, template_name = Pocketable.read(unit, POCKETABLE_SLOT)
+		pocketables.id = template_name
 
 		local unit_data = Player.extensions(unit, "unit_data_system")
 		local slot_is_wielded = WieldedSlot.read(unit_data) == POCKETABLE_SLOT

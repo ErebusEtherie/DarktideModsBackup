@@ -12,7 +12,9 @@ local decals_by_unit = mod:persistent_table("rdz_decals")
 
 local RING_ENABLE = { ritual_start = "ring_start_enabled", ritual_speedup = "ring_speedup_enabled" }
 local RING_COLOR_BASE = { ritual_start = "ring_start_color", ritual_speedup = "ring_speedup_color" }
-local RING_DEFAULT_ON = { ritual_start = false, ritual_speedup = false }
+-- The fallback when a ring toggle is unset. Kept equal to the default_value in RitualDangerZones_data.lua:
+-- on, since game 1.13.0 made these radii part of the real trigger.
+local RING_DEFAULT_ON = { ritual_start = true, ritual_speedup = true }
 -- {r, g, b, a} in 0-100 (danger_zone convention).
 --
 -- Both rings are magenta on purpose. Darktide's palette is browns, greys and sickly green, so magenta
@@ -138,10 +140,11 @@ local function with_package(cb)
 end
 
 -- ##### Tripwires ####################################################################################
--- The rings above sit around the daemonhost and describe euclidean distance, which is NOT what the
--- game measures. The real check projects the daemonhost onto the main path and plants two wires at
--- (its path distance - 30) and (- 15); crossing them with the team's furthest-ahead player is what
--- starts the ritual ticking and then sends it to full speed. These decals mark those two points.
+-- The ritual check has two halves as of game 1.13.0, and either one is enough. The rings above are
+-- the proximity half: anyone within 30m flat of the daemonhost, on its floor, starts the ritual, and
+-- within 15m sends it to full speed. These tripwires are the path half: the game places the
+-- daemonhost on the main path and plants two wires at (its path distance - 30) and (- 15), and the
+-- team's furthest-ahead player crossing them does the same thing. These decals mark those two points.
 --
 -- Tripwire decals are deliberately NOT linked to the daemonhost. A path point is a fixed spot on the
 -- route, so linking it would drag the wire along with a teleporting host.
@@ -376,7 +379,25 @@ function RingRenderer.teardown_all_tripwires()
 	end
 end
 
-function RingRenderer.sync(ritual_units, path_model)
+-- Whether a site ring still describes a live rule, by the ritual's phase. Like the tripwires, which go
+-- once crossed, a ring goes once crossing it can change nothing:
+--   idle     both rings: anyone inside 30m starts the ritual, inside 15m sends it to full speed.
+--   running  the bar is live. Inside 30m can only set half speed again, so only the 15m ring is left.
+--   full     full speed latches (activated), and the game stops measuring distance at all.
+-- The phase comes from ground truth only (the bar, a wounded ritualist, the measured fill), never from
+-- the predicted stage, so a ring is never hidden on a guess.
+local function ring_applies(ring_id, phase)
+	if phase == "full" then
+		return false
+	end
+	if phase == "running" then
+		return ring_id ~= "ritual_start"
+	end
+	return true
+end
+
+-- phase_of(unit) returns "idle", "running" or "full"; without it every ring is drawn, as before 1.4.1.
+function RingRenderer.sync(ritual_units, path_model, phase_of)
 	if #ritual_units == 0 then
 		return
 	end
@@ -393,9 +414,10 @@ function RingRenderer.sync(ritual_units, path_model)
 			local pos = Detection.get_unit_position(unit) -- unboxed, finite
 			if world and pos then
 				local ring_map = decals_by_unit[unit] or {}
+				local phase = phase_of and phase_of(unit) or "idle"
 				for j = 1, #defs do
 					local def = defs[j]
-					if ring_enabled(def.id) then
+					if ring_enabled(def.id) and ring_applies(def.id, phase) then
 						local decal = ring_map[def.id]
 						if not (decal and Unit.is_valid(decal)) then
 							decal = spawn_ring(world, unit, pos)

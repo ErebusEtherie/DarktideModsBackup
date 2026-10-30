@@ -1,16 +1,44 @@
 local mod = get_mod("HavocQuickplay")
 local UIWidget = require("scripts/managers/ui/ui_widget")
+local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 
 local C = mod.C
 local S = mod.S
 
 local DEFINITIONS_PATH = "scripts/ui/views/mission_board_view/mission_board_view_definitions"
+local OPTIONS_PATH = "scripts/ui/view_elements/view_element_mission_board_options/view_element_mission_board_options"
 
 local ROW_HEIGHT = 44
 local STEPPER_WIDTH = 158
 local STEPPER_GAP = 10
 local BUTTON_WIDTH = 195
 local BUTTON_SPLIT = 99
+local GEAR_SIZE = 30
+local GEAR_ICON_SIZE = 20
+local GEAR_BORDER = 2
+local GEAR_DROP = 60
+local INJECTION = {}
+local OPTIONS_LAYER = 200
+local UNNAMED_ROW = "loc_settings_option_unavailable"
+local GRID_PATH = "scripts/ui/widget_logic/ui_widget_grid"
+local DROPDOWN_PATH = "scripts/ui/pass_templates/dropdown_pass_templates"
+local CHECKBOX_PATH = "scripts/ui/pass_templates/checkbox_pass_templates"
+local PANEL_GRID = "options_grid"
+local PANEL_PIVOT = "options_grid_content_pivot"
+local PANEL_INTERACTION = "options_grid_interaction"
+local PANEL_MASK = "options_grid_mask"
+local PANEL_SCROLLBAR = "options_grid_scrollbar"
+local PANEL_ROW_WIDTH = 1200
+local PANEL_CONTROL_WIDTH = 520
+local PANEL_ROW_MAX = 56
+local PANEL_ROW_MIN = 34
+local PANEL_ROW_SPACING = 14
+local PANEL_MASK_MARGIN = 20
+local PANEL_GRID_SHIFT = -19
+local PANEL_FONT_RATIO = 0.55
+local PANEL_FONT_MIN = 20
+local PANEL_FONT_MAX = 30
+local PANEL_FOCUS_LAYER = 90
 
 mod:add_global_localize_strings({
 	loc_hq_difficulty_havoc = { en = "Havoc", ko = "하복", ["zh-cn"] = "浩劫", ["zh-tw"] = "浩劫" },
@@ -50,6 +78,7 @@ mod:add_global_localize_strings({
 	loc_hqp_bl_title = { en = "Leave and Blacklist Lobby", ko = "파티 떠나고 차단하기", ["zh-cn"] = "退出并屏蔽队伍", ["zh-tw"] = "離開並封鎖隊伍" },
 	loc_hqp_bl_confirm = { en = "Leave and blacklist", ko = "떠나고 차단하기", ["zh-cn"] = "退出并屏蔽", ["zh-tw"] = "離開並封鎖" },
 	loc_hqp_bl_cancel = { en = "Cancel", ko = "취소", ["zh-cn"] = "取消", ["zh-tw"] = "取消" },
+	loc_hq_avoid_modifier = { en = "Avoid this modifier", ko = "이 조건 피하기", ["zh-cn"] = "避开此状况", ["zh-tw"] = "避開此情境" },
 })
 
 local SYSTEM_BLUEPRINTS_PATH = "scripts/ui/views/system_view/system_view_content_blueprints"
@@ -345,6 +374,73 @@ local function build_stepper_passes()
 	}
 end
 
+local function build_settings_passes()
+	local accent = { C.PAGE_COLOR[1], C.PAGE_COLOR[2], C.PAGE_COLOR[3], C.PAGE_COLOR[4] }
+
+	local function edge(horizontal, vertical, width, height)
+		return {
+			pass_type = "rect",
+			style = {
+				horizontal_alignment = horizontal,
+				vertical_alignment = vertical,
+				size = { width, height },
+				offset = { 0, 0, 3 },
+				color = { accent[1], accent[2], accent[3], accent[4] },
+			},
+		}
+	end
+
+	return {
+		{
+			content_id = "hotspot",
+			pass_type = "hotspot",
+			style = {
+				on_hover_sound = UISoundEvents.default_mouse_hover,
+				on_pressed_sound = UISoundEvents.default_click,
+			},
+		},
+		{
+			pass_type = "rect",
+			style_id = "background",
+			style = {
+				offset = { 0, 0, 1 },
+				color = { 170, 0, 0, 0 },
+			},
+		},
+		{
+			pass_type = "rect",
+			style_id = "highlight",
+			style = {
+				offset = { 0, 0, 2 },
+				color = { 0, accent[2], accent[3], accent[4] },
+			},
+			change_function = function(content, style)
+				style.color[1] = 110 * (content.hotspot.anim_hover_progress or 0)
+			end,
+		},
+		edge("center", "top", GEAR_SIZE, GEAR_BORDER),
+		edge("center", "bottom", GEAR_SIZE, GEAR_BORDER),
+		edge("left", "center", GEAR_BORDER, GEAR_SIZE),
+		edge("right", "center", GEAR_BORDER, GEAR_SIZE),
+		{
+			pass_type = "texture",
+			style_id = "icon",
+			value = C.GEAR_ICON,
+			value_id = "icon",
+			style = {
+				horizontal_alignment = "center",
+				vertical_alignment = "center",
+				size = { GEAR_ICON_SIZE, GEAR_ICON_SIZE },
+				offset = { 0, 0, 4 },
+				color = { accent[1], accent[2], accent[3], accent[4] },
+			},
+			visibility_function = function()
+				return S.gear_ready == true
+			end,
+		},
+	}
+end
+
 local function deep_copy(value, seen)
 	if type(value) ~= "table" then
 		return value
@@ -392,9 +488,11 @@ local function inject_definitions(definitions)
 	local scenegraph = definitions.scenegraph_definition
 	local widgets = definitions.widget_definitions
 
-	if not scenegraph or not widgets or scenegraph.hq_rank_row then
+	if not scenegraph or not widgets or rawget(definitions, "hq_injection") == INJECTION then
 		return
 	end
+
+	rawset(definitions, "hq_injection", INJECTION)
 
 	local half = (STEPPER_WIDTH + STEPPER_GAP) * 0.5
 
@@ -434,6 +532,15 @@ local function inject_definitions(definitions)
 		position = { BUTTON_SPLIT, 0, 1 },
 	}
 
+	scenegraph.hq_settings_button = {
+		horizontal_alignment = "center",
+		parent = "play_button",
+		vertical_alignment = "center",
+		size = { GEAR_SIZE, GEAR_SIZE },
+		position = { 0, GEAR_DROP, 1 },
+	}
+
+	widgets.hq_settings_button = UIWidget.create_definition(build_settings_passes(), "hq_settings_button")
 	widgets.hq_rank_min = UIWidget.create_definition(build_stepper_passes(), "hq_rank_min", {
 		hq_kind = "min",
 		label = mod.loc("hq_stepper_min"),
@@ -523,7 +630,7 @@ end
 
 mod.on_havoc_page = on_havoc_page
 
-local HAVOC_ONLY = { "hq_rank_min", "hq_rank_max", "hq_host_button", "hq_queue_button" }
+local HAVOC_ONLY = { "hq_rank_min", "hq_rank_max", "hq_host_button", "hq_queue_button", "hq_settings_button" }
 local VANILLA_ONLY = { "play_button", "play_button_legend" }
 
 local function set_page_widgets(view, is_havoc, blocked_text)
@@ -600,12 +707,56 @@ local function bind_buttons(view)
 			mod.on_queue_pressed(view)
 		end
 	end
+
+	local settings = widgets_by_name and widgets_by_name.hq_settings_button
+
+	if settings then
+		settings.content.hotspot.pressed_callback = function()
+			mod.open_settings(view)
+		end
+	end
+end
+
+local function hold_gear_package()
+	if S.gear_package_id then
+		return
+	end
+
+	local package_manager = Managers.package
+
+	if not package_manager or not package_manager.load then
+		return
+	end
+
+	local ok, id = pcall(package_manager.load, package_manager, C.GEAR_PACKAGE, "HavocQuickplay", function()
+		S.gear_ready = true
+	end)
+
+	S.gear_package_id = ok and id or nil
+end
+
+mod.release_gear_package = function()
+	local id = S.gear_package_id
+	local package_manager = Managers.package
+
+	S.gear_package_id = nil
+	S.gear_ready = false
+
+	if id and package_manager and package_manager.release then
+		pcall(package_manager.release, package_manager, id)
+	end
 end
 
 mod:hook_safe(CLASS.MissionBoardView, "on_enter", function(self)
 	bind_buttons(self)
 	set_page_widgets(self, false)
 	mod.refresh_order(false)
+	mod.refresh_regions()
+	hold_gear_package()
+end)
+
+mod:hook_safe(CLASS.MissionBoardView, "on_exit", function(self)
+	mod.release_gear_package()
 end)
 
 local function page_block_text(is_havoc)
@@ -619,9 +770,15 @@ end
 mod:hook_safe(CLASS.MissionBoardView, "_open_current_page", function(self)
 	local is_havoc = on_havoc_page(self)
 
-	set_page_widgets(self, is_havoc, page_block_text(is_havoc))
+	local blocked_text = page_block_text(is_havoc)
+
+	set_page_widgets(self, is_havoc, blocked_text)
 	reset_stepper_values(self)
 	mod.refresh_order(false)
+
+	if is_havoc and not blocked_text then
+		mod.start_scan()
+	end
 end)
 
 local function refresh_host_button(view)
@@ -648,6 +805,8 @@ mod:hook_safe(CLASS.MissionBoardView, "update", function(self)
 	if is_havoc and not blocked_text then
 		refresh_host_button(self)
 	end
+
+	mod.lock_hidden_rows(self._mission_board_options)
 end)
 
 mod:hook(CLASS.MissionBoardView, "_callback_start_selected_mission", function(func, self, ...)
@@ -657,6 +816,322 @@ mod:hook(CLASS.MissionBoardView, "_callback_start_selected_mission", function(fu
 
 	return func(self, ...)
 end)
+
+mod.settings_presentation = function()
+	local data = {
+		{
+			id = "hq_avoid_modifier",
+			widget_type = "dropdown",
+			display_name = "loc_hq_avoid_modifier",
+			options = mod.modifier_options(),
+			get_function = function()
+				return mod.avoided_modifier() or C.MODIFIER_NONE
+			end,
+			on_activated = function(value)
+				mod.set_avoided_modifier(value)
+			end,
+			on_changed = function()
+				return
+			end,
+		},
+	}
+	local rows = mod.region_rows()
+
+	for i = 1, #rows do
+		local row = rows[i]
+
+		data[#data + 1] = {
+			id = "hq_region_" .. row.id,
+			widget_type = "checkbox",
+			display_name = UNNAMED_ROW,
+			hq_text = row.text,
+			start_value = mod.region_selected(row.id),
+			get_function = function()
+				return mod.region_selected(row.id)
+			end,
+			on_activated = function(value)
+				mod.set_region_selected(row.id, value == true)
+			end,
+			on_changed = function()
+				return
+			end,
+		}
+	end
+
+	return data
+end
+
+local function localized(key)
+	local localize = rawget(_G, "Localize")
+
+	if type(key) ~= "string" or not localize then
+		return tostring(key)
+	end
+
+	local ok, text = pcall(localize, key)
+
+	return ok and type(text) == "string" and text or key
+end
+
+local function set_font_size(style, size)
+	if type(style) == "table" then
+		style.font_size = size
+	end
+end
+
+local function dropdown_fix(pass, ui_renderer, logic_style, content)
+	local styles = logic_style and (logic_style.parent or logic_style)
+	local height = content.hq_row_height
+	local width = content.hq_control_width
+
+	if not styles or not height or not width then
+		return
+	end
+
+	for i = 1, content.num_visible_options or 0 do
+		local hotspot = styles["option_hotspot_" .. i]
+		local text = styles["option_text_" .. i]
+		local outline = styles["outline_" .. i]
+
+		if hotspot and hotspot.offset then
+			hotspot.offset[2] = height * i
+		end
+
+		if text then
+			if text.offset then
+				text.offset[2] = height * i
+			end
+
+			if text.size then
+				text.size[1] = width
+			end
+		end
+
+		if outline and outline.size then
+			outline.size[1] = width
+		end
+	end
+end
+
+mod.panel_layout = function(grid_height, num_options)
+	local height = math.floor(grid_height / (num_options + 1))
+
+	height = math.max(PANEL_ROW_MIN, math.min(PANEL_ROW_MAX, height))
+
+	local visible = math.max(1, math.min(num_options, math.floor(grid_height / height) - 1))
+	local font_size = math.max(PANEL_FONT_MIN, math.min(PANEL_FONT_MAX, math.floor(height * PANEL_FONT_RATIO)))
+
+	return height, visible, font_size
+end
+
+local function build_dropdown_row(element, templates, row, size, visible, font_size)
+	local options = row.options
+	local passes = templates.settings_dropdown(size[1], size[2], PANEL_CONTROL_WIDTH, visible, true)
+
+	table.insert(passes, 1, {
+		pass_type = "logic",
+		style_id = "hq_fix",
+		style = {},
+		value = dropdown_fix,
+	})
+
+	local widget = element:_create_widget(row.id, UIWidget.create_definition(passes, PANEL_PIVOT, nil, size))
+	local content = widget.content
+	local style = widget.style
+	local options_by_id = {}
+
+	for i = 1, #options do
+		options_by_id[options[i].id] = options[i]
+	end
+
+	content.text = localized(row.display_name)
+	content.entry = row
+	content.options = options
+	content.options_by_id = options_by_id
+	content.num_visible_options = visible
+	content.number_format = "%.0f"
+	content.area_length = size[2] * visible
+	content.scroll_length = math.max(size[2] * #options - content.area_length, 0)
+	content.scroll_amount = content.scroll_length > 0 and size[2] / content.scroll_length or 0
+	content.hq_row_height = size[2]
+	content.hq_control_width = PANEL_CONTROL_WIDTH
+
+	content.hotspot.pressed_callback = function()
+		content.exclusive_focus = true
+		content.hotspot.is_selected = true
+
+		local selected = element:_set_exclusive_focus_on_grid_widget(widget.name)
+
+		if selected and selected.offset then
+			selected.offset[3] = PANEL_FOCUS_LAYER
+		end
+	end
+
+	set_font_size(style.list_header, font_size)
+	set_font_size(style.text, font_size)
+
+	for i = 1, visible do
+		set_font_size(style["option_text_" .. i], font_size)
+	end
+
+	return widget
+end
+
+local function build_checkbox_row(element, templates, row, size, font_size)
+	local passes = templates.settings_checkbox(size[1], size[2], PANEL_CONTROL_WIDTH, 2, true)
+	local widget = element:_create_widget(row.id, UIWidget.create_definition(passes, PANEL_PIVOT, nil, size))
+	local content = widget.content
+	local style = widget.style
+
+	content.text = row.hq_text or localized(row.display_name)
+	content.entry = row
+	content.option_1 = localized("loc_setting_checkbox_on")
+	content.option_2 = localized("loc_setting_checkbox_off")
+
+	set_font_size(style.list_header, font_size)
+	set_font_size(style.option_1, font_size)
+	set_font_size(style.option_2, font_size)
+
+	return widget
+end
+
+mod.present_settings = function(element, data)
+	local Grid = require(GRID_PATH)
+	local Dropdowns = require(DROPDOWN_PATH)
+	local Checkboxes = require(CHECKBOX_PATH)
+	local scenegraph = element._ui_scenegraph
+	local grid_height = scenegraph[PANEL_GRID].size[2]
+	local num_options = 1
+
+	for i = 1, #data do
+		if data[i].widget_type == "dropdown" and #data[i].options > num_options then
+			num_options = #data[i].options
+		end
+	end
+
+	local height, visible, font_size = mod.panel_layout(grid_height, num_options)
+	local size = { PANEL_ROW_WIDTH, height }
+
+	element:_set_scenegraph_size(PANEL_GRID, PANEL_ROW_WIDTH)
+	element:_set_scenegraph_size(PANEL_INTERACTION, PANEL_ROW_WIDTH)
+	element:_set_scenegraph_size(PANEL_MASK, PANEL_ROW_WIDTH + PANEL_MASK_MARGIN)
+	element:_set_scenegraph_position(PANEL_GRID, PANEL_GRID_SHIFT, nil, nil, "center")
+	element:_force_update_scenegraph()
+
+	local widgets = {}
+
+	for i = 1, #data do
+		local row = data[i]
+
+		if row.widget_type == "dropdown" then
+			widgets[#widgets + 1] = build_dropdown_row(element, Dropdowns, row, size, math.min(visible, #row.options), font_size)
+		elseif row.widget_type == "checkbox" then
+			widgets[#widgets + 1] = build_checkbox_row(element, Checkboxes, row, size, font_size)
+		end
+	end
+
+	local grid = Grid:new(widgets, widgets, scenegraph, PANEL_GRID, "down", { 0, PANEL_ROW_SPACING })
+
+	grid:assign_scrollbar(element._widgets_by_name[PANEL_SCROLLBAR], PANEL_PIVOT, PANEL_INTERACTION)
+	grid:set_scrollbar_progress(0)
+
+	element._grid_widgets = widgets
+	element._grid = grid
+
+	element:_setup_presentation()
+	element:_on_navigation_input_changed()
+end
+
+local function present_plain(element, data)
+	element:present(data)
+
+	local widgets = element._grid_widgets
+
+	if type(widgets) == "table" then
+		for i = 1, #widgets do
+			local content = widgets[i].content
+			local entry = content and content.entry
+
+			if entry and entry.hq_text then
+				content.text = entry.hq_text
+			end
+		end
+	end
+end
+
+mod.lock_hidden_rows = function(element)
+	local grid = type(element) == "table" and rawget(element, "_grid")
+	local widgets = grid and rawget(element, "_grid_widgets")
+
+	if type(widgets) ~= "table" or type(grid.is_widget_visible) ~= "function" then
+		return
+	end
+
+	for i = 1, #widgets do
+		local widget = widgets[i]
+		local hotspot = widget.content and widget.content.hotspot
+
+		if hotspot and not grid:is_widget_visible(widget) then
+			hotspot.force_disabled = true
+		end
+	end
+end
+
+local function close_settings(view)
+	if view._destroy_options_element then
+		pcall(view._destroy_options_element, view)
+	end
+end
+
+mod.open_settings = function(view)
+	if not view or view._mission_board_options or not view._add_element then
+		return false
+	end
+
+	local required, element_class = pcall(require, OPTIONS_PATH)
+
+	if not required or type(element_class) ~= "table" then
+		mod.debug("settings panel unavailable")
+
+		return false
+	end
+
+	mod.refresh_regions()
+
+	local data = mod.settings_presentation()
+	local added, element = pcall(view._add_element, view, element_class, "options", OPTIONS_LAYER, {
+		on_destroy_callback = function()
+			close_settings(view)
+		end,
+	})
+
+	if not added or not element then
+		mod.debug("settings panel failed to open: %s", tostring(element))
+
+		return false
+	end
+
+	view._mission_board_options = element
+
+	local presented, err = pcall(mod.present_settings, element, data)
+
+	if not presented then
+		mod.debug("settings panel fell back to the plain layout: %s", tostring(err))
+
+		presented, err = pcall(present_plain, element, data)
+	end
+
+	if not presented then
+		mod.debug("settings panel failed to fill: %s", tostring(err))
+		close_settings(view)
+
+		return false
+	end
+
+	pcall(mod.lock_hidden_rows, element)
+
+	return true
+end
 
 mod.on_queue_pressed = function(view)
 	if mod.is_queued() then

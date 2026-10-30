@@ -1,0 +1,1322 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough",
+    "material:3:specular_to_metalrough",
+    "material:4:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_bc"
+      },
+      "profile": "substance_basic_bc_static_control_bc1_srgb",
+      "source_width": 256,
+      "source_height": 256,
+      "stored_width": 512,
+      "stored_height": 512
+    }
+  ],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_native/tinkywinky_guard"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_bones"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_bones.bones",
+      "size": 3488
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_bc"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_0_bc.texture",
+      "size": 25071
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/41b637646e1d47f9.stream",
+      "size": 233273
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_nm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/04280b11884d0b78.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_orm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/4dc4b46c53d5b539.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/391ada4116ca0de7",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_bc"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_1_bc.texture",
+      "size": 308
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/c1cec9619844844b.stream",
+      "size": 12
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_nm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/b490aadf92d01e4c.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_orm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/009d51accfb2ad85.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/e9561a9ac3d8c1db",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_bc"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_2_bc.texture",
+      "size": 41525
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/f9593417f7c1b4ad.stream",
+      "size": 126158
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_nm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/5193c413dc2fc160.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_orm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/5254c1f2be204113.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/7a5bc661dfff747f",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_bc"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_3_bc.texture",
+      "size": 28903
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_bc"
+      },
+      "role": "stream",
+      "path": "data/am/4e427bca7f3ca714.stream",
+      "size": 284800
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_nm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_3_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_nm"
+      },
+      "role": "stream",
+      "path": "data/am/6fced5666c3a5225.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_orm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_3_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_orm"
+      },
+      "role": "stream",
+      "path": "data/am/9ad9bbac423d6839.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_3.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3"
+      },
+      "role": "stream",
+      "path": "data/am/363b9cf258cbfc1a",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_bc"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_4_bc.texture",
+      "size": 24615
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_bc"
+      },
+      "role": "stream",
+      "path": "data/am/57a1815b24d8466a.stream",
+      "size": 45842
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_nm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_4_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_nm"
+      },
+      "role": "stream",
+      "path": "data/am/6a105d809f3fb171.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_orm"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_4_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_orm"
+      },
+      "role": "stream",
+      "path": "data/am/aa09a42ad4f7d8ca.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard_material_4.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4"
+      },
+      "role": "stream",
+      "path": "data/am/69218f2f5e82ebb8",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard"
+      },
+      "role": "primary",
+      "path": "tinkywinky_guard.unit",
+      "size": 146013
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_bones"
+      },
+      "name_hash": "da07faeab953d1c3",
+      "file": {
+        "path": "tinkywinky_guard_bones.bones",
+        "size": 3488,
+        "crc32": "5d3b22a9"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_bc"
+      },
+      "name_hash": "d275981eb3fece96",
+      "file": {
+        "path": "tinkywinky_guard_material_0_bc.texture",
+        "size": 25071,
+        "crc32": "1d513f04"
+      },
+      "stream": {
+        "name": "data/am/41b637646e1d47f9.stream",
+        "file": {
+          "path": "data/am/41b637646e1d47f9.stream",
+          "size": 233273,
+          "crc32": "2f3686ac"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_nm"
+      },
+      "name_hash": "36a9105a1745fa08",
+      "file": {
+        "path": "tinkywinky_guard_material_0_nm.texture",
+        "size": 357,
+        "crc32": "d1e9689e"
+      },
+      "stream": {
+        "name": "data/am/04280b11884d0b78.stream",
+        "file": {
+          "path": "data/am/04280b11884d0b78.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_orm"
+      },
+      "name_hash": "b30deae5d66bf22e",
+      "file": {
+        "path": "tinkywinky_guard_material_0_orm.texture",
+        "size": 349,
+        "crc32": "e4dcc94c"
+      },
+      "stream": {
+        "name": "data/am/4dc4b46c53d5b539.stream",
+        "file": {
+          "path": "data/am/4dc4b46c53d5b539.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0"
+      },
+      "name_hash": "a6b1117634ab8c0c",
+      "file": {
+        "path": "tinkywinky_guard_material_0.material",
+        "size": 68,
+        "crc32": "a8b77ea0"
+      },
+      "stream": {
+        "name": "data/am/391ada4116ca0de7",
+        "file": {
+          "path": "data/am/391ada4116ca0de7",
+          "size": 760,
+          "crc32": "39677f2d"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_bc"
+      },
+      "name_hash": "f9f18f11ade90510",
+      "file": {
+        "path": "tinkywinky_guard_material_1_bc.texture",
+        "size": 308,
+        "crc32": "2c6740cc"
+      },
+      "stream": {
+        "name": "data/am/c1cec9619844844b.stream",
+        "file": {
+          "path": "data/am/c1cec9619844844b.stream",
+          "size": 12,
+          "crc32": "2d2cefbc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_nm"
+      },
+      "name_hash": "33ea6fea33519eb3",
+      "file": {
+        "path": "tinkywinky_guard_material_1_nm.texture",
+        "size": 357,
+        "crc32": "fc9f273d"
+      },
+      "stream": {
+        "name": "data/am/b490aadf92d01e4c.stream",
+        "file": {
+          "path": "data/am/b490aadf92d01e4c.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_orm"
+      },
+      "name_hash": "b8881d846b367292",
+      "file": {
+        "path": "tinkywinky_guard_material_1_orm.texture",
+        "size": 349,
+        "crc32": "2ef74d18"
+      },
+      "stream": {
+        "name": "data/am/009d51accfb2ad85.stream",
+        "file": {
+          "path": "data/am/009d51accfb2ad85.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1"
+      },
+      "name_hash": "0033632706cef687",
+      "file": {
+        "path": "tinkywinky_guard_material_1.material",
+        "size": 68,
+        "crc32": "e408b9ab"
+      },
+      "stream": {
+        "name": "data/am/e9561a9ac3d8c1db",
+        "file": {
+          "path": "data/am/e9561a9ac3d8c1db",
+          "size": 760,
+          "crc32": "356170be"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_bc"
+      },
+      "name_hash": "4c728b56a05faad2",
+      "file": {
+        "path": "tinkywinky_guard_material_2_bc.texture",
+        "size": 41525,
+        "crc32": "87e6b89e"
+      },
+      "stream": {
+        "name": "data/am/f9593417f7c1b4ad.stream",
+        "file": {
+          "path": "data/am/f9593417f7c1b4ad.stream",
+          "size": 126158,
+          "crc32": "65b94bdc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_nm"
+      },
+      "name_hash": "cf6ebdb1388a51f6",
+      "file": {
+        "path": "tinkywinky_guard_material_2_nm.texture",
+        "size": 357,
+        "crc32": "be7c11f9"
+      },
+      "stream": {
+        "name": "data/am/5193c413dc2fc160.stream",
+        "file": {
+          "path": "data/am/5193c413dc2fc160.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_orm"
+      },
+      "name_hash": "9df80279130a5bf6",
+      "file": {
+        "path": "tinkywinky_guard_material_2_orm.texture",
+        "size": 349,
+        "crc32": "0b981531"
+      },
+      "stream": {
+        "name": "data/am/5254c1f2be204113.stream",
+        "file": {
+          "path": "data/am/5254c1f2be204113.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2"
+      },
+      "name_hash": "56d50302703616bf",
+      "file": {
+        "path": "tinkywinky_guard_material_2.material",
+        "size": 68,
+        "crc32": "e2a42aa6"
+      },
+      "stream": {
+        "name": "data/am/7a5bc661dfff747f",
+        "file": {
+          "path": "data/am/7a5bc661dfff747f",
+          "size": 760,
+          "crc32": "91c2a04f"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_bc"
+      },
+      "name_hash": "52e8033cd09a45a0",
+      "file": {
+        "path": "tinkywinky_guard_material_3_bc.texture",
+        "size": 28903,
+        "crc32": "7c34a54d"
+      },
+      "stream": {
+        "name": "data/am/4e427bca7f3ca714.stream",
+        "file": {
+          "path": "data/am/4e427bca7f3ca714.stream",
+          "size": 284800,
+          "crc32": "e3d2c75b"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_nm"
+      },
+      "name_hash": "83906be97fd3b5c4",
+      "file": {
+        "path": "tinkywinky_guard_material_3_nm.texture",
+        "size": 357,
+        "crc32": "9a9a7c5f"
+      },
+      "stream": {
+        "name": "data/am/6fced5666c3a5225.stream",
+        "file": {
+          "path": "data/am/6fced5666c3a5225.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_orm"
+      },
+      "name_hash": "a3723517a7d689b7",
+      "file": {
+        "path": "tinkywinky_guard_material_3_orm.texture",
+        "size": 349,
+        "crc32": "c9ac7488"
+      },
+      "stream": {
+        "name": "data/am/9ad9bbac423d6839.stream",
+        "file": {
+          "path": "data/am/9ad9bbac423d6839.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3"
+      },
+      "name_hash": "1d62057fb942a4df",
+      "file": {
+        "path": "tinkywinky_guard_material_3.material",
+        "size": 68,
+        "crc32": "d6c8ddf7"
+      },
+      "stream": {
+        "name": "data/am/363b9cf258cbfc1a",
+        "file": {
+          "path": "data/am/363b9cf258cbfc1a",
+          "size": 760,
+          "crc32": "27ebaf18"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_bc"
+      },
+      "name_hash": "6f2c88f2253776ad",
+      "file": {
+        "path": "tinkywinky_guard_material_4_bc.texture",
+        "size": 24615,
+        "crc32": "07307043"
+      },
+      "stream": {
+        "name": "data/am/57a1815b24d8466a.stream",
+        "file": {
+          "path": "data/am/57a1815b24d8466a.stream",
+          "size": 45842,
+          "crc32": "0b07c99e"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_nm"
+      },
+      "name_hash": "9506ac3c95be16f0",
+      "file": {
+        "path": "tinkywinky_guard_material_4_nm.texture",
+        "size": 357,
+        "crc32": "2ba3ac24"
+      },
+      "stream": {
+        "name": "data/am/6a105d809f3fb171.stream",
+        "file": {
+          "path": "data/am/6a105d809f3fb171.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_orm"
+      },
+      "name_hash": "d30dacee3073d0e5",
+      "file": {
+        "path": "tinkywinky_guard_material_4_orm.texture",
+        "size": 349,
+        "crc32": "da52e381"
+      },
+      "stream": {
+        "name": "data/am/aa09a42ad4f7d8ca.stream",
+        "file": {
+          "path": "data/am/aa09a42ad4f7d8ca.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4"
+      },
+      "name_hash": "79db36475201cbf9",
+      "file": {
+        "path": "tinkywinky_guard_material_4.material",
+        "size": 68,
+        "crc32": "65c7f37d"
+      },
+      "stream": {
+        "name": "data/am/69218f2f5e82ebb8",
+        "file": {
+          "path": "data/am/69218f2f5e82ebb8",
+          "size": 760,
+          "crc32": "53f80555"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_native/tinkywinky_guard"
+      },
+      "name_hash": "2ae15c89723e0d55",
+      "file": {
+        "path": "tinkywinky_guard.unit",
+        "size": 146013,
+        "crc32": "f3c1f5c7"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_2"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_3"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_native/tinkywinky_guard_material_4"
+        },
+        {
+          "type": "material",
+          "name": "#ID[213bf6c76d71db74]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[25d04d84ed77da44]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[365ea051cdf53ac8]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[4ddb0491c07af985]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[e6481945702287a1]"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[213bf6c76d71db74]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[25d04d84ed77da44]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[365ea051cdf53ac8]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[4ddb0491c07af985]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[e6481945702287a1]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ],
+  "outline_unit_profile": "Five native layers; 80-byte binding table only; renderer flags, geometry, skeleton and body materials unchanged",
+  "d4_partition": {
+    "schema": 1,
+    "renderer_count": 17,
+    "mesh_indices": {
+      "lower_left_arm": [
+        1
+      ],
+      "upper_left_arm": [
+        1,
+        9
+      ],
+      "lower_right_arm": [
+        4
+      ],
+      "upper_right_arm": [
+        4,
+        12
+      ],
+      "lower_left_leg": [
+        2,
+        3
+      ],
+      "upper_left_leg": [
+        2,
+        3,
+        11
+      ],
+      "lower_right_leg": [
+        5,
+        6
+      ],
+      "upper_right_leg": [
+        5,
+        6,
+        14
+      ]
+    },
+    "body_subtree_scaling": false,
+    "ownership_threshold": 0.5,
+    "bounds_radius_m": 2.9971732849260286,
+    "abdomen_retained_meshes": [
+      10,
+      13
+    ],
+    "authored_hip_seals": true
+  },
+  "weighted_skin_palette_r6": {
+    "matrices": 23,
+    "full_scene_graph_and_bones_preserved": true,
+    "gpu_acceptance": "PENDING_USER_TEST"
+  },
+  "intact_merge_opt1": {
+    "intact_meshes": [
+      8,
+      15,
+      16,
+      18,
+      19
+    ],
+    "partitioned_meshes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+    ],
+    "total_meshes": 19,
+    "test_build": true
+  }
+}

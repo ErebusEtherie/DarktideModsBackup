@@ -58,6 +58,58 @@ return {
                 }
             },
             {
+                setting_id    = "soulblaze_group",
+                type          = "group",
+                sub_widgets   = {
+                    {
+                        setting_id    = "soulblaze_horde",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                    {
+                        setting_id    = "soulblaze_elite",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                    {
+                        setting_id    = "soulblaze_special",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                    {
+                        setting_id    = "soulblaze_monster",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                }
+            },
+            {
+                setting_id    = "toxin_group",
+                type          = "group",
+                sub_widgets   = {
+                    {
+                        setting_id    = "toxin_horde",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                    {
+                        setting_id    = "toxin_elite",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                    {
+                        setting_id    = "toxin_special",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                    {
+                        setting_id    = "toxin_monster",
+                        type          = "checkbox",
+                        default_value = true,
+                    },
+                }
+            },
+            {
                 setting_id    = "lightning_group",
                 type          = "group",
                 sub_widgets   = {

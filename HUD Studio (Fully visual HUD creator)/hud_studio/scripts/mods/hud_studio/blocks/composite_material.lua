@@ -8,6 +8,7 @@ end
 local UIRenderer = require("scripts/managers/ui/ui_renderer")
 
 local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
+local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
 
 local materials_by_renderer = setmetatable({}, { __mode = "k" })
 
@@ -29,6 +30,7 @@ end
 ---@param value any
 ---@return string|nil
 function CompositeMaterial.base(value)
+	value = SimpleAssets.resolve(value)
 	if CompositeMaterial.is_descriptor(value) then
 		return value.material
 	end
@@ -36,6 +38,20 @@ function CompositeMaterial.base(value)
 		return value
 	end
 	return nil
+end
+
+---@param value any
+---@param ui_renderer table
+---@return string|userdata|nil
+function CompositeMaterial.drawable(value, ui_renderer)
+	value = SimpleAssets.resolve(value)
+	if CompositeMaterial.is_descriptor(value) then
+		return CompositeMaterial.resolve(ui_renderer, value)
+	end
+	if type(value) ~= "string" or value == "" then
+		return nil
+	end
+	return value
 end
 
 ---@param material userdata

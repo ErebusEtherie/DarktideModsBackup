@@ -17,6 +17,7 @@ local UIFontSettings = require("scripts/managers/ui/ui_font_settings")
 
 local C              = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
 local U              = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+mod:io_dofile("RingHud/scripts/mods/RingHud/systems/team_layout")
 
 --========================
 -- Small helpers / guards
@@ -145,7 +146,6 @@ function W.build_marker_definitions(scale, scenegraph_id)
             style_id             = string.format("hp_seg_%d", i),
             horizontal_alignment = "center",
             vertical_alignment   = "center",
-            visibility_function  = function(c) return c[cid] end,
             style                = {
                 uvs                  = { { 0, 1 }, { 1, 0 } },
                 horizontal_alignment = "center",
@@ -153,6 +153,7 @@ function W.build_marker_definitions(scale, scenegraph_id)
                 offset               = { C.ARC_SIZE / 45 + 2, C.ARC_SIZE * 11 / 180 - 12, 1 },
                 size                 = { C.ARC_SIZE, C.ARC_SIZE },
                 pivot                = { 0, 0 },
+                visible              = false, -- shown by team_health (S.update) once state is applied
                 angle                = 0,
                 color                = mod.PALETTE_ARGB255.GENERIC_WHITE,
                 material_values      = {
@@ -178,7 +179,6 @@ function W.build_marker_definitions(scale, scenegraph_id)
             style_id             = string.format("cor_seg_%d", i),
             horizontal_alignment = "center",
             vertical_alignment   = "center",
-            visibility_function  = function(c) return c[cid] end,
             style                = {
                 uvs                  = { { 0, 1 }, { 1, 0 } },
                 horizontal_alignment = "center",
@@ -186,6 +186,7 @@ function W.build_marker_definitions(scale, scenegraph_id)
                 offset               = { C.ARC_SIZE / 45 + 2, C.ARC_SIZE * 11 / 180 - 12, 2 },
                 size                 = { C.ARC_SIZE, C.ARC_SIZE },
                 pivot                = { 0, 0 },
+                visible              = false, -- shown by team_health (S.update) once state is applied
                 angle                = 0,
                 color                = mod.PALETTE_ARGB255.GENERIC_WHITE,
                 material_values      = {
@@ -483,6 +484,7 @@ function W.build_marker_definitions(scale, scenegraph_id)
         end
     end
 
+    mod.team_layout.apply_all(style, "nameplate")
     _ensure_default_scalables(style)
 
     return UIWidget.create_definition(passes, scenegraph_id or "screen", content, style)

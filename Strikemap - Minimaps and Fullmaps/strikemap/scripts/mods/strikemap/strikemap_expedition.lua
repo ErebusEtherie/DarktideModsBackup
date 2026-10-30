@@ -74,11 +74,15 @@ local function get_io()
 	return (mods and mods.lua and mods.lua.io) or rawget(_G, "_io") or rawget(_G, "io")
 end
 
+-- One toast, not a toast plus the same line in chat.
 local function say(msg)
-	mod:echo(msg)
-	pcall(function()
+	local ok = pcall(function()
 		mod:notify(msg)
 	end)
+
+	if not ok then
+		mod:echo(msg)
+	end
 end
 
 -- ---------------------------------------------------------------------------

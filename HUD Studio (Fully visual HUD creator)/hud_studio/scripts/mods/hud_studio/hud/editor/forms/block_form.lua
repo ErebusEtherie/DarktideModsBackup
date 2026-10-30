@@ -6,34 +6,29 @@ if mod.hud_studio_block_form then
 end
 
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
-local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
-local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
 local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
 local Block = mod:core(mod.hud_studio_block, "blocks/block")
-local Schema = mod:core(mod.hud_studio_schema, "document/schema")
-local TextField = mod:core(mod.hud_studio_text_field, "hud/editor/editors/text_field")
+local Follow = mod:core(mod.hud_studio_follow, "blocks/follow")
 local Session = mod:core(mod.hud_studio_session, "document/session")
 local BlockLibrary = mod:core(mod.hud_studio_block_library, "document/block_library")
 local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
-local Store = mod:core(mod.hud_studio_store, "document/store")
+local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
+local UnsavedIndicator =
+	mod:core(mod.hud_studio_unsaved_indicator_component, "hud/editor/elements/block_library/unsaved_indicator")
 
-local VISIBLE_MODES = { "conditions", "source", "code" }
+local BlockRebindForm = mod:core(mod.hud_studio_block_rebind_form, "hud/editor/forms/block_rebind_form")
+local BlockSaveForm = mod:core(mod.hud_studio_block_save_form, "hud/editor/forms/block_save_form")
+local AnchorGrids = mod:core(mod.hud_studio_anchor_grids, "hud/editor/forms/anchor_grids")
+local BlockEventsForm = mod:core(mod.hud_studio_block_events_form, "hud/editor/forms/block_events_form")
+local VariablesForm = mod:core(mod.hud_studio_variables_form, "hud/editor/forms/variables_form")
+local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
+local Bindings = mod:core(mod.hud_studio_form_bindings, "hud/editor/forms/bindings")
+local ToolbarConstants = mod:core(mod.hud_studio_toolbar_constants, "hud/editor/elements/panel/toolbar_constants")
 
-local GAMEMODE_OPTIONS = {
-	{ value = "mission", text = mod:localize("gamemode_mission") },
-	{ value = "mourningstar", text = mod:localize("gamemode_hub") },
-	{ value = "meatgrinder", text = mod:localize("gamemode_practice") },
-}
+local EDIT_SCRIPT_TOOLTIP = { id = "panel_block_edit_script_tooltip" }
 
-local CLASS_OPTIONS = {
-	{ value = "veteran", text = mod:localize("class_veteran") },
-	{ value = "psyker", text = mod:localize("class_psyker") },
-	{ value = "zealot", text = mod:localize("class_zealot") },
-	{ value = "ogryn", text = mod:localize("class_vet") },
-	{ value = "adamant", text = mod:localize("class_arbites") },
-	{ value = "broker", text = mod:localize("class_hive_scum") },
-	{ value = "cryptic", text = mod:localize("class_skitarii") },
-}
+local VISIBLE_MODES = { "conditions", "source", "controls", "signals", "code" }
+local VISIBLE_MODE_OPTIONS = Rows.mode_options(VISIBLE_MODES)
 
 ---@class BlockForm
 local BlockForm = {}
@@ -91,13 +86,15 @@ local function offset_group(block, frozen)
 		return (rec and rec.kind == "code") and "code" or "fixed"
 	end
 
-	local mode = frozen and Rows.mode_dropdown({ mode_get() }, mode_get)
-		or Rows.mode_dropdown(SCALE_MODES, mode_get, function(v)
-			set_offset_mode(block, v)
-		end, true)
+	local mode = not frozen
+			and Rows.mode_dropdown(SCALE_MODES, mode_get, function(v)
+				set_offset_mode(block, v)
+			end, true)
+		or nil
 
-	return Rows.group("offset", mod:localize("field_label_offset"), mode, {
-		{ offset_number(block, 1, "X"), offset_number(block, 2, "Y") },
+	local origin = { offset_number(block, 1, "X"), offset_number(block, 2, "Y") }
+	local group = Rows.group("offset", mod:localize("field_label_offset"), mode, {
+		origin,
 		not frozen and Rows.ide_button({
 			ide_block_shift = true,
 			mode_get = mode_get,
@@ -106,87 +103,22 @@ local function offset_group(block, frozen)
 			end,
 		}) or nil,
 	})
-end
 
-local ANCHOR_OPTIONS = {}
-for i = 1, #Block.SCALE_ANCHORS do
-	local id = Block.SCALE_ANCHORS[i]
-	ANCHOR_OPTIONS[i] = { value = id, text = mod:localize("anchor_" .. id) }
-end
-
-local SCREEN_ANCHOR_OPTIONS = { { value = Block.SCREEN_ANCHOR_AUTO, text = mod:localize("anchor_auto") } }
-for i = 1, #Block.SCREEN_ANCHORS do
-	local id = Block.SCREEN_ANCHORS[i]
-	SCREEN_ANCHOR_OPTIONS[i + 1] = { value = id, text = mod:localize("anchor_" .. id) }
-end
-
----@param block Block
-local function screen_anchor_row(block)
-	return {
-		kind = "dropdown",
-		label = mod:localize("field_label_screen_anchor"),
-		token = "block/export.screen_anchor",
-		options = function()
-
-			SCREEN_ANCHOR_OPTIONS[1].text =
-				mod:localize("anchor_auto_derived", mod:localize("anchor_" .. Block.current_screen_anchor(block)))
-			return SCREEN_ANCHOR_OPTIONS
-		end,
-		get = function()
-			return block.screen_anchor or Block.SCREEN_ANCHOR_AUTO
-		end,
-
-		set = function(value)
-			Block.set_screen_anchor(block, value)
-		end,
-	}
-end
-
----@param block Block
----@param frozen boolean|nil
-local function anchor_dropdown(block, frozen)
-	local function current()
-
-		return block.scale_anchor or Block.SCALE_ANCHOR_ABSENT
-	end
-
-	if frozen then
-
-		local options = {}
-		for i = 1, #ANCHOR_OPTIONS do
-			if ANCHOR_OPTIONS[i].value == current() then
-				options[1] = ANCHOR_OPTIONS[i]
-				break
-			end
-		end
-		return {
-			kind = "dropdown",
-			label = mod:localize("b_form_scale_anchor"),
-			token = "block/scale.anchor",
-			options = function()
-				return options
+	if not frozen then
+		group.clipboard = Rows.binding_clipboard("binding:vector", group.label, group.controls, {
+			get = function()
+				return block.shift
 			end,
-			get = current,
-			set = function() end,
-			tooltip = mod:localize("b_form_scale_anchor_tooltip"),
-		}
+			set = function(rec)
+				block.shift = (not shift_is_default(rec)) and rec or nil
+			end,
+		}, { origin }, function(value)
+
+			local kind = value.record and value.record.kind
+			return kind == nil or kind == "fixed" or kind == "code"
+		end)
 	end
-
-	return {
-		kind = "dropdown",
-		label = mod:localize("b_form_scale_anchor"),
-		token = "block/scale.anchor",
-
-		options = function()
-			return ANCHOR_OPTIONS
-		end,
-		get = current,
-
-		set = function(value)
-			Block.set_scale_anchor(block, value, Session.scale_of(block))
-		end,
-		tooltip = mod:localize("b_form_scale_anchor_tooltip"),
-	}
+	return group
 end
 
 ---@param block Block
@@ -197,14 +129,14 @@ local function scale_group(block, frozen)
 		return (rec and rec.kind == "code") and "code" or "fixed"
 	end
 
-	local mode = frozen and Rows.mode_dropdown({ mode_get() }, mode_get)
-		or Rows.mode_dropdown(SCALE_MODES, mode_get, function(v)
-			set_scale_mode(block, v)
-		end, true)
+	local mode = not frozen
+			and Rows.mode_dropdown(SCALE_MODES, mode_get, function(v)
+				set_scale_mode(block, v)
+			end, true) 
+		or nil
 
-	local controls = {
-		{
-			kind = "numeric",
+	local row = {
+		Control.numeric({
 			label = mod:localize("b_form_scale_factor"),
 			token = "block/scale.value",
 			step = 0.05,
@@ -212,8 +144,13 @@ local function scale_group(block, frozen)
 			max = Block.SCALE_MAX,
 			decimals = 2,
 			hidden = function()
-				return mode_get() ~= "fixed"
+				return not frozen and mode_get() ~= "fixed"
 			end,
+			disabled = frozen and mode_get() ~= "fixed" and true or false,
+			tooltip = frozen and {
+				id = "b_form_scale_anchor_frozen_tooltip",
+				disabled = true,
+			} or nil,
 			get = function()
 				return scale_value(block)
 			end,
@@ -224,44 +161,264 @@ local function scale_group(block, frozen)
 				rec.value = value
 				block.scale = (not scale_is_default(rec)) and rec or nil
 			end,
-		},
+			absorb_hidden_next = true,
+		}),
 	}
+
 	if not frozen then
-		controls[#controls + 1] = Rows.ide_button({
+		row[#row + 1] = Rows.ide_button({
 			ide_block_scale = true,
 			mode_get = mode_get,
 			error = function()
 				return block.scale_error and block:scale_error()
 			end,
 		})
+		row[2].absorb_hidden_prev = true
 	end
-	controls[#controls + 1] = anchor_dropdown(block, frozen)
 
-	return Rows.group("scale", mod:localize("b_form_scale"), mode, controls)
+	if not frozen then
+		row[#row + 1] = AnchorGrids.scale_anchor_dropdown(block)
+	end
+
+	return Rows.group("scale", mod:localize("b_form_scale"), mode, { row })
 end
 
-local function boolean_source_options()
-	return FieldOptions.sources("bool")
+local FOLLOW_STRENGTH_MAX = 5
+local FOLLOW_DELAY_MAX = 2
+
+local FOLLOW_DEFAULTS = {
+	camera = false,
+	camera_strength = Block.FOLLOW_STRENGTH_DEFAULT,
+	camera_delay = Block.FOLLOW_DELAY_DEFAULT,
+	motion = false,
+	crosshair = false,
+	crosshair_strength = Block.FOLLOW_STRENGTH_DEFAULT,
+}
+
+---@param block Block
+---@param key string
+---@return any
+local function follow_value(block, key)
+	local value = block.follow and block.follow[key]
+	if value == nil then
+		return FOLLOW_DEFAULTS[key]
+	end
+	return value
+end
+
+---@param block Block
+---@param key string
+---@param value any
+local function set_follow(block, key, value)
+	if value == FOLLOW_DEFAULTS[key] then
+		value = nil
+	end
+	local follow = block.follow
+	if follow == nil and value == nil then
+		return
+	end
+	follow = follow or {}
+	follow[key] = value
+	block.follow = next(follow) ~= nil and follow or nil
+end
+
+---@return FormControl
+local function follow_mode()
+	local mode = Rows.mode_dropdown({ "fixed" }, function()
+		return "fixed"
+	end)
+	mode.disabled = true
+	return mode
+end
+
+---@param block Block
+---@param key string
+---@param hidden (fun(): boolean)|nil
+---@return FormGroup
+local function follow_checkbox_group(block, key, hidden)
+	local label = mod:localize("b_form_follow_" .. key)
+	local group = Rows.group("follow_" .. key, label, follow_mode(), {
+		Control.checkbox({
+			label = label,
+			tooltip = { id = "b_form_follow_" .. key .. "_tooltip" },
+			get = function()
+				return follow_value(block, key)
+			end,
+			set = function(on)
+				set_follow(block, key, on and true or false)
+			end,
+		}),
+	})
+	group.hidden = hidden
+	return group
+end
+
+---@param block Block
+---@param key string
+---@param max number
+---@param unit string|nil
+---@param hidden fun(): boolean
+---@return FormGroup
+local function follow_number_group(block, key, max, unit, hidden)
+	local label = mod:localize("b_form_follow_" .. key)
+	local group = Rows.group("follow_" .. key, label, follow_mode(), {
+		Control.numeric({
+			label = label,
+			token = "block/follow." .. key,
+			step = 0.05,
+			min = 0,
+			max = max,
+			decimals = 2,
+			unit = unit,
+			get = function()
+				return follow_value(block, key)
+			end,
+			set = function(value)
+				set_follow(block, key, value)
+			end,
+		}),
+	})
+	group.hidden = hidden
+	return group
+end
+
+---@param block Block
+---@return "off"|"motion"|"crosshair"
+local function motion_choice(block)
+	if follow_value(block, "crosshair") then
+		return "crosshair"
+	end
+	return follow_value(block, "motion") and "motion" or "off"
+end
+
+local MOTION_OPTIONS = {
+	{ value = "off", text = mod:localize("b_form_follow_motion_off") },
+	{ value = "motion", text = mod:localize("b_form_follow_motion_motion") },
+	{ value = "crosshair", text = mod:localize("b_form_follow_motion_crosshair") },
+}
+
+---@param block Block
+---@return FormGroup
+local function motion_group(block)
+	local function is_sway()
+		return motion_choice(block) == "motion"
+	end
+	return Rows.group("follow_motion", mod:localize("b_form_follow_motion"), follow_mode(), {
+		{
+			Control.dropdown({
+				tooltip = { id = "b_form_follow_motion_tooltip" },
+				options = MOTION_OPTIONS,
+				absorb_hidden_next = true,
+				get = function()
+					return motion_choice(block)
+				end,
+				set = function(choice)
+					set_follow(block, "motion", choice == "motion")
+					set_follow(block, "crosshair", choice == "crosshair")
+				end,
+			}),
+			Control.numeric({
+				label = mod:localize("b_form_follow_intensity"),
+				token = "block/follow.crosshair_strength",
+				tooltip = { id = "b_form_follow_intensity_tooltip" },
+				hidden = function()
+					return motion_choice(block) == "off"
+				end,
+				disabled = is_sway,
+				step = 0.05,
+				min = 0,
+				max = FOLLOW_STRENGTH_MAX,
+				decimals = 2,
+				get = function()
+					if is_sway() then
+						return Follow.sway_intensity()
+					end
+					return follow_value(block, "crosshair_strength")
+				end,
+				set = function(value)
+					if not is_sway() then
+						set_follow(block, "crosshair_strength", value)
+					end
+				end,
+			}),
+		},
+	})
+end
+
+---@param block Block
+---@param off fun(): boolean  the switch above is off
+---@return FormControl
+local function follow_user_note(block, off)
+	local note = Rows.help(mod:localize("b_form_follow_user_note"))
+	note.hidden = function()
+		return off() or BlockLibrary.workspace_of(block) == nil
+	end
+	return note
+end
+
+---@param block Block
+---@param on_mod_block boolean|nil
+---@return (FormGroup|FormControl)[]
+local function follow_rows(block, on_mod_block)
+	local function camera_off()
+		return not follow_value(block, "camera")
+	end
+	local function motion_off()
+		return motion_choice(block) == "off"
+	end
+	local rows = {}
+	local function add(row)
+		rows[#rows + 1] = row
+	end
+	add(follow_checkbox_group(block, "camera"))
+	if not on_mod_block then
+		add(follow_user_note(block, camera_off))
+	end
+	add(follow_number_group(block, "camera_strength", FOLLOW_STRENGTH_MAX, nil, camera_off))
+	add(follow_number_group(block, "camera_delay", FOLLOW_DELAY_MAX, "s", camera_off))
+	add(motion_group(block))
+	if not on_mod_block then
+		add(follow_user_note(block, motion_off))
+	end
+	return rows
+end
+
+---@param block Block
+---@return (FormControl|FormSplit|FormGroup)[]
+local function style_rows(block)
+	local rows = follow_rows(block)
+	table.insert(rows, 1, scale_group(block))
+	table.insert(rows, 1, offset_group(block))
+	return rows
+end
+
+---@param mode FormModeId  "source" | "controls"
+local function boolean_source_options(mode)
+	return FieldOptions.sources("bool", mode)
 end
 
 local function boolean_field_options(source_id)
 	return FieldOptions.fields(source_id, "bool")
 end
 
-local function set_visible_mode(block, mode)
-	if mode == "code" then
+---@param scope VariableScope
+local function set_visible_mode(block, mode, scope)
+	if mode == "variable" then
+		Bindings.set_mode(Rows.sub_handle(Rows.handle(block), "visible", {}), mode, "bool", nil, nil, scope)
+	elseif mode == "code" then
 		local rec = block.visible or {}
 		rec.kind = "code"
 		if rec.body == nil then
 			rec.body = ""
 		end
 		block.visible = rec
-	elseif mode == "source" then
+	elseif FieldOptions.is_source_mode(mode) then
 		local rec = block.visible or {}
 		rec.kind = "source"
-		if not rec.source then
-			local srcs = boolean_source_options()
-			rec.source = srcs[1] and srcs[1].value
+
+		if not rec.source or FieldOptions.source_mode(rec.source) ~= mode then
+			local srcs = boolean_source_options(mode)
+			rec.source = FieldOptions.first_value(srcs)
 			rec.field = FieldOptions.first_value(boolean_field_options(rec.source))
 		end
 		block.visible = rec
@@ -272,17 +429,31 @@ end
 
 local function visible_group(block)
 	local function mode_get()
-		return Visibility.block_mode(block)
+		local mode = Visibility.block_mode(block)
+		if mode == "source" then
+			return FieldOptions.source_mode(block.visible.source)
+		end
+		return mode
 	end
 
-	local mode = Rows.mode_dropdown(VISIBLE_MODES, mode_get, function(v)
-		set_visible_mode(block, v)
-	end, true)
+	local scope = { block = block }
+	local mode = Control.dropdown({
+		rebinds = true,
+		tooltip = Rows.MODE_TOOLTIP,
+		options = Bindings.mode_list(function()
+			return VISIBLE_MODE_OPTIONS
+		end, true, "bool", mode_get, scope),
+		get = mode_get,
+		set = function(v)
+			set_visible_mode(block, v, scope)
+		end,
+	})
 
-	local controls = Rows.source_controls(Rows.sub_handle(Rows.handle(block), "visible", {}), "bool", mode_get)
+	local cursor = Rows.sub_handle(Rows.handle(block), "visible", {})
+	local controls = Rows.source_controls(cursor, "bool", mode_get)
+	controls[#controls + 1] = Bindings.variable_control(cursor, "bool", mode_get, scope)
 
-	controls[#controls + 1] = {
-		kind = "conditions",
+	controls[#controls + 1] = Control.conditions({
 		field = "visible",
 		cb_node = nil,
 		hidden = function()
@@ -292,7 +463,7 @@ local function visible_group(block)
 			local rec = block.visible
 			return rec and rec.conditions or nil
 		end,
-	}
+	})
 
 	controls[#controls + 1] = Rows.ide_button({
 		ide_block_visible = true,
@@ -306,6 +477,7 @@ local function visible_group(block)
 end
 
 local OPACITY_MODES = { "fixed", "thresholds", "code" }
+local OPACITY_MODE_OPTIONS = Rows.mode_options(OPACITY_MODES)
 
 local OPACITY_DEFAULT = 1
 
@@ -327,9 +499,14 @@ local function opacity_spec(block)
 	return (rec and rec.kind == "thresholds" and rec.thresholds) or nil
 end
 
-local function set_opacity_mode(block, mode)
+---@param scope VariableScope
+local function set_opacity_mode(block, mode, scope)
+	if mode == "variable" then
+		Bindings.set_mode(Rows.sub_handle(Rows.handle(block), "opacity", {}), mode, "number", nil, nil, scope)
+		return
+	end
 
-	local NodeForm = mod:core(mod.hud_studio_node_form, "hud/editor/forms/node_form")
+	local ThresholdFields = mod:core(mod.hud_studio_threshold_fields, "hud/editor/forms/threshold_fields")
 	return Rows.record(block, "opacity", {
 		value = function()
 			return opacity_value(block)
@@ -341,12 +518,12 @@ local function set_opacity_mode(block, mode)
 			end
 			local spec = rec.thresholds
 			if not spec then
-				spec = { list = { NodeForm.first_threshold_band("number") } }
+				spec = { list = { ThresholdFields.first_band("number") } }
 				rec.thresholds = spec
 			end
 
-			NodeForm.seed_threshold_spec(spec, "number")
-			NodeForm.ensure_threshold_inputs(spec)
+			ThresholdFields.seed_spec(spec, "number")
+			ThresholdFields.ensure_inputs(spec)
 		end,
 	})(mode)
 end
@@ -356,19 +533,28 @@ local function opacity_group(block)
 	local function mode_get()
 		local rec = block.opacity
 		local kind = rec and rec.kind
-		if kind == "code" or kind == "thresholds" then
+		if kind == "code" or kind == "thresholds" or kind == "variable" then
 			return kind
 		end
 		return "fixed"
 	end
 
-	local mode = Rows.mode_dropdown(OPACITY_MODES, mode_get, function(v)
-		set_opacity_mode(block, v)
-	end, true)
+	local scope = { block = block }
+	local mode = Control.dropdown({
+		rebinds = true,
+		tooltip = Rows.MODE_TOOLTIP,
+		options = Bindings.mode_list(function()
+			return OPACITY_MODE_OPTIONS
+		end, true, "number", mode_get, scope),
+		get = mode_get,
+		set = function(v)
+			set_opacity_mode(block, v, scope)
+		end,
+	})
 
 	return Rows.group("opacity", mod:localize("b_form_opacity"), mode, {
-		{
-			kind = "numeric",
+		Bindings.variable_control(Rows.sub_handle(Rows.handle(block), "opacity", {}), "number", mode_get, scope),
+		Control.numeric({
 			label = mod:localize("b_form_opacity_value"),
 			token = "block/opacity.value",
 			step = 0.05,
@@ -388,10 +574,9 @@ local function opacity_group(block)
 				rec.value = value
 				block.opacity = (not opacity_is_default(rec)) and rec or nil
 			end,
-		},
+		}),
 
-		{
-			kind = "thresholds",
+		Control.thresholds({
 			field = "opacity",
 			td_block = true,
 			hidden = function()
@@ -408,7 +593,7 @@ local function opacity_group(block)
 				local spec = opacity_spec(block)
 				return spec and spec.scale or "percent"
 			end,
-		},
+		}),
 		Rows.ide_button({
 			ide_block_opacity = true,
 			mode_get = mode_get,
@@ -420,457 +605,201 @@ local function opacity_group(block)
 end
 
 ---@param block Block
----@param field string             "gamemodes" | "classes"
----@param left_label string
----@param options table[]          { { value, text }, ... }
-local function filter_checklist(block, field, left_label, options)
-	local function is_on(value)
-		local set = block[field]
-		return set ~= nil and set[value] == true
-	end
-
-	local function toggle(value)
-		local set = block[field] or {}
-		set[value] = (not set[value]) or nil
-		block[field] = next(set) ~= nil and set or nil
-	end
-
-	return {
-		kind = "checklist",
-		left_label = left_label,
-
-		quick = {
-			key = field,
-			label = left_label,
-			active = function()
-				return block[field] ~= nil
-			end,
-		},
-		items = options,
-		is_on = is_on,
-		toggle = toggle,
-	}
-end
-
----@param block Block
 ---@return table[] rows, FormControl action
 local function visibility_rows(block)
 	local handle = Rows.handle(block)
+	local player_rows = Visibility.player_toggles(block)
+	local action = Visibility.quick_conditions(block, player_rows, "quick_conditions")
 	local rows = {}
-
-	local transitions = Rows.transitions({ get = handle.get, ensure = handle.ensure, prefix = "block" })
-	for i = 1, #transitions do
-		rows[#rows + 1] = transitions[i]
+	for i = 1, #player_rows do
+		rows[i] = player_rows[i]
 	end
 	rows[#rows + 1] = visible_group(block)
-	local quick = Visibility.player_checklists(block)
-	quick[#quick + 1] = filter_checklist(block, "gamemodes", mod:localize("gamemodes"), GAMEMODE_OPTIONS)
-	quick[#quick + 1] = filter_checklist(block, "classes", mod:localize("classes"), CLASS_OPTIONS)
-	local action = Visibility.quick_conditions(block, quick)
-	for i = 1, #quick do
-		rows[#rows + 1] = quick[i]
+	rows[#rows + 1] = opacity_group(block)
+
+	local transitions = Rows.transitions({
+		get = handle.get,
+		ensure = handle.ensure,
+		prefix = "block",
+		hidden = function()
+			return not Visibility.block_has_timing(block)
+		end,
+	})
+
+	for i = 1, #transitions do
+		rows[#rows + 1] = transitions[i]
 	end
 
 	return rows, action
 end
 
-local REBIND_WARNING = mod:localize("b_form_rebind_warning")
-
-local rebind = { block = nil, from = nil, to = nil, code = false }
-
-local function used_source_options()
-	local ids = rebind.block and Rebind.sources_used(rebind.block) or {}
-	local out = {}
-	local any_player = false
-	for i = 1, #ids do
-		local source = Registry.get(ids[i])
-		out[#out + 1] = {
-			value = ids[i],
-			text = source and source.label or ids[i],
-		}
-		any_player = any_player or string.match(ids[i], "^player_%d+$") ~= nil
-	end
-
-	if any_player then
-		table.insert(out, 1, {
-			value = Rebind.ANY_PLAYER,
-			text = mod:localize("b_form_rebind_any_player"),
-		})
-	end
-	return out
-end
-
-local function rebind_button_text()
-	if not (rebind.from and rebind.to) or rebind.from == rebind.to then
-		return mod:localize("b_form_rebind_button_text")
-	end
-	local changed, skipped = Rebind.run(rebind.block, rebind.from, rebind.to, rebind.code, true)
-	if changed == 0 then
-		return mod:localize("b_form_rebind_button_text_nothing_to_rebind")
-	elseif skipped > 0 then
-		return mod:localize("b_form_rebind_button_text_changed_and_skipped", changed, skipped)
-	end
-	return mod:localize("b_form_rebind_button_text_changed", changed)
-end
-
-local function rebind_group()
-	return {
-		group = true,
-		field = "rebind",
-		label = mod:localize("b_form_rebind_label"),
-		mode = {
-			kind = "dropdown",
-			no_undo = true,
-			options = used_source_options,
-			get = function()
-				return rebind.from
-			end,
-			set = function(v)
-				rebind.from = v
-			end,
-		},
-		controls = {
-			{
-				kind = "dropdown",
-				no_undo = true,
-				label = mod:localize("field_label_to"),
-				options = function()
-					return FieldOptions.sources(nil)
-				end,
-				get = function()
-					return rebind.to
-				end,
-				set = function(v)
-					rebind.to = v
-				end,
-			},
-			{
-				kind = "checkbox",
-				no_undo = true,
-				label = mod:localize("b_form_rebind_rewrite_code"),
-				get = function()
-					return rebind.code
-				end,
-				set = function(on)
-					rebind.code = on and true or false
-				end,
-			},
-			{
-				kind = "button",
-				text = rebind_button_text,
-				action = "rebind_sources",
-			},
-		},
-	}
-end
-
-local function rebind_warning_row()
-	return Rows.note(REBIND_WARNING)
-end
-
-local library_save = { block = nil, name = nil }
-
----@type LibrarySaveHandle
-local LIBRARY_SAVE = {
-	state = library_save,
-	field = "save_to_library",
-	token = "block/library_name",
-
-	action = "save_to_library",
-	label_key = "lib_save_form_save",
-	name_from = function()
-		local block = library_save.block
-		return (block and (block.label or block.name)) or ""
-	end,
+local RATE_CAP_OPTIONS = {
+	{ text = mod:localize("rate_cap_none"), value = "none" },
+	{ value = "data" },
+	{ value = "animation" },
 }
 
-local function library_save_name()
-	return Rows.library_save_name(LIBRARY_SAVE)
-end
+---@param block Block
+---@return FormControl
+local function rate_cap_row(block)
+	return Control.dropdown({
+		label = mod:localize("b_form_rate_cap"),
+		token = "block/rate_cap",
+		options = function()
 
-local function seed_library_save(block)
-	if library_save.block ~= block then
-		library_save.block, library_save.name = block, nil
-	end
-end
-
-local MAX_LABEL_LENGTH = 48
-
-local MAX_SUMMARY_LENGTH = 300
-
-local MAX_MOD_NAME_LENGTH = 64
-
-local MAX_CSV_ITEM_LENGTH = 48
-
-local MAX_TAG_LENGTH = 25
-
-local MAX_CSV_ITEMS = 24
-
----@param text string
----@param limit integer
----@return string
-local function capped(text, limit)
-	return #text > limit and text:sub(1, limit) or text
-end
-
----@param text string?
----@return string[]?
----@param limit integer?  per-item cap, MAX_CSV_ITEM_LENGTH when omitted
-local function split_csv(text, limit)
-	local list = {}
-	for item in tostring(text or ""):gmatch("[^,]+") do
-		local trimmed = item:gsub("^%s+", ""):gsub("%s+$", "")
-		if trimmed ~= "" and #list < MAX_CSV_ITEMS then
-			list[#list + 1] = capped(trimmed, limit or MAX_CSV_ITEM_LENGTH)
-		end
-	end
-
-	return #list > 0 and list or nil
-end
-
----@param text string?
----@return string[]?
-local function split_tags(text)
-	return split_csv(text, MAX_TAG_LENGTH)
-end
-
----@param list string[]?
----@return string
-local function join_csv(list)
-	return type(list) == "table" and table.concat(list, ", ") or ""
+			for i = 2, #RATE_CAP_OPTIONS do
+				RATE_CAP_OPTIONS[i].text = Rows.rate_hz_text(RATE_CAP_OPTIONS[i].value)
+			end
+			return RATE_CAP_OPTIONS
+		end,
+		get = function()
+			return block.rate_cap or "none"
+		end,
+		set = function(value)
+			block.rate_cap = Block.RATE_CAPS[value] and value or nil
+		end,
+		tooltip = { id = "b_form_rate_cap_tooltip" },
+	})
 end
 
 ---@param block Block
----@param field string
----@param label string
----@param from_stored fun(value: any): string
----@param to_stored fun(text: string): any
----@param token string?  override, for a field shown on a SECOND surface at the same time: focus is
-
-local function export_text_row(block, field, label, from_stored, to_stored, token)
-	return {
-		kind = "text",
-		label = label,
-		token = token or ("block/export." .. field),
-		get = function()
-			return from_stored(block[field])
-		end,
-		set = function(text)
-			block[field] = to_stored(text)
-		end,
-	}
+---@return fun(): string|nil
+local function fastest_tier(block)
+	return function()
+		local counts = block:tier_counts()
+		if counts.frame > 0 then
+			return "frame"
+		elseif counts.animation > 0 or block:ticks_fast(true) then
+			return "animation"
+		end
+		return counts.data > 0 and "data" or nil
+	end
 end
 
----@param text string
----@param limit integer
----@return string?
-local function trimmed_or_nil(text, limit)
-	local trimmed = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	return trimmed ~= "" and capped(trimmed, limit) or nil
-end
-
----@param key string    loc key
----@param limit integer? the field's length cap, where the line quotes one
-local function help_row(key, limit)
+---@param block Block
+---@return FormControl
+local function tier_summary_row(block)
 	return Rows.note(function()
-		return limit and mod:localize(key, limit) or mod:localize(key)
+		local counts = block:tier_counts()
+		return mod:localize("tier_summary", #block.nodes, counts.data, counts.animation, counts.frame)
 	end)
 end
 
-local EXPORT_MOD_TOKEN = "block/export.export_mod"
-
----@param block Block?
----@return string
-local function export_mod_name(block)
-	return Schema.slugify((block and block.export_mod) or "")
+---@param block Block
+---@return FormControl[]
+local function performance_rows(block)
+	return { tier_summary_row(block), Rows.frame_nodes_note(block, "tier_frame_warning") }
 end
 
----@param block Block?
----@return string path, boolean mod_exists, boolean file_exists
-local function export_target(block)
-	return BlockLibrary.export_target(library_save_name(), export_mod_name(block))
-end
+local SAVE_TOOLTIP = { id = "panel_block_save_library_tooltip" }
+local SAVE_TOOLTIP_UNSAVED =
+	{ id = "panel_block_save_library_tooltip", is_on = true, chip_id = "unsaved_changes_tooltip_chip" }
 
 ---@param block Block
-local function export_button_text(block)
-	return function()
-		if TextField.is_focused(EXPORT_MOD_TOKEN) then
-			return mod:localize("lib_save_form_await_blur")
-		end
-		local mod_name = export_mod_name(block)
-		if mod_name == "" then
-			return mod:localize("export_form_missing_mod")
-		end
-		local _, mod_exists, file_exists = export_target(block)
-		if not mod_exists then
-			return mod:localize("export_form_no_such_mod", mod_name)
-		end
-		if file_exists then
-			return mod:localize("lib_save_form_overwrite", library_save_name() .. ".lua")
-		end
-		return mod:localize("export_form_export", mod_name)
+---@return FormControl[]
+function BlockForm.toolbar_actions(block)
+	local function script_error()
+		return block.script_error and block:script_error()
 	end
-end
 
----@param block Block
-local function export_rows(block)
+	local function saved_has_changes()
+		return Session.edited_saves(BlockLibrary.workspace_of(block))[block.save_name] and true or false
+	end
+	local grid = Control.button({
+		id = "property_block_grid",
+		action = "toggle_block_grid",
+		w = ToolbarConstants.ICON_BUTTON_W,
+		tooltip = { id = "grid" },
+		button_opts = { icon = EditorIcons.draw_grid_icon },
+	})
+
+	if Session.is_mod_block(block) then
+		return {
+			Control.button({
+				id = "property_save_library",
+				action = "quick_save_library",
+				w = ToolbarConstants.ICON_BUTTON_W,
+				tooltip = { id = "panel_mod_block_save_library_tooltip" },
+				button_opts = { icon = EditorIcons.draw_save_icon },
+			}),
+			grid,
+		}
+	end
 	return {
-		export_text_row(block, "label", mod:localize("field_label_label", MAX_LABEL_LENGTH), function(value)
-			return tostring(value or "")
-		end, function(text)
-
-			Session.set_block_label(block, capped(tostring(text or ""), MAX_LABEL_LENGTH))
-			return block.label
-		end),
-		help_row("field_help_label"),
-		export_text_row(block, "summary", mod:localize("field_label_summary", MAX_SUMMARY_LENGTH), function(value)
-			return tostring(value or "")
-		end, function(text)
-			return trimmed_or_nil(text, MAX_SUMMARY_LENGTH)
-		end),
-		help_row("field_help_summary"),
-		{
-			kind = "numeric",
-			label = mod:localize("field_label_mod_version"),
-			token = "block/export.mod_version",
-			step = 1,
-			min = 1,
-			max = 9999,
-			decimals = 0,
-			get = function()
-				return block.mod_version or 1
+		Control.button({
+			id = "property_save_library",
+			action = "quick_save_library",
+			w = ToolbarConstants.ICON_BUTTON_W,
+			tooltip = function()
+				return saved_has_changes() and SAVE_TOOLTIP_UNSAVED or SAVE_TOOLTIP
 			end,
-			set = function(value)
-
-				local version = math.floor(value or 1)
-				block.mod_version = version > 1 and version or nil
-			end,
-		},
-		help_row("field_help_mod_version"),
-		export_text_row(block, "requires", mod:localize("field_label_requires", MAX_CSV_ITEMS), join_csv, split_csv),
-		help_row("field_help_requires"),
-		export_text_row(block, "tags", mod:localize("field_label_tags", MAX_CSV_ITEMS), join_csv, split_tags),
-		help_row("field_help_tags"),
-		screen_anchor_row(block),
-		help_row("field_help_screen_anchor"),
-		{
-			group = true,
-			field = "export_to_mod",
-			label = mod:localize("field_label_mod_name"),
-			mode = {
-				kind = "text",
-				token = EXPORT_MOD_TOKEN,
-				get = function()
-					return block.export_mod or ""
-				end,
-				set = function(text)
-					block.export_mod = trimmed_or_nil(text, MAX_MOD_NAME_LENGTH)
+			button_opts = {
+				icon = EditorIcons.draw_save_icon,
+				slot_draw = function(slot_x, slot_y, slot_z, state, d)
+					if saved_has_changes() then
+						UnsavedIndicator.draw(d, slot_x, slot_y, slot_z + 10, ToolbarConstants.ICON_BUTTON_W)
+					end
 				end,
 			},
-			controls = {
-				{
-					kind = "button",
-					text = export_button_text(block),
-					action = "export_to_mod",
-					disabled = function()
-						if TextField.is_focused(EXPORT_MOD_TOKEN) or export_mod_name(block) == "" then
-							return true
-						end
+		}),
 
-						local _, mod_exists = export_target(block)
-						return not mod_exists
-					end,
-				},
+		Control.button({
+			id = "property_show_in_library",
+			action = "show_in_library",
+			w = ToolbarConstants.ICON_BUTTON_W,
+			tooltip = { id = "panel_block_show_in_library_tooltip" },
+			disabled = function()
+				return BlockSaveForm.saved_entry_id(block) == nil
+			end,
+			button_opts = { icon = EditorIcons.draw_library_icon },
+		}),
+		grid,
+
+		Control.button({
+			id = "property_edit_script",
+			action = "open_ide",
+			ide_block_script = true,
+			w = ToolbarConstants.ICON_BUTTON_W,
+
+			tooltip = function()
+				local err = script_error()
+				return type(err) == "string" and err or EDIT_SCRIPT_TOOLTIP
+			end,
+			button_opts = {
+				icon = EditorIcons.draw_block_script_icon,
+				has_error = function()
+					return script_error() and true or false
+				end,
 			},
-		},
-		help_row("field_help_mod_name"),
-
-		Rows.note(function()
-			local mod_name = export_mod_name(block)
-			if mod_name == "" then
-				return mod:localize("export_form_note_no_mod")
-			end
-			local path, mod_exists = export_target(block)
-			if not mod_exists then
-				return mod:localize("export_form_note_missing_mod", mod_name)
-			end
-			return path
-		end),
+		}),
 	}
-end
-
----@return Block? block, string mod_name, string name
-function BlockForm.pending_export()
-	return library_save.block, export_mod_name(library_save.block), library_save_name()
-end
-
----@return Block? block, string name
-function BlockForm.pending_library_save()
-	return library_save.block, library_save_name()
-end
-
----@param block Block
----@return FormSection[]
-function BlockForm.library_section(block)
-	seed_library_save(block)
-	return {
-		{
-			key = "libsave",
-			flat = true,
-
-			rows = {
-				export_text_row(
-					block,
-					"tags",
-					mod:localize("field_label_tags", MAX_CSV_ITEMS),
-					join_csv,
-					split_tags,
-					"block/libsave.tags"
-				),
-				help_row("field_help_tags_library"),
-				Rows.library_save_group(LIBRARY_SAVE),
-			},
-		},
-	}
-end
-
----@param block Block
----@return boolean
-function BlockForm.library_saved(block)
-	seed_library_save(block)
-	local name = library_save_name()
-	return name ~= "" and Store.library_exists(name)
-end
-
----@return Block? block, string? from, string? to, boolean code
-function BlockForm.pending_rebind()
-	return rebind.block, rebind.from, rebind.to, rebind.code
-end
-
-function BlockForm.clear_rebind()
-	rebind.from, rebind.to = nil, nil
 end
 
 local function origin_note(label, value)
-	return {
-		kind = "note",
+	return Control.note({
 		label = label,
 		value = function()
 			return value
 		end,
-	}
+	})
 end
 
-local function mod_rows(block)
+---@param block Block
+---@return FormSection[]
+local function mod_sections(block)
 	local origin = block.origin or {}
 	local owner = BlockLibrary.owner_info(origin.mod)
-	local rows = {
-		origin_note(mod:localize("b_form_mod_owner"), owner.label),
-	}
+	local credit = owner.label
 	if owner.author and owner.author ~= "" then
-		rows[#rows + 1] = origin_note(mod:localize("b_form_mod_author"), owner.author)
+		credit = mod:localize("b_form_mod_by", owner.label, owner.author)
 	end
-	rows[#rows + 1] = origin_note(mod:localize("b_form_mod_version"), tostring(origin.version or 1))
+	local rows = {
+		Control.note({
+			value = function()
+				return credit
+			end,
+		}),
+	}
 	if not owner.installed then
 		rows[#rows + 1] =
 			origin_note(mod:localize("b_form_mod_owner_missing_label"), mod:localize("b_form_mod_owner_missing"))
@@ -881,84 +810,135 @@ local function mod_rows(block)
 		rows[#rows + 1] = origin_note(mod:localize("b_form_mod_requires_label"), table.concat(missing, ", "))
 		rows[#rows + 1] = Rows.note(mod:localize("b_form_mod_requires_note"))
 	end
+	rows[#rows + 1] = offset_group(block, true)
+	rows[#rows + 1] = scale_group(block, true)
+	local follow = follow_rows(block, true)
+	for i = 1, #follow do
+		rows[#rows + 1] = follow[i]
+	end
+	rows[#rows + 1] = Rows.frame_nodes_note(block, "tier_frame_warning")
 
-	rows[#rows + 1] = Rows.note(mod:localize("b_form_mod_note"))
-	rows[#rows + 1] = {
-		kind = "button",
-		text = mod:localize("b_form_mod_duplicate"),
+	rows[#rows + 1] = Control.button({
+		text = mod:localize(origin.member and "b_form_mod_duplicate_group" or "b_form_mod_duplicate"),
 		action = "duplicate_to_edit",
+		tooltip = { id = "b_form_mod_note" },
+	})
+	local sections = {
+		tabs = {
+			group = "mod_block",
+			default = "properties",
+			Rows.tab_button("mod_block", "properties", " " .. mod:localize("form_tab_properties")),
+			Rows.tab_spacer(),
+			corner = Rows.performance_tab(rate_cap_row(block), "block", fastest_tier(block)),
+		},
+		{
+			key = "mod",
+			tab = "properties",
+			flat = true,
+			rows = rows,
+		},
 	}
-	return rows
+	local user_rows = VariablesForm.user_rows(block)
+	if #user_rows > 0 then
+		sections[2] = {
+			key = "user_variables",
+			tab = "properties",
+			title = mod:localize("section_customise"),
+			icon = EditorIcons.draw_section_value_icon,
+			rows = user_rows,
+		}
+	end
+	return sections
+end
+
+---@param key string
+---@return string
+local function section_title(key)
+	return mod:localize("section_title_owned", mod:localize("section_owner_block"), mod:localize(key))
+end
+
+---@param block Block
+---@return FormTabs
+local function block_tabs(block)
+	return {
+		group = "block",
+
+		per_row = 3,
+		default = "properties",
+		Rows.tab_button("block", "properties", " " .. mod:localize("form_tab_properties")),
+		Rows.tab_button("block", "details", mod:localize("form_tab_details")),
+		Rows.tab_button("block", "variables", mod:localize("form_tab_variables")),
+		Rows.tab_button("block", "events", mod:localize("section_events")),
+		Rows.tab_button("block", "tools", " " .. mod:localize("section_tools")),
+		corner = Rows.performance_tab(rate_cap_row(block), "block", fastest_tier(block)),
+	}
 end
 
 ---@param block Block
 ---@return FormSection[]
 function BlockForm.build(block)
 
-	if rebind.block ~= block then
-		rebind.block, rebind.from, rebind.to = block, nil, nil
-	end
-
-	seed_library_save(block)
+	BlockRebindForm.seed(block)
+	BlockSaveForm.seed(block)
 
 	if Session.is_mod_block(block) then
-		return {
-			{
-				key = "mod",
-				title = mod:localize("section_mod_block"),
-				flat = true,
-				rows = mod_rows(block),
-			},
-			{
-				key = "block",
-				title = mod:localize("section_blocks"),
-				flat = true,
-				rows = {
-
-					offset_group(block, true),
-					scale_group(block, true),
-
-					Rows.grid_group(Rows.handle(block), "block"),
-				},
-			},
-		}
+		return mod_sections(block)
 	end
 
-	local vis_rows, vis_action = visibility_rows(block)
+	local visibility, visibility_action = visibility_rows(block)
 
-	return {
+	local sections = {
+		Visibility.filter_section(block),
 		{
 			key = "visibility",
-			title = mod:localize("section_visibility"),
-			rows = vis_rows,
-			action = vis_action,
+			title = section_title("section_visibility"),
+			icon = EditorIcons.draw_section_visibility_icon,
+			rows = visibility,
+			action = visibility_action,
 		},
 		{
 			key = "style",
-			title = mod:localize("section_style"),
-			rows = {
-				offset_group(block),
-				scale_group(block),
-				opacity_group(block),
-			},
+			title = section_title("section_style"),
+			icon = EditorIcons.draw_section_style_icon,
+			rows = style_rows(block),
+		},
+		{
+			key = "variables",
+			tab = "variables",
+
+			flat = true,
+			rows = VariablesForm.rows(block),
+		},
+		{
+			key = "events",
+			tab = "events",
+
+			flat = true,
+			rows = BlockEventsForm.rows(block),
 		},
 
 		{
-			key = "tools",
-			title = mod:localize("section_tools"),
-			rows = {
-				Rows.grid_group(Rows.handle(block), "block"),
-				rebind_group(),
-				rebind_warning_row(),
-			},
+			key = "mass_update",
+			tab = "tools",
+			title = section_title("section_mass_update"),
+			rows = BlockRebindForm.rows(),
 		},
-
 		{
-			key = "export",
-			title = mod:localize("section_export_to_mod"),
-			rows = export_rows(block),
+			key = "performance",
+			tab = "tools",
+			title = section_title("section_performance_info"),
+			rows = performance_rows(block),
+		},
+		{
+			key = "save",
+			tab = "details",
+			flat = true,
+			pad_top = 16,
+			rows = BlockSaveForm.save_rows(block),
 		},
 	}
+	sections.tabs = block_tabs(block)
+	return sections
 end
 
 mod.hud_studio_block_form = BlockForm

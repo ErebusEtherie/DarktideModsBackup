@@ -39,25 +39,7 @@ local time_start_test = 0
 local time_end_test = 0
 local time_delta_test = 0
 
-local scoreboard = nil
-local Breed = nil
-
-local function get_scoreboard()
-    if not scoreboard then
-        scoreboard = get_mod("scoreboard")
-    end
-    return scoreboard
-end
-
-local function get_breed_util()
-    if not Breed then
-        scoreboard = get_scoreboard()
-        if scoreboard then
-            Breed = scoreboard:original_require("scripts/utilities/breed")
-        end
-    end
-    return Breed
-end
+local Breed = mod:original_require("scripts/utilities/breed")
 
 local contains = function(table, value)
     for _, v in ipairs(table) do
@@ -647,10 +629,6 @@ mod.Spawn_Test = function(self)
                mod:notify("Weapon: " .. weapon_name)
                weapon_notification = true
             end
-            if mod:get("toggle_reset_scoreboard") then
-                local scoreboard = get_scoreboard()
-                scoreboard:clear()
-            end
 
             -- check if player is visible during active test
             if player_invisible == false then
@@ -1233,7 +1211,7 @@ end
 ---------- HOOKS ----------
 
 -- track ability usage
-mod:hook(CLASS.PlayerUnitAbilityExtension, "use_ability_charge", function(func, self, ability_type, optional_num_charges)
+mod:hook(CLASS.PlayerUnitAbilityExtension, "consume_ability_usage_cost", function(func, self, ability_type, optional_usage_cost_override, optional_usage_cost_multiplier, optional_telemetry_ability_name)
     -- mod:echo("hoooooooook")
     if ability_type == "combat_ability" and (test_state == "active" or test_state == "setup") then
         mod.Test_Results["combat_ability_used"] = true
@@ -1243,13 +1221,12 @@ mod:hook(CLASS.PlayerUnitAbilityExtension, "use_ability_charge", function(func, 
     --     mod:Spawn_Test()
     --     mod:echo("Test reset. Wait until invisibility is removed to use combat ability")
     -- end
-    return func(self, ability_type, optional_num_charges)
+    return func(self, ability_type, optional_usage_cost_override, optional_usage_cost_multiplier, optional_telemetry_ability_name)
 end)
 
 -- remove minion friendly fire damage
 mod:hook(CLASS.HealthExtension, "add_damage", function (func, self, damage_amount, permanent_damage, hit_actor, damage_profile, attack_type, attack_direction, attacking_unit)
 	if attacking_unit and damage_amount and damage_amount > 0 then
-		local Breed = get_breed_util()
 		if Breed then
 			local attacking_unit_data_extension = ScriptUnit.has_extension(attacking_unit, "unit_data_system")
 			local attacker_breed_or_nil = attacking_unit_data_extension and attacking_unit_data_extension:breed()
@@ -1274,8 +1251,7 @@ end)
 -- track kills, stats
 mod:hook(CLASS.AttackReportManager, "add_attack_result", function(func, self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position, hit_weakspot, damage, attack_result, attack_type, damage_efficiency, is_critical_strike, ...)
     -- mod:echo("hook!")
-	if get_scoreboard() and is_valid_game_mode() then
-		local Breed = get_breed_util()
+	if is_valid_game_mode() then
 		local player = attacking_unit and player_from_unit(attacking_unit)
 		local target_is_player = attacked_unit and player_from_unit(attacked_unit)
         local actual_damage = 0
@@ -1319,7 +1295,6 @@ mod:hook(CLASS.AttackReportManager, "add_attack_result", function(func, self, da
 
             if attack_type == "ranged" and not player and target_is_minion then
                 if test_state == "active" and attack_result == "died" then
-                    mod:notify("Kill from debuff, not tracked in scoreboard")
                     kill_counter = kill_counter + 1
                     if kill_counter == kills_needed then
                         test_state = "success"

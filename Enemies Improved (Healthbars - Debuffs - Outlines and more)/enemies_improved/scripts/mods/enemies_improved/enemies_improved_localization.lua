@@ -1,5 +1,5 @@
 local mod = get_mod("enemies_improved")
-mod.version = "2.2"
+mod.version = "3.0.8"
 mod:info("Enemies Improved is installed, using version: " .. tostring(mod.version))
 
 local next = next
@@ -94,6 +94,7 @@ local insert_fonts = function(localisation_table)
 		local new_localised_readable_text = {
 			en = apply_font_to_text(text, data.value),
 			ru = apply_font_to_text(text, data.value), -- одинаково для всех языков
+			["zh-cn"] = apply_font_to_text(text, data.value),
 		}
 		localisation_table[data.value] = new_localised_readable_text
 	end
@@ -126,7 +127,10 @@ mod.find_breed_category_by_tags = function(tags, breed_name)
 		end
 
 		if tags.horde or tags.roamer then
-			return "horde"
+			if tags.far or tags.close or breed_name == "renegade_assault" then
+				return "ranged_horde"
+			end
+			return "melee_horde"
 		elseif tags.captain or tags.cultist_captain then
 			return "captain"
 		elseif tags.witch then
@@ -147,6 +151,10 @@ mod.find_breed_category_by_tags = function(tags, breed_name)
 			return "enemy"
 		end
 	end
+end
+
+mod.is_horde_group = function(breed_type)
+	return breed_type == "melee_horde" or breed_type == "ranged_horde"
 end
 
 mod.gather_enemy_names_by_breed_types = function()
@@ -192,7 +200,8 @@ local insert_enemy_names = function(localisation_table)
 		if data.value ~= "select" then
 			local new_localised_readable_text = {
 				en = Localize(data.text),
-				ru = Localize(data.text), -- одно и то же имя
+				ru = Localize(data.text),
+				["zh-cn"] = Localize(data.text),
 			}
 
 			if not localisation_table[data.text] then
@@ -717,6 +726,16 @@ table.insert(localisations_to_add, {
 		ru = "+ Урон (ошеломлён)",
 		["zh-cn"] = "+伤害（踉跄）",
 	},
+	adamant_staggering_enemies_take_more_damage = {
+		en = "Increased Damage Taken (Staggered)",
+		ru = "Увеличенный получаемый урон (ошеломлён)",
+		["zh-cn"] = "受到伤害提升（硬直）",
+	},
+	adamant_staggering_enemies_take_more_damage_abrv = {
+		en = "+ Damage (Staggered)",
+		ru = "+ Урон (ошеломлён)",
+		["zh-cn"] = "+伤害（踉跄）",
+	},
 
 	-- Broker
 	broker_punk_rage_improved_shout_debuff = {
@@ -832,6 +851,16 @@ table.insert(localisations_to_add, {
 		en = "horde",
 		ru = "орда",
 		["zh-cn"] = "尸潮怪",
+	},
+	melee_horde = {
+		en = "melee horde",
+		ru = "ближняя орда",
+		["zh-cn"] = "近战尸潮",
+	},
+	ranged_horde = {
+		en = "ranged horde",
+		ru = "дальняя орда",
+		["zh-cn"] = "远程尸潮",
 	},
 	enemy = {
 		en = "ritualist",
@@ -983,7 +1012,7 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "启用空间筛选",
 	},
 	spatial_culling_tooltip = {
-		en = "Toggle spatial culling for Enemies Improved UI elements.\n\nThe culling essentially gives each enemy a priority based on their distance to the player, their class, and if you're looking close to them… and then hides ones that are further/less priority. So in a dense cluster, you'll see all the front running enemies, and important elites like disablers, snipers, daemonhosts etc. But the others at the back/in the middle of the group won't even get counted/included until they become at the front.\n\nShould help FPS in dense elite hordes.",
+		en = "Toggle spatial culling for Enemies Improved UI elements.\n\nThe culling essentially gives each enemy a priority based on their distance to the player, their class, and if you're looking close to them… and then hides ones that are further/less priority. So in a dense cluster, you'll see all the front running enemies, and important elites like disablers, snipers, daemonhosts etc. But the others at the back/in the middle of the group won't even get counted/included until they become at the front.\n\nShould help FPS in dense elite hordes.\n\n\nThis used to be enabled by default, but since doing some more optimisations, I'd actually suggest disabling it, so you will always get an accurate view of all enemies, with none hidden.",
 		ru = "Включает пространственное отсечение для элементов интерфейса Улучшенных врагов. Каждому врагу присваивается приоритет на основе расстояния до игрока, его класса и того, смотрите ли вы на него. Враги с более низким приоритетом скрываются. Это позволяет видеть передних врагов и важных элитных (обездвиживателей, снайперов, демонхостов) в плотной группе, а задние/средние не отображаются, пока не окажутся спереди. Помогает сохранить FPS в плотных скоплениях элитной орды.",
 		["zh-cn"] = "为UI元素启用空间筛选，根据距离、类型优先级隐藏远处敌人，提升密集怪群时的帧率。",
 	},
@@ -1009,21 +1038,33 @@ table.insert(localisations_to_add, {
 	},
 	remove_tag_skull = {
 		en = "Remove tagged skull",
+		ru = "Убрать череп у метки",
+		["zh-cn"] = "移除标记骷髅",
 	},
 	remove_tag_skull_tooltip = {
 		en = "Toggles the 'skull' icon which appears above enemies heads when they are tagged.",
+		ru = "Переключает значок «череп», который появляется над головами врагов с меткой.",
+		["zh-cn"] = "切换标记敌人头顶显示的“骷髅”图标。",
 	},
 	adjust_ads_opacity = {
 		en = "Adjust opacity with ADS",
+		ru = "Изменять прозрачность при прицеливании",
+		["zh-cn"] = "瞄准时调整不透明度",
 	},
 	adjust_ads_opacity_tooltip = {
 		en = "Allows you to apply an opacity multiplier when you are aiming down sight. Useful if you would like differing widget opacities depending on if you are aiming or not.",
+		ru = "Позволяет применять множитель прозрачности, когда вы целитесь. Полезно, если прозрачность элементов должна отличаться при прицеливании и без него.",
+		["zh-cn"] = "允许在瞄准时应用不透明度倍率。如果希望界面元素在瞄准与不瞄准时显示不同的不透明度，请使用此选项。",
 	},
 	ads_opacity_mult = {
 		en = "ADS Opacity Multiplier",
+		ru = "Множитель прозрачности при прицеливании",
+		["zh-cn"] = "瞄准不透明度倍率",
 	},
 	ads_opacity_mult_tooltip = {
 		en = "Set the opacity multiplier for when you are aiming down sight. Reduces or increases your set opacity by this multiplier. ",
+		ru = "Множитель прозрачности, применяемый при прицеливании. Уменьшает или увеличивает заданную прозрачность в это число раз.",
+		["zh-cn"] = "瞄准时应用的不透明度倍率。按此倍率降低或提高设定的不透明度。",
 	},
 	outline_tagged_enable = {
 		en = "Enable tagged enemy outline override",
@@ -1095,6 +1136,222 @@ table.insert(localisations_to_add, {
 		en = "Colour for Veteran's Focus Target tag.",
 		ru = "Цвет для метки «Важная цель» Ветерана.",
 		["zh-cn"] = "老兵天赋「专注目标」标记对应的高亮轮廓颜色。",
+	},
+
+	outline_special_target_enable = {
+		en = "Enable Special target outline override",
+		ru = "Enable Special target outline override",
+		["zh-cn"] = "Enable Special target outline override",
+	},
+	outline_special_target_enable_tooltip = {
+		en = "Enable custom colour for special targets.",
+		ru = "Enable custom colour for special targets.",
+		["zh-cn"] = "Enable custom colour for special targets.",
+	},
+	outline_special_target_colour = {
+		en = "Special target outline override colour",
+		ru = "Special target outline override colour",
+		["zh-cn"] = "Special target outline override colour",
+	},
+	outline_special_target_colour_R = {
+		en = "Special target outline override: Red",
+		ru = "Special target outline override: Red",
+		["zh-cn"] = "Special target outline override: Red",
+	},
+	outline_special_target_colour_G = {
+		en = "Special target outline override: Green",
+		ru = "Special target outline override: Green",
+		["zh-cn"] = "Special target outline override: Green",
+	},
+	outline_special_target_colour_B = {
+		en = "Special target outline override: Blue",
+		ru = "Special target outline override: Blue",
+		["zh-cn"] = "Special target outline override: Blue",
+	},
+	outline_special_target_colour_tooltip = {
+		en = "Colour for special target outlines.",
+		ru = "Colour for special target outlines.",
+		["zh-cn"] = "Colour for special target outlines.",
+	},
+
+	outline_psyker_marked_enable = {
+		en = "Enable Psyker marked outline override",
+		ru = "Enable Psyker marked outline override",
+		["zh-cn"] = "Enable Psyker marked outline override",
+	},
+	outline_psyker_marked_enable_tooltip = {
+		en = "Enable custom colour for enemies marked by Psyker.",
+		ru = "Enable custom colour for enemies marked by Psyker.",
+		["zh-cn"] = "Enable custom colour for enemies marked by Psyker.",
+	},
+	outline_psyker_marked_colour = {
+		en = "Psyker marked outline override colour",
+		ru = "Psyker marked outline override colour",
+		["zh-cn"] = "Psyker marked outline override colour",
+	},
+	outline_psyker_marked_colour_R = {
+		en = "Psyker marked outline override: Red",
+		ru = "Psyker marked outline override: Red",
+		["zh-cn"] = "Psyker marked outline override: Red",
+	},
+	outline_psyker_marked_colour_G = {
+		en = "Psyker marked outline override: Green",
+		ru = "Psyker marked outline override: Green",
+		["zh-cn"] = "Psyker marked outline override: Green",
+	},
+	outline_psyker_marked_colour_B = {
+		en = "Psyker marked outline override: Blue",
+		ru = "Psyker marked outline override: Blue",
+		["zh-cn"] = "Psyker marked outline override: Blue",
+	},
+	outline_psyker_marked_colour_tooltip = {
+		en = "Colour for psyker marked outlines.",
+		ru = "Colour for psyker marked outlines.",
+		["zh-cn"] = "Colour for psyker marked outlines.",
+	},
+
+	outline_adamant_mark_enable = {
+		en = "Enable Adamant mark target outline override",
+		ru = "Enable Adamant mark target outline override",
+		["zh-cn"] = "Enable Adamant mark target outline override",
+	},
+	outline_adamant_mark_enable_tooltip = {
+		en = "Enable custom colour for Adamant mark targets.",
+		ru = "Enable custom colour for Adamant mark targets.",
+		["zh-cn"] = "Enable custom colour for Adamant mark targets.",
+	},
+	outline_adamant_mark_colour = {
+		en = "Adamant mark target outline override colour",
+		ru = "Adamant mark target outline override colour",
+		["zh-cn"] = "Adamant mark target outline override colour",
+	},
+	outline_adamant_mark_colour_R = {
+		en = "Adamant mark target outline override: Red",
+		ru = "Adamant mark target outline override: Red",
+		["zh-cn"] = "Adamant mark target outline override: Red",
+	},
+	outline_adamant_mark_colour_G = {
+		en = "Adamant mark target outline override: Green",
+		ru = "Adamant mark target outline override: Green",
+		["zh-cn"] = "Adamant mark target outline override: Green",
+	},
+	outline_adamant_mark_colour_B = {
+		en = "Adamant mark target outline override: Blue",
+		ru = "Adamant mark target outline override: Blue",
+		["zh-cn"] = "Adamant mark target outline override: Blue",
+	},
+	outline_adamant_mark_colour_tooltip = {
+		en = "Colour for Adamant mark outlines.",
+		ru = "Colour for Adamant mark outlines.",
+		["zh-cn"] = "Colour for Adamant mark outlines.",
+	},
+
+	outline_hordes_tagged_enable = {
+		en = "Enable Hordes tagged outline override",
+		ru = "Enable Hordes tagged outline override",
+		["zh-cn"] = "Enable Hordes tagged outline override",
+	},
+	outline_hordes_tagged_enable_tooltip = {
+		en = "Enable custom colour for hordes tagged targets.",
+		ru = "Enable custom colour for hordes tagged targets.",
+		["zh-cn"] = "Enable custom colour for hordes tagged targets.",
+	},
+	outline_hordes_tagged_colour = {
+		en = "Hordes tagged outline override colour",
+		ru = "Hordes tagged outline override colour",
+		["zh-cn"] = "Hordes tagged outline override colour",
+	},
+	outline_hordes_tagged_colour_R = {
+		en = "Hordes tagged outline override: Red",
+		ru = "Hordes tagged outline override: Red",
+		["zh-cn"] = "Hordes tagged outline override: Red",
+	},
+	outline_hordes_tagged_colour_G = {
+		en = "Hordes tagged outline override: Green",
+		ru = "Hordes tagged outline override: Green",
+		["zh-cn"] = "Hordes tagged outline override: Green",
+	},
+	outline_hordes_tagged_colour_B = {
+		en = "Hordes tagged outline override: Blue",
+		ru = "Hordes tagged outline override: Blue",
+		["zh-cn"] = "Hordes tagged outline override: Blue",
+	},
+	outline_hordes_tagged_colour_tooltip = {
+		en = "Colour for hordes tagged outlines.",
+		ru = "Colour for hordes tagged outlines.",
+		["zh-cn"] = "Colour for hordes tagged outlines.",
+	},
+
+	outline_broker_proximity_enable = {
+		en = "Enable Broker proximity outline override",
+		ru = "Enable Broker proximity outline override",
+		["zh-cn"] = "Enable Broker proximity outline override",
+	},
+	outline_broker_proximity_enable_tooltip = {
+		en = "Enable custom colour for broker proximity targets.",
+		ru = "Enable custom colour for broker proximity targets.",
+		["zh-cn"] = "Enable custom colour for broker proximity targets.",
+	},
+	outline_broker_proximity_colour = {
+		en = "Broker proximity outline override colour",
+		ru = "Broker proximity outline override colour",
+		["zh-cn"] = "Broker proximity outline override colour",
+	},
+	outline_broker_proximity_colour_R = {
+		en = "Broker proximity outline override: Red",
+		ru = "Broker proximity outline override: Red",
+		["zh-cn"] = "Broker proximity outline override: Red",
+	},
+	outline_broker_proximity_colour_G = {
+		en = "Broker proximity outline override: Green",
+		ru = "Broker proximity outline override: Green",
+		["zh-cn"] = "Broker proximity outline override: Green",
+	},
+	outline_broker_proximity_colour_B = {
+		en = "Broker proximity outline override: Blue",
+		ru = "Broker proximity outline override: Blue",
+		["zh-cn"] = "Broker proximity outline override: Blue",
+	},
+	outline_broker_proximity_colour_tooltip = {
+		en = "Colour for broker proximity outlines.",
+		ru = "Colour for broker proximity outlines.",
+		["zh-cn"] = "Colour for broker proximity outlines.",
+	},
+
+	outline_spillway_void_shield_enable = {
+		en = "Enable Spillway void shield outline override",
+		ru = "Enable Spillway void shield outline override",
+		["zh-cn"] = "Enable Spillway void shield outline override",
+	},
+	outline_spillway_void_shield_enable_tooltip = {
+		en = "Enable custom colour for live story spillway void shield outlines.",
+		ru = "Enable custom colour for live story spillway void shield outlines.",
+		["zh-cn"] = "Enable custom colour for live story spillway void shield outlines.",
+	},
+	outline_spillway_void_shield_colour = {
+		en = "Spillway void shield outline override colour",
+		ru = "Spillway void shield outline override colour",
+		["zh-cn"] = "Spillway void shield outline override colour",
+	},
+	outline_spillway_void_shield_colour_R = {
+		en = "Spillway void shield outline override: Red",
+		ru = "Spillway void shield outline override: Red",
+		["zh-cn"] = "Spillway void shield outline override: Red",
+	},
+	outline_spillway_void_shield_colour_G = {
+		en = "Spillway void shield outline override: Green",
+		ru = "Spillway void shield outline override: Green",
+		["zh-cn"] = "Spillway void shield outline override: Green",
+	},
+	outline_spillway_void_shield_colour_B = {
+		en = "Spillway void shield outline override: Blue",
+		ru = "Spillway void shield outline override: Blue",
+		["zh-cn"] = "Spillway void shield outline override: Blue",
+	},
+	outline_spillway_void_shield_colour_tooltip = {
+		en = "Colour for spillway void shield outlines.",
+		ru = "Colour for spillway void shield outlines.",
+		["zh-cn"] = "Colour for spillway void shield outlines.",
 	},
 
 	outline_tagged_passive_enable = {
@@ -1245,6 +1502,11 @@ table.insert(localisations_to_add, {
 		ru = "Цвет шрифта основного текста (глобально)",
 		["zh-cn"] = "主文本颜色（全局）",
 	},
+	main_font_colour_tooltip = {
+		en = "Pick a colour to apply as the 'main' font colour throughout enemies improved elements.",
+		ru = "Выберите цвет для основного текста в элементах Улучшенных врагов.",
+		["zh-cn"] = "设置主文本的全局颜色。",
+	},
 	main_font_colour_R = {
 		en = "Main Font: Red",
 		ru = "Основной шрифт: Красный",
@@ -1301,14 +1563,14 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "开启后，仅在灵能室内显示敌人增强模组的UI组件。在正式对局或灵能室以外的区域，将不会生效任何敌人增强相关改动。",
 	},
 	always_show_in_meatgrinder = {
-		en = "Always show in Meat Grinder?",
-		ru = "Всегда показывать в Мясорубке?",
-		["zh-cn"] = "在灵能室内始终显示？",
+		en = "Force On in Meat Grinder?",
+		ru = "Принудительно включать в Мясорубке?",
+		["zh-cn"] = "在灵能室内强制开启？",
 	},
 	always_show_in_meatgrinder_tooltip = {
-		en = "While inside the Meat Grinder, skip the 'hide after no damage' logic so healthbars and damage numbers always stay visible. Useful for testing. Does nothing outside the Meat Grinder.",
-		ru = "В Мясорубке отключает логику скрытия после отсутствия урона, так что полоски здоровья и цифры урона всегда видны. Полезно для тестирования. Не действует за пределами Мясорубки.",
-		["zh-cn"] = "在灵能室内时，跳过“无伤害后隐藏”逻辑，使血条和伤害数字始终可见。便于测试。对灵能室以外的区域无效。",
+		en = "While inside the Meat Grinder (training grounds), force healthbars, markers and debuffs to stay ON for every enemy. This bypasses per-type and per-enemy overrides, but still respects the global healthbar / marker / debuff toggles. Does nothing outside the Meat Grinder.",
+		ru = "В Мясорубке (тренировочной зоне) принудительно включает полоски здоровья, метки и дебаффы для всех врагов. Игнорирует переопределения по типу и отдельным врагам, но уважает глобальные переключатели полосок здоровья / меток / дебаффов. За пределами Мясорубки не действует.",
+		["zh-cn"] = "在灵能室（训练场）内，强制为所有敌人开启血条、标记和减益。会忽略按类型与按个体的覆盖设置，但仍遵循血条/标记/减益的全局开关。对灵能室以外的区域无效。",
 	},
 })
 
@@ -1604,7 +1866,7 @@ table.insert(localisations_to_add, {
 	},
 	outline_stagger_horde_enable = {
 		en = "Enable stagger outlines for horde enemies?",
-		ru = "Включить контуры ошеломления для орды?",
+		ru = "Включить кон��уры ошеломления для орды?",
 		["zh-cn"] = "尸潮怪启用硬直轮廓？",
 	},
 	outline_stagger_horde_enable_tooltip = {
@@ -1772,6 +2034,16 @@ table.insert(localisations_to_add, {
 		en = "A global scale for the decorative frame element around the enemies current health.\n\n1 = Default\n2 = 2x size ",
 		ru = "Глобальный масштаб декоративной рамки вокруг текущего здоровья врага.\n1 = по умолчанию, 2 = двойной размер.",
 		["zh-cn"] = "血条装饰外框的全局大小，1=默认，2=双倍。",
+	},
+	hb_text_alignment = {
+		en = "Healthbar Text Alignment",
+		ru = "Выравнивание текста полоски здоровья",
+		["zh-cn"] = "血条文本对齐",
+	},
+	hb_text_alignment_tooltip = {
+		en = "Choose how the healthbar text lines align: left, center or right. Text snaps to the matching edge of the healthbar.",
+		ru = "Выберите выравнивание текста полоски здоровья: слева, по центру или справа. Текст привязывается к соответствующему краю полоски.",
+		["zh-cn"] = "选择血条文本的对齐方式：左对齐、居中或右对齐。文本会对齐到血条的相应边缘。",
 	},
 	hb_text_top_left_01 = {
 		en = "Above Healthbar Text option",
@@ -2216,6 +2488,16 @@ table.insert(localisations_to_add, {
 		ru = "Настраивает горизонтальный промежуток между каждой читаемой цифрой урона. Более высокие значения увеличивают расстояние между цифрами.",
 		["zh-cn"] = "调整清晰样式伤害数字之间的水平间距。",
 	},
+	readable_damage_number_x_offset = {
+		en = "Readable damage number X offset",
+		ru = "Смещение читаемых цифр урона по горизонтали",
+		["zh-cn"] = "清晰伤害数字水平偏移",
+	},
+	readable_damage_number_x_offset_tooltip = {
+		en = "Shifts the Readable damage numbers horizontally. Positive values move them right, negative values move them left.",
+		ru = "Смещает читаемые цифры урона по горизонтали. Положительные значения сдвигают вправо, отрицательные — влево.",
+		["zh-cn"] = "水平移动清晰样式伤害数字。正值向右，负值向左。",
+	},
 	toughness_colour = {
 		en = "Toughness Bar Settings",
 		ru = "Настройки полоски стойкости",
@@ -2320,6 +2602,51 @@ table.insert(localisations_to_add, {
 		en = "Adjust the scale of the type icon.",
 		ru = "Настройте масштаб иконки типа.",
 		["zh-cn"] = "调整敌人类型图标的缩放。",
+	},
+	healthbar_type_icon_background_shape = {
+		en = "Icon background shape",
+		ru = "Форма фона иконки",
+		["zh-cn"] = "图标背景形状",
+	},
+	healthbar_type_icon_background_shape_tooltip = {
+		en = "Choose the shape drawn behind the enemy type icon.",
+		ru = "Выберите форму, рисуемую позади иконки типа врага.",
+		["zh-cn"] = "选择敌人类型图标背后绘制的形状。",
+	},
+	healthbar_type_icon_offset_tooltip = {
+		en = "X/Y offset of the healthbar type icon",
+		ru = "Смещение по X/Y для иконки типа на полоске здоровья",
+		["zh-cn"] = "类型图标的X/Y偏移",
+	},
+	healthbar_icon_shape_hexagon = {
+		en = "Hexagon (default)",
+		ru = "Шестиугольник (по умолчанию)",
+		["zh-cn"] = "六边形（默认）",
+	},
+	healthbar_icon_shape_square = {
+		en = "Square",
+		ru = "Квадрат",
+		["zh-cn"] = "方形",
+	},
+	healthbar_icon_shape_diamond = {
+		en = "Diamond",
+		ru = "Ромб",
+		["zh-cn"] = "菱形",
+	},
+	healthbar_icon_shape_shield = {
+		en = "Shield",
+		ru = "Щит",
+		["zh-cn"] = "盾形",
+	},
+	healthbar_icon_shape_circle = {
+		en = "Circle",
+		ru = "Круг",
+		["zh-cn"] = "圆形",
+	},
+	healthbar_type_icon_background_colour_tooltip = {
+		en = "Background colour of the healthbar type icon",
+		ru = "Цвет фона иконки типа на полоске здоровья",
+		["zh-cn"] = "血条类型图标背景颜色",
 	},
 	show_dn_in_range_only = {
 		en = "Only show damage numbers in Meat Grinder?",
@@ -2648,7 +2975,7 @@ table.insert(localisations_to_add, {
 	},
 	debuff_y_offset_tooltip = {
 		en = "Adjust the up + down position of the debuffs.\n\nAdjust to your liking, or to fit to your widget config. Can have a different effect depending on your other settings, so just play around a bit :)",
-		ru = "Настройте вертикальное положение ослаблений. Может по-разному влиять в зависимости от других настроек, так что просто поэкспериментируйте :)",
+		ru = "Настройте вертикальное положение ослаблений. Может по-разному влиять �� зависимости от других настроек, так что просто поэкспериментируйте :)",
 		["zh-cn"] = "调整减益的上下位置，仅在显示在身体上时生效。",
 	},
 	debuff_gap_name_icon_offset = {
@@ -2708,7 +3035,7 @@ table.insert(localisations_to_add, {
 	},
 	debuff_stack_on_icon_tooltip = {
 		en = "Toggle to move the stacks on top of the debuff icon.",
-		ru = "Перемещает количество поверх иконки ослабления.",
+		ru = "Пе��емещает количество поверх иконки ослабления.",
 		["zh-cn"] = "将层数数字显示在减益图标上方。",
 	},
 	debuff_gap_padding_scale = {
@@ -2728,7 +3055,7 @@ table.insert(localisations_to_add, {
 	},
 	debuff_boss_healthbar_enable_tooltip = {
 		en = "Shows active debuffs (bleed, burn, rending, etc.) on the boss healthbar at the top of the screen. Uses the same debuff detection system.",
-		ru = "Показывает активные ослабления (кровотечение, ожог, пробивание и т.д.) на полоске здоровья босса в верхней части экрана. Использует ту же систему обнаружения ослаблений.",
+		ru = "Показыв��ет активные ослабления (кровотечение, ожог, пробивание и т.д.) на полоске здоровья босса в верхней части экрана. Использует ту же систему обнаружения ослаблений.",
 		["zh-cn"] = "在屏幕顶部的Boss原始血条上显示当前减益效果（流血、燃烧、脆弱等）。",
 	},
 	debuff_horizontal = {
@@ -3027,6 +3354,31 @@ table.insert(localisations_to_add, {
 		ru = 'Переопределите маркеры над головой для выбранного типа врага. "Принудительно включить" всегда показывает их, "Принудительно выключить" всегда скрывает, "Следовать глобальному переключателю" использует глобальные переключатели маркеров.',
 		["zh-cn"] = '为选中的敌人类型覆盖头顶标记。"强制开启"始终显示，"强制关闭"始终隐藏，"跟随全局开关"使用全局标记开关。',
 	},
+	healthbar_type_show_dps = {
+		en = "Show DPS override?",
+		ru = "Переопределение отображения DPS?",
+		["zh-cn"] = "覆盖显示 DPS？",
+	},
+	healthbar_type_show_dps_tooltip = {
+		en = "Override the DPS readout for your selected enemy type. 'Force on' always shows a DPS number after death, 'Force off' always hides it, 'Follow global toggle' uses the global Show DPS setting.",
+		ru = 'Переопределите показ DPS для выбранного типа врага. "Принудительно включить" всегда показывает число DPS после смерти, "Принудительно выключить" всегда скрывает, "Следовать глобальному переключателю" использует глобальную настройку DPS.',
+		["zh-cn"] = '为选中的敌人类型覆盖 DPS 显示。"强制开启"死亡后始终显示 DPS，"强制关闭"始终隐藏，"跟随全局开关"使用全局显示 DPS 设置。',
+	},
+	healthbar_type_custom_name = {
+		en = "Custom name override",
+		ru = "Переопределение имени",
+		["zh-cn"] = "自定义名称覆盖",
+	},
+	healthbar_type_custom_name_tooltip = {
+		en = "Type a custom name to show for every enemy in this group when the healthbar text uses 'Enemy name'. Leave empty to use the game's default name.",
+		ru = "Введите своё имя, которое будет отображаться для всех врагов этой группы, когда текст полоски использует «Имя врага». Оставьте пустым для имени по умолчанию.",
+		["zh-cn"] = "输入自定义名称，当血条文本使用“敌人名称”时对该分组所有敌人生效。留空则使用游戏默认名称。",
+	},
+	healthbar_custom_name_placeholder = {
+		en = "Leave empty for default",
+		ru = "Оставьте пустым для значения по умолчанию",
+		["zh-cn"] = "留空使用默认",
+	},
 })
 
 -- enemy individual overrides localisations
@@ -3090,6 +3442,26 @@ table.insert(localisations_to_add, {
 		en = "When enabled, the global 'Hide healthbar after no damage' setting will be ignored for this specific enemy, so their healthbar never fades out.",
 		ru = "При включении для этого конкретного врага игнорируется глобальная настройка скрытия полоски после отсутствия урона.",
 		["zh-cn"] = "开启后，该敌人将忽略全局“无伤害后隐藏血条”设置，血条不会淡出。",
+	},
+	healthbar_individual_show_dps = {
+		en = "Show DPS override?",
+		ru = "Переопределение отображения DPS?",
+		["zh-cn"] = "覆盖显示 DPS？",
+	},
+	healthbar_individual_show_dps_tooltip = {
+		en = "Force the DPS readout on/off for this specific enemy, or follow the type/global Show DPS toggle. 'Force on' shows a DPS number after death even when disabled elsewhere.",
+		ru = "Принудительно включить/выключить показ DPS для этого врага или следовать настройкам типа/глобальным. «Включено» показывает DPS после смерти, даже если он отключён в другом месте.",
+		["zh-cn"] = "为该敌人强制开启/关闭 DPS 显示，或跟随分类/全局显示 DPS 开关。“强制开启”即使在其他地方禁用也会在死亡后显示 DPS。",
+	},
+	healthbar_individual_custom_name = {
+		en = "Custom name override",
+		ru = "Переопределение имени",
+		["zh-cn"] = "自定义名称覆盖",
+	},
+	healthbar_individual_custom_name_tooltip = {
+		en = "Type a custom name to show for this enemy when the healthbar text uses 'Enemy name'. Leave empty to use the type override or the game's default name.",
+		ru = "Введите своё имя для этого врага, когда текст полоски использует «Имя врага». Оставьте пустым, чтобы использовать имя группы или значение по умолчанию.",
+		["zh-cn"] = "输入该敌人的自定义名称，当血条文本使用“敌人名称”时生效。留空则使用分组覆盖或游戏默认名称。",
 	},
 	healthbar_individual_colour = {
 		en = "Healthbar colour (Enemy Specific)",
@@ -3378,7 +3750,7 @@ table.insert(localisations_to_add, {
 		["zh-cn"] = "标记被削弱的首领？",
 	},
 	healthbar_weakened_enable_tooltip = {
-		en = "Overrides the healthbar colour of weakened bosses with the colour set below.\n\nA weakened boss spawns with reduced max health (shown with the game's \"weakened\" name prefix).",
+		en = 'Overrides the healthbar colour of weakened bosses with the colour set below.\n\nA weakened boss spawns with reduced max health (shown with the game\'s "weakened" name prefix).',
 		ru = "Переопределяет цвет полоски здоровья ослабленных боссов на указанный ниже цвет.\n\nОслабленный босс появляется с уменьшенным запасом здоровья (также отображается игровая приставка «ослабленный» к имени).",
 		["zh-cn"] = "用下方设置的颜色覆盖被削弱首领的血条颜色。\n\n被削弱的首领以较低最大生命值生成（游戏会为其名字加上「已削弱」前缀）。",
 	},
@@ -3444,6 +3816,99 @@ table.insert(localisations_to_add, {
 	},
 })
 
+-- colour picker (_rgb) labels missing from above groups
+table.insert(localisations_to_add, {
+	debuff_group_colour_rgb = {
+		en = "Debuff Icon Colour",
+		ru = "Цвет иконки ослаблений",
+		["zh-cn"] = "减益图标颜色",
+	},
+	debuff_max_stacks_colour_rgb = {
+		en = "Debuff Max Stacks Colour",
+		ru = "Цвет максимальных стаков ослаблений",
+		["zh-cn"] = "减益最大层数颜色",
+	},
+	hb_ghostbar_colour_rgb = {
+		en = "Ghostbar colour",
+		ru = "Цвет призрачной полосы",
+		["zh-cn"] = "延迟血条颜色",
+	},
+	healthbar_icon_type_colour_rgb = {
+		en = "Healthbar Icon Colour",
+		ru = "Цвет иконки полоски здоровья",
+		["zh-cn"] = "血条图标颜色",
+	},
+	healthbar_individual_colour_rgb = {
+		en = "Healthbar colour (Enemy Specific)",
+		ru = "Цвет полоски здоровья (для конкретного врага)",
+		["zh-cn"] = "血条颜色（敌人专属）",
+	},
+	healthbar_type_colour_rgb = {
+		en = "Healthbar colour (Enemy Type Specific)",
+		ru = "Цвет полоски здоровья (для данного типа)",
+		["zh-cn"] = "血条颜色（类型专属）",
+	},
+	healthbar_type_icon_background_colour_rgb = {
+		en = "Healthbar Icon Background Colour",
+		ru = "Цвет фона иконки полоски здоровья",
+		["zh-cn"] = "血条图标背景颜色",
+	},
+	healthbar_weakened_colour_rgb = {
+		en = "Weakened colour",
+		ru = "Цвет для ослабленных",
+		["zh-cn"] = "被削弱颜色",
+	},
+	main_font_colour_rgb = {
+		en = "Colour for main text font (Global)",
+		ru = "Цвет шрифта основного текста (глобально)",
+		["zh-cn"] = "主文本颜色（全局）",
+	},
+	marker_bg_colour_rgb = {
+		en = "Colour for marker background",
+		ru = "Цвет фона маркера",
+		["zh-cn"] = "标记背景颜色",
+	},
+	outline_individual_colour_rgb = {
+		en = "Outline colour (Enemy Specific)",
+		ru = "Цвет контура (для конкретного врага)",
+		["zh-cn"] = "轮廓颜色（敌人专属）",
+	},
+	outline_type_colour_rgb = {
+		en = "Outline colour (Enemy Type Specific)",
+		ru = "Цвет контура (для данного типа)",
+		["zh-cn"] = "轮廓颜色（类型专属）",
+	},
+	secondary_font_colour_rgb = {
+		en = "Colour for secondary text font (Global)",
+		ru = "Цвет второстепенного текста (глобально)",
+		["zh-cn"] = "次要文本颜色（全局）",
+	},
+	toughness_colour_rgb = {
+		en = "Toughness Bar Colour",
+		ru = "Цвет полоски стойкости",
+		["zh-cn"] = "坚韧条颜色",
+	},
+})
+
+-- text alignment options
+table.insert(localisations_to_add, {
+	left = {
+		en = "Left",
+		ru = "По левому краю",
+		["zh-cn"] = "左对齐",
+	},
+	center = {
+		en = "Center",
+		ru = "По центру",
+		["zh-cn"] = "居中",
+	},
+	right = {
+		en = "Right",
+		ru = "По правому краю",
+		["zh-cn"] = "右对齐",
+	},
+})
+
 -- add localisations to main map
 for i = 1, #localisations_to_add do
 	if localisations_to_add[i] then
@@ -3451,6 +3916,650 @@ for i = 1, #localisations_to_add do
 			if key and value then
 				mod.localisation[key] = value
 			end
+		end
+	end
+end
+
+-- 3d editor localisation
+local insert_editor_localisation = function(localisation_table)
+	local editor_localisations = {
+		-- window title and button
+		open_editor_button = {
+			en = "Click Me to Open editor",
+			ru = "Открыть редактор",
+			["zh-cn"] = "打开编辑器",
+		},
+		ei_editor_title = {
+			en = "Enemies Improved - Editor",
+			ru = "Enemies Improved — редактор",
+			["zh-cn"] = "Enemies Improved - 编辑器",
+		},
+		-- row controls
+		ei_default = {
+			en = "Default",
+			ru = "По умолчанию",
+			["zh-cn"] = "默认",
+		},
+		ei_done = {
+			en = "Done",
+			ru = "Готово",
+			["zh-cn"] = "完成",
+		},
+		ei_reset = {
+			en = "Reset",
+			ru = "Сброс",
+			["zh-cn"] = "重置",
+		},
+		ei_reset_short = {
+			en = "Reset",
+			ru = "Сброс",
+			["zh-cn"] = "重置",
+		},
+		ei_on = {
+			en = "ON",
+			ru = "ВКЛ",
+			["zh-cn"] = "开",
+		},
+		ei_off = {
+			en = "OFF",
+			ru = "ВЫКЛ",
+			["zh-cn"] = "关",
+		},
+		ei_tri_inherit = {
+			en = "Inherit",
+			ru = "Наследовать",
+			["zh-cn"] = "跟随全局",
+		},
+		ei_tri_force = {
+			en = "Force on",
+			ru = "Принудительно вкл.",
+			["zh-cn"] = "强制开启",
+		},
+		ei_tri_block = {
+			en = "Force off",
+			ru = "Запретить",
+			["zh-cn"] = "强制关闭",
+		},
+		ei_type_note = {
+			en = "Enemy type",
+			ru = "Тип врага",
+			["zh-cn"] = "敌人类型",
+		},
+		-- breed labels
+		ei_mutator_suffix = {
+			en = "(mutator)",
+			ru = "(мутант)",
+			["zh-cn"] = "(变异体)",
+		},
+		ei_type_all = {
+			en = "All",
+			ru = "Все",
+			["zh-cn"] = "全部",
+		},
+		ei_select_type = {
+			en = "Select type",
+			ru = "Выбрать тип",
+			["zh-cn"] = "选择类型",
+		},
+		ei_overrides_type = {
+			en = "Overrides for this enemy type",
+			ru = "Переопределения для этого типа врага",
+			["zh-cn"] = "此敌人类型的覆盖项",
+		},
+		ei_overrides_breed = {
+			en = "Overrides for this enemy",
+			ru = "Переопределения для этого врага",
+			["zh-cn"] = "此敌人的覆盖项",
+		},
+		ei_scope_type_note = {
+			en = "Overrides on an enemy type apply to every enemy of that type, unless the enemy has its own override.",
+			ru = "Переопределения типа врага применяются ко всем врагам этого типа, если только у врага нет собственных переопределений.",
+			["zh-cn"] = "敌人类型的覆盖项适用于该类型的所有敌人，除非该敌人有自己的覆盖项。",
+		},
+		ei_scope_breed_note = {
+			en = "Overrides on a single enemy win over the settings of its enemy type.",
+			ru = "Переопределения отдельного врага важнее настроек его типа врага.",
+			["zh-cn"] = "单个敌人的覆盖项优先于其敌人类型的设置。",
+		},
+		ei_reset_type = {
+			en = "Reset this type",
+			ru = "Сбросить этот тип",
+			["zh-cn"] = "重置此类型",
+		},
+		ei_reset_enemy = {
+			en = "Reset this enemy",
+			ru = "Сбросить этого врага",
+			["zh-cn"] = "重置此敌人",
+		},
+		ei_reset_enemy_confirm = {
+			en = "Click again to confirm",
+			ru = "Нажмите ещё раз для подтверждения",
+			["zh-cn"] = "再次点击以确认",
+		},
+		ei_reset_page = {
+			en = "Reset this page",
+			ru = "Сбросить эту страницу",
+			["zh-cn"] = "重置此页面",
+		},
+		ei_reset_page_confirm = {
+			en = "Click again to reset",
+			ru = "Нажмите ещё раз для сброса",
+			["zh-cn"] = "再次点击以重置",
+		},
+		ei_msg_node_reset = {
+			en = "Overrides reset to defaults.",
+			ru = "Переопределения сброшены к значениям по умолчанию.",
+			["zh-cn"] = "覆盖项已重置为默认值。",
+		},
+		ei_msg_page_reset = {
+			en = "This page was reset to defaults.",
+			ru = "Эта страница сброшена к значениям по умолчанию.",
+			["zh-cn"] = "此页面已重置为默认值。",
+		},
+		ei_footer_saved = {
+			en = "Saved automatically. HUD markers refresh when the editor closes.",
+			ru = "Сохраняется автоматически. Метки HUD обновятся после закрытия редактора.",
+			["zh-cn"] = "自动保存。关闭编辑器后 HUD 标记会刷新。",
+		},
+		ei_debuff_toggle_tip = {
+			en = "click to show / hide",
+			ru = "нажмите, чтобы показать / скрыть",
+			["zh-cn"] = "点击以显示 / 隐藏",
+		},
+		ei_debuff_colour_tip = {
+			en = "click to change the colour",
+			ru = "нажмите, чтобы изменить цвет",
+			["zh-cn"] = "点击以更改颜色",
+		},
+		ei_lbl_max_stacks_colour = {
+			en = "Max stacks colour",
+			ru = "Цвет максимальных стаков",
+			["zh-cn"] = "最大层数颜色",
+		},
+		ei_lbl_toughness_colour = {
+			en = "Toughness colour",
+			ru = "Цвет живучести",
+			["zh-cn"] = "坚韧度颜色",
+		},
+		-- page tabs
+		ei_page_general = {
+			en = "General",
+			ru = "Общие",
+			["zh-cn"] = "常规",
+		},
+		ei_page_healthbars = {
+			en = "Healthbars",
+			ru = "Полоски здоровья",
+			["zh-cn"] = "血条",
+		},
+		ei_page_damage = {
+			en = "Damage numbers",
+			ru = "Числа урона",
+			["zh-cn"] = "伤害数字",
+		},
+		ei_page_debuffs = {
+			en = "Debuffs",
+			ru = "Дебаффы",
+			["zh-cn"] = "减益",
+		},
+		ei_page_markers = {
+			en = "Markers",
+			ru = "Метки",
+			["zh-cn"] = "标记",
+		},
+		ei_page_outlines = {
+			en = "Outlines & alerts",
+			ru = "Контуры и предупреждения",
+			["zh-cn"] = "轮廓与警告",
+		},
+		ei_page_enemies = {
+			en = "Enemies",
+			ru = "Враги",
+			["zh-cn"] = "敌人",
+		},
+
+		-- page hints
+		ei_hint_general = {
+			en = "Global switches, ranges, fonts and performance. Hover a setting for details. Gold = changed from default.",
+			ru = "Общие переключатели, диапазоны, шрифты и производительность. Наведите курсор на настройку для подробностей. Золотой = отличается от значения по умолчанию.",
+			["zh-cn"] = "全局开关、范围、字体和性能。将鼠标悬停在设置上可查看详情。金色 = 与默认值不同。",
+		},
+		ei_hint_healthbars = {
+			en = "Healthbar look, colours, text lines and when bars are shown. Gold = changed from default.",
+			ru = "Вид полосок здоровья, цвета, строки текста и условия отображения. Золотой = отличается от значения по умолчанию.",
+			["zh-cn"] = "血条外观、颜色、文字行以及显示条件。金色 = 与默认值不同。",
+		},
+		ei_hint_damage = {
+			en = "Floating damage numbers: style, placement and colours.",
+			ru = "Всплывающие числа урона: стиль, расположение и цвета.",
+			["zh-cn"] = "浮动伤害数字：样式、位置和颜色。",
+		},
+		ei_hint_debuffs = {
+			en = "Debuff rows next to enemies: layout, icons, names, stacks and which debuffs are shown.",
+			ru = "Строки дебаффов рядом с врагами: расположение, иконки, названия, стаки и список показываемых дебаффов.",
+			["zh-cn"] = "敌人旁的减益行：布局、图标、名称、层数以及显示哪些减益。",
+		},
+		ei_hint_markers = {
+			en = "Overhead markers shown above enemies.",
+			ru = "Метки над головами врагов.",
+			["zh-cn"] = "敌人头顶的标记。",
+		},
+		ei_hint_outlines = {
+			en = "Enemy outlines per type, tag colours and the special attack / stagger alerts.",
+			ru = "Контуры врагов по типам, цвета меток и предупреждения о спецатаках и оглушении.",
+			["zh-cn"] = "按类型划分的敌人轮廓、标签颜色以及特殊攻击 / 硬直提示。",
+		},
+		ei_hint_enemies_tabs = {
+			en = "Pick an enemy type with the tabs above, then the type itself or one of its enemies on the left, and override its outline, healthbar, debuffs, marker and distances.",
+			ru = "Выберите тип врага на вкладках сверху, затем сам тип или одного из его врагов слева, и переопределите контур, полоску здоровья, дебаффы, метку и дистанции.",
+			["zh-cn"] = "用上方标签选择敌人类型，再从左侧选择该类型本身或其中一个敌人，即可覆盖其轮廓、血条、减益、标记和距离。",
+		},
+
+		-- page sections
+		ei_sec_features = {
+			en = "Features",
+			ru = "Функции",
+			["zh-cn"] = "功能",
+		},
+		ei_sec_visibility = {
+			en = "Visibility & range",
+			ru = "Видимость и дистанция",
+			["zh-cn"] = "可见性与距离",
+		},
+		ei_sec_targeting = {
+			en = "Targeting & tags",
+			ru = "Наведение и метки",
+			["zh-cn"] = "瞄准与标记",
+		},
+		ei_sec_weakened = {
+			en = "Weakened",
+			ru = "Ослабление",
+			["zh-cn"] = "虚弱",
+		},
+		ei_sec_text = {
+			en = "Text",
+			ru = "Текст",
+			["zh-cn"] = "文本",
+		},
+		ei_sec_text_lines = {
+			en = "Text lines",
+			ru = "Строки текста",
+			["zh-cn"] = "文字行",
+		},
+		ei_sec_bar = {
+			en = "Bar",
+			ru = "Полоска",
+			["zh-cn"] = "血条",
+		},
+		ei_sec_bar_colours = {
+			en = "Colours",
+			ru = "Цвета",
+			["zh-cn"] = "颜色",
+		},
+		ei_sec_numbers = {
+			en = "Numbers",
+			ru = "Числа",
+			["zh-cn"] = "数字",
+		},
+		ei_sec_placement = {
+			en = "Placement",
+			ru = "Расположение",
+			["zh-cn"] = "位置",
+		},
+		ei_sec_dn_colours = {
+			en = "Colours",
+			ru = "Цвета",
+			["zh-cn"] = "颜色",
+		},
+		ei_sec_dn_extras = {
+			en = "Extras",
+			ru = "Дополнительно",
+			["zh-cn"] = "其他",
+		},
+		ei_sec_when = {
+			en = "When to show",
+			ru = "Когда показывать",
+			["zh-cn"] = "显示时机",
+		},
+		ei_sec_boss = {
+			en = "Boss healthbar",
+			ru = "Полоска босса",
+			["zh-cn"] = "Boss 血条",
+		},
+		ei_sec_ghostbar = {
+			en = "Ghost bar",
+			ru = "Призрачная полоска",
+			["zh-cn"] = "残影条",
+		},
+		ei_sec_type_icon = {
+			en = "Type icon",
+			ru = "Иконка типа",
+			["zh-cn"] = "类型图标",
+		},
+		ei_sec_toughness = {
+			en = "Toughness",
+			ru = "Живучесть",
+			["zh-cn"] = "坚韧度",
+		},
+		ei_sec_hordes = {
+			en = "Hordes",
+			ru = "Толпы",
+			["zh-cn"] = "怪群",
+		},
+		ei_sec_debuffs = {
+			en = "Debuffs",
+			ru = "Дебаффы",
+			["zh-cn"] = "减益",
+		},
+		ei_sec_layout = {
+			en = "Layout",
+			ru = "Расположение",
+			["zh-cn"] = "布局",
+		},
+		ei_sec_icons = {
+			en = "Icons",
+			ru = "Иконки",
+			["zh-cn"] = "图标",
+		},
+		ei_sec_names = {
+			en = "Names",
+			ru = "Названия",
+			["zh-cn"] = "名称",
+		},
+		ei_sec_stacks = {
+			en = "Stacks",
+			ru = "Стаки",
+			["zh-cn"] = "层数",
+		},
+		ei_sec_debuff_toggles = {
+			en = "Debuff toggles",
+			ru = "Переключатели дебаффов",
+			["zh-cn"] = "减益开关",
+		},
+		ei_sec_debuff_colours = {
+			en = "Debuff colours",
+			ru = "Цвета дебаффов",
+			["zh-cn"] = "减益颜色",
+		},
+		ei_sec_debuff_bulk = {
+			en = "Bulk toggles",
+			ru = "Массовые переключатели",
+			["zh-cn"] = "批量开关",
+		},
+		ei_debuff_toggle_all_on = {
+			en = "All debuffs",
+			ru = "Все дебаффы",
+			["zh-cn"] = "所有减益",
+		},
+		ei_debuff_toggle_all_on_tooltip = {
+			en = "Enable every debuff effect at once.",
+			ru = "Включить сразу все эффекты дебаффов.",
+			["zh-cn"] = "一次开启所有减益效果。",
+		},
+		ei_debuff_toggle_all_off = {
+			en = "All debuffs",
+			ru = "Все дебаффы",
+			["zh-cn"] = "所有减益",
+		},
+		ei_debuff_toggle_all_off_tooltip = {
+			en = "Disable every debuff effect at once.",
+			ru = "Выключить сразу все эффекты дебаффов.",
+			["zh-cn"] = "一次关闭所有减益效果。",
+		},
+		ei_btn_all_on = {
+			en = "Toggle all on",
+			ru = "Включить все",
+			["zh-cn"] = "全部开启",
+		},
+		ei_btn_all_off = {
+			en = "Toggle all off",
+			ru = "Выключить все",
+			["zh-cn"] = "全部关闭",
+		},
+		ei_sec_markers = {
+			en = "Overhead markers",
+			ru = "Метки над головами",
+			["zh-cn"] = "头顶标记",
+		},
+		ei_sec_marker_look = {
+			en = "Appearance",
+			ru = "Внешний вид",
+			["zh-cn"] = "外观",
+		},
+		ei_sec_outlines = {
+			en = "Outlines",
+			ru = "Контуры",
+			["zh-cn"] = "轮廓",
+		},
+		ei_sec_tag_colours = {
+			en = "Tag colours",
+			ru = "Цвета меток",
+			["zh-cn"] = "标签颜色",
+		},
+		ei_sec_specials = {
+			en = "Special attacks",
+			ru = "Спецатаки",
+			["zh-cn"] = "特殊攻击",
+		},
+		ei_sec_stagger = {
+			en = "Stagger",
+			ru = "Оглушение",
+			["zh-cn"] = "硬直",
+		},
+		ei_sec_performance = {
+			en = "Performance",
+			ru = "Производительность",
+			["zh-cn"] = "性能",
+		},
+
+		-- preview panel
+		ei_preview_enemy = {
+			en = "Enemy",
+			ru = "Враг",
+			["zh-cn"] = "敌人",
+		},
+		ei_preview_debuffs = {
+			en = "Debuffs",
+			ru = "Дебаффы",
+			["zh-cn"] = "减益",
+		},
+		ei_preview_3d = {
+			en = "3D",
+			ru = "3D",
+			["zh-cn"] = "3D",
+		},
+		ei_preview_combat = {
+			en = "Combat",
+			ru = "Бой",
+			["zh-cn"] = "战斗",
+		},
+		ei_preview_alert = {
+			en = "Special attack",
+			ru = "Спецатака",
+			["zh-cn"] = "特殊攻击",
+		},
+		ei_preview_stagger = {
+			en = "Stagger",
+			ru = "Оглушение",
+			["zh-cn"] = "硬直",
+		},
+		ei_preview_tagged = {
+			en = "Tagged",
+			ru = "С меткой",
+			["zh-cn"] = "已标记",
+		},
+		ei_preview_unavailable = {
+			en = "Preview unavailable",
+			ru = "Предпросмотр недоступен",
+			["zh-cn"] = "预览不可用",
+		},
+
+		-- enemy type tabs (short labels)
+		ei_type_short_horde = {
+			en = "Horde",
+			ru = "Толпа",
+			["zh-cn"] = "怪群",
+		},
+		ei_type_short_monster = {
+			en = "Miniboss",
+			ru = "Минибосс",
+			["zh-cn"] = "小 Boss",
+		},
+		ei_type_short_captain = {
+			en = "Boss",
+			ru = "Босс",
+			["zh-cn"] = "Boss",
+		},
+		ei_type_short_disabler = {
+			en = "Disabler",
+			ru = "Глушитель",
+			["zh-cn"] = "阻断者",
+		},
+		ei_type_short_witch = {
+			en = "Daemonhost",
+			ru = "Хозяин демонов",
+			["zh-cn"] = "恶魔宿主",
+		},
+		ei_type_short_sniper = {
+			en = "Sniper",
+			ru = "Снайпер",
+			["zh-cn"] = "狙击手",
+		},
+		ei_type_short_far = {
+			en = "Ranged elite",
+			ru = "Элита дальнего боя",
+			["zh-cn"] = "远程精英",
+		},
+		ei_type_short_elite = {
+			en = "Melee elite",
+			ru = "Элита ближнего боя",
+			["zh-cn"] = "近战精英",
+		},
+		ei_type_short_special = {
+			en = "Special",
+			ru = "Особый",
+			["zh-cn"] = "特殊",
+		},
+		ei_type_short_shield = {
+			en = "Shield",
+			ru = "Щитоносец",
+			["zh-cn"] = "盾卫",
+		},
+		ei_type_short_enemy = {
+			en = "Ritualist",
+			ru = "Культист",
+			["zh-cn"] = "邪教徒",
+		},
+
+		editor_settings = {
+			en = "Live 3D Editor",
+			ru = "Живой 3D-редактор",
+			["zh-cn"] = "实时3D编辑器",
+		},
+		open_editor = {
+			en = "Open Live Editor",
+			ru = "Открыть живой редактор",
+			["zh-cn"] = "打开实时编辑器",
+		},
+		open_editor_tooltip = {
+			en = "Click this button to open the live 3d editor for Enemies Improved directly from the settings page.",
+			ru = "Нажмите эту кнопку, чтобы открыть живой 3D-редактор Enemies Improved прямо со страницы настроек.",
+			["zh-cn"] = "点击此按钮，在设置页面直接打开 Enemies Improved 的实时3D编辑器。",
+		},
+		open_editor_keybind = {
+			en = "Keybind to open Live Editor",
+			ru = "Горячая клавиша для открытия редактора",
+			["zh-cn"] = "打开实时编辑器的按键绑定",
+		},
+		open_editor_keybind_tooltip = {
+			en = "Set a hotkey to open the live 3d editor for enemies improved from wherever you want.",
+			ru = "Установите горячую клавишу для открытия живого 3D-редактора Enemies Improved из любого места.",
+			["zh-cn"] = "设置从任意位置打开 Enemies Improved 实时3D编辑器的快捷键。",
+		},
+
+		damage_number_crit_colour_rgb = {
+			en = "Critical Damage Colour",
+			ru = "Цвет критического урона",
+			["zh-cn"] = "暴击伤害颜色",
+		},
+		damage_number_weakspot_colour_rgb = {
+			en = "Weakspot Damage Colour",
+			ru = "Цвет урона по уязвимому месту",
+			["zh-cn"] = "弱点伤害颜色",
+		},
+		outline_tagged_colour_rgb = {
+			en = "Tagged Outline Colour",
+			ru = "Цвет контура отмеченного врага",
+			["zh-cn"] = "标记轮廓颜色",
+		},
+		outline_tagged_passive_colour_rgb = {
+			en = "Passive Tagged Outline Colour",
+			ru = "Цвет контура пассивно отмеченного врага",
+			["zh-cn"] = "队友标记轮廓颜色",
+		},
+		outline_companion_colour_rgb = {
+			en = "Companion's Tagged Outline Colour",
+			ru = "Цвет контура спутника",
+			["zh-cn"] = "随从标记轮廓颜色",
+		},
+		outlines_style = {
+			en = "Outline style",
+			ru = "Стиль контура",
+			["zh-cn"] = "轮廓样式",
+		},
+		outline_veteran_tagged_colour_rgb = {
+			en = "Veteran's Target Tagged Outline Colour",
+			ru = "Цвет контура цели Ветерана",
+			["zh-cn"] = "老兵标记轮廓颜色",
+		},
+
+		outline_special_target_colour_rgb = {
+			en = "Special Target Outline Colour",
+			ru = "Special Target Outline Colour",
+			["zh-cn"] = "Special Target Outline Colour",
+		},
+		outline_psyker_marked_colour_rgb = {
+			en = "Psyker Marked Outline Colour",
+			ru = "Psyker Marked Outline Colour",
+			["zh-cn"] = "Psyker Marked Outline Colour",
+		},
+		outline_adamant_mark_colour_rgb = {
+			en = "Adamant Mark Outline Colour",
+			ru = "Adamant Mark Outline Colour",
+			["zh-cn"] = "Adamant Mark Outline Colour",
+		},
+		outline_hordes_tagged_colour_rgb = {
+			en = "Hordes Tagged Outline Colour",
+			ru = "Hordes Tagged Outline Colour",
+			["zh-cn"] = "Hordes Tagged Outline Colour",
+		},
+		outline_broker_proximity_colour_rgb = {
+			en = "Broker Proximity Outline Colour",
+			ru = "Broker Proximity Outline Colour",
+			["zh-cn"] = "Broker Proximity Outline Colour",
+		},
+		outline_spillway_void_shield_colour_rgb = {
+			en = "Spillway Void Shield Outline Colour",
+			ru = "Spillway Void Shield Outline Colour",
+			["zh-cn"] = "Spillway Void Shield Outline Colour",
+		},
+
+
+		outline_specials_colour_rgb = {
+			en = "Special Attack Colour",
+			ru = "Цвет специальных атак",
+			["zh-cn"] = "特殊攻击颜色",
+		},
+		outline_stagger_colour_rgb = {
+			en = "Staggered Colour",
+			ru = "Цвет оглушения",
+			["zh-cn"] = "硬直颜色",
+		},
+	}
+
+	for key, value in next, editor_localisations do
+		if key and value then
+			localisation_table[key] = value
 		end
 	end
 end
@@ -3529,6 +4638,9 @@ insert_fonts(mod.localisation)
 
 -- Insert enemy names localisation
 insert_enemy_names(mod.localisation)
+
+-- Insert native editor localisation
+insert_editor_localisation(mod.localisation)
 
 apply_colours()
 

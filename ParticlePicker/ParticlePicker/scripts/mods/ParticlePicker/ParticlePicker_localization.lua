@@ -135,8 +135,8 @@ local _loc = {
         ["zh-cn"] = "力杖爆炸",
     },
     hide_explosion_force_tooltip = {
-        en = "The blast a force staff makes: the one you set off on the ground, the burst when a charged shot lands, and the flash where its projectile hits. OFF: hide all of it. Damage and sound are untouched.",
-        ["zh-cn"] = "力场法杖打出来的爆炸：在地上引爆的那一下、蓄力重击落地炸开的那一下，以及飞弹命中处的闪光。关：全部隐藏。伤害和声音不受影响。",
+        en = "The blast a force staff makes: the one you set off on the ground, the burst when a charged shot lands, and the flash where its projectile hits. OFF: hide all of it. Damage and sound are untouched.\nThe target marker on the ground while you charge the Trauma staff is not part of this and always shows.",
+        ["zh-cn"] = "力场法杖打出来的爆炸：在地上引爆的那一下、蓄力重击落地炸开的那一下，以及飞弹命中处的闪光。关：全部隐藏。伤害和声音不受影响。\n地板杖蓄力时地上那个落点指示不归这里管，一直照常显示。",
     },
     hide_explosion_plasma = {
         en = "Plasma explosions",
@@ -330,6 +330,14 @@ local _loc = {
         en = "OFF: hide gas grenade clouds, cultist gas grenades and grenadier projectile trails.\nTip: prefer 'Toxic gas range circle' in Range Circles if you want to keep seeing the danger zone.",
         ["zh-cn"] = "关：隐藏毒气手雷云雾、邪教徒毒气雷与掷弹兵的弹道拖尾。\n提示：想保留危险区提示的话，去「范围圈（替换）」开「毒气范围圈」。",
     },
+    hide_chem_grenade = {
+        en = "Hive Scum chem grenade cloud",
+        ["zh-cn"] = "巢都渣滓化学手雷毒云",
+    },
+    hide_chem_grenade_tooltip = {
+        en = "OFF: hide the poison cloud a Hive Scum chem grenade leaves on the ground, including its edge. Turn it off if the cloud costs you frame rate.\nThe grenade in hand, its flight trail and the burst when it lands stay as they are. Damage is unchanged.\nTo still see where the cloud is, turn on 'Tox range circles' under Range Circles & Colors.",
+        ["zh-cn"] = "关：隐藏巢都渣滓化学手雷落地后留下的那摊毒云（连同边缘）。它让你掉帧的话可以关掉。\n手里的雷、飞行拖尾和落地爆开那一下照旧，伤害不变。\n想继续看到毒云范围，去「范围圈与圈颜色」打开「毒素范围圈」。",
+    },
     hide_toxin_poison = {
         en = "Toxin & poison",
         ["zh-cn"] = "毒素与毒液",
@@ -439,6 +447,14 @@ local _loc = {
     circle_shield_tooltip = {
         en = "ON (default): draw a flat circle covering the ENTIRE dome area where the shield lands (~6m radius = real dome size); circle appears with the dome and disappears with it.\nIndependent from the Bubble shield VFX toggle - you get the circle whether the bubble is shown or hidden.\nColor: Shield circle color below.",
         ["zh-cn"] = "开（默认）：罩子落地时在地上画一个罩住整个罩子范围的平面圈（半径 6 米 = 罩子真实大小），罩在圈在、罩亡圈亡。\n与「圆盾特效」开关互相独立——护罩泡显示或隐藏，圈都照画。\n颜色见下面的「盾圈颜色」。",
+    },
+    circle_staff_aoe = {
+        en = "Trauma staff blast circle",
+        ["zh-cn"] = "地板杖打击范围圈",
+    },
+    circle_staff_aoe_tooltip = {
+        en = "ON (default): while you hold right click to charge the psyker's Trauma force staff, a white circle is drawn where the blast will land. Its size is the real blast radius of that shot and it grows as the charge builds; enemies inside the circle get hit.\nThe size follows the game's own blast numbers, so the staff's blast radius stat and your talents are included.\nOnly your own staff gets a circle. It goes away when you release, fire or switch weapons.\nOFF: no circle.",
+        ["zh-cn"] = "开（默认）：灵能者用创伤力场法杖（地板杖）右键蓄力时，在落点画一个白圈，大小就是这一下实际的打击范围，蓄得越久圈越大；圈里的敌人都会被打到。\n大小按游戏自己的爆炸数值算，武器的爆炸范围属性和天赋加成都算在内。\n只画你自己的杖。松手、放出或切武器时圈就撤掉。\n关：不画。",
     },
 
 -- ============================ 屏幕特效 ============================
@@ -600,18 +616,23 @@ local _loc = {
           .. "地上的火和武器上的火焰也是另外的开关。",
     },
     hide_daemonhost_fx = {
-        en = "Daemonhost effects (fog, glow, screen distortion)",
-        ["zh-cn"] = "恶魔宿主特效（雾、光罩、屏幕扭曲）",
+        en = "Daemonhost effects (fog, glow, screen distortion, summoner chant)",
+        ["zh-cn"] = "恶魔宿主特效（雾、光罩、屏幕扭曲、召唤师念咒）",
     },
     hide_daemonhost_fx_tooltip = {
         en = "OFF: hide the whole daemonhost effect set - the fog around its ritual "
           .. "site, the glow around it, the screen distortion and frost when you get "
-          .. "close, and its attack trails. Ambient fog everywhere else on the map is "
-          .. "not affected. Leave it ON and these keep following the ambient fog, "
-          .. "screen effects and trail switches as before.",
+          .. "close, its attack trails, and the chanting of the cultists summoning it "
+          .. "(the green lightning in their hands, the beam to the daemonhost and the "
+          .. "warp distortion at its end). Ambient fog everywhere else on the map is "
+          .. "not affected. Leave it ON and the summoners' chant shows as normal, while "
+          .. "the rest keep following the ambient fog, screen effects and trail switches "
+          .. "as before.",
         ["zh-cn"] = "关：把恶魔宿主的整套特效隐藏掉——仪式点周围那团雾、它身上的光罩、"
-          .. "靠近时的屏幕扭曲与霜冻，以及它攻击时的拖尾。地图上其它地方的环境雾不受影响。"
-          .. "开：这些照旧交给「环境雾」「其它屏幕特效」「烟雾拖尾」几个开关管，行为和以前一样。",
+          .. "靠近时的屏幕扭曲与霜冻、它攻击时的拖尾，以及召唤它的召唤师念咒时手里的绿色闪电、"
+          .. "连到宿主的那道光和宿主那头的扭曲。地图上其它地方的环境雾不受影响。"
+          .. "开：召唤师念咒照常显示，其余几样照旧交给「环境雾」「其它屏幕特效」「烟雾拖尾」"
+          .. "几个开关管，行为和以前一样。",
     },
     hide_enemy_warpfire = {
         en = "Warp fire on enemies (psyker)",
@@ -724,12 +745,12 @@ local _loc = {
         ["zh-cn"] = "关：隐藏铸造厂地图上、不属于铸造厂本体粒子目录的那些场景火焰——成簇烈焰、远景大火、余烬天气火球、上升火星与喷发火焰装置。\n这些是固定在地图上的世界空间火焰，不挂在任何人身上。注意：铸造厂自带的火焰与烟尘粒子已经被上面那个「铸造厂冷却雪」开关一并管住了。\n如果你看到的火焰是跟着队友跑的，请改关下面那个「随身火焰」。",
     },
     hide_carried_flamer = {
-        en = "Carried flames (servo-skull flamer, holy light, horde-mode fire)",
-        ["zh-cn"] = "随身火焰（伺服颅骨喷火 / 神圣之光 / 浩劫模式火环火尾）",
+        en = "Carried flames (skull flamer, holy light, relic, shout, horde fire)",
+        ["zh-cn"] = "随身火焰（颅骨喷火、圣光、圣物、嘲讽吼、浩劫火）",
     },
     hide_carried_flamer_tooltip = {
-        en = "OFF: hide the flames that are attached to units and follow them around:\n- the Skitarii Purgator servo-skull flamer (the flying skull's flame stream, fire ring and flame cone)\n- the Zealot preacher's holy-light glow\n- in Havoc / horde mode: the fire ring the Fire build pulses under a player, and the fire trails an Ogryn or Zealot charge leaves behind\nWorks for every class and does not depend on any other switch.",
-        ["zh-cn"] = "关：隐藏挂在单位上、跟着人跑的火焰：\n- 护教军「净化者」伺服颅骨的喷火（那台飞行颅骨的火流、火圈与火锥）\n- 狂信传教士的「神圣之光」光辉\n- 浩劫模式（火焰构建）在玩家脚下反复炸开的火环，以及欧格林 / 狂信徒冲锋时身后的火尾\n对所有职业都生效，不依赖其它开关。",
+        en = "OFF: hide the flames that are attached to units and follow them around:\n- the Skitarii Purgator servo-skull flamer (the flying skull's flame stream, fire ring and flame cone)\n- the Zealot preacher's holy-light glow\n- the Zealot's relic prayer: the blaze on the raised relic and the pulses rolling out from it\n- the Ogryn's taunt shout shockwave (some talents make it shout again)\n- the burst on an Arbitrator at the end of their charge ability\n- in Havoc / horde mode: the fire ring the Fire build pulses under a player, and the fire trails an Ogryn or Zealot charge leaves behind\nWorks for every class and does not depend on any other switch.",
+        ["zh-cn"] = "关：隐藏挂在单位上、跟着人跑的火焰：\n- 护教军「净化者」伺服颅骨的喷火（那台飞行颅骨的火流、火圈与火锥）\n- 狂信传教士的「神圣之光」光辉\n- 狂信徒举起圣物祈祷时，圣物上那团光焰和一圈圈往外扩的脉冲\n- 欧格林嘲讽吼的冲击波（有的天赋会让它连吼几次）\n- 法务官冲锋技能撞到底时，身上炸开的那一下\n- 浩劫模式（火焰构建）在玩家脚下反复炸开的火环，以及欧格林 / 狂信徒冲锋时身后的火尾\n对所有职业都生效，不依赖其它开关。",
     },
     hide_all_fire = {
         en = "Hide ALL flames (troubleshooting)",

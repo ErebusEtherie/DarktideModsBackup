@@ -1,4 +1,8 @@
-﻿local mod = get_mod("strikemap")
+local mod = get_mod("strikemap")
+
+local Shared = mod._strikemap_shared or mod:io_dofile("strikemap/scripts/mods/strikemap/strikemap_shared")
+
+mod._strikemap_shared = Shared
 
 -- Lightweight burst profiler shared by the sibling modules. It deliberately
 -- measures only scheduled/burst work (never marker draw calls), so diagnostics
@@ -135,8 +139,8 @@ end
 -- Shared state, read by the HUD element via mod.strikemap_state().
 -- Everything here is collected from CLIENT-SAFE sources only (no server-only
 -- pacing / spawn-point systems): pre-baked map geometry, player units, the
--- game's own live world markers, interactee extensions, and the enemy
--- broadphase (the same source enemies_improved health bars use on clients).
+-- game's own live world markers, interactee extensions, and replicated enemy
+-- side rosters (with the game's enemy broadphase as a compatibility fallback).
 -- ---------------------------------------------------------------------------
 local _state = {
 	active = false, -- in mission gameplay (panel shows even without map data)
@@ -147,7 +151,8 @@ local _state = {
 	zoom_mult = 1,
 	fullmap = false, -- full-screen overview open?
 	fullmap_zoom = 1,
-	fullmap_pitch_idx = 2, -- 1 top-down, 2 tactical, 3 low orbit
+	fullmap_pitch_idx = 1, -- 1 flat, 2 tilted, 3 low angle
+	fullmap_floor = 0, -- floors stepped up (+) or down (-) from your own
 	objectives = {}, -- array of {x, y, z}
 	objective_lines = {}, -- array of {text, progress, side, order} for the panel strip
 	objective_events = {}, -- transient area scans: {x,y,z,label,changed_at}
@@ -163,14 +168,31 @@ local _state = {
 	med_crates = {}, -- pocketable/deployed medical crates: {x, y, z, unit, kind}
 	stimms = {}, -- stimms: {x, y, z, unit, kind}
 	materials = {}, -- crafting/other small pickups (opt-in): {x, y, z, unit, kind}
-	sight_mode = "team_los",
+	idols = {}, -- heretic idols still standing: {x, y, z, unit}
+	companions = {}, -- allied companions: {x, y, z, unit, fx, fy, owner}
+	hazards = {}, -- sleeping daemonhosts: {x, y, z, unit, radius, entry}
+	-- Where dead teammates come back: the predicted beacon, who is waiting
+	-- (with seconds left), and every beacon in the mission.
+	respawn = { beacon = nil, waiting = {}, count = 0, beacons = nil, linear = false },
+	sight_mode = "sensor",
 	sight_observers = {}, -- {x, y, z, fx, fy} for the visible-area cones
-	-- enemy positions by category, arrays of {x, y, z, enemy_type}
+	-- enemy positions by category, arrays of
+	-- {x, y, z, unit, enemy_type, sight_alpha, first_seen}
 	enemies = {
 		horde = {},
 		elite = {},
 		special = {},
 		monster = {},
+	},
+	-- Whose eyes the map uses this frame: the local player's unit, or the
+	-- teammate the camera is watching while dead. Updated every tick.
+	view = {
+		unit = nil,
+		x = nil,
+		y = nil,
+		z = nil,
+		spectating = false,
+		spectated_name = nil,
 	},
 }
 
@@ -185,17 +207,25 @@ local PING_FADE_TIME = 0.45
 local GATE_SCAN_TICK = 0.25
 local GATE_EVENT_TTL = 4.5
 local OBJECTIVE_EVENT_TTL = 5.5
-local SIGHT_RANGE = ENEMY_QUERY_RANGE
-local SIGHT_RAY_BUDGET = 120 -- occlusion rays allowed per sight refresh
-local SIGHT_CONE_COS = math.cos(62 * math.pi / 180)
-local SIGHT_CLOSE_RANGE = 2.5
-local SIGHT_EYE_HEIGHT = 1.45
-local SIGHT_TARGET_HEIGHT = 1.1
-local SIGHT_RAY_TARGET_PADDING = 0.65
-
--- (LoS raycasts use the single proven PhysicsWorld.raycast form; see
--- raycast_blocked. SIGHT_RAY_TARGET_PADDING is no longer needed because the
--- occlusion check inspects the hit actor instead of shortening the ray.)
+-- Sight tuning (one table: the main chunk sits near LuaJIT's 200-local cap).
+local SIGHT = {
+	RANGE = ENEMY_QUERY_RANGE,
+	RAY_BUDGET = 120, -- occlusion rays allowed per sight refresh
+	CONE_COS = math.cos(62 * math.pi / 180),
+	CLOSE_RANGE = 3.0, -- always "seen" this close, whatever the facing
+	EYE_HEIGHT = 1.45,
+	TARGET_HEIGHT = 1.1,
+	HEAD_HEIGHT = 1.65,
+	-- A wall hit within this distance of the target counts as reaching it:
+	-- the target's own feet sit inside walkable geometry edges.
+	RAY_TARGET_PADDING = 0.6,
+	-- Walls only. Bodies (players, minions, companions) never block sight, so
+	-- the result cannot depend on how the engine maps hit actors to units.
+	RAY_FILTER = "filter_player_character_shooting_raycast_statics",
+	-- Sensor preset: anything this close shows, whatever the walls (you would
+	-- hear it anyway).
+	AWARE_RANGE = 12,
+}
 
 local AUTO_DEBRIEF_DELAY = 1.6 -- seconds after the end screen before the debrief pops
 
@@ -214,12 +244,23 @@ local _mission_time = 0
 local _end_screen_seen = false
 local _auto_debrief_at = nil
 local _auto_debrief_done = false
-local _broadphase_results = {}
 local _dialogue_restore = {}
 local _pings_by_key = {}
 local _ping_stats = { seen = 0, unit = 0, position = 0, missed = 0 }
-local _los_raycast_candidate = nil
-local _los_raycast_disabled = false
+-- Line-of-sight state. `disabled` latches when the raycast API errors;
+-- `unreliable` latches when rays claim almost every close, in-view enemy is
+-- behind a wall, which only happens when the engine's ray results changed.
+-- Either way sight falls back to cones, never to an empty map.
+local LOS = {
+	disabled = false,
+	unreliable = false,
+	error = nil,
+	rays = 0,
+	clear_rays = 0,
+	blocked_rays = 0,
+	close_rays = 0,
+	close_blocked = 0,
+}
 local _gate_history = { door = {}, blocker = {} }
 local _objective_marker_history = {}
 local _objective_name_history = {}
@@ -261,52 +302,6 @@ local NIL_VALUE = {}
 local _ui_settings = NIL_VALUE
 local _pickup_settings = NIL_VALUE
 
-local ENEMY_TYPE_SETTING_KEYS = {
-	"chaos_poxwalker",
-	"chaos_newly_infected",
-	"chaos_lesser_mutated_poxwalker",
-	"chaos_mutated_poxwalker",
-	"chaos_armored_infected",
-	"renegade_melee",
-	"renegade_assault",
-	"renegade_rifleman",
-	"cultist_melee",
-	"cultist_assault",
-	"cultist_rifleman",
-	"renegade_executor",
-	"chaos_ogryn_executor",
-	"chaos_ogryn_bulwark",
-	"chaos_ogryn_gunner",
-	"renegade_berzerker",
-	"cultist_berzerker",
-	"renegade_gunner",
-	"cultist_gunner",
-	"renegade_shocktrooper",
-	"cultist_shocktrooper",
-	"renegade_plasma_gunner",
-	"renegade_flamer",
-	"cultist_flamer",
-	"renegade_netgunner",
-	"renegade_grenadier",
-	"cultist_grenadier",
-	"renegade_sniper",
-	"cultist_mutant",
-	"chaos_hound",
-	"chaos_armored_hound",
-	"chaos_ogryn_houndmaster",
-	"chaos_poxwalker_bomber",
-	"chaos_plague_ogryn",
-	"chaos_spawn",
-	"chaos_beast_of_nurgle",
-	"chaos_daemonhost",
-	"renegade_captain",
-	"cultist_captain",
-	"renegade_twin_captain",
-	"cultist_twin_captain",
-	"renegade_radio_operator",
-	"cultist_ritualist",
-}
-
 local function safe(fn)
 	local ok, result = pcall(fn)
 	if ok then
@@ -335,53 +330,82 @@ end
 -- settings store. Refreshed on any setting change and at mission start.
 -- On-by-default checkboxes use `~= false` so a nil (unset) value reads as ON.
 -- ---------------------------------------------------------------------------
+-- {field, setting id, default, kind}. "on" reads unset as true, "off" as
+-- false, "num" coerces numbers and "raw" keeps the stored value.
+local SETTINGS_SPEC = {
+	{ "enable_minimap", "enable_minimap", true, "on" },
+	{ "show_when_no_map", "show_when_no_map", true, "on" },
+	{ "map_corner", "map_corner", "top_right", "raw" },
+	{ "integrate_objectives", "integrate_objectives", true, "on" },
+	{ "record_reports", "record_reports", true, "on" },
+	{ "combat_tracking", "perf_combat_tracking", true, "on" },
+	{ "enemy_tick_ms", "perf_enemy_tick", 150, "num" },
+	{ "scan_range", "perf_enemy_scan_range", ENEMY_QUERY_RANGE, "num" },
+	{ "horde_los", "perf_horde_los", "cone", "raw" },
+	{ "record_geometry_dumps", "record_geometry_dumps", false, "off" },
+	{ "visibility_mode", "marker_visibility_mode", "sensor", "raw" },
+	{ "show_hazards", "show_hazards", true, "on" },
+	{ "hazard_radius", "hazard_radius", 10, "num" },
+	{ "fullmap_view", "fullmap_view", "flat", "raw" },
+	{ "show_respawn", "show_respawn", true, "on" },
+	{ "show_all_beacons", "show_all_beacons", false, "off" },
+	{ "sight_memory", "sight_memory", 2, "num" },
+	{ "follow_spectated", "follow_spectated", true, "on" },
+	{ "show_horde", "show_horde", true, "on" },
+	{ "show_elites", "show_elites", true, "on" },
+	{ "show_specials", "show_specials", true, "on" },
+	{ "show_monsters", "show_monsters", true, "on" },
+	{ "show_companions", "show_companions", true, "on" },
+	{ "show_idols", "show_idols", true, "on" },
+	{ "show_objectives", "show_objectives", true, "on" },
+	{ "show_tactical_updates", "show_tactical_updates", true, "on" },
+	{ "show_live_gates", "show_live_gates", true, "on" },
+	{ "pulse_new_threats", "pulse_new_threats", true, "on" },
+}
+
 local _settings_cache = {
-	enable_minimap = true,
-	show_when_no_map = true,
-	map_corner = "top_right",
-	integrate_objectives = true,
-	record_reports = true,
-	combat_tracking = true,
 	enemy_tick = ENEMY_TICK,
-	scan_range = ENEMY_QUERY_RANGE,
-	horde_los = "cone",
-	record_geometry_dumps = false,
 }
 local _settings_generation = 0
 
+local function read_setting_spec(spec)
+	local value = get_setting(spec[2], spec[3])
+	local kind = spec[4]
+
+	if kind == "on" then
+		return value ~= false
+	elseif kind == "off" then
+		return value == true
+	elseif kind == "num" then
+		return tonumber(value) or spec[3]
+	end
+
+	return value
+end
+
 local function refresh_settings_snapshot()
 	local cache = _settings_cache
-	local enable_minimap = get_setting("enable_minimap", true) ~= false
-	local show_when_no_map = get_setting("show_when_no_map", true) ~= false
-	local map_corner = get_setting("map_corner", "top_right")
-	local integrate_objectives = get_setting("integrate_objectives", true) ~= false
-	local record_reports = get_setting("record_reports", true) ~= false
-	local combat_tracking = get_setting("perf_combat_tracking", true) ~= false
-	local enemy_tick = (tonumber(get_setting("perf_enemy_tick", 150)) or 150) / 1000
-	local scan_range = tonumber(get_setting("perf_enemy_scan_range", ENEMY_QUERY_RANGE)) or ENEMY_QUERY_RANGE
-	local horde_los = get_setting("perf_horde_los", "cone")
-	local record_geometry_dumps = get_setting("record_geometry_dumps", false) == true
-	local changed = cache.enable_minimap ~= enable_minimap
-		or cache.show_when_no_map ~= show_when_no_map
-		or cache.map_corner ~= map_corner
-		or cache.integrate_objectives ~= integrate_objectives
-		or cache.record_reports ~= record_reports
-		or cache.combat_tracking ~= combat_tracking
-		or cache.enemy_tick ~= enemy_tick
-		or cache.scan_range ~= scan_range
-		or cache.horde_los ~= horde_los
-		or cache.record_geometry_dumps ~= record_geometry_dumps
+	local changed = false
 
-	cache.enable_minimap = enable_minimap
-	cache.show_when_no_map = show_when_no_map
-	cache.map_corner = map_corner
-	cache.integrate_objectives = integrate_objectives
-	cache.record_reports = record_reports
-	cache.combat_tracking = combat_tracking
-	cache.enemy_tick = enemy_tick
-	cache.scan_range = scan_range
-	cache.horde_los = horde_los
-	cache.record_geometry_dumps = record_geometry_dumps
+	for i = 1, #SETTINGS_SPEC do
+		local spec = SETTINGS_SPEC[i]
+		local value = read_setting_spec(spec)
+
+		if cache[spec[1]] ~= value then
+			cache[spec[1]] = value
+			changed = true
+		end
+	end
+
+	local mode = cache.visibility_mode
+
+	if mode ~= "self_los" and mode ~= "all" then
+		cache.visibility_mode = "team_los"
+	end
+
+	cache.enemy_tick = math.max(0.05, (cache.enemy_tick_ms or 150) / 1000)
+	cache.scan_range = math.max(10, math.min(200, cache.scan_range or ENEMY_QUERY_RANGE))
+	cache.sight_memory = math.max(0, math.min(30, cache.sight_memory or 2))
 
 	return changed
 end
@@ -441,7 +465,7 @@ local function tick_settings_snapshot(dt)
 end
 
 local function sight_range()
-	return _settings_cache.scan_range or SIGHT_RANGE
+	return _settings_cache.scan_range or SIGHT.RANGE
 end
 
 local function ui_settings()
@@ -700,13 +724,7 @@ local function copy_position(pos)
 end
 
 local function marker_visibility_mode()
-	local mode = get_setting("marker_visibility_mode", "team_los")
-
-	if mode == "self_los" or mode == "team_los" or mode == "all" then
-		return mode
-	end
-
-	return "team_los"
+	return _settings_cache.visibility_mode or "sensor"
 end
 
 local function read_world_forward(unit)
@@ -750,6 +768,85 @@ local function unit_forward_xy(unit)
 	return fx / len, fy / len
 end
 
+-- ---------------------------------------------------------------------------
+-- View: whose eyes the map uses. Alive -> your own unit. Dead -> the teammate
+-- the camera follows (when Follow Spectated Teammate is on). Otherwise nil,
+-- and the renderer falls back to the camera position.
+-- ---------------------------------------------------------------------------
+local View = {}
+
+function View.read_follow_unit(player)
+	local handler = player and player.camera_handler
+
+	return handler and handler.camera_follow_unit and handler:camera_follow_unit() or nil
+end
+
+function View.read_player_name(player)
+	return player and player.name and player:name() or nil
+end
+
+function View.player_of_unit(unit)
+	local players = safe(function()
+		return Managers.player:players()
+	end)
+
+	if type(players) == "table" and unit then
+		for _, player in pairs(players) do
+			if player and player.player_unit == unit then
+				return player
+			end
+		end
+	end
+
+	return nil
+end
+
+function View.refresh()
+	local view = _state.view
+	local player_manager = Managers and Managers.player
+	local player = player_manager and safe(function()
+		return player_manager:local_player(1)
+	end)
+	local unit = player and player.player_unit
+	local spectating = false
+
+	if not unit_alive(unit) then
+		unit = nil
+
+		if _settings_cache.follow_spectated then
+			local ok, follow = pcall(View.read_follow_unit, player)
+
+			if ok and unit_alive(follow) then
+				unit = follow
+				spectating = true
+			end
+		end
+	end
+
+	local pos = unit and copy_position(unit_position(unit))
+
+	if pos then
+		view.unit = unit
+		view.x, view.y, view.z = pos.x, pos.y, pos.z
+	else
+		view.unit = nil
+		view.x, view.y, view.z = nil, nil, nil
+		spectating = false
+	end
+
+	if spectating ~= view.spectating or (spectating and view.spectated_unit ~= unit) then
+		view.spectated_unit = spectating and unit or nil
+
+		local ok, name = pcall(View.read_player_name, spectating and View.player_of_unit(unit) or nil)
+
+		view.spectated_name = ok and type(name) == "string" and name or nil
+	end
+
+	view.spectating = spectating
+
+	return view
+end
+
 local function write_sight_observer(out, index, unit, is_local)
 	local pos = copy_position(unit_position(unit))
 
@@ -770,6 +867,7 @@ local function write_sight_observer(out, index, unit, is_local)
 	entry.x, entry.y, entry.z = pos.x, pos.y, pos.z
 	entry.fx, entry.fy = fx, fy
 	entry.is_local = is_local == true
+	entry.unit = unit
 	out[index + 1] = entry
 
 	return index + 1
@@ -779,33 +877,25 @@ local function collect_sight_observers(mode)
 	local observers = _state.sight_observers
 	local count = 0
 
-	if mode == "all" then
-		for i = 1, #observers do
-			observers[i] = nil
+	if mode ~= "all" then
+		local view_unit = _state.view.unit
+
+		if view_unit then
+			count = write_sight_observer(observers, count, view_unit, true)
 		end
 
-		return observers, 0
-	end
+		local player_manager = Managers.player
 
-	local player_manager = Managers.player
-	local player = player_manager and player_manager:local_player(1)
-	local player_unit = player and player.player_unit
+		if (mode == "team_los" or mode == "sensor") and player_manager and player_manager.players then
+			local players = safe(function()
+				return player_manager:players()
+			end)
 
-	if player_unit and unit_alive(player_unit) then
-		count = write_sight_observer(observers, count, player_unit, true)
-	end
-
-	if mode == "team_los" and player_manager and player_manager.players then
-		local players = safe(function()
-			return player_manager:players()
-		end)
-
-		if type(players) == "table" then
-			for _, other in pairs(players) do
-				if other ~= player then
+			if type(players) == "table" then
+				for _, other in pairs(players) do
 					local unit = other and other.player_unit
 
-					if unit and unit_alive(unit) then
+					if unit and unit ~= view_unit and unit_alive(unit) then
 						count = write_sight_observer(observers, count, unit, false)
 					end
 				end
@@ -835,27 +925,30 @@ local function level_physics_world()
 	end)
 end
 
--- Occlusion check via the ONE raycast form proven to work in-game on clients
--- (enemies_improved's outline check uses it verbatim): filter that collides
--- with level statics AND minion bodies, then inspect WHAT was hit - a hit on
--- the target itself means visible. Guessed alternates are worse than none: a
--- call that "succeeds" but never hits anything reads as X-ray vision.
-local function raycast_blocked(physics_world, ox, oy, oz, tx, ty, tz, target_unit)
-	if _los_raycast_disabled or not physics_world then
+-- ---------------------------------------------------------------------------
+-- Wall checks. One "closest" ray against level statics only, so bodies never
+-- block sight and the answer never depends on actor -> unit lookups. A hit
+-- that lands within SIGHT.RAY_TARGET_PADDING of the target counts as clear.
+-- ---------------------------------------------------------------------------
+function LOS.cast(physics_world, from, direction, distance)
+	return PhysicsWorld.raycast(physics_world, from, direction, distance,
+		"closest", "types", "statics", "collision_filter", SIGHT.RAY_FILTER)
+end
+
+-- Returns true (wall in the way), false (clear) or nil (cannot tell).
+function LOS.blocked(physics_world, ox, oy, oz, tx, ty, tz)
+	if LOS.disabled or LOS.unreliable or not physics_world then
 		return nil
 	end
 
-	-- Existence checks only: in-game Vector3 is a TABLE with a __call
-	-- metamethod, not a function - a type()=="function" guard silently skipped
-	-- every raycast (LoS modes degraded to cone-only "wallhack"). The pcall
-	-- below catches anything genuinely uncallable.
 	local vector3 = rawget(_G, "Vector3")
 	local physics = rawget(_G, "PhysicsWorld")
-	local raycast = physics and physics.raycast
 
-	if vector3 == nil or raycast == nil then
-		_los_raycast_disabled = true
-		mod._los_error = vector3 == nil and "Vector3 missing" or "PhysicsWorld.raycast missing"
+	-- Existence checks only: in-game Vector3 is a table with __call, not a
+	-- function, so a type() == "function" guard would skip every ray.
+	if vector3 == nil or physics == nil or physics.raycast == nil then
+		LOS.disabled = true
+		LOS.error = "raycast API missing"
 
 		return nil
 	end
@@ -863,127 +956,239 @@ local function raycast_blocked(physics_world, ox, oy, oz, tx, ty, tz, target_uni
 	local dx, dy, dz = tx - ox, ty - oy, tz - oz
 	local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
 
-	if distance <= 0.01 then
+	if distance <= 0.05 then
 		return false
 	end
 
-	local ok, r1, r2, r3, r4, r5 = pcall(raycast, physics_world, vector3(ox, oy, oz),
-		vector3(dx / distance, dy / distance, dz / distance), distance,
-		"closest", "collision_filter", "filter_minion_line_of_sight_check")
+	local ok, hit, second, third = pcall(LOS.cast, physics_world, vector3(ox, oy, oz),
+		vector3(dx / distance, dy / distance, dz / distance), distance)
 
 	if not ok then
-		_los_raycast_disabled = true
-		mod._los_error = tostring(r1)
+		LOS.disabled = true
+		LOS.error = tostring(hit)
 
 		return nil
 	end
 
-	_los_raycast_candidate = "filter_minion_line_of_sight_check"
+	LOS.rays = LOS.rays + 1
 
-	if not r1 then
-		return false -- clear line all the way to the target
+	if not hit then
+		LOS.clear_rays = LOS.clear_rays + 1
+
+		return false
 	end
 
-	-- The filter collides with minion bodies, so a ray that reaches the target
-	-- itself means VISIBLE. Darktide's binding (proven via enemies_improved)
-	-- returns one table {position, distance, normal, actor}; classic Stingray
-	-- returns multiple values, boolean-first or position-first. Accept all
-	-- three shapes rather than bet the feature on one.
-	local actor
+	-- Stingray returns (hit, position, distance, normal, actor); some bindings
+	-- return the hit table {position, distance, normal, actor} or start with
+	-- the position. Read the distance from whichever shape arrived.
+	local hit_distance
 
-	if type(r1) == "table" then
-		actor = r1[4]
-	elseif r1 == true then
-		actor = r5 -- hit, position, distance, normal, actor
+	if hit == true then
+		hit_distance = third
+	elseif type(hit) == "table" then
+		hit_distance = hit[2]
 	else
-		actor = r4 -- position, distance, normal, actor
+		hit_distance = second
 	end
 
-	if actor and target_unit then
-		local actor_api = rawget(_G, "Actor")
-		local unit_of = actor_api and actor_api.unit
+	if type(hit_distance) == "number" and hit_distance >= distance - SIGHT.RAY_TARGET_PADDING then
+		LOS.clear_rays = LOS.clear_rays + 1
 
-		if unit_of then
-			local hit_ok, hit_unit = pcall(unit_of, actor)
-
-			if hit_ok and hit_unit == target_unit then
-				return false -- the first thing the ray touched IS the target
-			end
-		end
+		return false
 	end
+
+	LOS.blocked_rays = LOS.blocked_rays + 1
 
 	return true
 end
 
--- Occlusion rays are the most expensive thing the mod does, and they all land
--- on the same frame. _ray_budget bounds one refresh; lists resume from where
--- the previous refresh ran out (_sight_cursor) so nothing starves, and entries
--- that miss out simply keep the visibility they already had.
-local _ray_budget = 0
-local _sight_cursor = setmetatable({}, { __mode = "k" })
+-- Same-floor enemies 3-6 m away in plain view are virtually never all behind
+-- walls. If rays say they are, the engine's ray results changed under us:
+-- stop trusting them for the rest of the mission and fall back to cones.
+function LOS.note_close(blocked)
+	LOS.close_rays = LOS.close_rays + 1
 
-local function target_visible_to_observer(target, observer, physics_world, skip_raycast)
-	if not target or not observer or type(target.x) ~= "number" or type(target.y) ~= "number" then
+	if blocked then
+		LOS.close_blocked = LOS.close_blocked + 1
+	end
+
+	if not LOS.unreliable and LOS.close_rays >= 30 and LOS.close_blocked >= LOS.close_rays * 0.95 then
+		LOS.unreliable = true
+		LOS.error = "rays blocked " .. LOS.close_blocked .. "/" .. LOS.close_rays .. " close targets"
+	end
+end
+
+function LOS.reset()
+	LOS.disabled = false
+	LOS.unreliable = false
+	LOS.error = nil
+	LOS.rays, LOS.clear_rays, LOS.blocked_rays = 0, 0, 0
+	LOS.close_rays, LOS.close_blocked = 0, 0
+end
+
+-- ---------------------------------------------------------------------------
+-- Sight: per-unit "last seen" times. Enemies fade out over Remember Spotted
+-- Enemies seconds after leaving sight; pickups, stations and idols stay
+-- once anyone has seen them. Occlusion rays are the most expensive thing the
+-- mod does, so each refresh has a budget and resumes where the last one ran
+-- out (entries that miss out keep the result they had).
+-- ---------------------------------------------------------------------------
+local Sight = {
+	seen = setmetatable({}, { __mode = "k" }),
+	first = setmetatable({}, { __mode = "k" }),
+	cursor = setmetatable({}, { __mode = "k" }),
+	budget = 0,
+	observers = nil,
+	observer_count = 0,
+	physics_world = nil,
+	range_sq = 0,
+}
+
+function Sight.reset()
+	Sight.seen = setmetatable({}, { __mode = "k" })
+	Sight.first = setmetatable({}, { __mode = "k" })
+	Sight.cursor = setmetatable({}, { __mode = "k" })
+end
+
+-- true / false / nil (out of rays: keep the previous answer).
+function Sight.check(target, observer, skip_raycast, height, head, aware)
+	local dx, dy = target.x - observer.x, target.y - observer.y
+	local dz = (target.z or 0) - (observer.z or 0)
+	local dist_sq = dx * dx + dy * dy
+
+	if dist_sq + dz * dz <= SIGHT.CLOSE_RANGE * SIGHT.CLOSE_RANGE then
 		return true
 	end
 
-	local dx, dy = target.x - observer.x, target.y - observer.y
-	local dist_sq = dx * dx + dy * dy
-	local close_sq = SIGHT_CLOSE_RANGE * SIGHT_CLOSE_RANGE
-	local range = sight_range()
-	local range_sq = range * range
+	if aware and dist_sq + dz * dz <= aware * aware then
+		return true
+	end
 
-	if dist_sq > range_sq then
+	if dist_sq > Sight.range_sq then
 		return false
 	end
 
-	if dist_sq > close_sq then
+	if dist_sq > 0.0001 then
 		local dist = math.sqrt(dist_sq)
-		local dot = (dx * observer.fx + dy * observer.fy) / dist
 
-		if dot < SIGHT_CONE_COS then
+		if (dx * observer.fx + dy * observer.fy) / dist < SIGHT.CONE_COS then
 			return false
 		end
 	end
 
-	-- Cone + range only: horde dots on the cheap setting, and anything left
-	-- after the ray budget is spent.
-	if skip_raycast or _ray_budget <= 0 then
+	if skip_raycast then
 		return true
 	end
 
-	_ray_budget = _ray_budget - 1
-
-	local target_z = (target.z or observer.z or 0) + SIGHT_TARGET_HEIGHT
-	local blocked = raycast_blocked(
-		physics_world,
-		observer.x,
-		observer.y,
-		(observer.z or 0) + SIGHT_EYE_HEIGHT,
-		target.x,
-		target.y,
-		target_z,
-		target.unit
-	)
-
-	return blocked ~= true
-end
-
-local function target_visible_to_observers(target, observers, observer_count, physics_world, skip_raycast)
-	if observer_count <= 0 then
-		return true
+	if Sight.budget <= 0 then
+		return nil
 	end
 
-	for i = 1, observer_count do
-		if target_visible_to_observer(target, observers[i], physics_world, skip_raycast) then
+	Sight.budget = Sight.budget - 1
+
+	local physics_world = Sight.physics_world
+	local ox, oy, oz = observer.x, observer.y, (observer.z or 0) + SIGHT.EYE_HEIGHT
+	local base_z = target.z or 0
+	local blocked = LOS.blocked(physics_world, ox, oy, oz, target.x, target.y, base_z + height)
+
+	if blocked == nil then
+		return true -- rays unavailable: the cone decides
+	end
+
+	if blocked and head and Sight.budget > 0 then
+		Sight.budget = Sight.budget - 1
+		blocked = LOS.blocked(physics_world, ox, oy, oz, target.x, target.y, base_z + head)
+
+		if blocked == nil then
 			return true
 		end
+	end
+
+	if dist_sq <= 36 and dz > -1.5 and dz < 1.5 then
+		LOS.note_close(blocked)
+	end
+
+	return not blocked
+end
+
+function Sight.visible_to_any(target, skip_raycast, height, head, aware)
+	local count = Sight.observer_count
+
+	if count <= 0 then
+		return true
+	end
+
+	local incomplete = false
+	local observers = Sight.observers
+
+	for i = 1, count do
+		local result = Sight.check(target, observers[i], skip_raycast, height, head, aware)
+
+		if result then
+			return true
+		elseif result == nil then
+			incomplete = true
+		end
+	end
+
+	if incomplete then
+		return nil
 	end
 
 	return false
 end
 
-local function apply_sight_visibility(list, observers, observer_count, physics_world, visible, skip_raycast)
+-- Fade value for a last-seen time: 1 while in sight, fading to 35% over the
+-- memory window, then gone. Discovery-model entries stay at 1 once seen.
+function Sight.fade(seen, now, memory, discovery)
+	if not seen then
+		return 0
+	end
+
+	if discovery then
+		return 1
+	end
+
+	local age = now - seen
+
+	if age <= 0.05 then
+		return 1
+	end
+
+	if memory <= 0 or age >= memory then
+		return 0
+	end
+
+	return 1 - (age / memory) * 0.65
+end
+
+-- Pooled pickup slots change owner on every sweep. Start each one from its
+-- own unit's discovery state so a reused slot never shows a stranger's.
+function Sight.prime(entry)
+	local unit = entry.unit
+	local discovered = _settings_cache.visibility_mode == "all" or (unit and Sight.seen[unit] ~= nil)
+
+	entry.seen_at = nil
+	entry.sight_alpha = discovered and 1 or 0
+	entry.visible_by_sight = discovered and true or false
+	entry.first_seen = unit and Sight.first[unit] or nil
+end
+
+function Sight.set(entry, alpha, now)
+	local unit = entry.unit
+
+	if alpha > 0 and unit and not Sight.first[unit] then
+		Sight.first[unit] = now
+	end
+
+	entry.sight_alpha = alpha
+	entry.visible_by_sight = alpha > 0
+	entry.first_seen = unit and Sight.first[unit] or nil
+end
+
+-- opts: skip (cone only), height/head (ray target heights), discovery
+-- (stay once seen), always (never hidden: objectives, pings, allies).
+function Sight.apply(list, mode, now, opts)
 	if type(list) ~= "table" then
 		return
 	end
@@ -994,19 +1199,22 @@ local function apply_sight_visibility(list, observers, observer_count, physics_w
 		return
 	end
 
-	if visible ~= nil then
+	if mode == "all" or opts.always then
 		for i = 1, count do
 			local entry = list[i]
 
 			if type(entry) == "table" then
-				entry.visible_by_sight = visible
+				Sight.set(entry, 1, now)
 			end
 		end
 
 		return
 	end
 
-	local start = _sight_cursor[list] or 0
+	local memory = _settings_cache.sight_memory or 0
+	local discovery = opts.discovery == true
+	local start = Sight.cursor[list] or 0
+	local stopped_at
 
 	if start >= count then
 		start = 0
@@ -1016,57 +1224,93 @@ local function apply_sight_visibility(list, observers, observer_count, physics_w
 		local i = (start + n - 1) % count + 1
 		local entry = list[i]
 
-		if type(entry) == "table" then
-			entry.visible_by_sight =
-				target_visible_to_observers(entry, observers, observer_count, physics_world, skip_raycast)
-		end
+		if type(entry) == "table" and type(entry.x) == "number" and type(entry.y) == "number" then
+			local unit = entry.unit
+			local seen
 
-		if not skip_raycast and _ray_budget <= 0 then
-			-- Out of rays: resume here next refresh rather than always
-			-- re-checking the head of the list.
-			_sight_cursor[list] = i
-			return
+			if unit then
+				seen = Sight.seen[unit]
+			else
+				seen = entry.seen_at
+			end
+
+			if not (discovery and seen) and not stopped_at then
+				local result = Sight.visible_to_any(entry, opts.skip, opts.height or SIGHT.TARGET_HEIGHT, opts.head,
+					opts.aware)
+
+				if result == true then
+					seen = now
+
+					if unit then
+						Sight.seen[unit] = now
+					else
+						entry.seen_at = now
+					end
+				elseif result == nil and Sight.budget <= 0 then
+					-- Out of rays: resume here next refresh. This entry and the
+					-- rest of the list keep their previous answer.
+					stopped_at = i
+				end
+			end
+
+			Sight.set(entry, Sight.fade(seen, now, memory, discovery), now)
 		end
 	end
 
-	_sight_cursor[list] = 0
+	Sight.cursor[list] = stopped_at or 0
 end
+
+SIGHT.ENEMY = { height = SIGHT.TARGET_HEIGHT, head = SIGHT.HEAD_HEIGHT }
+SIGHT.HORDE = { height = SIGHT.TARGET_HEIGHT, head = SIGHT.HEAD_HEIGHT }
+SIGHT.PICKUP = { height = 0.45, head = 1.0, discovery = true }
+SIGHT.ALWAYS = { always = true }
 
 local function refresh_sight_visibility()
 	local mode = marker_visibility_mode()
+	local now = _mission_time
+	local range = sight_range()
+
 	_state.sight_mode = mode
-	_ray_budget = SIGHT_RAY_BUDGET
+	Sight.budget = SIGHT.RAY_BUDGET
+	Sight.range_sq = range * range
+	Sight.observers, Sight.observer_count = collect_sight_observers(mode)
+	Sight.physics_world = mode ~= "all" and level_physics_world() or nil
 
-	local observers, observer_count = collect_sight_observers(mode)
-	local physics_world = mode ~= "all" and level_physics_world() or nil
-	local forced_visible = mode == "all" and true or nil
+	-- Sensor (the default): specialists and monsters always show while in
+	-- scan range - the game announces them with sound anyway - and anything
+	-- within AWARE_RANGE shows whatever the walls. Elites and the horde still
+	-- need a squad member's eyes beyond that.
+	local sensor = mode == "sensor"
 
-	apply_sight_visibility(_state.objectives, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.pings, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.medicae, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.supplies, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.books, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.ammo, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.grenades, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.ammo_crates, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.med_crates, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.stimms, observers, observer_count, physics_world, forced_visible)
-	apply_sight_visibility(_state.materials, observers, observer_count, physics_world, forced_visible)
+	SIGHT.ENEMY.aware = sensor and SIGHT.AWARE_RANGE or nil
+	SIGHT.HORDE.aware = SIGHT.ENEMY.aware
 
-	-- Horde dots are the bulk of every wave; per-dot occlusion is precision
-	-- nobody reads off a 280 px panel, so the cheap setting skips their rays.
-	local horde_cone_only = _settings_cache.horde_los ~= "raycast"
+	-- Spend the bounded ray budget on threats first; a room full of loot must
+	-- never decide whether a specialist gets checked.
+	Sight.apply(_state.enemies.monster, mode, now, sensor and SIGHT.ALWAYS or SIGHT.ENEMY)
+	Sight.apply(_state.enemies.special, mode, now, sensor and SIGHT.ALWAYS or SIGHT.ENEMY)
+	Sight.apply(_state.enemies.elite, mode, now, SIGHT.ENEMY)
 
-	for kind, list in pairs(_state.enemies) do
-		apply_sight_visibility(
-			list,
-			observers,
-			observer_count,
-			physics_world,
-			forced_visible,
-			horde_cone_only and kind == "horde" or nil
-		)
-	end
+	-- Horde dots are most of every wave; per-dot rays are precision nobody
+	-- reads off a small panel, so the default checks the cone only.
+	SIGHT.HORDE.skip = _settings_cache.horde_los ~= "raycast"
+	Sight.apply(_state.enemies.horde, mode, now, SIGHT.HORDE)
+
+	Sight.apply(_state.medicae, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.idols, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.books, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.supplies, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.ammo, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.grenades, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.ammo_crates, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.med_crates, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.stimms, mode, now, SIGHT.PICKUP)
+	Sight.apply(_state.materials, mode, now, SIGHT.PICKUP)
+
+	-- The game already shows these through walls; hiding them helps nobody.
+	Sight.apply(_state.objectives, mode, now, SIGHT.ALWAYS)
+	Sight.apply(_state.pings, mode, now, SIGHT.ALWAYS)
+	Sight.apply(_state.companions, mode, now, SIGHT.ALWAYS)
 end
 
 local POSITION_FIELDS = {
@@ -1324,50 +1568,29 @@ local function refresh_pings()
 	end
 end
 
-local function migrate_enemy_theme_defaults()
-	if type(mod.get) ~= "function" or type(mod.set) ~= "function" or mod:get("_enemy_theme_defaults_v2") == true then
-		return
-	end
-
-	mod:set("enemy_type_overrides", false, false)
-	mod:set("special_icon", nil, false)
-	mod:set("elite_icon", nil, false)
-
-	for i = 1, #ENEMY_TYPE_SETTING_KEYS do
-		local prefix = "enemy_type_" .. ENEMY_TYPE_SETTING_KEYS[i]
-
-		mod:set(prefix .. "_icon", nil, false)
-		mod:set(prefix .. "_color", nil, false)
-		mod:set(prefix .. "_scale", nil, false)
-	end
-
-	mod:set("_enemy_theme_defaults_v2", true, false)
-end
-
-safe(migrate_enemy_theme_defaults)
-
 local function panel_shown()
 	return _state.active and _state.visible ~= false
 		and _state.geometry_only ~= true
-		and get_setting("enable_minimap", true) ~= false
-		and (_state.map ~= nil or get_setting("show_when_no_map", true) ~= false)
+		and _settings_cache.enable_minimap ~= false
+		and (_state.map ~= nil or _settings_cache.show_when_no_map ~= false)
 end
 
 local function should_suppress_dialogue_popup()
-	-- Popups live along the top of the screen; only a top-anchored map covers them.
-	local corner = get_setting("map_corner", "top_right")
+	-- Popups live along the top of the screen; only a top-anchored map covers
+	-- them, and never while the full-screen map has the screen.
+	local corner = _settings_cache.map_corner
 
-	return panel_shown() and (corner == "top_right" or corner == "top_center")
+	return panel_shown() and _state.fullmap ~= true and (corner == "top_right" or corner == "top_center")
 end
 
 -- The vanilla objective feed is hidden while the panel draws its own themed
 -- objective strip (integrate_objectives).
 local function should_suppress_objective_feed()
-	return panel_shown() and get_setting("integrate_objectives", true) ~= false
+	return panel_shown() and _settings_cache.integrate_objectives ~= false
 end
 
 -- Memoized: this runs against every HUD element name several times per frame,
--- and the name set is small and fixed â€” never pay the lower/gsub twice.
+-- and the name set is small and fixed - never pay the lower/gsub twice.
 local _dialogue_name_matches = {}
 
 local function dialogue_popup_name_matches(name)
@@ -1516,7 +1739,7 @@ local function suppress_dialogue_popup(hud)
 	end
 
 	-- _dialogue_restore must NOT be reset here: this runs every frame, and the
-	-- widgets are already hidden by then â€” wiping the table would re-capture
+	-- widgets are already hidden by then - wiping the table would re-capture
 	-- "hidden" as the original state. Only restore_dialogue_popup clears it.
 	for element_name, element in pairs(elements) do
 		if dialogue_popup_name_matches(element_name) then
@@ -1687,13 +1910,85 @@ function mod.toggle_strikemap()
 	_state.visible = not _state.visible
 end
 
--- Full-screen tactical overview. Zoom keybinds retarget to it while it is open.
+-- Full-screen map. Zoom keybinds retarget to it while it is open. It opens
+-- in the perspective the option asks for, on your own floor.
+local FULLMAP_VIEW_INDEX = { flat = 1, tilt = 2, low = 3 }
+
+local function open_fullmap(peek)
+	_state.fullmap = true
+	_state.fullmap_peek = peek
+	_state.fullmap_floor = 0
+	_state.fullmap_pitch_idx = FULLMAP_VIEW_INDEX[_settings_cache.fullmap_view] or 1
+end
+
 function mod.toggle_fullmap()
-	if _state.geometry_only then
+	if _state.geometry_only or not _state.active then
 		return
 	end
 
-	_state.fullmap = not _state.fullmap
+	if _state.fullmap then
+		_state.fullmap = false
+		_state.fullmap_peek = false
+	else
+		open_fullmap(false)
+	end
+end
+
+-- Hold-to-view variant ("held" keybind: called with true on press, false on
+-- release). Releasing never closes a map that was opened with the toggle.
+function mod.peek_fullmap(is_pressed)
+	if _state.geometry_only or not _state.active then
+		return
+	end
+
+	if is_pressed ~= false then
+		if not _state.fullmap then
+			open_fullmap(true)
+		end
+	elseif _state.fullmap_peek then
+		_state.fullmap = false
+		_state.fullmap_peek = false
+	end
+end
+
+-- Step the floor the full-screen map lights up and down through the floors
+-- around you (0 = the one you stand on).
+function mod.fullmap_floor_up()
+	if _state.fullmap then
+		_state.fullmap_floor = math.min(8, (_state.fullmap_floor or 0) + 1)
+	end
+end
+
+function mod.fullmap_floor_down()
+	if _state.fullmap then
+		_state.fullmap_floor = math.max(-8, (_state.fullmap_floor or 0) - 1)
+	end
+end
+
+SIGHT.VISIBILITY_ORDER = { "sensor", "team_los", "self_los", "all" }
+
+function mod.cycle_marker_visibility()
+	local current = _settings_cache.visibility_mode or "team_los"
+	local next_mode = SIGHT.VISIBILITY_ORDER[1]
+
+	for i = 1, #SIGHT.VISIBILITY_ORDER do
+		if SIGHT.VISIBILITY_ORDER[i] == current then
+			next_mode = SIGHT.VISIBILITY_ORDER[i % #SIGHT.VISIBILITY_ORDER + 1]
+
+			break
+		end
+	end
+
+	-- Saved like any other option, so the menu and the next session agree.
+	mod:set("marker_visibility_mode", next_mode, true)
+	refresh_settings_snapshot()
+	_settings_generation = _settings_generation + 1
+
+	safe(function()
+		local label = mod:localize("marker_visibility_" .. next_mode)
+
+		mod:notify(mod:localize("visibility_now", label))
+	end)
 end
 
 function mod.strikemap_zoom_in()
@@ -1776,7 +2071,10 @@ local function load_lua_table_file(path)
 	return nil
 end
 
-local function parse_map(raw)
+-- `pause` (optional) is called every few thousand numbers; the mission
+-- loader passes one that yields its coroutine once a frame's budget is used,
+-- so a large floor plan parses across several frames instead of one hitch.
+local function parse_map(raw, pause)
 	if type(raw) ~= "table" or type(raw.tdata) ~= "table" or type(raw.cells) ~= "table" then
 		return nil
 	end
@@ -1796,6 +2094,10 @@ local function parse_map(raw)
 				for num in chunk:gmatch("[^,;]+") do
 					n = n + 1
 					values[n] = tonumber(num) or 0
+
+					if pause and n % 4096 == 0 then
+						pause()
+					end
 				end
 			end
 		end
@@ -1814,7 +2116,46 @@ local function parse_map(raw)
 	local hatches, hatch_n = parse_chunks(raw.hdata)
 	local transitions, transition_n = parse_chunks(raw.rdata)
 
+	-- Format 4: every triangle and outline belongs to a level (one whole
+	-- walkable surface that never stacks over itself; see rebake_maps.py).
+	local tri_levels, contour_levels, level_data, companions
+	local flights, flight_n = {}, 0
+
+	if (raw.format_version or 1) >= 4 and type(raw.ldata) == "table" then
+		local tl, tl_n = parse_chunks(raw.ldata)
+		local cl, cl_n = parse_chunks(raw.cldata)
+		local vd = parse_chunks(raw.vdata)
+
+		-- Stair flights: cx, cy, dx, dy (uphill), zlo, zhi, level.
+		flights, flight_n = parse_chunks(raw.fdata)
+
+		-- cldata: level, kind (1 wall, 2 doorway), level outside it (0 none).
+		if tl_n == math.floor(n / 7) and cl_n == math.floor(contour_n / 5) * 3 then
+			tri_levels, contour_levels, level_data = tl, cl, vd
+			companions = {}
+
+			for i, entry in ipairs(type(raw.companions) == "table" and raw.companions or {}) do
+				local list = {}
+
+				for id in tostring(entry):gmatch("%d+") do
+					list[#list + 1] = tonumber(id)
+				end
+
+				companions[i] = list
+			end
+		end
+	end
+
 	return {
+		level_count = tri_levels and math.floor(#level_data / 3) or 0,
+		tl = tri_levels,
+		cl = contour_levels,
+		levels = level_data,
+		companions = companions,
+		flight_count = math.floor(flight_n / 7),
+		f = flights,
+		flight_cells = type(raw.flight_cells) == "table" and raw.flight_cells or {},
+		flight_cell_cache = {},
 		mission = raw.mission,
 		format_version = raw.format_version or 1,
 		z_band = raw.z_band or 2.5,
@@ -1853,6 +2194,64 @@ local function try_load_map(mission_name)
 	return safe(function()
 		return parse_map(raw)
 	end)
+end
+
+-- Mission-start loader: the same work as try_load_map, run in a coroutine
+-- that gives the frame back once MapLoad.slice seconds of work are done.
+local MapLoad = { job = nil, slice = 0.004 }
+
+function MapLoad.pause()
+	if perf_now() - MapLoad.slice_started >= MapLoad.slice then
+		coroutine.yield()
+	end
+end
+
+function MapLoad.start(mission_name)
+	MapLoad.job = {
+		mission = mission_name,
+		co = coroutine.create(function()
+			local raw = load_lua_table_file(MAPS_DIR .. mission_name .. ".lua")
+
+			if not raw then
+				return nil
+			end
+
+			coroutine.yield()
+
+			return parse_map(raw, MapLoad.pause)
+		end),
+	}
+end
+
+-- Returns done, map. A failed parse counts as "done, no map".
+function MapLoad.step()
+	local job = MapLoad.job
+
+	if not job then
+		return true, nil
+	end
+
+	MapLoad.slice_started = perf_now()
+
+	local started = mod.perf_begin()
+	local ok, result = coroutine.resume(job.co)
+
+	mod.perf_end("map load slice", started)
+
+	if not ok then
+		MapLoad.job = nil
+		MapLoad.error = tostring(result)
+
+		return true, nil
+	end
+
+	if coroutine.status(job.co) == "dead" then
+		MapLoad.job = nil
+
+		return true, type(result) == "table" and result or nil
+	end
+
+	return false, nil
 end
 
 -- Load a parsed floor plan by mission id (used by the report browser to draw
@@ -2030,6 +2429,9 @@ local function build_vector_context(mission_name, map)
 		contours = map.c or {},
 		contour_count = map.contour_count or 0,
 		contour_stride = 5,
+		-- Optional (API v1 addition): on runtime-built layers, contour indices a
+		-- later triangle closed off. Consumers may skip these; baked maps have none.
+		dead_contours = map.contour_dead or {},
 		stairs = map.s or {},
 		stair_count = map.stair_count or 0,
 		stair_stride = 6,
@@ -2330,7 +2732,7 @@ local function objective_activation_label()
 				or lower:find("escape", 1, true) or lower:find("end_zone", 1, true) then
 				label = "EXTRACTION OPEN"
 			else
-				label = label or "ACCESS GRANTED"
+				label = label or "NEW OBJECTIVE"
 			end
 		end
 	end
@@ -2356,7 +2758,7 @@ local function push_objective_event(x, y, z, label)
 		x = x,
 		y = y,
 		z = z,
-		label = label or "ACCESS GRANTED",
+		label = label or "NEW OBJECTIVE",
 		changed_at = _mission_time,
 	}
 end
@@ -2428,7 +2830,7 @@ local function collect_objectives()
 										label = "EXTRACTION OPEN"
 									end
 
-									push_objective_event(pos.x, pos.y, pos.z, label or "ACCESS GRANTED")
+									push_objective_event(pos.x, pos.y, pos.z, label or "NEW OBJECTIVE")
 									event_emitted = true
 								end
 							else
@@ -2470,71 +2872,370 @@ end
 -- client-side "can I path there?" query: nav-layer blocking is maintained on
 -- the server. Door animation state and MissionPathBlocker component state do
 -- replicate, however, so these make a reliable cross-client live gate layer.
-local function gate_geometry(unit)
+--
+-- Every unit with a Door component gets an extension: route doors, side-room
+-- doors, the closet doors the level flow opens to let a wave out, prop doors
+-- set into walls, doors on other decks. Each bar is fitted to the baked plan
+-- (the walkable line through the door volume, run out to the wall on either
+-- hand) and kept only where the plan carries on past both sides of it, so
+-- closets, props and doors onto nothing fall away. Callouts are reserved for
+-- mission events on the main route; a teammate opening a side door changes
+-- quietly.
+local Gate = {
+	STEP = 0.25, -- metres per probe along the door line
+	MARGIN = 0.6, -- an opening may run this far past the unit's box
+	Z_TOL = 2.0, -- plan floor within this of the box bottom counts
+	STEP_DZ = 1.0, -- successive probes must stay within this height
+	SIDE = { 0.7, 1.6 }, -- probes past the box on each side of the bar
+	ROUTE_DIST = 1.5, -- the main path crossing within this of the bar
+	SPAWNER_DIST = 2.0, -- a spawner exit this close marks a closet door
+	GUESS_HALF = 4, -- reach to try when a unit has no box at all
+	QUIET_TTL = 1.5, -- a quiet change keeps showing this long once open
+	PLACE_PER_TICK = 8, -- fits per scan, so a door-heavy mission has no hitch
+	queries = nil,
+	queries_failed = false,
+}
+
+function Gate.inside(px, py, ax, ay, bx, by, cx, cy)
+	local d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
+	local d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
+	local d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+	local negative = d1 < -0.0001 or d2 < -0.0001 or d3 < -0.0001
+	local positive = d1 > 0.0001 or d2 > 0.0001 or d3 > 0.0001
+
+	return not (negative and positive)
+end
+
+-- Triangle ids in the plan cell under (x, y). Packed "1,5,9" strings are
+-- parsed on first use into the cell cache the renderer shares.
+function Gate.cell_ids(map, x, y)
+	local cell = map.grid_cell or 16
+	local key = math.floor(x / cell) .. ":" .. math.floor(y / cell)
+	local cache = map.cell_cache
+	local cached = cache and cache[key]
+
+	if cached ~= nil then
+		return cached ~= false and cached or nil
+	end
+
+	local packed = map.cells and map.cells[key]
+	local ids
+
+	if type(packed) == "table" then
+		ids = packed
+	elseif type(packed) == "string" then
+		ids = {}
+
+		for num in packed:gmatch("[^,]+") do
+			ids[#ids + 1] = tonumber(num)
+		end
+	end
+
+	if cache then
+		cache[key] = ids or false
+	end
+
+	return ids
+end
+
+-- Height and level of the plan floor at (x, y) nearest z (within tol).
+function Gate.floor_at(map, x, y, z, tol)
+	local ids = Gate.cell_ids(map, x, y)
+
+	if not ids then
+		return nil
+	end
+
+	local tris, tl = map.t, map.tl
+	local best, best_dz, best_level = nil, tol, nil
+
+	for i = 1, #ids do
+		local idx = ids[i]
+		local o = (idx - 1) * 7
+		local dz = math.abs(tris[o + 7] - z)
+
+		if dz < best_dz and Gate.inside(x, y, tris[o + 1], tris[o + 2], tris[o + 3], tris[o + 4],
+			tris[o + 5], tris[o + 6]) then
+			best, best_dz, best_level = tris[o + 7], dz, tl and tl[idx] or nil
+		end
+	end
+
+	return best, best_level
+end
+
+-- The unit's oriented box as a flat footprint: centre, bottom height, the
+-- longer horizontal axis (the door line) and half spans along and across
+-- it. Falls back to the unit's position with a guessed axis.
+function Gate.footprint(unit)
+	if not safe(function()
+		return Unit.alive(unit)
+	end) then
+		return nil
+	end
+
+	local f = safe(function()
+		local tm, half_size = Unit.box(unit)
+
+		if not tm or not half_size or not Matrix4x4 then
+			return nil
+		end
+
+		local t = Matrix4x4.translation(tm)
+		local right = Matrix4x4.right(tm)
+		local forward = Matrix4x4.forward(tm)
+		local rl = math.sqrt(right.x * right.x + right.y * right.y)
+		local fl = math.sqrt(forward.x * forward.x + forward.y * forward.y)
+
+		if rl <= 0.001 or fl <= 0.001 then
+			return nil
+		end
+
+		local rs = math.abs(half_size.x or 0) * rl
+		local fs = math.abs(half_size.y or 0) * fl
+		local out = { x = t.x, y = t.y, z = t.z - math.abs(half_size.z or 0) }
+
+		if rs >= fs then
+			out.ux, out.uy, out.hu = right.x / rl, right.y / rl, rs
+			out.nx, out.ny, out.hn = forward.x / fl, forward.y / fl, fs
+		else
+			out.ux, out.uy, out.hu = forward.x / fl, forward.y / fl, fs
+			out.nx, out.ny, out.hn = right.x / rl, right.y / rl, rs
+		end
+
+		return out
+	end)
+
+	if f then
+		return f
+	end
+
 	local pos = safe(function()
-		return Unit.alive(unit) and Unit.world_position(unit, 1) or nil
+		return Unit.world_position(unit, 1)
 	end)
 
 	if not pos then
 		return nil
 	end
 
-	local geometry = {
-		x = pos.x,
-		y = pos.y,
-		z = pos.z,
-		dx = 1,
-		dy = 0,
-		half = 1.5,
+	return {
+		x = pos.x, y = pos.y, z = pos.z,
+		ux = 1, uy = 0, hu = Gate.GUESS_HALF,
+		nx = 0, ny = 1, hn = 0.5,
+		guess = true,
 	}
-	local box = safe(function()
-		local tm, half_size = Unit.box(unit)
+end
 
-		return { tm = tm, half_size = half_size }
-	end)
+-- Fit a bar to the plan: the walkable line through the footprint, run out
+-- along the door axis to where the plan stops (the frame, the wall), and
+-- the plan must carry on past both sides of it. Nil when it does not: the
+-- door opens onto nothing the squad can walk.
+function Gate.fit(map, f)
+	local step = Gate.STEP
+	local line_x, line_y, line_z, level
 
-	if box and box.tm and box.half_size and Matrix4x4 then
-		-- The root node of door units sits at the hinge/frame edge, not the
-		-- leaf's middle - centring the bar on it draws the door beside its
-		-- actual opening. The oriented box centre is the real door centre.
-		local center = safe(function()
-			local t = Matrix4x4.translation(box.tm)
+	-- The centre line first, then lines nearer either face of the box.
+	for i = 0, math.floor((f.hn + 0.3) / 0.3) * 2 do
+		local offset = math.ceil(i / 2) * 0.3 * (i % 2 == 0 and -1 or 1)
+		local x, y = f.x + f.nx * offset, f.y + f.ny * offset
+		local z, lid = Gate.floor_at(map, x, y, f.z, Gate.Z_TOL)
 
-			return t and { x = t.x, y = t.y, z = t.z } or nil
-		end)
+		if z then
+			line_x, line_y, line_z, level = x, y, z, lid
 
-		if center then
-			geometry.x, geometry.y, geometry.z = center.x, center.y, center.z
-		end
-
-		local axis = safe(function()
-			local right = Matrix4x4.right(box.tm)
-			local forward = Matrix4x4.forward(box.tm)
-			local hs = box.half_size
-			local right_len = math.sqrt(right.x * right.x + right.y * right.y)
-			local forward_len = math.sqrt(forward.x * forward.x + forward.y * forward.y)
-			local right_span = math.abs(hs.x or 0) * right_len
-			local forward_span = math.abs(hs.y or 0) * forward_len
-			local v = right_span >= forward_span and right or forward
-			local len = math.sqrt(v.x * v.x + v.y * v.y)
-
-			if len <= 0.001 then
-				return nil
-			end
-
-			return {
-				dx = v.x / len,
-				dy = v.y / len,
-				half = math.max(1.2, math.min(6, right_span >= forward_span and right_span or forward_span)),
-			}
-		end)
-
-		if axis then
-			geometry.dx, geometry.dy, geometry.half = axis.dx, axis.dy, axis.half
+			break
 		end
 	end
 
-	return geometry
+	if not line_z then
+		return nil
+	end
+
+	local reach = f.hu + Gate.MARGIN
+	local run = {}
+
+	for side = -1, 1, 2 do
+		local t, last_z = 0, line_z
+
+		while t + step <= reach do
+			local z = Gate.floor_at(map, line_x + f.ux * (t + step) * side, line_y + f.uy * (t + step) * side,
+				last_z, Gate.STEP_DZ)
+
+			if not z then
+				break
+			end
+
+			t, last_z = t + step, z
+		end
+
+		-- The wall stands somewhere in the first unwalkable step.
+		run[side] = t + step <= reach and t + step * 0.5 or reach
+	end
+
+	local shift = (run[1] - run[-1]) * 0.5
+	local bar = {
+		x = line_x + f.ux * shift,
+		y = line_y + f.uy * shift,
+		z = line_z,
+		dx = f.ux,
+		dy = f.uy,
+		half = math.max(0.6, (run[1] + run[-1]) * 0.5),
+		level = level,
+	}
+
+	for side = -1, 1, 2 do
+		local open = false
+
+		for j = 1, #Gate.SIDE do
+			local d = (f.hn + Gate.SIDE[j]) * side
+
+			if Gate.floor_at(map, bar.x + f.nx * d, bar.y + f.ny * d, line_z, Gate.Z_TOL) then
+				open = true
+
+				break
+			end
+		end
+
+		if not open then
+			return nil
+		end
+	end
+
+	return bar
+end
+
+-- Where the bar goes: fitted to the plan when there is one, else straight
+-- from the box. A unit without a box tries both axes; the shorter run is
+-- the one across the corridor.
+function Gate.place(map, f)
+	if not map then
+		return {
+			x = f.x, y = f.y, z = f.z,
+			dx = f.ux, dy = f.uy,
+			half = math.max(1.2, math.min(6, f.hu)),
+			fitted = false,
+		}
+	end
+
+	local bar = Gate.fit(map, f)
+
+	if f.guess then
+		local other = Gate.fit(map, {
+			x = f.x, y = f.y, z = f.z,
+			ux = f.nx, uy = f.ny, hu = f.hu,
+			nx = f.ux, ny = f.uy, hn = f.hn,
+		})
+
+		if other and (not bar or other.half < bar.half) then
+			bar = other
+		end
+	end
+
+	if bar then
+		bar.fitted = true
+	end
+
+	return bar
+end
+
+function Gate.route_queries()
+	if Gate.queries == nil and not Gate.queries_failed then
+		local ok, module = pcall(require, "scripts/utilities/main_path_queries")
+
+		if ok and type(module) == "table" and module.closest_position then
+			Gate.queries = module
+		else
+			Gate.queries_failed = true
+		end
+	end
+
+	return Gate.queries
+end
+
+-- Does the main route cross this bar? Nil while the engine cannot say.
+function Gate.on_route(bar)
+	local queries = Gate.route_queries()
+
+	if not queries then
+		return nil
+	end
+
+	local ok, p = pcall(queries.closest_position, Vector3(bar.x, bar.y, bar.z))
+
+	if not ok or p == nil then
+		return nil
+	end
+
+	local px, py, pz = p.x, p.y, p.z
+
+	if type(px) ~= "number" or type(py) ~= "number" then
+		return nil
+	end
+
+	if type(pz) == "number" and math.abs(pz - bar.z) > 3 then
+		return false
+	end
+
+	local along = (px - bar.x) * bar.dx + (py - bar.y) * bar.dy
+
+	along = math.max(-bar.half, math.min(bar.half, along))
+
+	local qx, qy = bar.x + bar.dx * along - px, bar.y + bar.dy * along - py
+
+	return qx * qx + qy * qy <= Gate.ROUTE_DIST * Gate.ROUTE_DIST
+end
+
+-- A minion spawner's exit right at the bar: the closet door of a wave
+-- spawner. The host sees the spawner extensions; clients may not.
+function Gate.near_spawner(bar)
+	local extension_manager = Managers.state and Managers.state.extension
+	local system = extension_manager and safe(function()
+		return extension_manager:system("minion_spawner_system")
+	end)
+	local spawners = type(system) == "table" and rawget(system, "_unit_to_extension_map")
+
+	if type(spawners) ~= "table" then
+		return false
+	end
+
+	local limit = Gate.SPAWNER_DIST * Gate.SPAWNER_DIST
+
+	for _, extension in pairs(spawners) do
+		local p = safe(function()
+			local boxed = extension.exit_position_boxed and extension:exit_position_boxed()
+			local pos = boxed and boxed:unbox()
+
+			return pos and { x = pos.x, y = pos.y, z = pos.z } or nil
+		end)
+
+		if p and math.abs(p.z - bar.z) < 2.5 then
+			local dx, dy = p.x - bar.x, p.y - bar.y
+
+			if dx * dx + dy * dy <= limit then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+-- Mission events on the route get a callout and rings; everything else
+-- changes quietly. Blockers are always the mission's doing; a door opening
+-- or sealing is, when no player could ever have worked it.
+function Gate.announce(entry, event)
+	if entry.kind == "blocker" then
+		return true
+	end
+
+	if entry.route == false then
+		return false
+	end
+
+	if event == "locked" or event == "unlocked" then
+		return true
+	end
+
+	return not entry.player_door
 end
 
 local function clear_gate_tracking()
@@ -2547,8 +3248,10 @@ local function collect_live_gates()
 	local count = 0
 	local seen = { door = {}, blocker = {} }
 	local now = _mission_time
+	local map = _state.map or false
+	local placed = 0
 
-	local function record(kind, unit, blocked, locked)
+	local function record(kind, unit, blocked, locked, interactable)
 		if unit == nil then
 			return
 		end
@@ -2557,29 +3260,73 @@ local function collect_live_gates()
 
 		local history = _gate_history[kind]
 		local entry = history[unit]
-		local geometry = gate_geometry(unit)
-
-		if not geometry then
-			return
-		end
 
 		if not entry then
 			entry = { unit = unit, kind = kind, blocked = blocked, locked = locked }
 			history[unit] = entry
-		elseif entry.blocked ~= blocked then
-			entry.changed_at = now
-			entry.event = blocked and (locked and "locked" or "sealed") or "opened"
-		elseif blocked and entry.locked ~= locked then
-			entry.changed_at = now
-			entry.event = locked and "locked" or "unlocked"
 		end
 
-		entry.x, entry.y, entry.z = geometry.x, geometry.y, geometry.z
-		entry.dx, entry.dy, entry.half = geometry.dx, geometry.dy, geometry.half
-		entry.blocked, entry.locked = blocked, locked
-		entry.last_seen = now
+		-- Placed once. A bar fitted to the plan is final; one the plan hid,
+		-- or one placed with no plan yet, is tried again when the plan
+		-- changes (expeditions grow theirs as the squad explores).
+		if entry.geo_map ~= map and not entry.fitted then
+			if placed >= Gate.PLACE_PER_TICK then
+				return -- the rest fit on the next scans
+			end
 
-		local event_live = entry.changed_at and now - entry.changed_at <= GATE_EVENT_TTL
+			placed = placed + 1
+
+			local f = Gate.footprint(unit)
+
+			if not f then
+				return -- streamed out; try again next tick
+			end
+
+			local bar = Gate.place(map or nil, f)
+
+			entry.geo_map, entry.hidden, entry.route, entry.route_at = map, bar == nil, nil, nil
+
+			if bar then
+				entry.x, entry.y, entry.z = bar.x, bar.y, bar.z
+				entry.dx, entry.dy, entry.half = bar.dx, bar.dy, bar.half
+				entry.level, entry.fitted = bar.level, bar.fitted
+			end
+		end
+
+		-- A door a player can open stays a player's door even after the game
+		-- switches its prompt off for good once it is open.
+		if blocked and interactable then
+			entry.player_door = true
+		end
+
+		if not entry.hidden and entry.route == nil and now - (entry.route_at or -100) > 2 then
+			entry.route, entry.route_at = Gate.on_route(entry), now
+
+			if kind == "door" and entry.route == false and not entry.player_door and Gate.near_spawner(entry) then
+				entry.hidden = true
+			end
+		end
+
+		if entry.hidden then
+			entry.blocked, entry.locked, entry.last_seen = blocked, locked, now
+
+			return
+		end
+
+		if entry.blocked ~= blocked then
+			entry.event = blocked and (locked and "locked" or "sealed") or "opened"
+			entry.changed_at = now
+			entry.quiet = not Gate.announce(entry, entry.event)
+		elseif blocked and entry.locked ~= locked then
+			entry.event = locked and "locked" or "unlocked"
+			entry.changed_at = now
+			entry.quiet = not Gate.announce(entry, entry.event)
+		end
+
+		entry.blocked, entry.locked, entry.last_seen = blocked, locked, now
+
+		local ttl = entry.quiet and Gate.QUIET_TTL or GATE_EVENT_TTL
+		local event_live = entry.changed_at and now - entry.changed_at <= ttl
 
 		if blocked or event_live then
 			count = count + 1
@@ -2602,12 +3349,12 @@ local function collect_live_gates()
 					if door_state ~= nil and door_state ~= "none" then
 						local blocked = door_state == "closed"
 						local interactee = extension._interactee_extension
-						local interactable = interactee and safe(function()
+						local interactable = interactee ~= nil and safe(function()
 							return interactee:active()
 						end) == true
 						local locked = blocked and (not interactable or extension._open_type == "close_only")
 
-						record("door", unit, blocked, locked)
+						record("door", unit, blocked, locked, interactable)
 					end
 				end)
 			end
@@ -2632,7 +3379,7 @@ local function collect_live_gates()
 						local component = components[j]
 						local blocked = component and component._enabled == true
 
-						record("blocker", unit, blocked, blocked)
+						record("blocker", unit, blocked, blocked, false)
 					end
 				end
 			end
@@ -2685,9 +3432,39 @@ local Scan = {
 	budget = 250, -- level units classified per frame
 	buckets = {
 		"medicae", "supplies", "books", "ammo", "grenades",
-		"ammo_crates", "med_crates", "stimms", "materials",
+		"ammo_crates", "med_crates", "stimms", "materials", "idols",
 	},
 }
+
+-- Heretic idols are Destructible props whose collectible data the
+-- destructible extension keeps; still standing while the current
+-- destruction stage is above zero.
+function Scan.idol_standing(ext)
+	if type(ext) ~= "table" or rawget(ext, "_collectible_data") == nil then
+		return false
+	end
+
+	local info = rawget(ext, "_destruction_info")
+	local stage = type(info) == "table" and info.current_stage_index
+
+	return stage == nil or stage > 0
+end
+
+function Scan.read_destructibles()
+	local extension_manager = Managers.state and Managers.state.extension
+	local system = extension_manager and extension_manager:system("destructible_system")
+
+	return system and system._unit_to_extension_map or nil
+end
+
+function Scan.idol_position(unit, ext)
+	local box = rawget(ext, "_broadphase_position")
+	local pos = box and box.unbox and safe(function()
+		return box:unbox()
+	end)
+
+	return copy_position(pos) or copy_position(unit_position(unit))
+end
 
 -- Returns bucket name + detected kind, or nil. Called under ONE pcall per unit
 -- instead of building a closure for each.
@@ -2772,7 +3549,7 @@ function Scan.visit(job, unit, interactee_ext, pickup_type_hint, interaction_typ
 	entry.unit = unit
 	entry.kind = detected_kind
 	entry.charges = bucket == "medicae" and medicae_charges(unit) or nil
-	entry.visible_by_sight = nil
+	Sight.prime(entry)
 	list[count] = entry
 end
 
@@ -2822,6 +3599,7 @@ function Scan.begin()
 			med_crates = mod:get("show_med_crates") ~= false,
 			stimms = mod:get("show_stimms") ~= false,
 			materials = mod:get("show_materials") == true,
+			idols = _settings_cache.show_idols ~= false,
 		},
 		units = ok and units or nil,
 		i = 0,
@@ -2860,6 +3638,35 @@ function Scan.finish(job)
 					local interaction_type_hint = data and data._active_interaction_type
 
 					Scan.visit(job, marker and marker.unit, nil, pickup_type_hint, interaction_type_hint)
+				end
+			end
+		end
+	end
+
+	if job.want.idols then
+		local idols_ok, destructibles = pcall(Scan.read_destructibles)
+
+		if idols_ok and type(destructibles) == "table" then
+			local list = job.staged.idols
+
+			for unit, ext in pairs(destructibles) do
+				if not job.seen[unit] and Scan.idol_standing(ext) then
+					local pos = Scan.idol_position(unit, ext)
+
+					if pos then
+						job.seen[unit] = true
+
+						local count = job.counts.idols + 1
+						local entry = list[count] or {}
+
+						job.counts.idols = count
+						entry.x, entry.y, entry.z = pos.x, pos.y, pos.z
+						entry.unit = unit
+						entry.ext = ext
+						entry.kind = "idol"
+						Sight.prime(entry)
+						list[count] = entry
+					end
 				end
 			end
 		end
@@ -2934,7 +3741,7 @@ local function refresh_level_units()
 	end
 
 	for _, list in ipairs({ _state.supplies, _state.books, _state.ammo, _state.grenades,
-		_state.ammo_crates, _state.med_crates, _state.stimms, _state.materials }) do
+		_state.ammo_crates, _state.med_crates, _state.stimms, _state.materials, _state.idols }) do
 		local kept = 0
 
 		for i = 1, #list do
@@ -2942,6 +3749,11 @@ local function refresh_level_units()
 			local alive = entry.unit and safe(function()
 				return Unit.alive(entry.unit)
 			end)
+
+			-- A smashed idol keeps its unit around for the debris; drop it now.
+			if alive and entry.ext and not Scan.idol_standing(entry.ext) then
+				alive = false
+			end
 
 			if alive then
 				kept = kept + 1
@@ -2956,29 +3768,19 @@ local function refresh_level_units()
 end
 
 -- ---------------------------------------------------------------------------
--- Enemy collection via broadphase (client-safe; enemies_improved pattern).
--- Categories by breed tags: monster (incl. captains/daemonhosts), special
--- (incl. disablers/snipers), elite, horde (everything else).
+-- Enemy collection. Three independent sources, tried in order every scan:
+--   1. the replicated Side roster (every enemy on host and clients),
+--   2. the enemy broadphase around the view position,
+--   3. the global alive-health registry (slow path, at most once a second).
+-- A source that errors or finds nothing in range hands over to the next, so
+-- no single engine change can blank the map on its own.
+-- Categories come from breed tags: monster (captains, daemonhosts, bosses),
+-- special (disablers, snipers, bombers...), elite, horde (everything else).
 -- ---------------------------------------------------------------------------
-local ENEMY_TYPE_ALIASES = {
-	chaos_witch = "chaos_daemonhost",
-	cultist_elite_gunner = "cultist_gunner",
-	cultist_elite_shocktrooper = "cultist_shocktrooper",
-	cultist_specialist_flamer = "cultist_flamer",
-	renegade_elite_executor = "renegade_executor",
-	renegade_elite_gunner = "renegade_gunner",
-	renegade_elite_shocktrooper = "renegade_shocktrooper",
-	renegade_specialist_flamer = "renegade_flamer",
-	renegade_specialist_grenadier = "renegade_grenadier",
-	renegade_specialist_netgunner = "renegade_netgunner",
-	renegade_specialist_sniper = "renegade_sniper",
-	-- Rodin and Rinda are two renegade-prefixed runtime breeds. Keep separate
-	-- user-facing controls by mapping the second breed to the Dreg Twin key.
-	renegade_twin_captain_two = "cultist_twin_captain",
-}
+local ENEMY_TYPE_ALIASES = Shared.ENEMY_TYPE_ALIASES
 
 -- Memoized (false = "sanitizes to nothing"): runs per enemy per tick, and the
--- breed-name set is small and fixed â€” the lower/gsub chain allocates 4 strings
+-- breed-name set is small and fixed; the lower/gsub chain allocates 4 strings
 -- per call, which adds up exactly during hordes.
 local _enemy_type_by_name = {}
 
@@ -3010,17 +3812,22 @@ local function enemy_type_from_breed(breed)
 		or sanitize_enemy_type(breed.breed_name)
 		or sanitize_enemy_type(breed.breed_type)
 		or sanitize_enemy_type(breed.id)
-		or sanitize_enemy_type(breed.display_name)
 end
 
-local function classify_tags(tags)
+local function classify_tags(tags, enemy_type)
+	local override = enemy_type and Shared.CATEGORY_OVERRIDES[enemy_type]
+
+	if override then
+		return override
+	end
+
 	if not tags then
 		return "horde"
 	end
 
-	if tags.monster or tags.captain or tags.cultist_captain or tags.witch then
+	if tags.monster or tags.captain or tags.cultist_captain or tags.witch or tags.lord then
 		return "monster"
-	elseif tags.special or tags.disabler or tags.sniper then
+	elseif tags.special or tags.disabler or tags.sniper or tags.bomber or tags.scrambler then
 		return "special"
 	elseif tags.elite then
 		return "elite"
@@ -3033,137 +3840,861 @@ local _enemy_counts = { horde = 0, elite = 0, special = 0, monster = 0 }
 -- flat alive-enemy snapshot handed to the report capture each scan
 local _report_units = {}
 local _report_pos = {}
+local EnemyScan = {
+	status = "idle",
+	source = "none",
+	candidates = 0,
+	accepted = 0,
+	errors = 0,
+	results = {},
+	sweep_at = -math.huge,
+	wanted = { horde = true, elite = true, special = true, monster = true },
+	side_system = nil,
+}
 
-local function collect_enemies()
-	local counts = _enemy_counts
-	counts.horde, counts.elite, counts.special, counts.monster = 0, 0, 0, 0
-	local report_n = 0
+function EnemyScan.fail(err)
+	EnemyScan.errors = EnemyScan.errors + 1
+	EnemyScan.last_error = tostring(err)
+end
 
-	local enabled = mod:get("show_horde") ~= false
-		or mod:get("show_elites") ~= false
-		or mod:get("show_specials") ~= false
-		or mod:get("show_monsters") ~= false
+-- The hero side, even with no living unit to look it up from (dead,
+-- spectating, between respawns).
+function EnemyScan.hero_side(side_system, unit)
+	local by_unit = side_system.side_by_unit
+	local side = unit and by_unit and by_unit[unit]
 
-	if enabled then
-		local player = Managers.player and Managers.player:local_player(1)
-		local player_unit = player and player.player_unit
-		local alive_lookup = rawget(_G, "HEALTH_ALIVE")
+	if side then
+		return side
+	end
 
-		if player_unit and Unit.alive(player_unit) and alive_lookup then
-			local extension_manager = Managers.state.extension
-			local broadphase_system = extension_manager and extension_manager:system("broadphase_system")
-			local side_system = extension_manager and extension_manager:system("side_system")
-			local side = side_system and side_system.side_by_unit and side_system.side_by_unit[player_unit]
+	-- Any living player's side (the spectated unit may not be registered yet).
+	local players = by_unit and safe(function()
+		return Managers.player:players()
+	end)
 
-			if broadphase_system and side then
-				local broadphase = broadphase_system.broadphase
-				local enemy_side_names = side:relation_side_names("enemy")
-				local from_pos = Unit.world_position(player_unit, 1)
-				local results = _broadphase_results
+	if type(players) == "table" then
+		for _, player in pairs(players) do
+			local player_unit = player and player.player_unit
 
-				for i = 1, #results do
-					results[i] = nil
+			if player_unit and by_unit[player_unit] then
+				return by_unit[player_unit]
+			end
+		end
+	end
+
+	local name = side_system.get_default_player_side_name and side_system:get_default_player_side_name()
+
+	return name and side_system.get_side_from_name and side_system:get_side_from_name(name) or nil
+end
+
+function EnemyScan.from_roster(side)
+	if type(side.relation_units) ~= "function" then
+		return nil
+	end
+
+	-- Includes dormant enemies; a game-owned array, so read it, never write.
+	local units = side:relation_units("enemy")
+
+	if type(units) == "table" then
+		return units, #units
+	end
+
+	return nil
+end
+
+function EnemyScan.from_broadphase(side, from)
+	local extension_manager = Managers.state.extension
+	local broadphase_system = extension_manager:system("broadphase_system")
+	local broadphase = broadphase_system and broadphase_system.broadphase
+
+	if not broadphase or type(side.relation_side_names) ~= "function" then
+		return nil
+	end
+
+	local results = EnemyScan.results
+
+	for i = #results, 1, -1 do
+		results[i] = nil
+	end
+
+	-- Prefer the engine API: some native handles do not expose .query.
+	local api = rawget(_G, "Broadphase")
+	local query = api and api.query or broadphase.query
+	local count = query(broadphase, Vector3(from.x, from.y, from.z), sight_range(), results,
+		side:relation_side_names("enemy"))
+
+	if type(count) ~= "number" then
+		count = #results
+	end
+
+	return results, count
+end
+
+function EnemyScan.from_alive_registry()
+	local alive = rawget(_G, "HEALTH_ALIVE")
+
+	if type(alive) ~= "table" then
+		return nil
+	end
+
+	local results = EnemyScan.results
+	local n = 0
+
+	for i = #results, 1, -1 do
+		results[i] = nil
+	end
+
+	for unit in pairs(alive) do
+		n = n + 1
+		results[n] = unit
+	end
+
+	return results, n
+end
+
+-- The registry holds players and props too; keep only enemies of the view.
+function EnemyScan.is_enemy(unit)
+	local side_system = EnemyScan.side_system
+	local view_unit = _state.view.unit
+
+	if side_system and view_unit and side_system.is_enemy then
+		return side_system:is_enemy(view_unit, unit) == true
+	end
+
+	return true
+end
+
+EnemyScan.SOURCES = {
+	{ name = "side roster", read = EnemyScan.from_roster },
+	{ name = "broadphase", read = EnemyScan.from_broadphase },
+	{ name = "alive registry", read = EnemyScan.from_alive_registry, check = EnemyScan.is_enemy, interval = 1 },
+}
+
+function EnemyScan.read_unit(unit, from, range_sq, markers, check)
+	if not unit or not Unit.alive(unit) then
+		return
+	end
+
+	local alive_lookup = rawget(_G, "HEALTH_ALIVE")
+
+	if not (alive_lookup and alive_lookup[unit]) then
+		-- Unit.alive alone also accepts corpses. Use the replicated health
+		-- extension if the global lookup is absent or has not registered a unit.
+		local health = ScriptUnit.has_extension(unit, "health_system")
+
+		if not health or not health.is_alive or not health:is_alive() then
+			return
+		end
+	end
+
+	local pos = Unit.world_position(unit, 1)
+	local px, py, pz = pos.x, pos.y, pos.z
+	local dx, dy, dz = px - from.x, py - from.y, pz - from.z
+
+	if dx * dx + dy * dy + dz * dz > range_sq then
+		return
+	end
+
+	local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
+	local breed = unit_data and unit_data.breed and unit_data:breed()
+	local tags = type(breed) == "table" and breed.tags
+
+	if not tags or not tags.minion or tags.companion then
+		return
+	end
+
+	if check and not check(unit) then
+		return
+	end
+
+	if markers then
+		local enemy_type = enemy_type_from_breed(breed)
+		local category = classify_tags(tags, enemy_type)
+
+		if EnemyScan.wanted[category] then
+			local list = _state.enemies[category]
+			local count = _enemy_counts[category] + 1
+			local entry = list[count] or {}
+
+			entry.x, entry.y, entry.z = px, py, pz
+			entry.unit, entry.enemy_type, entry.category = unit, enemy_type, category
+
+			-- Sight is per unit, so a reused slot shows this enemy's own fade
+			-- until the sight refresh that follows every scan.
+			local mode = _settings_cache.visibility_mode
+
+			if mode == "all" or (mode == "sensor" and (category == "special" or category == "monster")) then
+				entry.sight_alpha = 1
+			else
+				entry.sight_alpha = Sight.fade(Sight.seen[unit], _mission_time, _settings_cache.sight_memory or 0, false)
+			end
+
+			entry.visible_by_sight = entry.sight_alpha > 0
+			entry.first_seen = Sight.first[unit]
+			list[count], _enemy_counts[category] = entry, count
+		end
+	end
+
+	local n = EnemyScan.accepted + 1
+	local rp = _report_pos[n] or {}
+
+	rp.x, rp.y, rp.z = px, py, pz
+	_report_units[n], _report_pos[n] = unit, rp
+	EnemyScan.accepted = n
+end
+
+-- Returns true when the scan is trustworthy enough to feed the Debrief.
+function EnemyScan.run(markers)
+	local view = _state.view
+
+	if not view.x then
+		EnemyScan.status = "waiting for player"
+
+		return false
+	end
+
+	local extension_manager = Managers.state and Managers.state.extension
+	local side_system = extension_manager and extension_manager:system("side_system")
+	local side = side_system and EnemyScan.hero_side(side_system, view.unit)
+
+	EnemyScan.side_system = side_system
+
+	if not side then
+		EnemyScan.status = "waiting for side"
+
+		return false
+	end
+
+	local range = sight_range()
+	local range_sq = range * range
+	local sources = EnemyScan.SOURCES
+	local any_source = false
+
+	for s = 1, #sources do
+		local source = sources[s]
+		local due = not source.interval or _mission_time - EnemyScan.sweep_at >= source.interval
+
+		if due then
+			local ok, units, n = pcall(source.read, side, view)
+
+			if source.interval then
+				EnemyScan.sweep_at = _mission_time
+			end
+
+			if not ok then
+				EnemyScan.fail(units)
+			elseif units then
+				any_source = true
+				EnemyScan.source = source.name
+				EnemyScan.candidates = n or 0
+
+				local unit_errors = 0
+
+				for i = 1, n or 0 do
+					local read_ok, err = pcall(EnemyScan.read_unit, units[i], view, range_sq, markers, source.check)
+
+					if not read_ok then
+						unit_errors = unit_errors + 1
+						EnemyScan.fail(err)
+					end
 				end
 
-				local num_hits = broadphase.query(broadphase, from_pos, sight_range(), results, enemy_side_names)
+				if EnemyScan.accepted > 0 then
+					EnemyScan.status = unit_errors == 0 and "ok" or "partial (unit errors)"
 
-				for i = 1, num_hits do
-					local unit = results[i]
+					return unit_errors == 0
+				end
+			end
+		end
+	end
 
-					if unit and alive_lookup[unit] and Unit.alive(unit) then
-						local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
-						local breed = unit_data and unit_data:breed()
+	if not any_source then
+		EnemyScan.status = "no enemy source"
 
-						if breed then
-							local category = classify_tags(breed.tags)
-							local list = _state.enemies[category]
-							local count = counts[category] + 1
-							counts[category] = count
+		return false
+	end
 
-							local pos = Unit.world_position(unit, 1)
-							local entry = list[count] or {}
-							entry.x, entry.y, entry.z = pos.x, pos.y, pos.z
-							entry.unit = unit
-							entry.enemy_type = enemy_type_from_breed(breed)
-							list[count] = entry
+	EnemyScan.status = "ok (none in range)"
 
-							report_n = report_n + 1
-							_report_units[report_n] = unit
-							local rp = _report_pos[report_n] or {}
-							rp.x, rp.y, rp.z = pos.x, pos.y, pos.z
-							_report_pos[report_n] = rp
-						end
+	return true
+end
+
+-- Allied companions (Arbites cyber-mastiffs and the like) ride on the hero
+-- side; collected beside the enemy scan and coloured by owner when known.
+function EnemyScan.collect_companions()
+	local out = _state.companions
+	local count = 0
+
+	if _settings_cache.show_companions then
+		local side_system = EnemyScan.side_system
+		local side = side_system and EnemyScan.hero_side(side_system, _state.view.unit)
+		local units = side and (rawget(side, "_units") or (side.relation_units and side:relation_units("ally")))
+		local spawn = Managers.state and Managers.state.player_unit_spawn
+
+		if type(units) == "table" then
+			for i = 1, #units do
+				local unit = units[i]
+				local ok, breed = pcall(function()
+					local unit_data = Unit.alive(unit) and ScriptUnit.has_extension(unit, "unit_data_system")
+
+					return unit_data and unit_data:breed()
+				end)
+				local tags = ok and type(breed) == "table" and breed.tags
+
+				if tags and tags.companion then
+					local pos = copy_position(unit_position(unit))
+
+					if pos then
+						count = count + 1
+
+						local entry = out[count] or {}
+
+						entry.x, entry.y, entry.z = pos.x, pos.y, pos.z
+						entry.unit = unit
+						entry.fx, entry.fy = unit_forward_xy(unit)
+						entry.owner = spawn and safe(function()
+							return spawn:owner(unit)
+						end) or nil
+						out[count] = entry
 					end
 				end
 			end
 		end
 	end
 
+	for i = count + 1, #out do
+		out[i] = nil
+	end
+end
+
+-- Hazard rings. A daemonhost that has not woken yet shows the radius inside
+-- which it starts to stir: the game's own anger distances when they can be
+-- read, else the Hazards option.
+EnemyScan.hazard = { probed = false, radius = nil }
+
+function EnemyScan.wake_radius()
+	local hazard = EnemyScan.hazard
+
+	if not hazard.probed then
+		hazard.probed = true
+		hazard.radius = safe(function()
+			local settings = require("scripts/settings/monster/chaos_daemonhost_settings")
+			local distances = type(settings) == "table" and settings.anger_distances
+			local best = 0
+
+			local function walk(t, depth)
+				for _, v in pairs(t) do
+					if type(v) == "number" then
+						if v > best and v <= 40 then
+							best = v
+						end
+					elseif type(v) == "table" and depth < 4 then
+						walk(v, depth + 1)
+					end
+				end
+			end
+
+			if type(distances) == "table" then
+				walk(type(distances.passive) == "table" and distances.passive or distances, 0)
+			end
+
+			return best > 0 and best or nil
+		end)
+	end
+
+	return hazard.radius or tonumber(_settings_cache.hazard_radius) or 10
+end
+
+-- True until the daemonhost's own perception says it has aggroed. With no
+-- readable blackboard the warning stays up: a ring around an awake
+-- daemonhost costs nothing, a missing ring around a sleeping one costs a run.
+function EnemyScan.dormant(unit)
+	local boards = rawget(_G, "BLACKBOARDS")
+	local board = type(boards) == "table" and boards[unit]
+	local perception = type(board) == "table" and board.perception
+
+	if type(perception) == "table" and perception.aggro_state ~= nil then
+		return perception.aggro_state ~= "aggroed"
+	end
+
+	return true
+end
+
+function EnemyScan.collect_hazards()
+	local out = _state.hazards
+	local count = 0
+
+	if _settings_cache.show_hazards then
+		local monsters = _state.enemies.monster
+
+		for i = 1, #monsters do
+			local entry = monsters[i]
+
+			if entry.enemy_type == "chaos_daemonhost" and entry.unit then
+				local ok, dormant = pcall(EnemyScan.dormant, entry.unit)
+
+				if not ok or dormant then
+					count = count + 1
+
+					local hazard = out[count] or {}
+
+					hazard.x, hazard.y, hazard.z, hazard.unit = entry.x, entry.y, entry.z, entry.unit
+					hazard.radius = EnemyScan.wake_radius()
+					hazard.entry = entry
+					out[count] = hazard
+				end
+			end
+		end
+	end
+
+	for i = #out, count + 1, -1 do
+		out[i] = nil
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Respawns. A dead teammate comes back hogtied at a respawn beacon: the first
+-- beacon more than 25 m along the main path past the furthest-forward living
+-- player at the moment the timer ends (the last beacon when none is ahead),
+-- or, on open-path missions, the beacon nearest the living players' centre.
+-- Guards spawn around them when that beacon is 40 m or more past the
+-- furthest point the team has reached. This mirrors RespawnBeaconSystem on
+-- every peer so the map can show where they will land and how long until
+-- then. Level scripts can force a beacon during some events; that override
+-- only exists on the host.
+-- ---------------------------------------------------------------------------
+local Respawn = {
+	AHEAD = 25,     -- BEACON_AHEAD_DISTANCE
+	GUARD_AT = 40,  -- RespawnBeaconGuardSettings.travel_distance_threshold (every difficulty)
+	TICK = 0.25,
+	RESCAN = 20,
+	beacons = nil,
+	linear = false,
+	furthest = 0,
+	scanned_at = -math.huge,
+	timer = 0,
+	dt = 0,
+	queries = nil,
+	queries_failed = false,
+}
+
+function Respawn.reset()
+	Respawn.beacons, Respawn.linear, Respawn.furthest = nil, false, 0
+	Respawn.scanned_at, Respawn.timer = -math.huge, 0
+
+	local out = _state.respawn
+
+	out.beacon, out.beacons, out.count, out.linear = nil, nil, 0, false
+	out.back, out.back_beacon, out.forward, out.lead_name, out.lead_is_local = nil, nil, nil, nil, false
+
+	for i = #out.waiting, 1, -1 do
+		out.waiting[i] = nil
+	end
+end
+
+-- The game's own main-path query module, once.
+function Respawn.module()
+	if Respawn.queries == nil and not Respawn.queries_failed then
+		local ok, module = pcall(require, "scripts/utilities/main_path_queries")
+
+		if ok and type(module) == "table" and module.closest_position then
+			Respawn.queries = module
+		else
+			Respawn.queries_failed = true
+		end
+	end
+
+	return Respawn.queries
+end
+
+-- Metres along the main path for a world position, or nil.
+function Respawn.travel_distance(x, y, z)
+	local queries = Respawn.module()
+
+	if not queries then
+		return nil
+	end
+
+	local ok, _, distance = pcall(queries.closest_position, Vector3(x, y, z))
+
+	if ok and type(distance) == "number" then
+		return distance
+	end
+
+	return nil
+end
+
+-- Every respawn beacon in the mission, sorted along the main path.
+function Respawn.scan()
+	local extension_manager = Managers.state and Managers.state.extension
+	local system = extension_manager and extension_manager.system and extension_manager:system("respawn_beacon_system")
+	local map = type(system) == "table" and rawget(system, "_unit_to_extension_map")
+
+	if type(map) ~= "table" then
+		return false
+	end
+
+	local main_path = Managers.state and Managers.state.main_path
+	local linear = false
+
+	if main_path and main_path.path_type then
+		local ok, kind = pcall(main_path.path_type, main_path)
+
+		linear = ok and kind == "linear"
+	end
+
+	local list = {}
+
+	for unit, extension in pairs(map) do
+		if unit_alive(unit) then
+			local pos = copy_position(unit_position(unit))
+
+			if pos then
+				local safe_zone = false
+
+				if type(extension) == "table" and extension.safe_zone then
+					local ok, flag = pcall(extension.safe_zone, extension)
+
+					safe_zone = ok and flag == true
+				end
+
+				list[#list + 1] = {
+					unit = unit,
+					x = pos.x,
+					y = pos.y,
+					z = pos.z,
+					safe_zone = safe_zone,
+					distance = linear and Respawn.travel_distance(pos.x, pos.y, pos.z) or nil,
+				}
+			end
+		end
+	end
+
+	if #list == 0 then
+		return false
+	end
+
+	table.sort(list, function(a, b)
+		return (a.distance or math.huge) < (b.distance or math.huge)
+	end)
+
+	Respawn.beacons, Respawn.linear = list, linear
+
+	return true
+end
+
+-- Teammates (and you) without a living unit, with the seconds until the
+-- game lets them back in when it has told us.
+function Respawn.collect_waiting(out)
+	local n = 0
+	local player_manager = Managers.player
+	local players = player_manager and player_manager.players and safe(function()
+		return player_manager:players()
+	end)
+
+	if type(players) ~= "table" then
+		return 0
+	end
+
+	local local_player = safe(function()
+		return player_manager:local_player(1)
+	end)
+	local game_mode = Managers.state and Managers.state.game_mode
+	local now = safe(function()
+		return Managers.time:time("gameplay")
+	end)
+
+	for _, player in pairs(players) do
+		local unit = player and player.player_unit
+
+		if player and not (unit and unit_alive(unit)) then
+			local ready_at
+
+			if game_mode and game_mode.player_time_until_spawn then
+				local ok, value = pcall(game_mode.player_time_until_spawn, game_mode, player)
+
+				ready_at = ok and tonumber(value) or nil
+			end
+
+			n = n + 1
+
+			local entry = out[n] or {}
+
+			entry.player = player
+			entry.is_local = player == local_player
+			entry.name = safe(function()
+				return player:name()
+			end) or "?"
+			entry.seconds = (ready_at and now) and math.max(0, math.ceil(ready_at - now)) or nil
+			out[n] = entry
+		end
+	end
+
+	for i = #out, n + 1, -1 do
+		out[i] = nil
+	end
+
+	return n
+end
+
+-- The beacon the next respawn lands on, by the game's own rule.
+function Respawn.predict()
+	local beacons = Respawn.beacons
+
+	if not beacons then
+		return nil
+	end
+
+	local players = safe(function()
+		return Managers.player:players()
+	end)
+
+	if type(players) ~= "table" then
+		return nil
+	end
+
+	if Respawn.linear then
+		local lead, lead_player
+
+		for _, player in pairs(players) do
+			local unit = player and player.player_unit
+
+			if unit and unit_alive(unit) then
+				local pos = copy_position(unit_position(unit))
+				local distance = pos and Respawn.travel_distance(pos.x, pos.y, pos.z)
+
+				if distance and (not lead or distance > lead) then
+					lead, lead_player = distance, player
+				end
+			end
+		end
+
+		if not lead then
+			return nil
+		end
+
+		if lead > Respawn.furthest then
+			Respawn.furthest = lead
+		end
+
+		local min_distance = lead + Respawn.AHEAD
+		local pick, pick_index
+
+		-- Normal beacons first (safe-zone beacons are for scripted events),
+		-- the first one ahead, else the last one in the mission.
+		for pass = 1, 2 do
+			for i = 1, #beacons do
+				local beacon = beacons[i]
+
+				if (pass == 2 or not beacon.safe_zone) and beacon.distance and beacon.distance > min_distance then
+					pick, pick_index = beacon, i
+
+					break
+				end
+			end
+
+			if not pick then
+				for i = #beacons, 1, -1 do
+					if pass == 2 or not beacons[i].safe_zone then
+						pick, pick_index = beacons[i], i
+
+						break
+					end
+				end
+			end
+
+			if pick then
+				break
+			end
+		end
+
+		if not pick then
+			return nil
+		end
+
+		local guarded = pick.distance ~= nil and pick.distance - Respawn.furthest >= Respawn.GUARD_AT
+
+		-- How far the lead would have to fall back for the previous normal
+		-- beacon to be chosen instead (one metre of margin), and how much
+		-- further forward they can go before the pick jumps to the next one.
+		local back, back_beacon, forward
+
+		for i = pick_index - 1, 1, -1 do
+			local beacon = beacons[i]
+
+			if not beacon.safe_zone and beacon.distance then
+				back = math.max(1, math.ceil(lead - (beacon.distance - Respawn.AHEAD) + 1))
+				back_beacon = beacon
+
+				break
+			end
+		end
+
+		for i = pick_index + 1, #beacons do
+			local beacon = beacons[i]
+
+			if not beacon.safe_zone and beacon.distance then
+				forward = math.max(0, math.floor(beacon.distance - Respawn.AHEAD - lead))
+
+				break
+			end
+		end
+
+		return pick, guarded, lead_player, back, back_beacon, forward
+	end
+
+	-- Open paths: nearest beacon to the living players' centre.
+	local sx, sy, sz, count = 0, 0, 0, 0
+
+	for _, player in pairs(players) do
+		local unit = player and player.player_unit
+
+		if unit and unit_alive(unit) then
+			local pos = copy_position(unit_position(unit))
+
+			if pos then
+				sx, sy, sz, count = sx + pos.x, sy + pos.y, sz + pos.z, count + 1
+			end
+		end
+	end
+
+	if count == 0 then
+		return nil
+	end
+
+	sx, sy, sz = sx / count, sy / count, sz / count
+
+	local pick, pick_d2, backup, backup_d2
+
+	for i = 1, #beacons do
+		local beacon = beacons[i]
+		local dx, dy, dz = beacon.x - sx, beacon.y - sy, beacon.z - sz
+		local d2 = dx * dx + dy * dy + dz * dz
+
+		if not beacon.safe_zone then
+			if not pick_d2 or d2 < pick_d2 then
+				pick, pick_d2 = beacon, d2
+			end
+		elseif not backup_d2 or d2 < backup_d2 then
+			backup, backup_d2 = beacon, d2
+		end
+	end
+
+	return pick or backup, false
+end
+
+function Respawn.tick()
+	local cache = _settings_cache
+	local out = _state.respawn
+
+	if not cache.show_respawn and not cache.show_all_beacons then
+		if out.count > 0 or out.beacon or out.beacons then
+			Respawn.reset()
+		end
+
+		return
+	end
+
+	Respawn.timer = Respawn.timer - Respawn.dt
+
+	if Respawn.timer > 0 then
+		return
+	end
+
+	Respawn.timer = Respawn.TICK
+
+	local now = _mission_time
+
+	if not Respawn.beacons or now - Respawn.scanned_at > Respawn.RESCAN then
+		if Respawn.scan() then
+			Respawn.scanned_at = now
+		else
+			-- Beacons register as the level finishes loading: look again soon.
+			Respawn.beacons = nil
+			Respawn.scanned_at = now - Respawn.RESCAN + 2
+		end
+	end
+
+	out.beacons, out.linear = Respawn.beacons, Respawn.linear
+	out.count = cache.show_respawn and Respawn.collect_waiting(out.waiting) or 0
+
+	if out.count > 0 and Respawn.beacons then
+		local pick, guarded, lead_player, back, back_beacon, forward = Respawn.predict()
+
+		if pick then
+			local beacon = out.beacon or {}
+
+			beacon.x, beacon.y, beacon.z, beacon.unit = pick.x, pick.y, pick.z, pick.unit
+			beacon.distance, beacon.guarded = pick.distance, guarded == true
+			out.beacon = beacon
+			out.back, out.back_beacon, out.forward = back, back_beacon, forward
+			out.lead_is_local = lead_player ~= nil and lead_player == safe(function()
+				return Managers.player:local_player(1)
+			end)
+			out.lead_name = lead_player and safe(function()
+				return lead_player:name()
+			end) or nil
+		else
+			out.beacon, out.back, out.back_beacon, out.forward = nil, nil, nil, nil
+		end
+	else
+		out.beacon, out.back, out.back_beacon, out.forward = nil, nil, nil, nil
+	end
+end
+
+local function collect_enemies(markers)
+	local counts = _enemy_counts
+	local cache = _settings_cache
+	local wanted = EnemyScan.wanted
+
+	counts.horde, counts.elite, counts.special, counts.monster = 0, 0, 0, 0
+	EnemyScan.status, EnemyScan.source = "scanning", "none"
+	EnemyScan.candidates, EnemyScan.accepted = 0, 0
+	wanted.horde, wanted.elite = cache.show_horde ~= false, cache.show_elites ~= false
+	wanted.special, wanted.monster = cache.show_specials ~= false, cache.show_monsters ~= false
+	markers = markers ~= false and (wanted.horde or wanted.elite or wanted.special or wanted.monster)
+
+	local complete = false
+
+	if markers or cache.record_reports then
+		local ok, result = pcall(EnemyScan.run, markers)
+
+		if not ok then
+			EnemyScan.status = "query failed"
+			EnemyScan.fail(result)
+		else
+			complete = result == true
+		end
+	else
+		EnemyScan.status = "disabled"
+	end
+
 	for category, list in pairs(_state.enemies) do
-		for i = counts[category] + 1, #list do
+		for i = #list, counts[category] + 1, -1 do
 			list[i] = nil
 		end
 	end
 
-	if mod.report_capture_enemies then
+	for i = #_report_units, EnemyScan.accepted + 1, -1 do
+		_report_units[i], _report_pos[i] = nil, nil
+	end
+
+	if markers ~= false then
+		pcall(EnemyScan.collect_companions)
+		pcall(EnemyScan.collect_hazards)
+	end
+
+	-- A failed scan is not an empty battlefield; feeding it to Debriefs would
+	-- turn every missing enemy into a false disappearance/kill-location event.
+	if complete and mod.report_capture_enemies then
 		safe(function()
-			mod.report_capture_enemies(_report_units, _report_pos, report_n)
+			mod.report_capture_enemies(_report_units, _report_pos, EnemyScan.accepted)
 		end)
 	end
 end
 
--- Geometry-only mode still feeds the Mission Debrief's proximity-based kill
--- locations, but avoids category bucketing, marker allocation and LoS work.
 local function collect_report_enemies()
-	local report_n = 0
-	local player = Managers.player and Managers.player:local_player(1)
-	local player_unit = player and player.player_unit
-	local alive_lookup = rawget(_G, "HEALTH_ALIVE")
-
-	if player_unit and Unit.alive(player_unit) and alive_lookup then
-		local extension_manager = Managers.state.extension
-		local broadphase_system = extension_manager and extension_manager:system("broadphase_system")
-		local side_system = extension_manager and extension_manager:system("side_system")
-		local side = side_system and side_system.side_by_unit and side_system.side_by_unit[player_unit]
-
-		if broadphase_system and side then
-			local broadphase = broadphase_system.broadphase
-			local enemy_side_names = side:relation_side_names("enemy")
-			local from_pos = Unit.world_position(player_unit, 1)
-			local results = _broadphase_results
-
-			for i = 1, #results do
-				results[i] = nil
-			end
-
-			local num_hits = broadphase.query(broadphase, from_pos, sight_range(), results, enemy_side_names)
-
-			for i = 1, num_hits do
-				local unit = results[i]
-
-				if unit and alive_lookup[unit] and Unit.alive(unit) then
-					local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
-					local breed = unit_data and unit_data:breed()
-
-					if breed then
-						local pos = Unit.world_position(unit, 1)
-
-						report_n = report_n + 1
-						_report_units[report_n] = unit
-						local rp = _report_pos[report_n] or {}
-						rp.x, rp.y, rp.z = pos.x, pos.y, pos.z
-						_report_pos[report_n] = rp
-					end
-				end
-			end
-		end
-	end
-
-	if mod.report_capture_enemies then
-		safe(function()
-			mod.report_capture_enemies(_report_units, _report_pos, report_n)
-		end)
-	end
+	collect_enemies(false)
 end
 
 -- ---------------------------------------------------------------------------
@@ -3174,61 +4705,24 @@ end
 -- ---------------------------------------------------------------------------
 local KILL_CLASS = { horde = 1, elite = 2, special = 3, monster = 4 }
 
--- Breeds that count as a boss encounter (mirrors the scoreboard's list).
+-- Breeds that count as a boss encounter (mirrors the scoreboard's list, plus
+-- the Prophet of Decay). Keys are sanitized types, so variants map in.
 local BOSS_BREEDS = {
-	chaos_beast_of_nurgle = "Beast of Nurgle",
-	chaos_daemonhost = "Daemonhost",
-	chaos_mutator_daemonhost = "Daemonhost",
-	chaos_spawn = "Chaos Spawn",
-	chaos_plague_ogryn = "Plague Ogryn",
-	chaos_plague_ogryn_sprayer = "Plague Ogryn",
-	chaos_ogryn_houndmaster = "Houndmaster",
-	renegade_captain = "Scab Captain",
-	cultist_captain = "Dreg Captain",
-	renegade_twin_captain = "Karnak Twin",
-	renegade_twin_captain_two = "Karnak Twin",
-	cultist_twin_captain = "Karnak Twin",
+	chaos_beast_of_nurgle = true,
+	chaos_daemonhost = true,
+	chaos_spawn = true,
+	chaos_plague_ogryn = true,
+	chaos_ogryn_houndmaster = true,
+	renegade_captain = true,
+	cultist_captain = true,
+	renegade_twin_captain = true,
+	cultist_twin_captain = true,
+	renegade_wizard = true,
 }
 
--- Display names for "downed by <enemy>" attribution; falls back to prettified
--- breed names for anything not listed.
-local ENEMY_LABELS = {
-	chaos_poxwalker = "Poxwalker",
-	chaos_newly_infected = "Newly Infected",
-	chaos_lesser_mutated_poxwalker = "Mutated Poxwalker",
-	chaos_mutated_poxwalker = "Tentacled Poxwalker",
-	chaos_armored_infected = "Moebian 21st Infected",
-	renegade_melee = "Scab Bruiser",
-	renegade_assault = "Scab Stalker",
-	renegade_rifleman = "Scab Shooter",
-	cultist_melee = "Dreg Bruiser",
-	cultist_assault = "Dreg Stalker",
-	cultist_rifleman = "Dreg Shooter",
-	renegade_executor = "Scab Mauler",
-	chaos_ogryn_executor = "Crusher",
-	chaos_ogryn_bulwark = "Bulwark",
-	chaos_ogryn_gunner = "Reaper",
-	renegade_berzerker = "Scab Rager",
-	cultist_berzerker = "Dreg Rager",
-	renegade_gunner = "Scab Gunner",
-	cultist_gunner = "Dreg Gunner",
-	renegade_shocktrooper = "Scab Shotgunner",
-	cultist_shocktrooper = "Dreg Shotgunner",
-	renegade_plasma_gunner = "Scab Plasma Gunner",
-	renegade_flamer = "Scab Flamer",
-	cultist_flamer = "Tox Flamer",
-	renegade_netgunner = "Trapper",
-	renegade_grenadier = "Bomber",
-	cultist_grenadier = "Tox Bomber",
-	renegade_sniper = "Sniper",
-	cultist_mutant = "Mutant",
-	chaos_hound = "Pox Hound",
-	chaos_armored_hound = "Armoured Hound",
-	chaos_ogryn_houndmaster = "Houndmaster",
-	chaos_poxwalker_bomber = "Poxburster",
-	renegade_radio_operator = "Radio Operator",
-	cultist_ritualist = "Ritualist",
-}
+-- Display names for "downed by <enemy>" and boss labels: the game's own
+-- localized name, then the shared English fallback, then a prettified key.
+local _enemy_label_cache = {}
 
 local function enemy_label(breed)
 	local key = enemy_type_from_breed(breed)
@@ -3237,20 +4731,54 @@ local function enemy_label(breed)
 		return nil
 	end
 
-	if BOSS_BREEDS[key] then
-		return BOSS_BREEDS[key]
+	local cached = _enemy_label_cache[key]
+
+	if cached then
+		return cached
 	end
 
-	if ENEMY_LABELS[key] then
-		return ENEMY_LABELS[key]
+	local entry = Shared.ENEMY_TYPE_BY_KEY[key]
+	local loc_key = (type(breed) == "table" and type(breed.display_name) == "string" and breed.display_name)
+		or (entry and entry.loc)
+	local label = loc_key and safe(function()
+		local text = Localize(loc_key)
+
+		if type(text) == "string" and text ~= "" and text ~= loc_key and not text:find("^<") then
+			return text
+		end
+
+		return nil
+	end) or (entry and entry.label)
+
+	if not label then
+		-- prettify: strip faction prefix, underscores to spaces, title case
+		label = key:gsub("^chaos_", ""):gsub("^renegade_", ""):gsub("^cultist_", ""):gsub("_", " ")
+		label = label:gsub("(%a)([%w]*)", function(a, b)
+			return a:upper() .. b
+		end)
 	end
 
-	-- prettify: strip faction prefix, underscores to spaces, title case
-	local label = key:gsub("^chaos_", ""):gsub("^renegade_", ""):gsub("^cultist_", ""):gsub("_", " ")
+	_enemy_label_cache[key] = label
 
-	return (label:gsub("(%a)([%w]*)", function(a, b)
-		return a:upper() .. b
-	end))
+	return label
+end
+
+mod.strikemap_enemy_label = enemy_label
+
+-- The same label for a tracked marker entry, from its sanitized type (the
+-- map's name tags for newly detected specialists).
+local _entry_breed = { name = nil }
+
+mod.strikemap_entry_label = function(entry)
+	local key = type(entry) == "table" and entry.enemy_type
+
+	if type(key) ~= "string" then
+		return nil
+	end
+
+	_entry_breed.name = key
+
+	return enemy_label(_entry_breed)
 end
 
 local function unit_breed(unit)
@@ -3273,9 +4801,13 @@ local function on_attack_report(attacked_unit, attacking_unit, hit_world_positio
 
 	if tags and tags.minion then
 		-- a minion got hit: credit the attacker if it is a player
-		local breed_name = victim_breed.name
-		local boss_label = breed_name and BOSS_BREEDS[sanitize_enemy_type(breed_name) or breed_name]
-		local class_code = boss_label and 4 or KILL_CLASS[classify_tags(tags)] or 1
+		if tags.companion then
+			return
+		end
+
+		local victim_type = enemy_type_from_breed(victim_breed)
+		local boss_label = victim_type and BOSS_BREEDS[victim_type] and enemy_label(victim_breed) or nil
+		local class_code = boss_label and 4 or KILL_CLASS[classify_tags(tags, victim_type)] or 1
 		local hx, hy, hz
 
 		if hit_world_position then
@@ -3449,12 +4981,17 @@ local function diag_lines()
 	end
 
 	add("=== strikemap diag ===")
-	add("build: perf-r3 (lazy exports, cached settings, staged report saves)")
+	add("build: " .. tostring(Shared.VERSION) .. "  dmf widgets: "
+		.. (mod._dmf_modern_widgets == false and "legacy" or "modern"))
 	add("registered: " .. tostring(_element_registered))
 	add("mission: " .. tostring(_state.mission))
-	add("active: " .. tostring(_state.active) .. "  visible: " .. tostring(_state.visible))
-	add("map: " .. (_state.map and ("loaded, " .. tostring(_state.map.tri_count) .. " tris") or "NOT LOADED"))
+	add("active: " .. tostring(_state.active) .. "  visible: " .. tostring(_state.visible)
+		.. "  fullmap: " .. tostring(_state.fullmap))
+	add("map: " .. (_state.map and ("loaded, " .. tostring(_state.map.tri_count) .. " tris") or "NOT LOADED")
+		.. (MapLoad.job and "  (loading)" or "") .. (MapLoad.error and ("  load error: " .. MapLoad.error) or ""))
 	add("load_attempts: " .. tostring(_load_attempts))
+	add("view: " .. (_state.view.x and string.format("%.1f, %.1f, %.1f", _state.view.x, _state.view.y, _state.view.z)
+		or "camera") .. "  spectating: " .. tostring(_state.view.spectating))
 	add("element injected: " .. tostring(safe(function()
 		local hud = Managers.ui and Managers.ui:get_hud()
 		return hud and hud:element("StrikemapElement") ~= nil
@@ -3476,16 +5013,34 @@ local function diag_lines()
 		.. "  materials: " .. tostring(#_state.materials))
 	add("pickups ammo/grenade/ammo-crate/med-crate/stimm: " .. tostring(#_state.ammo)
 		.. "/" .. tostring(#_state.grenades) .. "/" .. tostring(#_state.ammo_crates)
-		.. "/" .. tostring(#_state.med_crates) .. "/" .. tostring(#_state.stimms))
-	add("marker visibility: " .. tostring(_state.sight_mode) .. "  observers: " .. tostring(#_state.sight_observers))
-	add("LoS raycast: " .. (_los_raycast_disabled and ("DISABLED " .. tostring(mod._los_error))
-		or (_los_raycast_candidate and "active" or "untested")))
+		.. "/" .. tostring(#_state.med_crates) .. "/" .. tostring(#_state.stimms)
+		.. "  idols: " .. tostring(#_state.idols) .. "  companions: " .. tostring(#_state.companions))
+	add("marker visibility: " .. tostring(_state.sight_mode) .. "  observers: " .. tostring(#_state.sight_observers)
+		.. "  memory: " .. tostring(_settings_cache.sight_memory) .. "s")
+	add("LoS rays: " .. (LOS.disabled and "DISABLED" or LOS.unreliable and "UNRELIABLE (cones only)"
+		or (LOS.rays > 0 and "active" or "untested"))
+		.. "  rays=" .. LOS.rays .. " clear=" .. LOS.clear_rays .. " blocked=" .. LOS.blocked_rays
+		.. " close=" .. LOS.close_blocked .. "/" .. LOS.close_rays
+		.. (LOS.error and ("  error: " .. LOS.error) or ""))
 	add("pings: " .. tostring(#_state.pings) .. "  seen/unit/pos/missed: "
 		.. tostring(_ping_stats.seen) .. "/" .. tostring(_ping_stats.unit)
 		.. "/" .. tostring(_ping_stats.position) .. "/" .. tostring(_ping_stats.missed))
 	add("enemies h/e/s/m: " .. #_state.enemies.horde .. "/" .. #_state.enemies.elite
 		.. "/" .. #_state.enemies.special .. "/" .. #_state.enemies.monster)
+	add("enemy scan: " .. EnemyScan.status .. "  source=" .. EnemyScan.source
+		.. "  candidates=" .. EnemyScan.candidates .. "  in_range=" .. EnemyScan.accepted
+		.. "  errors=" .. EnemyScan.errors)
+	add("enemy scan last error: " .. tostring(EnemyScan.last_error))
 	add("end screen: " .. tostring(_end_screen_seen) .. "  auto-debrief done: " .. tostring(_auto_debrief_done))
+
+	local respawn = _state.respawn
+
+	add("respawn: beacons=" .. tostring(respawn.beacons and #respawn.beacons or 0)
+		.. "  path=" .. (respawn.linear and "linear" or "open")
+		.. "  waiting=" .. tostring(respawn.count)
+		.. "  next=" .. (respawn.beacon and string.format("%.0f,%.0f%s", respawn.beacon.x, respawn.beacon.y,
+			respawn.beacon.guarded and " guarded" or "") or "none")
+		.. "  queries=" .. (Respawn.queries and "ok" or Respawn.queries_failed and "missing" or "untried"))
 	add("compat: status=" .. compat_status_name() .. "  rev=" .. tostring(_compat_revision)
 		.. "  consumers=" .. tostring(_compat_consumer_count)
 		.. "  geometry_only=" .. tostring(_state.geometry_only))
@@ -3505,6 +5060,15 @@ local function diag_lines()
 	end
 
 	return lines
+end
+
+-- One short line for the optional on-map status readout (Advanced tab).
+function mod.strikemap_scan_status()
+	local rays = LOS.disabled and "rays off" or LOS.unreliable and "rays unreliable, cones"
+		or (LOS.rays > 0 and "rays ok" or "rays idle")
+
+	return string.format("%s | %s | %d near | %s | %s",
+		EnemyScan.status, EnemyScan.source, EnemyScan.accepted, rays, _state.sight_mode or "?"):upper()
 end
 
 local function write_diag_file()
@@ -3573,10 +5137,13 @@ local function clear_live_markers()
 	_state.med_crates = {}
 	_state.stimms = {}
 	_state.materials = {}
+	_state.idols = {}
+	_state.companions = {}
 	_state.sight_observers = {}
 	_state.enemies = { horde = {}, elite = {}, special = {}, monster = {} }
 	_pings_by_key = {}
 	_sight_refresh_due = false
+	Sight.cursor = setmetatable({}, { __mode = "k" })
 end
 
 local function reset_state()
@@ -3585,11 +5152,20 @@ local function reset_state()
 	_state.map = nil
 	_state.exp_revision = nil
 	_state.fullmap = false
+	_state.fullmap_peek = false
 	_state.fullmap_zoom = 1
-	_state.fullmap_pitch_idx = 2
+	_state.fullmap_pitch_idx = 1
+	_state.fullmap_floor = 0
 	_state.geometry_only = false
+	Respawn.reset()
 	_state.sight_mode = "team_los"
 	_state.mission_time = 0
+	_state.view.unit, _state.view.x, _state.view.y, _state.view.z = nil, nil, nil, nil
+	_state.view.spectating, _state.view.spectated_unit, _state.view.spectated_name = false, nil, nil
+	MapLoad.job = nil
+	MapLoad.error = nil
+	LOS.reset()
+	Sight.reset()
 	clear_live_markers()
 	clear_gate_tracking()
 	clear_objective_tracking()
@@ -3602,6 +5178,10 @@ local function reset_state()
 	_refresh_timer = 0
 	_enemy_timer = 0
 	_notified_no_map = false
+	EnemyScan.status, EnemyScan.source = "idle", "none"
+	EnemyScan.candidates, EnemyScan.accepted, EnemyScan.errors = 0, 0, 0
+	EnemyScan.last_error = nil
+	for i = #_report_units, 1, -1 do _report_units[i], _report_pos[i] = nil, nil end
 	_diag_timer = 0
 	_diag_written = false
 	_mission_time = 0
@@ -3610,7 +5190,7 @@ local function reset_state()
 	_auto_debrief_done = false
 	mod._auto_replay_pending = nil
 
-	-- Leaving the mission: let go of any popup widgets we were suppressing â€”
+	-- Leaving the mission: let go of any popup widgets we were suppressing;
 	-- they belong to the outgoing HUD, and holding them would keep it alive.
 	restore_dialogue_popup()
 
@@ -3651,6 +5231,18 @@ function mod.update(dt)
 	_state.active = true
 	_mission_time = _mission_time + dt
 	_state.mission_time = _mission_time
+
+	-- Whose eyes the map uses this frame (you, or the teammate you watch).
+	safe(View.refresh)
+
+	-- Older DMF builds cannot show colour pickers; say so once, in a mission,
+	-- where the chat is actually visible.
+	if mod._dmf_modern_widgets == false and not mod._dmf_notice_shown and _mission_time > 8 then
+		mod._dmf_notice_shown = true
+		safe(function()
+			mod:echo(mod:localize("dmf_outdated"))
+		end)
+	end
 
 	-- An external renderer can take over the live HUD without affecting map
 	-- loading, the compatibility API, report capture or navmesh recording.
@@ -3709,20 +5301,28 @@ function mod.update(dt)
 			_state.map = expedition_map
 			_state.exp_revision = nil
 		end
-	elseif not _state.map and _load_attempts < MAP_LOAD_ATTEMPTS then
-		_load_attempts = _load_attempts + 1
-		_state.map = try_load_map(mission_name)
+	elseif not _state.map and (MapLoad.job or _load_attempts < MAP_LOAD_ATTEMPTS) then
+		if not MapLoad.job then
+			_load_attempts = _load_attempts + 1
+			MapLoad.start(mission_name)
+		end
 
-		if not _state.map and _load_attempts == MAP_LOAD_ATTEMPTS then
-			compat_log_once("no_map_" .. mission_name,
-				"No map geometry is available for the current mission.")
+		local done, map = MapLoad.step()
 
-			if mission_name ~= "shooting_range" and not _notified_no_map
-				and not (mod.expedition_active and mod.expedition_active()) then
-				_notified_no_map = true
-				safe(function()
-					mod:notify(mod:localize("no_map_data") .. " (" .. tostring(mission_name) .. ")")
-				end)
+		if done then
+			_state.map = map
+
+			if not map and _load_attempts >= MAP_LOAD_ATTEMPTS then
+				compat_log_once("no_map_" .. mission_name,
+					"No map geometry is available for the current mission.")
+
+				if mission_name ~= "shooting_range" and mission_name ~= "tg_shooting_range" and not _notified_no_map
+					and not (mod.expedition_active and mod.expedition_active()) then
+					_notified_no_map = true
+					safe(function()
+						mod:notify(mod:localize("no_map_data"))
+					end)
+				end
 			end
 		end
 	end
@@ -3777,10 +5377,10 @@ function mod.update(dt)
 			safe(collect_enemies)
 			mod.perf_end("enemy collection", started)
 			-- LoS raycasts are the most expensive calls the mod makes, and enemy
-			-- positions only change on this tick â€” refreshing visibility any faster
+			-- positions only change on this tick; refreshing visibility any faster
 			-- than ENEMY_TICK is pure waste (worst exactly during hordes).
 			_sight_refresh_due = true
-		elseif get_setting("record_reports", true) ~= false then
+		elseif _settings_cache.record_reports ~= false then
 			local started = mod.perf_begin()
 			safe(collect_report_enemies)
 			mod.perf_end("report enemy collection", started)
@@ -3796,6 +5396,9 @@ function mod.update(dt)
 	if hud_active then
 		safe(refresh_pings)
 
+		Respawn.dt = dt
+		safe(Respawn.tick)
+
 		if _sight_refresh_due then
 			_sight_refresh_due = false
 			local started = mod.perf_begin()
@@ -3806,9 +5409,10 @@ function mod.update(dt)
 
 	safe(suppress_dialogue_popup)
 
-	-- One-shot diag file ~12s into the mission so a failed first run can be
+	-- One-shot diag file ~45 s into the mission (after the drop-in, once the
+	-- player has spawned and met enemies) so a failed first run can be
 	-- debugged from disk without the user typing anything.
-	if not _diag_written and _mission_time > 12 then
+	if not _diag_written and _mission_time > 45 then
 		_diag_written = true
 		safe(write_diag_file)
 	end
@@ -3845,11 +5449,15 @@ mod.__test = {
 	parse_map = parse_map,
 	load_lua_table_file = load_lua_table_file,
 	classify_tags = classify_tags,
+	collect_enemies = collect_enemies,
+	collect_report_enemies = collect_report_enemies,
+	refresh_sight_visibility = refresh_sight_visibility,
 	enemy_type_from_breed = enemy_type_from_breed,
 	diag_lines = diag_lines,
 	should_suppress_dialogue_popup = should_suppress_dialogue_popup,
 	should_suppress_objective_feed = should_suppress_objective_feed,
 	collect_live_gates = collect_live_gates,
+	gate = Gate,
 	clear_gate_tracking = clear_gate_tracking,
 	collect_objectives = collect_objectives,
 	clear_objective_tracking = clear_objective_tracking,
@@ -3861,4 +5469,22 @@ mod.__test = {
 	release_smart_tag_ping = release_smart_tag_ping,
 	refresh_pings = refresh_pings,
 	on_mission_end_screen = on_mission_end_screen,
+	refresh_view = View.refresh,
+	refresh_settings = refresh_settings_snapshot,
+	settings = _settings_cache,
+	sight = Sight,
+	los = LOS,
+	enemy_scan = EnemyScan,
+	map_load = MapLoad,
+	enemy_label = enemy_label,
+	refresh_level_units = refresh_level_units,
+	respawn = Respawn,
+	respawn_update = function()
+		Respawn.timer, Respawn.scanned_at, Respawn.dt = 0, -math.huge, 0
+		Respawn.tick()
+	end,
+	set_mission_time = function(t)
+		_mission_time = t
+		_state.mission_time = t
+	end,
 }

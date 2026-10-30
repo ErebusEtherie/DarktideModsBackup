@@ -10,6 +10,43 @@ return {
 		en = "ON: Show HUD Studio blocks in library\nOFF: Hide HUD Studio blocks",
 	},
 
+	settings_group_performance = {
+		en = "Performance",
+	},
+	hud_animation_rate = {
+		en = "HUD Animation Rate",
+	},
+	hud_animation_rate_description = {
+		en = "How often nodes driven by code bindings update, and blocks with block-level code or a fade running (block scripts, visibility, opacity, offset, zoom, fades). Other blocks update at the data rate. The HUD still draws every frame, from the latest update.\nAt 60 fps, 30 Hz looks steadier than 45 Hz: 45 is for 90 fps and above.",
+	},
+	hud_data_rate = {
+		en = "HUD Data Rate",
+	},
+	hud_data_rate_description = {
+		en = "How often nodes that only read data (fixed values, data sources, thresholds, conditions) update, and blocks with no code between fades. Never faster than the animation rate.\n30 Hz is recommended unless you play above 60 fps.",
+	},
+	hud_rate_every_frame = {
+		en = "Every Frame",
+	},
+	hud_rate_15 = {
+		en = "15 Hz",
+	},
+	hud_rate_20 = {
+		en = "20 Hz",
+	},
+	hud_rate_30 = {
+		en = "30 Hz",
+	},
+	hud_rate_45 = {
+		en = "45 Hz",
+	},
+	hud_rate_60 = {
+		en = "60 Hz",
+	},
+	hud_rate_75 = {
+		en = "75 Hz",
+	},
+
 	settings_group_editor = {
 		en = "Editor",
 	},
@@ -47,6 +84,72 @@ return {
 	},
 	editor_duplicate_in_place_description = {
 		en = "When duplicating elements, do not offset the duplicated element down and to the right. (Default: On)",
+	},
+	editor_keep_panels_open = {
+		en = "Keep Panels Open",
+	},
+	editor_keep_panels_open_description = {
+		en = "Panels left open when the editor closes are open again when it returns. The Texture Browser always closes. (Default: On)",
+	},
+	editor_open_library_on_save = {
+		en = "Open Library On Save",
+	},
+	editor_open_library_on_save_description = {
+		en = "Saving a block or group to the library opens the Block Library on it. (Default: On)",
+	},
+	editor_resize_default = {
+		en = "Resize",
+	},
+	editor_resize_default_description = {
+		en = "How a node's resize handle behaves with no modifier key held. It stays on under a held modifier, unless that modifier is set to Free Resize. (Default: Free Resize)",
+	},
+	editor_resize_ctrl = {
+		en = "Resize + Ctrl",
+	},
+	editor_resize_ctrl_description = {
+		en = "How a node's resize handle behaves while Ctrl is held. Holding several modifiers combines their behaviours; Maintain Aspect Ratio wins over Resize As Square. (Default: Resize As Square)",
+	},
+	editor_resize_shift = {
+		en = "Resize + Shift",
+	},
+	editor_resize_shift_description = {
+		en = "How a node's resize handle behaves while Shift is held. (Default: Maintain Aspect Ratio)",
+	},
+	editor_resize_alt = {
+		en = "Resize + Alt",
+	},
+	editor_resize_alt_description = {
+		en = "How a node's resize handle behaves while Alt is held. (Default: Grow From Centre)",
+	},
+	editor_gizmo_opposite_key = {
+		en = "Gizmo Resize: Grow Opposite Key",
+	},
+	editor_gizmo_opposite_key_description = {
+		en = "The key held while dragging a gizmo resize handle to grow the node from its opposite edge. Auto picks the first of Shift, Ctrl, Alt not set to Grow From Centre. (Default: Auto)",
+	},
+	gizmo_opposite_key_auto = {
+		en = "Auto",
+	},
+	gizmo_opposite_key_shift = {
+		en = "Shift",
+	},
+	gizmo_opposite_key_ctrl = {
+		en = "Ctrl",
+	},
+	gizmo_opposite_key_alt = {
+		en = "Alt",
+	},
+	resize_mode_free = {
+		en = "Free Resize",
+	},
+	resize_mode_aspect = {
+		en = "Maintain Aspect Ratio",
+	},
+	resize_mode_centre = {
+		en = "Grow From Centre",
+	},
+	resize_mode_square = {
+		en = "Resize As Square",
 	},
 	news_group = {
 		en = "What's New",

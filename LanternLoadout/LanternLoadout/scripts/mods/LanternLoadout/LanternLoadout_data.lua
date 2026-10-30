@@ -1,0 +1,20 @@
+return {
+    name = "Lantern Loadout",
+    description = "Import a Gameslantern build link and apply it to the selected loadout in the Mourningstar.",
+    is_togglable = true,
+    options = { widgets = {
+        { setting_id = "open_key", type = "keybind", default_value = { "numpad 4" },
+          keybind_trigger = "pressed", keybind_type = "function_call", function_name = "toggle" },
+        { setting_id = "mastery_key", type = "keybind", default_value = { "numpad 5" },
+          keybind_trigger = "pressed", keybind_type = "function_call", function_name = "open_mastery" },
+        { setting_id = "clipboard_import", type = "checkbox", default_value = true },
+        { setting_id = "auto_review", type = "checkbox", default_value = true },
+        { setting_id = "import_curios", type = "checkbox", default_value = true },
+        { setting_id = "name_loadouts", type = "checkbox", default_value = true },
+        { setting_id = "auto_check_updates", type = "checkbox", default_value = true },
+        { setting_id = "match_preview", type = "checkbox", default_value = true },
+        { setting_id = "crafting_enabled", type = "checkbox", default_value = false },
+        { setting_id = "stats_weight", type = "numeric", default_value = 1, range = {0, 5} },
+        { setting_id = "window_size", type = "numeric", default_value = 100, range = {70, 100} },
+    } },
+}

@@ -1,8 +1,8 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.editor_format then
-	return mod.editor_format
+if mod.hud_studio_editor_format then
+	return mod.hud_studio_editor_format
 end
 
 ---@class Format
@@ -28,9 +28,7 @@ function Format.number(value, decimals)
 	end
 
 	local places = decimals or MAX_DECIMALS
-	if places > MAX_DECIMALS then
-		places = MAX_DECIMALS
-	elseif places < 0 then
+	if places < 0 then
 		places = 0
 	end
 
@@ -61,6 +59,6 @@ function Format.value(value)
 	return tostring(value)
 end
 
-mod.editor_format = Format
+mod.hud_studio_editor_format = Format
 
 return Format

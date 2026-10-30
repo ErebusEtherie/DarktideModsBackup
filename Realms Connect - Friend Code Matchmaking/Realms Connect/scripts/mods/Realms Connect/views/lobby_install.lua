@@ -27,6 +27,7 @@ local RESERVED = 192
 local ACTION_BUTTON_NODE = "action_button"
 local ACTION_BUTTON_GAP = 12
 local ACTION_BUTTON_FALLBACK = 96
+local TICK_INTERVAL = 0.25
 
 local TAB_Y = PANEL_INSET
 local CODE_Y = TAB_Y + TAB_HEIGHT + 12
@@ -201,6 +202,7 @@ function M.install(deps)
     local log = deps.log
     local localize = deps.localize
     local mission_row_count = deps.mission_row_count or function() return 1 end
+    local clock = deps.clock or function() return 0 end
     local present_content
     local set_scrollbar_hidden
     local realms_present_mission_rows
@@ -453,7 +455,7 @@ function M.install(deps)
         return self._rc_blueprints
     end
 
-    present_content = function(self, force)
+    present_content = function(self, force, state)
         if not self._rc_panel or not self._info_grid then
             return
         end
@@ -483,10 +485,14 @@ function M.install(deps)
                 force = true
             end
 
+            if not force then
+                return
+            end
+
             if realms_present_mission_rows then
-                realms_present_mission_rows(self, force)
+                realms_present_mission_rows(self, true)
             else
-                self:_present_mission_rows(force)
+                self:_present_mission_rows(true)
             end
             return
         end
@@ -494,7 +500,7 @@ function M.install(deps)
         self._rc_empty_mission_signature = nil
         set_scrollbar_hidden(self, true)
 
-        local state = self._rc_panel.state()
+        state = state or self._rc_panel.state()
         local layout
 
         if #state.rows > 0 then
@@ -567,6 +573,12 @@ function M.install(deps)
             return
         end
 
+        local now = clock()
+        if self._rc_relayout ~= true and self._rc_next_tick_at and now < self._rc_next_tick_at then
+            return
+        end
+        self._rc_next_tick_at = now + TICK_INTERVAL
+
         local state = panel.state()
         local widgets = self._widgets_by_name
 
@@ -605,14 +617,12 @@ function M.install(deps)
 
         local forced = self._rc_relayout == true
         self._rc_relayout = nil
-        present_content(self, forced)
+        present_content(self, forced, state)
 
         if self._rc_tab == patch.TAB_REQUESTS then
             refresh_countdowns(self, state.rows)
         end
     end
-
-    mod:hook_safe(VIEW_CLASS, "update", tick)
 
     log("lobby: the Realms lobby patch is installed, its widgets appear once the lobby opens")
 

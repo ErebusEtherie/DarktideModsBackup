@@ -1,5 +1,11 @@
 # Changelog
 
+0.6.3 - Forge modifier transaction validation
+
+* Share the 99-slot modifier limit between the uncapped forge editor and loadout transaction validation, replacing the conflicting 15-perk/10-trait limits that could block equipment and talent submissions.
+* Include the override field, equipment slot and validation stage in rejection reasons. Preserve byte limits, host loadout-change permissions and official/RL profile isolation.
+* Add offline regressions for large modifier sets, preset commits and invalid overrides. Live host/client verification is still required.
+
 0.6.1 - Realms in-mission loadout policy
 
 * Replace the client-only in-mission workspace lock with Realms' shared preparation and host-authoritative loadout-change policy. Workspace entry, open views, Storage writes and BD transactions now use the same permission check, without a separate phase-name whitelist or RL setting.

@@ -1088,6 +1088,20 @@ return {
 		["zh-cn"] = "特殊攻击击杀",
 		["zh-tw"] = "特殊攻擊擊殺",
 	},
+	wkc_sp_full_charge_overhead = {
+		en = "Fully Charged Overhead Kills",
+		de = "Tötungen mit voll aufgeladenem Überkopfschlag",
+		es = "Bajas con golpe descendente a plena carga",
+		fr = "Éliminations en frappe plongeante chargée au max",
+		it = "Uccisioni con colpo dall'alto a piena carica",
+		ja = "フルチャージ振り下ろしのキル",
+		ko = "최대 충전 내려찍기 처치",
+		pl = "Zabicia w pełni naładowanym ciosem z góry",
+		["pt-br"] = "Abates com golpe de cima totalmente carregado",
+		ru = "Убийства полностью заряженным ударом сверху",
+		["zh-cn"] = "满蓄力下劈击杀",
+		["zh-tw"] = "滿蓄力下劈擊殺",
+	},
 
 	wkc_havoc_winrate = {
 		en = "Havoc Winrate",

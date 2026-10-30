@@ -1,14 +1,19 @@
 -- File: scripts/mods/BetterLoadouts/BetterLoadouts.lua
-
-local mod = get_mod("BetterLoadouts")
-if not mod then
-    return
-end
+local mod = get_mod("BetterLoadouts"); if not mod then return end
 
 mod:io_dofile("BetterLoadouts/scripts/mods/BetterLoadouts/constants")
 
 mod.preset_limit = mod:get("preset_limit") or 28
 mod.preset_alignment = mod:get("preset_alignment") or "right"
+local stats_panel_offset = mod:get("stats_panel_offset")
+if type(stats_panel_offset) ~= "table"
+    or type(stats_panel_offset[1]) ~= "number" or type(stats_panel_offset[2]) ~= "number"
+    or stats_panel_offset[1] ~= stats_panel_offset[1] or stats_panel_offset[2] ~= stats_panel_offset[2]
+    or math.abs(stats_panel_offset[1]) == math.huge or math.abs(stats_panel_offset[2]) == math.huge then
+    stats_panel_offset = { 0, 0 }
+end
+mod.stats_panel_offset = stats_panel_offset
+
 
 mod._has_dsmi = false
 mod._has_loadoutnames = false
@@ -26,6 +31,7 @@ mod:io_dofile("BetterLoadouts/scripts/mods/BetterLoadouts/hooks/profile_presets_
 mod:io_dofile("BetterLoadouts/scripts/mods/BetterLoadouts/hooks/profile_presets_customize")
 mod:io_dofile("BetterLoadouts/scripts/mods/BetterLoadouts/hooks/profile_presets_left_pressed")
 mod:io_dofile("BetterLoadouts/scripts/mods/BetterLoadouts/hooks/profile_presets_mismatch_recovery")
+mod:io_dofile("BetterLoadouts/scripts/mods/BetterLoadouts/hooks/view_element_player_stats_drag")
 
 local ViewElementProfilePresetsSettings =
     require("scripts/ui/view_elements/view_element_profile_presets/view_element_profile_presets_settings")
@@ -157,5 +163,3 @@ end
 function mod.move_preset_forward()
     _move_active_preset(true)
 end
-
-

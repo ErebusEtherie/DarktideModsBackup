@@ -14,6 +14,33 @@ local S                      = {}
 
 mod.team_health_presentation = S
 
+-- Style ids built once (this file loads once: see the early return above).
+local _hp_ids                = {}
+local _cor_ids               = {}
+for seg = 1, C.MAX_HP_SEGMENTS do
+    _hp_ids[seg]  = "hp_seg_" .. seg
+    _cor_ids[seg] = "cor_seg_" .. seg
+end
+local _extra_id = _hp_ids[C.MAX_HP_SEGMENTS]
+
+-- Segment arcs memoised by [wounds][seg]. U.seg_arc_range depends only on (seg, wounds) and the
+-- static C.ARC_* constants, so each entry is computed once.
+local _arc_cache = {}
+
+local function _seg_arc(seg, wounds)
+    local by_n = _arc_cache[wounds]
+    if not by_n then
+        by_n = {}
+        _arc_cache[wounds] = by_n
+    end
+    local arc = by_n[seg]
+    if not arc then
+        arc = U.seg_arc_range(seg, wounds)
+        by_n[seg] = arc
+    end
+    return arc
+end
+
 -- Per-segment corruption amount within [0..1] for segment i
 local function seg_corruption_for(i, wounds, total_cor_frac)
     local step      = 1 / wounds
@@ -35,13 +62,13 @@ function S.update(style, tint, wounds, hp_frac, corruption_total_frac, toughness
 
     wounds                        = math.clamp(tonumber(wounds) or 1, 1, C.MAX_WOUNDS_CAP)
     hp_frac                       = math.clamp(tonumber(hp_frac) or 0, 0, 1)
+    corruption_total_frac         = tonumber(corruption_total_frac) or 0
 
     -- Outline colors (RGBA 0..1) for HP & corruption layers based on toughness state.
     local hp_outline, cor_outline = T.outlines_for(toughness_state)
 
     -- Extra (+1) HP pass draws the unfilled (top) piece when we split a segment with a notch.
-    local extra_id                = string.format("hp_seg_%d", C.MAX_HP_SEGMENTS)
-    local ex_s                    = style[extra_id]
+    local ex_s                    = style[_extra_id]
     if ex_s then
         U.set_style_visible(ex_s, false)
     end
@@ -56,13 +83,11 @@ function S.update(style, tint, wounds, hp_frac, corruption_total_frac, toughness
     end
 
     for seg = 1, C.MAX_WOUNDS_CAP do
-        local hp_id = string.format("hp_seg_%d", seg)
-        local co_id = string.format("cor_seg_%d", seg)
-        local hp_s  = style[hp_id]
-        local co_s  = style[co_id]
+        local hp_s = style[_hp_ids[seg]]
+        local co_s = style[_cor_ids[seg]]
 
         if hp_s and co_s and seg <= wounds then
-            local base       = U.seg_arc_range(seg, wounds)
+            local base       = _seg_arc(seg, wounds)
             local top, bot   = base[1], base[2]
             local seg_len    = top - bot
 
@@ -95,8 +120,13 @@ function S.update(style, tint, wounds, hp_frac, corruption_total_frac, toughness
 
                 if visible then
                     U.mv_set_arc(mv, top, cor_bot, false)
-                    mv.amount               = 1
-                    mv.fill_outline_opacity = { 0.7, 1.3 }
+                    mv.amount = 1
+                    local fo  = mv.fill_outline_opacity
+                    if fo then
+                        fo[1], fo[2] = 0.7, 1.3
+                    else
+                        mv.fill_outline_opacity = { 0.7, 1.3 }
+                    end
                     U.mv_set_outline(mv, cor_outline)
                 else
                     U.mv_set_arc(mv, top, top, false)

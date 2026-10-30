@@ -40,7 +40,7 @@ return {
             {
                 setting_id      = "move_preset_backward",
                 type            = "keybind",
-                default_value   = {},
+                default_value   = { "up" },
                 keybind_trigger = "pressed",
                 keybind_type    = "function_call",
                 function_name   = "move_preset_backward",
@@ -48,7 +48,7 @@ return {
             {
                 setting_id      = "move_preset_forward",
                 type            = "keybind",
-                default_value   = {},
+                default_value   = { "down" },
                 keybind_trigger = "pressed",
                 keybind_type    = "function_call",
                 function_name   = "move_preset_forward",
@@ -56,5 +56,3 @@ return {
         },
     },
 }
-
-

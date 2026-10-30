@@ -6,7 +6,6 @@ local PlayerUnitStatus   = require("scripts/utilities/attack/player_unit_status"
 mod.intensity            = mod.intensity or {}
 local I                  = mod.intensity
 
--- Optional team status helper (preferred source for dead/hogtied)
 local TeamStatus         = rawget(mod, "team_status") -- set by team/status.lua
 
 -- ===== Internal state =========================================================
@@ -26,9 +25,9 @@ I._team_collapse_active  = false -- >=3 dead/hogtied teammates while local alive
 -- Poll throttles
 I._next_music_poll_t     = 0     -- throttle: 1 Hz while _music_prox_active
 I._next_objective_poll_t = 0     -- throttle: 1 Hz if manager isn't polling
+I._next_collapse_poll_t  = 0     -- throttle: 2 Hz team-collapse scan
 I._obj_polled_this_frame = false -- vanilla HUD manager can set this true per frame
 
--- Optional raw flag compatibility
 I._raw_high_intensity    = rawget(mod, "high_intensity") == true
 
 -- ===== Clock helper ===========================================================
@@ -57,8 +56,8 @@ function I.local_player_dead_or_hogtied()
     end
 
     -- Fallback (direct)
-    local uds = ScriptUnit.has_extension(u, "unit_data_system") and ScriptUnit.extension(u, "unit_data_system") or nil
-    local he  = ScriptUnit.has_extension(u, "health_system") and ScriptUnit.extension(u, "health_system") or nil
+    local uds = ScriptUnit.has_extension(u, "unit_data_system") or nil
+    local he  = ScriptUnit.has_extension(u, "health_system") or nil
     if not (uds and he) then return false end
 
     local cs = uds.read_component and uds:read_component("character_state")
@@ -70,7 +69,6 @@ function I.local_player_dead_or_hogtied()
     return false
 end
 
--- ===== Legacy music/timer sources (kept for compatibility) ====================
 function I.set_music_high(is_high)
     local now = _now()
     I._music_last_state = (is_high == true)
@@ -108,11 +106,9 @@ local function _music_proximity_now()
     local u = _local_player_unit()
     if not (u and Unit.alive(u)) then return false end
 
-    local mpe = ScriptUnit.has_extension(u, "music_parameter_system") and
-        ScriptUnit.extension(u, "music_parameter_system") or nil
+    local mpe = ScriptUnit.has_extension(u, "music_parameter_system") or nil
     if not mpe then return false end
 
-    -- Be defensive about method presence; treat any true as proximity.
     if mpe.vector_horde_near and mpe:vector_horde_near() then return true end
     if mpe.ambush_horde_near and mpe:ambush_horde_near() then return true end
     if mpe.last_man_standing and mpe:last_man_standing() then return true end
@@ -122,7 +118,6 @@ local function _music_proximity_now()
 end
 
 -- ===== Mission objectives (mid_event/end_event) ===============================
--- Vanilla HUD manager can tell us it already polled this frame (to avoid our own scan).
 function I.objectives_polled_this_frame()
     I._obj_polled_this_frame = true
 end
@@ -180,23 +175,19 @@ local function _scan_team_collapse()
     for _, ply in pairs(players) do
         local u = ply and not ply.__deleted and ply.player_unit
         if u and Unit.alive(u) and u ~= local_unit then
-            local dead_or_hog =
-                (TeamStatus and TeamStatus.for_unit and (function()
-                    local k = TeamStatus.for_unit(u)
-                    return k == "dead" or k == "hogtied"
-                end)())
-                or (function()
-                    local uds = ScriptUnit.has_extension(u, "unit_data_system") and
-                        ScriptUnit.extension(u, "unit_data_system") or nil
-                    local he  = ScriptUnit.has_extension(u, "health_system") and ScriptUnit.extension(u, "health_system") or
-                        nil
-                    if not (uds and he) then return false end
-                    local cs = uds.read_component and uds:read_component("character_state")
-                    if not cs then return false end
-                    local dead = PlayerUnitStatus.is_dead and PlayerUnitStatus.is_dead(cs, he)
-                    local hog  = PlayerUnitStatus.is_hogtied and PlayerUnitStatus.is_hogtied(cs)
-                    return dead or hog
-                end)()
+            local dead_or_hog = false
+            if TeamStatus and TeamStatus.for_unit then
+                local k = TeamStatus.for_unit(u)
+                dead_or_hog = (k == "dead" or k == "hogtied")
+            else
+                local uds = ScriptUnit.has_extension(u, "unit_data_system")
+                local he  = ScriptUnit.has_extension(u, "health_system")
+                local cs  = uds and he and uds.read_component and uds:read_component("character_state")
+                if cs then
+                    dead_or_hog = (PlayerUnitStatus.is_dead and PlayerUnitStatus.is_dead(cs, he))
+                        or (PlayerUnitStatus.is_hogtied and PlayerUnitStatus.is_hogtied(cs)) or false
+                end
+            end
 
             if dead_or_hog then
                 down = down + 1
@@ -233,12 +224,10 @@ function I.update(dt, t)
         I._event_obj_active = _scan_event_objectives()
     end
 
-    I._team_collapse_active = _scan_team_collapse()
-
-    -- State change detection for echoes
-    local is_active = I.high_intensity_active()
-    if is_active ~= I._was_high_intensity then
-        I._was_high_intensity = is_active
+    -- Team collapse: throttle to 2 Hz.
+    if now >= (I._next_collapse_poll_t or 0) then
+        I._team_collapse_active = _scan_team_collapse()
+        I._next_collapse_poll_t = now + 0.5
     end
 
     -- reset per-frame hints
@@ -253,7 +242,6 @@ end
 --   4) legacy music/timer sources
 function I.high_intensity_active()
     if type(mod.high_intensity_active) == "function" then
-        -- No pcall: assume user override is well-behaved.
         if mod.high_intensity_active(mod) == true then
             return true
         end

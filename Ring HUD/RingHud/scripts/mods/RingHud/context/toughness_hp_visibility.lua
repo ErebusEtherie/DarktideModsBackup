@@ -1,11 +1,9 @@
 -- File: RingHud/scripts/mods/RingHud/context/toughness_hp_visibility.lua
 local mod = get_mod("RingHud"); if not mod then return {} end
 
--- Public namespace (cross-file): attach to mod.* per your rule.
 mod.toughness_hp_visibility = mod.toughness_hp_visibility or {}
 local THV                   = mod.toughness_hp_visibility
 
--- Deps
 local Intensity             = mod:io_dofile("RingHud/scripts/mods/RingHud/context/intensity_context")
 
 ----------------------------------------------------------------
@@ -40,12 +38,10 @@ end
 ----------------------------------------------------------------
 -- Cached Settings (updated via on_setting_changed)
 ----------------------------------------------------------------
--- We assume mod._settings is populated at init and refreshed centrally.
 local _S = {
-    -- Layout (team_hud_mode) is *not* read here anymore; this module is pure policy.
     team_hp_bar             = nil, -- "team_hp_disabled" | "team_hp_bar_context_text_off" | "..._always" | "..._text_*"
     toughness_bar_dropdown  = nil, -- "toughness_bar_disabled" | "..._always*" | "..._context*"
-    ads_visibility_dropdown = nil, -- for ADS-as-force-show behavior if you wire it
+    ads_visibility_dropdown = nil, -- for ADS-as-force-show behavior
 }
 
 function mod.thv_on_setting_changed()
@@ -56,7 +52,6 @@ function mod.thv_on_setting_changed()
     _S.ads_visibility_dropdown = s.ads_visibility_dropdown
 end
 
--- Initialise once
 mod.thv_on_setting_changed()
 
 ----------------------------------------------------------------
@@ -74,7 +69,6 @@ local TUNE                  = {
 mod._thv_player_until_t     = mod._thv_player_until_t or 0
 mod._thv_team_until_by_peer = mod._thv_team_until_by_peer or {}
 
--- Simple public “bump” helpers you can call from wherever you detect deltas
 function mod.thv_player_recent_change_bump()
     mod._thv_player_until_t = _now() + TUNE.player_recent_change_secs
 end
@@ -88,7 +82,6 @@ end
 -- Small helpers (signals aggregated from other contexts)
 ----------------------------------------------------------------
 local function _force_show_active()
-    -- Unified hotkey already includes ADS force-show via RingHud.lua if you’ve wired it.
     return (mod.show_all_hud_hotkey_active == true)
         or (rawget(mod, "ads_force_show_active") == true)
         or (rawget(mod, "ads_active_force_show") == true)
@@ -104,12 +97,10 @@ local function _wield_heal_latch_active(now_t)
 end
 
 local function _spectating_active()
-    -- Prefer the intensity helper if present so all contexts agree on “dead enough”.
     if Intensity and Intensity.local_player_dead_or_hogtied then
         return Intensity.local_player_dead_or_hogtied()
     end
 
-    -- Conservative fallback if helper not available.
     local MP = Managers and Managers.player
     if not MP or not MP.local_player_safe then
         return false
@@ -131,7 +122,6 @@ end
 -- Disabled / Always-on checks (Teammates)
 ----------------------------------------------------------------
 local function _team_hp_disabled()
-    -- Team HP visibility is controlled *only* by the dedicated policy knob now.
     return _S.team_hp_bar == "team_hp_disabled"
 end
 
@@ -147,13 +137,20 @@ local function _team_hp_text_enabled()
 end
 
 ----------------------------------------------------------------
+-- Shared results (overwritten by every call; callers read them immediately)
+----------------------------------------------------------------
+local _player_result = { bar = false, text = false }
+local _team_result   = { show_bar = false, show_text = false }
+
+----------------------------------------------------------------
 -- Public API
 ----------------------------------------------------------------
 -- PLAYER ----------------------------------------------------------------------
--- Returns table { bar = bool, text = bool }
+-- Returns shared table { bar = bool, text = bool } (valid until the next call)
 function mod.thv_player(ctx)
-    local result  = { bar = false, text = false }
-    local setting = _S.toughness_bar_dropdown
+    local result            = _player_result
+    result.bar, result.text = false, false
+    local setting           = _S.toughness_bar_dropdown
 
     -- 1. Disabled Check
     if setting == "toughness_bar_disabled" then
@@ -174,11 +171,13 @@ function mod.thv_player(ctx)
     local text_always     = (setting == "toughness_bar_always_text_always")
 
     if bar_always and text_always then
-        return { bar = true, text = true }
+        result.bar, result.text = true, true
+        return result
     end
 
     if bar_always and not (text_contextual or text_always) then
-        return { bar = true, text = false }
+        result.bar = true
+        return result
     end
 
     -- 3. Calculate Context (Is the player in a state where HUD is relevant?)
@@ -227,9 +226,10 @@ end
 --   tough_broken           boolean
 --   is_spectating_local    boolean (optional; falls back to shared helper)
 --   prox_healing           integer (optional; from team state)
--- returns { show_bar = bool, show_text = bool }
+-- returns shared { show_bar = bool, show_text = bool } (valid until the next call)
 function mod.thv_team_for_peer(peer_id, peer_ctx)
-    local result = { show_bar = false, show_text = false }
+    local result = _team_result
+    result.show_bar, result.show_text = false, false
 
     -- Team HP disabled entirely by policy knob?
     if _team_hp_disabled() then

@@ -1,6 +1,6 @@
 local mod = get_mod("improve-yourself")
 
-mod.version = "1.1.2"
+mod.version = "1.1.5"
 mod.damage_source_tracker = mod:io_dofile("improve-yourself/scripts/mods/improve-yourself/integrations/damage_source_tracker")
 mod.collector_manager = mod:io_dofile("improve-yourself/scripts/mods/improve-yourself/integrations/collector_manager")
 mod.visual_constants = mod:io_dofile("improve-yourself/scripts/mods/improve-yourself/views/shared/improve_yourself_visual_constants")

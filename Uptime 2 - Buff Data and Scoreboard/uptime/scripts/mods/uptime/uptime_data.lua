@@ -77,6 +77,7 @@ return {
                             { text = "loc_track_damage_off",               value = "off" },
                             { text = "loc_track_damage_view",              value = "view" },
                             { text = "loc_track_damage_view_and_tactical", value = "view_and_tactical" },
+                            { text = "loc_track_damage_view_end",          value = "view_end" },
                             { text = "loc_track_damage_view_tactical_end", value = "view_tactical_end" },
                         },
                     },

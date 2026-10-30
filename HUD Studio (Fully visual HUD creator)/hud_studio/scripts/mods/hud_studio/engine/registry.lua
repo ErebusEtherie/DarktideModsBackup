@@ -9,14 +9,15 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 
 ---@alias SourceKind "pull"|"event"
 
----@class Source : EditorDoc
+---@class Source
 ---@field id string                       key code binds by, and the accessor key (e.g. "health")
 ---@field kind SourceKind              "pull" reads state each frame; "event" subscribes + accumulates
 ---@field category string?                top-level grouping for the editor's cascading dropdown (e.g. "player")
 ---@field label string?                   human name for the dropdown / palette
+---@field order number?                   position among its category's sources in the dropdown: lower first, any ordered source ahead of an unordered one, label breaks ties
 ---@field fields table<string, FieldShape|table<string, FieldShape>>?   field name -> leaf shape (DataTypes.field) or a grouped field's leaf table; the dropdown's leaf level and the code palette
 ---@field sections { id: string, label: string }[]?   ordered headings for the Field dropdown; they head the LEAVES INSIDE a group (never the top level), and a leaf with no section lists first, unheaded
----@field field_meta table<string, {label: string?, section: string?}>?   per-field dropdown overrides keyed by field path, "group.leaf" for the leaves a section can order (label: shown instead of the localized key; section: which heading it sits under). Validated against `fields` at register.
+---@field field_meta table<string, {label: string?, section: string?, order: number?}>?   per-field dropdown overrides keyed by field path, "group.leaf" for the leaves a section can order (label: shown instead of the localized key; section: which heading it sits under; order: sorts ahead of the label, lower first). Validated against `fields` at register.
 ---@field example string?                 example expression, for the code palette
 ---@field setup fun(bus: any)?            event sources: subscribe here (mission start)
 ---@field teardown fun()?                 event sources: unsubscribe here (mission end)
@@ -27,9 +28,12 @@ local Registry = {}
 
 ---@type table<string, Source>
 local sources = {}
+local version = 0
 
 local resolved = {}
+local resolved_at = {}
 local resolved_frame = -1
+local resolved_serial = 0
 ---@type Context?
 local current_ctx = nil
 
@@ -37,6 +41,12 @@ local current_ctx = nil
 function Registry.register(source)
 	DataTypes.validate_fields(source.id, source.fields, source.field_meta, source.sections)
 	sources[source.id] = source
+	version = version + 1
+end
+
+---@return integer
+function Registry.version()
+	return version
 end
 
 ---@param id string
@@ -58,16 +68,15 @@ function Registry.begin_frame(frame_id, ctx)
 	current_ctx = ctx
 	if frame_id ~= resolved_frame then
 		resolved_frame = frame_id
-		resolved = {}
+		resolved_serial = resolved_serial + 1
 	end
 end
 
 ---@param id string
 ---@return table? values
 function Registry.resolve(id)
-	local hit = resolved[id]
-	if hit ~= nil then
-		return hit
+	if resolved_at[id] == resolved_serial then
+		return resolved[id]
 	end
 
 	local source = sources[id]
@@ -76,7 +85,7 @@ function Registry.resolve(id)
 	end
 
 	local values = source.resolve(current_ctx)
-	resolved[id] = values
+	resolved[id], resolved_at[id] = values, resolved_serial
 	return values
 end
 

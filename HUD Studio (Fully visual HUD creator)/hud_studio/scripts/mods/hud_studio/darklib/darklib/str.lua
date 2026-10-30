@@ -9,6 +9,8 @@ return function(mod)
 	local DMF = get_mod("DMF")
 	local _os = DMF.deepcopy(Mods.lua.os)
 
+	---@param value number
+	---@return string
 	function Str.format_number(value)
 		local rounded = math.floor((value or 0) + 0.5)
 
@@ -62,8 +64,42 @@ return function(mod)
 		return sign .. string.format("%.1f%s", tenths / 10, suffix)
 	end
 
+	---@param text string
+	---@return string
 	function Str.machine_to_human_text(text)
 		return text:gsub("_", " "):gsub("(%a)([%w]*)", function(first_letter, rest_of_word)
+			return first_letter:upper() .. rest_of_word
+		end)
+	end
+
+	local ACRONYMS = {
+		ui = "UI",
+		hud = "HUD",
+		id = "ID",
+	}
+
+	local LOWERCASE = {
+		["and"] = true,
+		["or"] = true,
+		["of"] = true,
+		["the"] = true,
+		["to"] = true,
+		["in"] = true,
+	}
+
+	---@param text string
+	---@return string
+	function Str.prettify(text)
+		return text:gsub("_", " "):gsub("(%a)([%w]*)", function(first_letter, rest_of_word)
+			local word = first_letter .. rest_of_word
+			local lower_word = word:lower()
+
+			if ACRONYMS[lower_word] then
+				return ACRONYMS[lower_word]
+			elseif LOWERCASE[lower_word] then
+				return lower_word
+			end
+
 			return first_letter:upper() .. rest_of_word
 		end)
 	end
@@ -120,7 +156,7 @@ return function(mod)
 	end
 
 	---@param template string|nil
-	---@param values table -- any table whose fields back the {placeholders}
+	---@param values table any table whose fields back the {placeholders}
 	---@return string
 	function Str.fill_template(template, values)
 		if not template then
@@ -181,11 +217,17 @@ return function(mod)
 		end
 	end
 
+	---@param target string
+	---@param character string
+	---@return string
 	function Str.remove_duplicates(target, character)
 		character = character:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
 		return target:gsub("(" .. character .. ")+", "%1")
 	end
 
+	---@param delimiter string
+	---@param ... any
+	---@return string
 	function Str.join(delimiter, ...)
 		local parts = {}
 
@@ -199,6 +241,7 @@ return function(mod)
 	---@param text string
 	---@param start_color rgb_table
 	---@param end_color rgb_table
+	---@return string
 	function Str.rich_text_gradient(text, start_color, end_color)
 		local visible_char_count = 0
 		for i = 1, #text do
@@ -241,15 +284,11 @@ return function(mod)
 		return table.concat(result)
 	end
 
-	---@param text string
-	---@param options { color?: rgb_table | argb_table, font?: string, size?: integer }
-	function Str.rich_text(text, options)
-		local rich_text = text or ""
+	---@alias DL_RichTextOptions { color?: rgb_table | argb_table, font?: string, size?: integer, underline?: boolean, strikethrough?: boolean }
 
-		if not options or rich_text == "" then
-			return rich_text
-		end
-
+	---@param options DL_RichTextOptions
+	---@return string open, string close
+	local function rich_text_tags(options)
 		local tags = {}
 
 		if options.font then
@@ -257,19 +296,106 @@ return function(mod)
 		end
 
 		if options.color then
-			local rgb = mod.dl.colors.to_rgb(options.color)
-			tags[#tags + 1] = string.format("color(%d,%d,%d)", rgb[1], rgb[2], rgb[3])
+			local rgb = mod.dl.colors.to_argb(#options.color == 4 and options.color[1] or 255, options.color)
+			tags[#tags + 1] = string.format("color(%d,%d,%d,%d)", rgb[2], rgb[3], rgb[4], rgb[1])
 		end
 
 		if options.size then
 			tags[#tags + 1] = string.format("size(%d)", options.size)
 		end
 
-		if #tags == 0 then
+		local open, close = "", ""
+
+		if options.strikethrough then
+			open, close = "{#strike(true)}", "{#strike(false)}"
+		end
+
+		if options.underline then
+			open, close = "{#under(true)}" .. open, close .. "{#under(false)}"
+		end
+
+		if #tags > 0 then
+			open, close = "{#" .. table.concat(tags, ";") .. "}" .. open, close .. "{#reset()}"
+		end
+
+		return open, close
+	end
+
+	---@param text string
+	---@param options { color?: rgb_table | argb_table, font?: string, size?: integer, underline?: boolean, strikethrough?: boolean }
+	---@return string
+	function Str.rich_text(text, options)
+		local rich_text = text or ""
+
+		if not options or rich_text == "" then
 			return rich_text
 		end
 
-		return string.format("{#%s}%s{#reset()}", table.concat(tags, ";"), rich_text)
+		local open, close = rich_text_tags(options)
+		return open .. rich_text .. close
+	end
+
+	---@class DL_RichTextStyle
+	---@field open string
+	---@field close string
+
+	---@param options { color?: rgb_table | argb_table, font?: string, size?: integer, underline?: boolean, strikethrough?: boolean }|nil
+	---@return DL_RichTextStyle|nil
+	function Str.rich_text_style(options)
+		if not options then
+			return nil
+		end
+
+		local open, close = rich_text_tags(options)
+		return { open = open, close = close }
+	end
+
+	local PAD_FORMATS = setmetatable({}, {
+		__index = function(cache, width)
+			local format = "%0" .. width .. "d"
+			cache[width] = format
+			return format
+		end,
+	})
+
+	local ZEROS = setmetatable({}, {
+		__index = function(cache, count)
+			local zeros = string.rep("0", count)
+			cache[count] = zeros
+			return zeros
+		end,
+	})
+
+	---@param value number
+	---@param width integer
+	---@param zeros_style DL_RichTextStyle|nil
+	---@param digits_style DL_RichTextStyle|nil
+	---@return string
+	function Str.pad_number(value, width, zeros_style, digits_style)
+		local rounded = math.floor(value + 0.5)
+
+		if not zeros_style and not digits_style then
+			return string.format(PAD_FORMATS[width], rounded)
+		end
+
+		local sign = ""
+		if rounded < 0 then
+			sign, rounded = "-", -rounded
+		end
+
+		local digits = tostring(rounded)
+		local pad_count = width - #sign - #digits
+		local zeros = pad_count > 0 and ZEROS[pad_count] or ""
+
+		if zeros_style and zeros ~= "" then
+			zeros = zeros_style.open .. zeros .. zeros_style.close
+		end
+
+		if digits_style then
+			digits = digits_style.open .. digits .. digits_style.close
+		end
+
+		return sign .. zeros .. digits
 	end
 
 	---@param text string

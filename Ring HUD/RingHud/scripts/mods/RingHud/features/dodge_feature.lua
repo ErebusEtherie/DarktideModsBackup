@@ -29,7 +29,13 @@ end
 
 local _cached_arcs = {}
 
+-- Read-only arc used when no segment arc is available.
+local _FALLBACK_ARC = { DODGE_ARC_MIN, DODGE_ARC_MIN }
+
 local function _fast_hide_all(widget, style)
+    -- Already fully hidden on an earlier frame: nothing to do (see U.latch_widget_hidden).
+    if U.widget_latched_hidden(widget) then return end
+
     local changed = false
 
     for i = 1, MAX_DODGE_SEGMENTS do
@@ -51,6 +57,8 @@ local function _fast_hide_all(widget, style)
     if changed then
         widget.dirty = true
     end
+
+    U.latch_widget_hidden(widget)
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -116,7 +124,9 @@ function DodgeFeature.update(widget, hud_state, hotkey_override)
 
     local num_disp = data.efficient_dodges_display or 0
     local remaining = data.remaining_efficient or 0
-    local threshold = SETTINGS.dodge_viz_threshold
+    -- Read live (the load-time SETTINGS upvalue can go stale); nil-safe so the comparisons below never see nil.
+    local settings = mod._settings or SETTINGS
+    local threshold = tonumber(settings and settings.dodge_viz_threshold) or 0
 
     -- Settings: 0 = always visible, -1 = always hidden, positive = threshold gating
     if threshold == -1 and not hotkey_override then
@@ -139,7 +149,7 @@ function DodgeFeature.update(widget, hud_state, hotkey_override)
     end
 
     local current_max = math.clamp(num_disp, 0, MAX_DODGE_SEGMENTS)
-    local fallback_arc = { DODGE_ARC_MIN, DODGE_ARC_MIN }
+    local any_visible = false
 
     for i = 1, MAX_DODGE_SEGMENTS do
         local seg_style = style[_style_keys[i]]
@@ -158,7 +168,7 @@ function DodgeFeature.update(widget, hud_state, hotkey_override)
             local seg_visible = (hotkey_override or normally_visible) and within_max
 
             if seg_visible then
-                local arc = arcs and arcs[i] or fallback_arc
+                local arc = arcs and arcs[i] or _FALLBACK_ARC
 
                 changed = U.mv_set_arc(mat, arc[1], arc[2], changed)
 
@@ -173,11 +183,19 @@ function DodgeFeature.update(widget, hud_state, hotkey_override)
             end
 
             changed = U.set_style_visible(seg_style, seg_visible, changed)
+            any_visible = any_visible or seg_visible
         end
     end
 
     if changed then
         widget.dirty = true
+    end
+
+    -- Skip drawing the widget while no segment is visible (common: dodges full above the threshold).
+    if any_visible then
+        U.unlatch_widget(widget)
+    else
+        U.latch_widget_hidden(widget)
     end
 end
 

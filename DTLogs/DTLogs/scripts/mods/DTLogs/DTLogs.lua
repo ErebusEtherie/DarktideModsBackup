@@ -1,7 +1,7 @@
 local mod = get_mod("DTLogs")
 local DMF = get_mod("DMF")
 local CLASS = CLASS
-local MOD_VERSION = "0.13.49"
+local MOD_VERSION = "0.13.82"
 
 -- MissionTemplates is used only to identify Expedition missions. Keep the
 -- dependency optional so a future game-side path change cannot prevent DTLogs
@@ -200,22 +200,294 @@ mod.player_unit_lookup = {}
 mod.stable_player_identity_cache = {}
 mod.actor_snapshot_cache_time_ms = nil
 mod.actor_snapshot_cache = {}
+-- Per-minion instance identity (v0.13.56).
+-- Darktide reuses network/unit handles, so the raw Unit string/uuid is not a
+-- mission-stable enemy identity. We assign our own monotonic id while a unit
+-- is alive and retire it on minion death; a reused handle therefore receives
+-- a fresh id on its next appearance.
+mod.enemy_instance_by_unit = {}
+mod.enemy_instance_sequence = 0
+mod.enemy_instance_retired_count = 0
 mod.event_position_cache_time_ms = nil
 mod.event_position_cache = {}
 mod.buff_game_object_unit_cache = {}
 mod.buff_template_name_cache = {}
 mod.active_interactions = {}
+
+-- Power DI parity telemetry (v0.13.57): raw event streams that are useful
+-- for server-side reconstruction but were not previously captured by DTLogs.
+mod.active_smart_tags = {}
+mod.active_minion_buffs = {}
+mod.buff_source_player_item_maps = {}
+mod.buff_source_attribution_counts = {talent=0,item=0,inherited=0,generic=0,total=0}
+mod.powerdi_parity_event_counts = {}
+mod.objective_device_event_counts = {}
+mod.objective_carry_event_counts = {}
+mod.objective_device_instance_by_unit = {}
+mod.objective_device_instance_sequence = 0
+mod.objective_luggable_instance_by_unit = {}
+mod.objective_luggable_instance_sequence = 0
+mod.objective_socket_instance_by_unit = {}
+mod.objective_socket_instance_sequence = 0
+mod.powerdi_hook_callback_counts = {}
+mod.powerdi_hook_diagnostics = {}
+mod.powerdi_hook_capabilities = {
+	unit_spawned = false,
+	smart_tag_set = false,
+	smart_tag_hot_join = false,
+	smart_tag_removed = false,
+	smart_tag_reply = false,
+	minion_buff_added = false,
+	minion_buff_added_with_stacks = false,
+	minion_buff_removed = false,
+	minion_buff_proc = false,
+	minion_buff_start_time = false,
+	minion_suppression_changed = false,
+}
+
+-- Scoreboard-compatible mission event capture (v0.13.50).
+-- These tables intentionally store raw event context, never end-of-mission aggregates.
+-- Every derived Scoreboard-style metric can therefore be rebuilt from timestamped JSONL events.
+mod.scoreboard_interaction_context = {}
+mod.scoreboard_interaction_units = {}
+mod.scoreboard_last_enemy_interaction = {}
+mod.scoreboard_equipped_pocketable = {}
+mod.scoreboard_main_pocketable_by_unit = {}
+mod.scoreboard_pending_pocketable_unwield = {}
+mod.scoreboard_recent_pocketable_drop = {}
+mod.scoreboard_animation_diagnostics = {}
+mod.scoreboard_pickups = {
+	loc_pickup_pocketable_medical_crate_01 = "med_crate_pocketable",
+	loc_pickup_pocketable_ammo_crate_01 = "ammo_cache_pocketable",
+	loc_pickup_side_mission_pocketable_01 = "grimoire_pocketable",
+	loc_pickup_side_mission_pocketable_02 = "scripture_pocketable",
+	loc_game_mode_expedition_pickup_price_desc = "expedition_pocketable",
+}
+mod.scoreboard_forge_material = {
+	loc_pickup_small_metal = "small_metal",
+	loc_pickup_large_metal = "large_metal",
+	loc_pickup_small_platinum = "small_platinum",
+	loc_pickup_large_platinum = "large_platinum",
+}
+mod.scoreboard_forge_material_count = {
+	small_metal = 10,
+	large_metal = 25,
+	small_platinum = 10,
+	large_platinum = 25,
+}
+mod.scoreboard_ammunition = {
+	loc_pickup_consumable_small_clip_01 = "small_clip",
+	loc_pickup_consumable_large_clip_01 = "large_clip",
+	loc_pickup_deployable_ammo_crate_01 = "crate",
+	loc_pickup_consumable_small_grenade_01 = "grenades",
+}
+mod.scoreboard_ammunition_percentage = {
+	small_clip = 0.15,
+	large_clip = 0.5,
+}
+
+-- Scoreboard receives these animation events through the common animation-events bridge.
+-- DTLogs registers the same event packs, but writes atomic JSONL events instead of counters.
+mod.animation_events_add_packs = {
+	enemy_stagger = {
+		"stagger_fwd", "stagger_fwd_2", "stagger_fwd_3", "stagger_fwd_4",
+		"stagger_fwd_light", "stagger_fwd_light_2", "stagger_fwd_light_3", "stagger_fwd_light_4", "stagger_fwd_light_5", "stagger_fwd_light_6",
+		"stagger_fwd_killshot_1", "stagger_fwd_killshot_2",
+		"stagger_bwd", "stagger_bwd_2", "stagger_bwd_3", "stagger_bwd_4", "stagger_bwd_5", "stagger_bwd_6",
+		"stagger_bwd_light", "stagger_bwd_light_2", "stagger_bwd_light_3", "stagger_bwd_light_4", "stagger_bwd_light_5", "stagger_bwd_light_6", "stagger_bwd_light_7", "stagger_bwd_light_8",
+		"stagger_bwd_sticky", "stagger_bwd_sticky_2", "stagger_bwd_sticky_3", "stagger_bwd_killshot_1", "stagger_bwd_killshot_2",
+		"stagger_left", "stagger_left_2", "stagger_left_3", "stagger_left_4", "stagger_left_5", "stagger_left_6", "stagger_left_7", "stagger_left_8",
+		"stagger_left_light", "stagger_left_light_2", "stagger_left_light_3", "stagger_left_light_4",
+		"stagger_left_sticky", "stagger_left_sticky_2", "stagger_left_sticky_3", "stagger_left_killshot_1", "stagger_left_killshot_2", "run_stagger_left",
+		"stagger_right", "stagger_right_2", "stagger_right_3", "stagger_right_4", "stagger_right_5", "stagger_right_6", "stagger_right_7",
+		"stagger_right_light", "stagger_right_light_2", "stagger_right_light_3", "stagger_right_light_4",
+		"stagger_right_sticky", "stagger_right_sticky_2", "stagger_right_sticky_3", "run_stagger_right",
+		"shotgun_run_stagger_01", "shotgun_run_stagger_02", "shotgun_run_stagger_03", "shotgun_run_stagger_04",
+		"stun_down", "stagger_downward",
+		"stagger_shield_block_01", "stagger_shield_block_02", "stagger_shield_block_03", "stagger_shield_block_04", "stagger_shield_block_05",
+		"stagger_shield_block_right", "stagger_shield_block_left",
+	},
+	enemy_stagger_heavy = {
+		"stagger_fwd_heavy", "stagger_fwd_heavy_2", "stagger_fwd_heavy_3", "stagger_fwd_heavy_4", "stagger_fwd_heavy_5", "stagger_fwd_heavy_6",
+		"stagger_bwd_heavy", "stagger_bwd_heavy_2", "stagger_bwd_heavy_3", "stagger_bwd_heavy_4", "stagger_bwd_heavy_5", "stagger_bwd_heavy_6", "stagger_bwd_heavy_7", "stagger_bwd_heavy_8", "stagger_bwd_heavy_9",
+		"stagger_left_heavy", "stagger_left_heavy_2", "stagger_left_heavy_3", "stagger_left_heavy_4", "stagger_left_heavy_5", "stagger_left_heavy_6",
+		"stagger_right_heavy", "stagger_right_heavy_2", "stagger_right_heavy_3", "stagger_right_heavy_4", "stagger_right_heavy_5", "stagger_right_heavy_6",
+		"stagger_up_heavy", "stagger_up_heavy_2", "stagger_up_heavy_3", "stagger_down_heavy",
+		"stagger_explosion_front", "stagger_explosion_front_2", "stagger_explosion_back", "stagger_explosion_left", "stagger_explosion_right",
+		"stagger_expl_fwd_01", "stagger_expl_bwd_01", "stagger_expl_left_01", "stagger_expl_right_01",
+		"hit_reaction_forward", "hit_reaction_backward", "hit_reaction_left", "hit_reaction_right",
+		"flinch_reaction_down", "flinch_reaction_right", "flinch_reaction_left",
+		"stagger_shield_damage_01", "stagger_shield_damage_02", "stagger_shield_damage_03", "stagger_shield_damage_04",
+	},
+}
+-- Keep compatibility with the standalone Animation Events resource when it is installed,
+-- but route every callback through the same DTLogs handler. 0.13.53+ also installs native
+-- animation hooks below, so Scoreboard-parity events no longer require that extra mod.
+mod.animation_events_add_callbacks = {
+	enemy_stagger = function(event_name, event_index, unit, first_person, context)
+		if mod.dtlogs_handle_animation_event then
+			mod.dtlogs_handle_animation_event(event_name, unit, first_person, "animation_events_mod", "normal")
+		end
+	end,
+	enemy_stagger_heavy = function(event_name, event_index, unit, first_person, context)
+		if mod.dtlogs_handle_animation_event then
+			mod.dtlogs_handle_animation_event(event_name, unit, first_person, "animation_events_mod", "heavy")
+		end
+	end,
+	equip_crate = function(event_name, event_index, unit, first_person, context)
+		if mod.dtlogs_handle_animation_event then
+			mod.dtlogs_handle_animation_event(event_name, unit, first_person, "animation_events_mod")
+		end
+	end,
+	drop = function(event_name, event_index, unit, first_person, context)
+		if mod.dtlogs_handle_animation_event then
+			mod.dtlogs_handle_animation_event(event_name, unit, first_person, "animation_events_mod")
+		end
+	end,
+}
+
+-- Fast lookup tables used by the native capture path.
+mod.scoreboard_stagger_event_strength = {}
+for _, event_name in ipairs(mod.animation_events_add_packs.enemy_stagger) do
+	mod.scoreboard_stagger_event_strength[event_name] = "normal"
+end
+for _, event_name in ipairs(mod.animation_events_add_packs.enemy_stagger_heavy) do
+	mod.scoreboard_stagger_event_strength[event_name] = "heavy"
+end
+mod.scoreboard_native_player_animation_events = { equip_crate = true, drop = true }
+mod.scoreboard_animation_index_cache = {}
+mod.scoreboard_animation_dedupe = {}
+
+-- Hook named animation methods directly. The callback itself is resolved at runtime so
+-- this section may safely appear before the helper implementation later in the file.
+function mod.dtlogs_animation_diag_inc(key)
+	mod.scoreboard_animation_diagnostics = mod.scoreboard_animation_diagnostics or {}
+	mod.scoreboard_animation_diagnostics[key] = (mod.scoreboard_animation_diagnostics[key] or 0) + 1
+end
+
+mod.animation_hook_install_diagnostics = mod.animation_hook_install_diagnostics or { attempts = 0, success = 0, failed = 0, class_missing = 0 }
+
+function mod.dtlogs_try_animation_hook(class_ref, method_name, wrapper)
+	local diag = mod.animation_hook_install_diagnostics
+	diag.attempts = (diag.attempts or 0) + 1
+	if not class_ref then
+		diag.class_missing = (diag.class_missing or 0) + 1
+		diag.failed = (diag.failed or 0) + 1
+		return false
+	end
+	local ok = pcall(function()
+		mod:hook(class_ref, method_name, wrapper)
+	end)
+	if ok then
+		diag.success = (diag.success or 0) + 1
+	else
+		diag.failed = (diag.failed or 0) + 1
+	end
+	return ok
+end
+
+local function dtlogs_hook_named_animation_method(class_ref, method_name, capture_backend)
+	if not class_ref then return end
+	mod.dtlogs_try_animation_hook(class_ref, method_name, function(func, self, event_name, ...)
+		mod.dtlogs_animation_diag_inc("named_animation_seen")
+		if mod.dtlogs_handle_animation_event and event_name then
+			mod.dtlogs_handle_animation_event(event_name, self and self._unit or nil, false, capture_backend)
+		end
+		return func(self, event_name, ...)
+	end)
+end
+
+if CLASS.MinionAnimationExtension then
+	dtlogs_hook_named_animation_method(CLASS.MinionAnimationExtension, "anim_event", "native_minion_local")
+	dtlogs_hook_named_animation_method(CLASS.MinionAnimationExtension, "anim_event_with_variable_float", "native_minion_local")
+end
+
+local function dtlogs_hook_player_animation_class(class_ref, backend)
+	if not class_ref then return end
+	dtlogs_hook_named_animation_method(class_ref, "anim_event", backend)
+	dtlogs_hook_named_animation_method(class_ref, "anim_event_with_variable_float", backend)
+	dtlogs_hook_named_animation_method(class_ref, "anim_event_with_variable_floats", backend)
+	dtlogs_hook_named_animation_method(class_ref, "anim_event_with_variable_int", backend)
+	dtlogs_hook_named_animation_method(class_ref, "anim_event_1p", backend)
+	dtlogs_hook_named_animation_method(class_ref, "anim_event_with_variable_float_1p", backend)
+	dtlogs_hook_named_animation_method(class_ref, "anim_event_with_variable_floats_1p", backend)
+end
+
+dtlogs_hook_player_animation_class(CLASS.PlayerUnitAnimationExtension, "native_player_local")
+dtlogs_hook_player_animation_class(CLASS.AuthoritativePlayerUnitAnimationExtension, "native_player_authoritative")
+
+-- Remote husks often arrive as compact animation-event indices. Resolve only the small
+-- event set DTLogs needs (stagger/equip/drop) instead of logging every animation.
+-- Important: do not pre-check type(CLASS[method]). DMF/Animation Events hooks these known
+-- methods by name directly; direct Lua function lookup may be nil even when the method is hookable.
+if CLASS.AnimationSystem then
+	mod.dtlogs_try_animation_hook(CLASS.AnimationSystem, "rpc_minion_anim_event", function(func, self, channel_id, unit_id, event_index, ...)
+		mod.dtlogs_animation_diag_inc("minion_rpc_seen")
+		if mod.dtlogs_handle_minion_rpc_animation_event then
+			mod.dtlogs_handle_minion_rpc_animation_event(unit_id, event_index, "native_minion_rpc")
+		end
+		return func(self, channel_id, unit_id, event_index, ...)
+	end)
+	mod.dtlogs_try_animation_hook(CLASS.AnimationSystem, "rpc_minion_anim_event_variable_float", function(func, self, channel_id, unit_id, event_index, variable_index, variable_value, ...)
+		mod.dtlogs_animation_diag_inc("minion_rpc_seen")
+		if mod.dtlogs_handle_minion_rpc_animation_event then
+			mod.dtlogs_handle_minion_rpc_animation_event(unit_id, event_index, "native_minion_rpc")
+		end
+		return func(self, channel_id, unit_id, event_index, variable_index, variable_value, ...)
+	end)
+	mod.dtlogs_try_animation_hook(CLASS.AnimationSystem, "rpc_player_anim_event", function(func, self, channel_id, unit_id, event_index, is_first_person, ...)
+		mod.dtlogs_animation_diag_inc("player_rpc_seen")
+		if mod.dtlogs_handle_player_rpc_animation_event then
+			mod.dtlogs_handle_player_rpc_animation_event(unit_id, event_index, is_first_person, "native_player_rpc")
+		end
+		return func(self, channel_id, unit_id, event_index, is_first_person, ...)
+	end)
+	mod.dtlogs_try_animation_hook(CLASS.AnimationSystem, "rpc_player_anim_event_variable_float", function(func, self, channel_id, unit_id, event_index, variable_index, variable_value, is_first_person, ...)
+		mod.dtlogs_animation_diag_inc("player_rpc_seen")
+		if mod.dtlogs_handle_player_rpc_animation_event then
+			mod.dtlogs_handle_player_rpc_animation_event(unit_id, event_index, is_first_person, "native_player_rpc")
+		end
+		return func(self, channel_id, unit_id, event_index, variable_index, variable_value, is_first_person, ...)
+	end)
+	mod.dtlogs_try_animation_hook(CLASS.AnimationSystem, "rpc_player_anim_event_variable_floats", function(func, self, channel_id, unit_id, event_index, variable_indexes, variable_values, is_first_person, ...)
+		mod.dtlogs_animation_diag_inc("player_rpc_seen")
+		if mod.dtlogs_handle_player_rpc_animation_event then
+			mod.dtlogs_handle_player_rpc_animation_event(unit_id, event_index, is_first_person, "native_player_rpc")
+		end
+		return func(self, channel_id, unit_id, event_index, variable_indexes, variable_values, is_first_person, ...)
+	end)
+	mod.dtlogs_try_animation_hook(CLASS.AnimationSystem, "rpc_player_anim_event_variable_int", function(func, self, channel_id, unit_id, event_index, variable_index, variable_value, is_first_person, ...)
+		mod.dtlogs_animation_diag_inc("player_rpc_seen")
+		if mod.dtlogs_handle_player_rpc_animation_event then
+			mod.dtlogs_handle_player_rpc_animation_event(unit_id, event_index, is_first_person, "native_player_rpc")
+		end
+		return func(self, channel_id, unit_id, event_index, variable_index, variable_value, is_first_person, ...)
+	end)
+end
 mod.player_ability_num_charges = {}
 mod.active_player_states = {}
 mod.last_slot_events = {}
 mod.last_suppression_events = {}
 mod.event_type_counts = {}
+	mod.remote_loadout_filtered_count = 0
 mod.total_actual_damage = 0
 mod.total_effective_enemy_damage = 0
 mod.total_overkill_damage = 0
 mod.enemy_damage_event_count = 0
 mod.enemy_damage_fallback_count = 0
 mod.enemy_health_cache = {}
+mod.base_scoreboard_health_cache = {}
+mod.base_scoreboard_total_actual_damage = 0
+mod.base_scoreboard_total_boss_damage = 0
+mod.base_scoreboard_total_overkill_damage = 0
+-- Base Scoreboard 22.2.5 row-level parity capture (v0.13.81).
+-- Scores are kept separately from DTLogs' richer telemetry so the site can
+-- reproduce the reference mod without changing existing metrics.
+mod.base_scoreboard_reference_rows = {}
+mod.base_scoreboard_reference_players = {}
+mod.base_scoreboard_reference_carrying = {}
+mod.base_scoreboard_reference_coherency_frequency = 10
+mod.base_scoreboard_reference_coherency_timer = mod.base_scoreboard_reference_coherency_frequency
 mod.enemy_health_cache_hit_count = 0
 mod.enemy_health_cache_miss_count = 0
 mod.enemy_health_cache_seed_count = 0
@@ -624,10 +896,9 @@ local function auto_upload_enabled()
 end
 
 function mod.build_outcome_telemetry_enabled()
-	local ok, value = pcall(function()
-		return mod:get("build_outcome_telemetry_enabled")
-	end)
-	return not ok or value ~= false
+	-- Build/outcome telemetry is always enabled. It is intentionally not exposed
+	-- as a Mod Options toggle, so stale saved settings cannot disable collection.
+	return true
 end
 
 function mod.reset_build_outcome_telemetry_observation()
@@ -1977,6 +2248,242 @@ local function capture_enemy_damage_accounting(attacked_unit, target, numeric_da
 	return scoreboard_damage, nil, true, accounting_source, nil, nil, nil, scoreboard_damage_outlier
 end
 
+-- Base Scoreboard 22.2.5-compatible damage accounting.
+-- This is intentionally separate from Ovenproof's total_damage semantics above.
+-- It mirrors Scoreboard's current-health cache so the site can reproduce
+-- Actual Damage / Overkill / Boss Damage and generated score rows exactly.
+mod.BASE_SCOREBOARD_BOSSES = {
+	chaos_beast_of_nurgle = true,
+	chaos_daemonhost = true,
+	chaos_spawn = true,
+	chaos_plague_ogryn = true,
+	chaos_plague_ogryn_sprayer = true,
+	renegade_captain = true,
+	renegade_twin_captain = true,
+	renegade_twin_captain_two = true,
+}
+
+mod.capture_base_scoreboard_damage = function(attacked_unit, breed_name, numeric_damage, attack_result)
+	if not breed_name then
+		return nil, nil, false
+	end
+
+	local actual_damage = numeric_damage
+	local overkill_damage = 0
+	local current_health = mod.base_scoreboard_health_cache[attacked_unit]
+	local health_extension = ScriptUnit.has_extension(attacked_unit, "health_system")
+	local new_health = health_extension and health_extension:current_health()
+
+	if attack_result == "damaged" then
+		if current_health == nil and new_health ~= nil then
+			current_health = new_health + numeric_damage
+		end
+		if current_health ~= nil then
+			actual_damage = math.min(numeric_damage, current_health)
+		end
+		if new_health ~= nil then
+			mod.base_scoreboard_health_cache[attacked_unit] = new_health
+		end
+	elseif attack_result == "died" then
+		if current_health == nil then
+			current_health = numeric_damage
+		end
+		actual_damage = current_health
+		overkill_damage = numeric_damage - actual_damage
+		mod.base_scoreboard_health_cache[attacked_unit] = nil
+	end
+
+	local is_boss = mod.BASE_SCOREBOARD_BOSSES[breed_name] == true
+	return actual_damage, overkill_damage, is_boss
+end
+
+-- Mirror Scoreboard's update_row_value semantics. In particular, every numeric
+-- input is clamped to >= 0 and DIFF rows accumulate only positive deltas from
+-- the last observed value.
+function mod.base_scoreboard_reference_player_key(player)
+	if not player then return nil end
+	local account_id = safe_account_id(player)
+	local name = safe_player_name(player)
+	local key = account_id or name
+	if not key then return nil end
+	mod.base_scoreboard_reference_players[key] = {
+		account_id = account_id,
+		character_id = safe_character_id(player),
+		player_name = name,
+	}
+	return key
+end
+
+function mod.base_scoreboard_reference_update(row_name, player, value, iteration)
+	if not mod.current_file or not row_name or not player then return end
+	local numeric = tonumber(value)
+	if numeric == nil then return end
+	numeric = math.max(0, numeric)
+	local key = mod.base_scoreboard_reference_player_key(player)
+	if not key then return end
+	local player_rows = mod.base_scoreboard_reference_rows[key]
+	if not player_rows then
+		player_rows = {}
+		mod.base_scoreboard_reference_rows[key] = player_rows
+	end
+	local state = player_rows[row_name]
+	if not state then
+		state = { score = 0, value = 0 }
+		player_rows[row_name] = state
+	end
+	if iteration == "DIFF" then
+		local add_score = math.max(numeric - (state.value or 0), 0)
+		state.value = numeric
+		state.score = (state.score or 0) + add_score
+	else
+		state.value = numeric
+		state.score = (state.score or 0) + numeric
+	end
+end
+
+function mod.base_scoreboard_reference_update_unit(row_name, unit, value, iteration)
+	if not unit then return end
+	mod.base_scoreboard_reference_update(row_name, player_from_unit(unit), value, iteration)
+end
+
+function mod.base_scoreboard_reference_track_pocketable(unit, subtype)
+	if not unit or not subtype then return end
+	mod.base_scoreboard_reference_carrying[unit] = mod.base_scoreboard_reference_carrying[unit] or {}
+	mod.base_scoreboard_reference_carrying[unit][subtype] = subtype
+end
+
+function mod.base_scoreboard_reference_remove_pocketable(unit, subtype)
+	local carrying = unit and mod.base_scoreboard_reference_carrying[unit] or nil
+	if carrying and subtype then carrying[subtype] = nil end
+end
+
+function mod.base_scoreboard_reference_poll(dt)
+	local frame_dt = tonumber(dt) or 0
+	-- Scoreboard calls update_carrying every frame and adds dt for each tracked
+	-- pocketable. It intentionally treats every non-scripture/non-grimoire item
+	-- as "other".
+	if mod.current_file then
+		for unit, pickups in pairs(mod.base_scoreboard_reference_carrying or {}) do
+			local player = player_from_unit(unit)
+			if player then
+				for _, name in pairs(pickups) do
+					local row_name = "carrying_other"
+					if name == "scripture_pocketable" then
+						row_name = "carrying_tomes"
+					elseif name == "grimoire_pocketable" then
+						row_name = "carrying_grims"
+					end
+					mod.base_scoreboard_reference_update(row_name, player, frame_dt, "ADD")
+				end
+			end
+		end
+	end
+
+	-- Keep the timer running even outside recordings, like Scoreboard itself.
+	-- Its rows are cleared on gameplay enter but the timer phase is not reset.
+	local timer = mod.base_scoreboard_reference_coherency_timer
+	if timer == nil then timer = mod.base_scoreboard_reference_coherency_frequency or 10 end
+	if timer <= 0 then
+		if mod.current_file and Managers and Managers.player then
+			for _, player in pairs(Managers.player:players()) do
+				local unit = player.player_unit
+				if unit then
+					local extension = ScriptUnit.has_extension(unit, "coherency_system")
+					if extension then
+						local count = extension:num_units_in_coherency()
+						mod.base_scoreboard_reference_update("coherency_efficiency", player, count, "ADD")
+					end
+				end
+			end
+		end
+		timer = mod.base_scoreboard_reference_coherency_frequency or 10
+	else
+		timer = timer - frame_dt
+	end
+	mod.base_scoreboard_reference_coherency_timer = timer
+end
+
+function mod.base_scoreboard_reference_snapshot_events()
+	if not mod.current_file then return end
+
+	-- When the real Scoreboard mod is present, use its own pre-render row state
+	-- as the authoritative source. This preserves Scoreboard's exact timer phase
+	-- (coherency), interaction classification (machinery/gadget), and DIFF state.
+	-- The independent DTLogs mirror below remains the fallback for players who do
+	-- not have Scoreboard installed.
+	local scoreboard = nil
+	local ok_scoreboard, scoreboard_mod = pcall(get_mod, "scoreboard")
+	if ok_scoreboard and scoreboard_mod and type(scoreboard_mod.registered_scoreboard_rows) == "table" then
+		scoreboard = scoreboard_mod
+	end
+
+	if scoreboard then
+		local live_by_account = {}
+		for _, row in pairs(scoreboard.registered_scoreboard_rows) do
+			if type(row) == "table" and type(row.name) == "string" and type(row.data) == "table" then
+				for account_id, character_data in pairs(row.data) do
+					local score = type(character_data) == "table" and tonumber(character_data.score) or nil
+					if score ~= nil then
+						local key = tostring(account_id)
+						live_by_account[key] = live_by_account[key] or {}
+						live_by_account[key][row.name] = score
+					end
+				end
+			end
+		end
+
+		if next(live_by_account) ~= nil then
+			local identities = {}
+			for key, identity in pairs(mod.base_scoreboard_reference_players or {}) do
+				identities[tostring(key)] = identity
+			end
+			if Managers and Managers.player then
+				for _, player in pairs(Managers.player:players()) do
+					local account_id = safe_account_id(player)
+					if account_id then
+						identities[tostring(account_id)] = {
+							account_id = account_id,
+							character_id = safe_character_id(player),
+							player_name = safe_player_name(player),
+						}
+					end
+				end
+			end
+
+			for key, rows in pairs(live_by_account) do
+				local identity = identities[tostring(key)] or { account_id = key }
+				write_event("base_scoreboard_player_snapshot", {
+					'"semantics_version":2',
+					'"scoreboard_version":"22.2.5"',
+					'"player_uuid":' .. json_string(identity.account_id or key),
+					'"account_id":' .. json_string(identity.account_id or key),
+					'"character_id":' .. json_string(identity.character_id),
+					'"player_name":' .. json_string(identity.player_name),
+					'"rows":' .. json_value(rows),
+				}, false)
+			end
+			return
+		end
+	end
+
+	for key, player_rows in pairs(mod.base_scoreboard_reference_rows or {}) do
+		local rows = {}
+		for row_name, state in pairs(player_rows) do
+			rows[row_name] = state.score or 0
+		end
+		local identity = (mod.base_scoreboard_reference_players or {})[key] or {}
+		write_event("base_scoreboard_player_snapshot", {
+			'"semantics_version":1',
+			'"scoreboard_version":"22.2.5"',
+			'"player_uuid":' .. json_string(identity.account_id),
+			'"account_id":' .. json_string(identity.account_id),
+			'"character_id":' .. json_string(identity.character_id),
+			'"player_name":' .. json_string(identity.player_name),
+			'"rows":' .. json_value(rows),
+		}, false)
+	end
+end
+
 local function read_player_resources(unit)
 	local health_extension = safe_extension(unit, "health_system")
 	local toughness_extension = safe_extension(unit, "toughness_system")
@@ -2427,6 +2934,54 @@ local function nonplayer_uuid(unit)
 	return tostring(unit)
 end
 
+function mod.dtlogs_enemy_instance_id(unit, breed_name)
+	if not unit then
+		return nil
+	end
+
+	local current = mod.enemy_instance_by_unit[unit]
+	if current and (breed_name == nil or current.breed == breed_name) then
+		return current.id
+	end
+
+	mod.enemy_instance_sequence = (mod.enemy_instance_sequence or 0) + 1
+	local instance_id = "enemy-" .. tostring(mod.enemy_instance_sequence)
+	local first_seen_ms = mission_elapsed_ms()
+	mod.enemy_instance_by_unit[unit] = {
+		id = instance_id,
+		breed = breed_name,
+		first_seen_ms = first_seen_ms,
+	}
+
+	-- v0.13.59: this is deliberately named first_seen, not spawned. The addon can
+	-- always know when an enemy first enters any captured DTLogs stream, while the
+	-- true UnitSpawnerManager callback may happen outside the recording window.
+	if mod.current_file and write_event then
+		write_event("enemy_first_seen", {
+			'"unit_uuid":' .. json_string(nonplayer_uuid(unit)),
+			'"enemy_instance_id":' .. json_string(instance_id),
+			'"breed":' .. json_string(breed_name),
+			'"position":' .. unit_position_json(unit),
+			'"first_seen_ms":' .. json_number(first_seen_ms),
+			'"capture_source":"enemy_instance_allocator"',
+		}, false)
+	end
+	return instance_id
+end
+
+function mod.dtlogs_retire_enemy_instance(unit)
+	if not unit then
+		return nil
+	end
+	local current = mod.enemy_instance_by_unit[unit]
+	if current then
+		mod.enemy_instance_by_unit[unit] = nil
+		mod.enemy_instance_retired_count = (mod.enemy_instance_retired_count or 0) + 1
+		return current.id
+	end
+	return nil
+end
+
 local function capture_actor_snapshot(unit, now_ms)
 	if not unit then
 		return {
@@ -2437,6 +2992,7 @@ local function capture_actor_snapshot(unit, now_ms)
 			position = nil,
 			is_player = false,
 			is_minion = false,
+			instance_id = nil,
 		}
 	end
 	now_ms = now_ms or mission_elapsed_ms()
@@ -2461,6 +3017,7 @@ local function capture_actor_snapshot(unit, now_ms)
 			position = cached_event_position_snapshot(unit, now_ms),
 			is_player = true,
 			is_minion = false,
+			instance_id = nil,
 		}
 	else
 		local breed_name, is_minion = safe_breed_name(unit)
@@ -2475,6 +3032,7 @@ local function capture_actor_snapshot(unit, now_ms)
 			position = cached_event_position_snapshot(unit, now_ms),
 			is_player = false,
 			is_minion = is_minion == true,
+			instance_id = (is_minion == true) and mod.dtlogs_enemy_instance_id(unit, breed_name) or nil,
 		}
 	end
 	mod.actor_snapshot_cache[unit] = snapshot
@@ -2716,6 +3274,7 @@ local function append_actor_fields(fields, prefix, actor, include_breed)
 	fields[#fields + 1] = '"' .. prefix .. '_account_id":' .. json_string(actor.account_id)
 	fields[#fields + 1] = '"' .. prefix .. '_character_id":' .. json_string(actor.character_id)
 	fields[#fields + 1] = '"' .. prefix .. '_name":' .. json_string(actor.name)
+	fields[#fields + 1] = '"' .. prefix .. '_instance_id":' .. json_string(actor.instance_id)
 	if include_breed then
 		fields[#fields + 1] = '"' .. prefix .. '_breed":' .. json_string(actor.breed)
 	end
@@ -2794,6 +3353,14 @@ local function serialize_raw_payload(item, fields)
 		fields[#fields + 1] = '"player_name":' .. json_string(data.player_name)
 		fields[#fields + 1] = '"buff_template_id":' .. json_number(data.buff_template_id)
 		fields[#fields + 1] = '"buff_template_name":' .. json_string(data.buff_template_name)
+		fields[#fields + 1] = '"source_category":' .. json_string(data.source_category)
+		fields[#fields + 1] = '"source_sub_category":' .. json_string(data.source_sub_category)
+		fields[#fields + 1] = '"source_item_name":' .. json_string(data.source_item_name)
+		fields[#fields + 1] = '"source_name":' .. json_string(data.source_name)
+		fields[#fields + 1] = '"source_icon":' .. json_string(data.source_icon)
+		fields[#fields + 1] = '"source_slot":' .. json_string(data.source_slot)
+		fields[#fields + 1] = '"source_id":' .. json_string(data.source_id)
+		fields[#fields + 1] = '"source_confidence":' .. json_string(data.source_confidence)
 		fields[#fields + 1] = '"parent_buff_template_id":' .. json_number(data.parent_buff_template_id)
 		fields[#fields + 1] = '"parent_buff_template_name":' .. json_string(data.parent_buff_template_name)
 		fields[#fields + 1] = '"optional_lerp_value":' .. json_number(data.optional_lerp_value)
@@ -2836,6 +3403,11 @@ local function serialize_raw_payload(item, fields)
 		-- Canonical report metric. `effective_damage` is retained as a compatibility alias.
 		fields[#fields + 1] = '"effective_damage":' .. json_number(data.effective_damage)
 		fields[#fields + 1] = '"scoreboard_damage":' .. json_number(data.scoreboard_damage or data.effective_damage)
+		-- Base Scoreboard 22.2.5-compatible semantics (separate from Ovenproof total_damage).
+		fields[#fields + 1] = '"base_scoreboard_actual_damage":' .. json_number(data.base_scoreboard_actual_damage)
+		fields[#fields + 1] = '"base_scoreboard_overkill_damage":' .. json_number(data.base_scoreboard_overkill_damage)
+		fields[#fields + 1] = '"base_scoreboard_is_boss":' .. json_boolean(data.base_scoreboard_is_boss)
+		fields[#fields + 1] = '"base_scoreboard_counted":' .. tostring(data.base_scoreboard_counted == true)
 		-- Deprecated from damage_semantics_version=6: Ovenproof total_damage is not an overkill metric.
 		fields[#fields + 1] = '"overkill_damage":null'
 		fields[#fields + 1] = '"overkill_semantics_available":false'
@@ -2843,6 +3415,7 @@ local function serialize_raw_payload(item, fields)
 		-- Legacy diagnostic fields are kept nullable for schema compatibility.
 		fields[#fields + 1] = '"target_health_before":null'
 		fields[#fields + 1] = '"target_health_after":null'
+		fields[#fields + 1] = '"target_max_health":' .. json_number(data.target_max_health)
 		fields[#fields + 1] = '"health_cache_hit":null'
 		fields[#fields + 1] = '"scoreboard_damage_outlier":' .. tostring(data.damage_accounting_anomaly == true)
 		fields[#fields + 1] = '"damage_accounting_anomaly":' .. tostring(data.damage_accounting_anomaly == true)
@@ -3185,22 +3758,58 @@ local function close_current_file()
 	mod.stable_player_identity_cache = {}
 	mod.actor_snapshot_cache_time_ms = nil
 	mod.actor_snapshot_cache = {}
+	mod.enemy_instance_by_unit = {}
+	mod.enemy_instance_sequence = 0
+	mod.enemy_instance_retired_count = 0
 	mod.event_position_cache_time_ms = nil
 	mod.event_position_cache = {}
 	mod.buff_game_object_unit_cache = {}
 	mod.buff_template_name_cache = {}
 	mod.active_interactions = {}
+	mod.active_smart_tags = {}
+	mod.active_minion_buffs = {}
+	mod.powerdi_parity_event_counts = {}
+	mod.objective_device_event_counts = {}
+	mod.objective_carry_event_counts = {}
+	mod.objective_device_instance_by_unit = {}
+	mod.objective_device_instance_sequence = 0
+	mod.objective_luggable_instance_by_unit = {}
+	mod.objective_luggable_instance_sequence = 0
+	mod.objective_socket_instance_by_unit = {}
+	mod.objective_socket_instance_sequence = 0
+	mod.buff_source_player_item_maps = {}
+	mod.buff_source_attribution_counts = {talent=0, item=0, inherited=0, generic=0, total=0}
+	mod.powerdi_hook_callback_counts = {}
+	mod.powerdi_hook_diagnostics = {}
+	mod.scoreboard_interaction_context = {}
+	mod.scoreboard_interaction_units = {}
+	mod.scoreboard_last_enemy_interaction = {}
+	mod.scoreboard_equipped_pocketable = {}
+	mod.scoreboard_main_pocketable_by_unit = {}
+	mod.scoreboard_pending_pocketable_unwield = {}
+	mod.scoreboard_recent_pocketable_drop = {}
+	mod.scoreboard_animation_diagnostics = {}
+	mod.scoreboard_animation_index_cache = {}
+	mod.scoreboard_animation_dedupe = {}
 	mod.player_ability_num_charges = {}
 	mod.active_player_states = {}
 	mod.last_slot_events = {}
 	mod.last_suppression_events = {}
 	mod.event_type_counts = {}
+	mod.remote_loadout_filtered_count = 0
 	mod.total_actual_damage = 0
 	mod.total_effective_enemy_damage = 0
 	mod.total_overkill_damage = 0
 	mod.enemy_damage_event_count = 0
 	mod.enemy_damage_fallback_count = 0
 	mod.enemy_health_cache = {}
+	mod.base_scoreboard_health_cache = {}
+	mod.base_scoreboard_total_actual_damage = 0
+	mod.base_scoreboard_total_boss_damage = 0
+	mod.base_scoreboard_total_overkill_damage = 0
+	mod.base_scoreboard_reference_rows = {}
+	mod.base_scoreboard_reference_players = {}
+	mod.base_scoreboard_reference_carrying = {}
 	mod.enemy_health_cache_hit_count = 0
 	mod.enemy_health_cache_miss_count = 0
 	mod.enemy_health_cache_seed_count = 0
@@ -3795,6 +4404,11 @@ local function start_mission_file()
 	end
 
 	mod.current_file = file
+	local animation_events_available = false
+	local animation_events_ok, animation_events_mod = pcall(get_mod, "animation_events")
+	if animation_events_ok and animation_events_mod ~= nil then
+		animation_events_available = true
+	end
 	clear_capture_queue()
 	mod.capture_queue_peak = 0
 	clear_pending_lines()
@@ -3819,10 +4433,37 @@ local function start_mission_file()
 	mod.stable_player_identity_cache = {}
 	mod.actor_snapshot_cache_time_ms = nil
 	mod.actor_snapshot_cache = {}
+	mod.enemy_instance_by_unit = {}
+	mod.enemy_instance_sequence = 0
+	mod.enemy_instance_retired_count = 0
 	mod.event_position_cache_time_ms = nil
 	mod.event_position_cache = {}
 	mod.buff_game_object_unit_cache = {}
 	mod.buff_template_name_cache = {}
+	mod.active_interactions = {}
+	mod.active_smart_tags = {}
+	mod.active_minion_buffs = {}
+	mod.powerdi_parity_event_counts = {}
+	mod.objective_device_event_counts = {}
+	mod.objective_carry_event_counts = {}
+	mod.objective_device_instance_by_unit = {}
+	mod.objective_device_instance_sequence = 0
+	mod.objective_luggable_instance_by_unit = {}
+	mod.objective_luggable_instance_sequence = 0
+	mod.objective_socket_instance_by_unit = {}
+	mod.objective_socket_instance_sequence = 0
+	mod.buff_source_player_item_maps = {}
+	mod.buff_source_attribution_counts = {talent=0, item=0, inherited=0, generic=0, total=0}
+	mod.scoreboard_interaction_context = {}
+	mod.scoreboard_interaction_units = {}
+	mod.scoreboard_last_enemy_interaction = {}
+	mod.scoreboard_equipped_pocketable = {}
+	mod.scoreboard_main_pocketable_by_unit = {}
+	mod.scoreboard_pending_pocketable_unwield = {}
+	mod.scoreboard_recent_pocketable_drop = {}
+	mod.scoreboard_animation_diagnostics = {}
+	mod.scoreboard_animation_index_cache = {}
+	mod.scoreboard_animation_dedupe = {}
 	mod.active_player_buffs = {}
 	mod.buff_generations = {}
 	mod.profile_probe_accumulator = 0
@@ -3878,12 +4519,18 @@ local function start_mission_file()
 		'"damage_semantics_version":6',
 		'"damage_metric":"ovenproof_total_damage"',
 		'"overkill_semantics_available":false',
+		'"base_scoreboard_damage_semantics_version":2',
+		'"base_scoreboard_overkill_semantics_available":true',
 		'"presence_diagnostic_version":1',
 		'"gameplay_clock_diagnostic_version":1',
 		'"presence_semantics_version":1',
 		'"player_identity_diagnostic_version":1',
 		'"player_identity_semantics_version":1',
 		'"player_identity_semantics_status":"stable_character_id"',
+		'"enemy_instance_semantics_version":3',
+		'"enemy_instance_semantics_status":"addon_monotonic_lifetime_id_with_true_minion_spawn_and_first_seen_fallback"',
+		'"powerdi_parity_semantics_version":2',
+		'"powerdi_parity_hook_capabilities":' .. json_value(mod.powerdi_hook_capabilities),
 		'"mission_recording_status":"pending"',
 		'"buff_capture_semantics_version":7',
 		'"buff_hook_capabilities":' .. json_value(mod.buff_hook_capabilities),
@@ -3893,7 +4540,17 @@ local function start_mission_file()
 		'"game_build_identifier":' .. json_string(mod.current_game_build_identifier),
 		'"game_build_mode":' .. json_string(mod.current_game_build_mode),
 		'"game_teamcity_build_id":' .. json_string(mod.current_game_teamcity_build_id),
-		'"capture_focus":"startup_and_late_join_build_loadout_exact_timeline_batched_buffs_exact_stack_semantics_proc_state_setters_proc_rpc_predicted_lifecycle_callbacks_hook_require_resolution_buff_hook_capabilities_perf_diagnostics_difficulty_context_v2_scoreboard_damage_v6_ovenproof_total_damage_presence_clock_semantics_v1_player_identity_semantics_v1_mission_modifier_ids_v1_modifier_context_diagnostics_v1"',
+		'"capture_focus":"startup_and_late_join_build_loadout_exact_timeline_batched_buffs_exact_stack_semantics_proc_state_setters_proc_rpc_predicted_lifecycle_callbacks_hook_require_resolution_buff_hook_capabilities_perf_diagnostics_difficulty_context_v2_scoreboard_damage_v6_ovenproof_total_damage_scoreboard_event_parity_v2_presence_clock_semantics_v1_player_identity_semantics_v1_enemy_instance_semantics_v3_powerdi_parity_v2_buff_source_attribution_v4_explicit_family_and_talent_mapping_mission_modifier_ids_v1_modifier_context_diagnostics_v1_boss_encounter_v1_remote_loadout_changes_v1"',
+		'"scoreboard_event_semantics_version":2',
+		'"animation_events_available":' .. tostring(animation_events_available),
+		'"animation_event_native_capture":true',
+		'"animation_capture_diagnostic_version":2',
+		'"animation_hook_install_attempts":' .. json_number((mod.animation_hook_install_diagnostics or {}).attempts or 0),
+		'"animation_hook_install_success":' .. json_number((mod.animation_hook_install_diagnostics or {}).success or 0),
+		'"animation_hook_install_failed":' .. json_number((mod.animation_hook_install_diagnostics or {}).failed or 0),
+		'"animation_hook_install_class_missing":' .. json_number((mod.animation_hook_install_diagnostics or {}).class_missing or 0),
+		'"animation_event_capture_backend":' .. json_string(animation_events_available and "native_plus_animation_events_mod_plus_slot_fallback" or "native_plus_slot_fallback"),
+		'"animation_events_capture_scope":"enemy_stagger_and_pocketable_drop_deploy"',
 		'"performance_diagnostic_version":1',
 		'"frame_spike_threshold_ms":50',
 		'"hook_spike_threshold_ms":2.5',
@@ -3965,6 +4622,23 @@ local function safe_hook(class_name, method_name, callback)
 
 	return true
 end
+
+-- v0.13.76: seed Base Scoreboard's health cache exactly where Scoreboard does.
+safe_hook("HuskHealthExtension", "init", function(func, self, extension_init_context, unit, extension_init_data, game_session, game_object_id, owner_id, ...)
+	func(self, extension_init_context, unit, extension_init_data, game_session, game_object_id, owner_id, ...)
+	if unit then
+		mod.base_scoreboard_health_cache[unit] = self:max_health()
+	end
+end)
+
+-- Base Scoreboard's Damage Taken row does not sum attack-report damage. It
+-- samples PlayerHuskHealthExtension._damage and feeds it through a DIFF row.
+safe_hook("PlayerHuskHealthExtension", "fixed_update", function(func, self, unit, dt, t, ...)
+	if mod.current_file and unit and self and tonumber(self._damage) and self._damage > 0 then
+		mod.base_scoreboard_reference_update_unit("damage_taken", unit, self._damage, "DIFF")
+	end
+	return func(self, unit, dt, t, ...)
+end)
 
 -- v0.13.18 mission clock / participant presence semantics -------------------
 safe_gameplay_clock_ms = function()
@@ -5116,6 +5790,600 @@ safe_hook("GameSessionManager", "_client_left", function(func, self, channel_id,
 	return func(self, channel_id, peer_id, game_reason, engine_reason, ...)
 end)
 
+-- v0.13.50 Scoreboard-event parity helpers ---------------------------------
+function mod.dtlogs_interaction_key(unit_id, is_level_unit)
+	return (is_level_unit == true and "L:" or "N:") .. tostring(unit_id)
+end
+
+function mod.dtlogs_component_number(value)
+	local direct = tonumber(value)
+	if direct ~= nil then return direct end
+	local ok, first = pcall(function() return value and value[1] end)
+	return ok and tonumber(first) or nil
+end
+
+function mod.dtlogs_interaction_description(extension, interaction_type)
+	if not extension or type(extension._override_contexts) ~= "table" or not interaction_type then return nil end
+	local context = extension._override_contexts[interaction_type]
+	if type(context) ~= "table" then return nil end
+	return context.description
+end
+
+function mod.dtlogs_ammo_snapshot(unit)
+	if not unit then return nil end
+	local extension = safe_extension(unit, "unit_data_system")
+	if not extension or type(extension.read_component) ~= "function" then return nil end
+	local ok, component = pcall(extension.read_component, extension, "slot_secondary")
+	if not ok or not component then return nil end
+	return {
+		current_clip = mod.dtlogs_component_number(component.current_ammunition_clip),
+		max_clip = mod.dtlogs_component_number(component.max_ammunition_clip),
+		current_reserve = mod.dtlogs_component_number(component.current_ammunition_reserve),
+		max_reserve = mod.dtlogs_component_number(component.max_ammunition_reserve),
+	}
+end
+
+function mod.dtlogs_health_snapshot(unit)
+	local extension = safe_extension(unit, "health_system")
+	if not extension then return nil end
+	return {
+		current = safe_numeric_method(extension, {"current_health"}),
+		max = safe_numeric_method(extension, {"max_health"}),
+		damage_taken = safe_numeric_method(extension, {"damage_taken"}),
+	}
+end
+
+function mod.dtlogs_normalized_interaction_subtype(interaction_type, description)
+	if interaction_type == "forge_material" then return mod.scoreboard_forge_material[description] or description end
+	if interaction_type == "ammunition" then return mod.scoreboard_ammunition[description] or description end
+	if interaction_type == "grenade" then return mod.scoreboard_ammunition[description] or description or "grenades" end
+	if interaction_type == "pocketable" then return mod.scoreboard_pickups[description] or description end
+	return description
+end
+
+function mod.dtlogs_write_scoreboard_interaction_event(interaction_type, description, interactor_unit, interactee_unit, context)
+	if not mod.current_file then return end
+	local subtype = mod.dtlogs_normalized_interaction_subtype(interaction_type, description)
+	local common = {
+		'"player_uuid":' .. json_string(unit_uuid(interactor_unit)),
+		'"player_name":' .. json_string(safe_player_name(player_from_unit(interactor_unit))),
+		'"player_position":' .. unit_position_json(interactor_unit),
+		'"interactee_uuid":' .. json_string(unit_uuid(interactee_unit)),
+		'"interactee_position":' .. unit_position_json(interactee_unit),
+		'"interaction_type":' .. json_string(interaction_type),
+		'"interaction_description":' .. json_string(description),
+		'"interaction_subtype":' .. json_string(subtype),
+	}
+
+	if interaction_type == "forge_material" then
+		local amount = mod.scoreboard_forge_material_count[subtype]
+		local material = nil
+		local pickup_size = nil
+		if subtype == "small_metal" or subtype == "large_metal" then
+			material = "plasteel"
+		elseif subtype == "small_platinum" or subtype == "large_platinum" then
+			material = "diamantine"
+		end
+		if subtype and subtype:find("small_", 1, true) == 1 then
+			pickup_size = "small"
+		elseif subtype and subtype:find("large_", 1, true) == 1 then
+			pickup_size = "large"
+		end
+		common[#common + 1] = '"material":' .. json_string(material)
+		common[#common + 1] = '"pickup_size":' .. json_string(pickup_size)
+		common[#common + 1] = '"amount":' .. json_number(amount)
+		mod.base_scoreboard_reference_update_unit(subtype, interactor_unit, amount, "ADD")
+		write_event("material_picked_up", common, false)
+		return
+	end
+
+	if interaction_type == "grenade" then
+		write_event("grenade_picked_up", common, false)
+		return
+	end
+
+	if interaction_type == "health_station" then
+		local before = context and context.health_before or nil
+		local after = mod.dtlogs_health_snapshot(interactor_unit)
+		common[#common + 1] = '"health_at_start":' .. json_number(before and before.current)
+		common[#common + 1] = '"max_health_at_start":' .. json_number(before and before.max)
+		common[#common + 1] = '"health_at_stop":' .. json_number(after and after.current)
+		common[#common + 1] = '"max_health_at_stop":' .. json_number(after and after.max)
+		mod.base_scoreboard_reference_update_unit("heal_station_used", interactor_unit, 1, "ADD")
+		write_event("health_station_used", common, false)
+		if mod.dtlogs_write_objective_device_event then
+			mod.dtlogs_write_objective_device_event("health_station", "used", interactee_unit, interactor_unit, "InteracteeSystem.rpc_interaction_stopped", {
+				'"health_at_start":' .. json_number(before and before.current),
+				'"max_health_at_start":' .. json_number(before and before.max),
+				'"health_at_stop":' .. json_number(after and after.current),
+				'"max_health_at_stop":' .. json_number(after and after.max),
+			})
+		end
+		return
+	end
+
+	if interaction_type == "pocketable" then
+		common[#common + 1] = '"pocketable_type":' .. json_string(subtype)
+		if subtype == "med_crate_pocketable" or subtype == "ammo_cache_pocketable"
+			or subtype == "grimoire_pocketable" or subtype == "scripture_pocketable" or subtype == "expedition_pocketable" then
+			mod.scoreboard_main_pocketable_by_unit = mod.scoreboard_main_pocketable_by_unit or {}
+			mod.scoreboard_main_pocketable_by_unit[interactor_unit] = subtype
+		end
+		-- Base Scoreboard 22.2.5 counts every pocketable pickup as machinery
+		-- operated as well as starting its carrying timer.
+		mod.base_scoreboard_reference_update_unit("machinery_operated", interactor_unit, 1, "ADD")
+		mod.base_scoreboard_reference_track_pocketable(interactor_unit, subtype)
+		write_event("pocketable_picked_up", common, false)
+		return
+	end
+
+	if interaction_type == "ammunition" then
+		local before = context and context.ammo_before or nil
+		local observed = mod.dtlogs_ammo_snapshot(interactor_unit)
+		local current_clip = observed and observed.current_clip or (before and before.current_clip)
+		local max_clip = observed and observed.max_clip or (before and before.max_clip)
+		local current_reserve = before and before.current_reserve or nil
+		local max_reserve = observed and observed.max_reserve or (before and before.max_reserve)
+		local missing = nil
+		if current_clip ~= nil and current_reserve ~= nil and max_clip ~= nil and max_reserve ~= nil then
+			local max_combined = max_clip + max_reserve
+			local current_combined = current_clip + current_reserve
+			missing = math.max(max_combined - current_combined, 0)
+		end
+		local pct = mod.scoreboard_ammunition_percentage[subtype]
+		local nominal = (pct and max_reserve ~= nil) and math.ceil(pct * max_reserve) or nil
+		local received = nil
+		local wasted = nil
+		if nominal ~= nil and missing ~= nil then
+			received = math.min(nominal, missing)
+			wasted = math.max(nominal - missing, 0)
+		elseif subtype == "crate" and missing ~= nil then
+			received = missing
+			wasted = 0
+		end
+		common[#common + 1] = '"ammo_type":' .. json_string(subtype)
+		common[#common + 1] = '"current_clip_observed":' .. json_number(current_clip)
+		common[#common + 1] = '"current_reserve_at_start":' .. json_number(current_reserve)
+		common[#common + 1] = '"max_clip":' .. json_number(max_clip)
+		common[#common + 1] = '"max_reserve":' .. json_number(max_reserve)
+		common[#common + 1] = '"ammo_missing_at_pickup":' .. json_number(missing)
+		common[#common + 1] = '"nominal_pickup":' .. json_number(nominal)
+		common[#common + 1] = '"ammo_received":' .. json_number(received)
+		common[#common + 1] = '"ammo_wasted":' .. json_number(wasted)
+		common[#common + 1] = '"base_pickup_percent":' .. json_number(pct and pct * 100 or nil)
+		common[#common + 1] = '"wasted_percent_of_reserve":' .. json_number((wasted and max_reserve and max_reserve > 0) and (100 * wasted / max_reserve) or nil)
+		if subtype == "small_clip" then
+			mod.base_scoreboard_reference_update_unit("ammo_small_picked_up", interactor_unit, 1, "ADD")
+		elseif subtype == "large_clip" then
+			mod.base_scoreboard_reference_update_unit("ammo_large_picked_up", interactor_unit, 1, "ADD")
+		elseif subtype == "crate" then
+			mod.base_scoreboard_reference_update_unit("ammo_crate_picked_up", interactor_unit, 1, "ADD")
+		end
+		write_event("ammo_picked_up", common, false)
+		return
+	end
+
+	if interaction_type == "pull_up" or interaction_type == "remove_net" or interaction_type == "revive" or interaction_type == "rescue" then
+		-- These names intentionally mirror Scoreboard 22.2.5, including its
+		-- counter-intuitive revived/rescued mapping.
+		if interaction_type == "rescue" then
+			mod.base_scoreboard_reference_update_unit("revived_operative", interactor_unit, 1, "ADD")
+		else
+			mod.base_scoreboard_reference_update_unit("rescued_operative", interactor_unit, 1, "ADD")
+		end
+		write_event("player_assist_completed", common, false)
+		return
+	end
+
+	if interaction_type == "servo_skull" or interaction_type == "servo_skull_activator" then
+		mod.base_scoreboard_reference_update_unit("gadget_operated", interactor_unit, 1, "ADD")
+		write_event("gadget_operated", common, false)
+		return
+	end
+
+	if interaction_type == "default" or interaction_type == "moveable_platform" or interaction_type == "scripted_scenario" or interaction_type == "luggable_socket"
+		or (interaction_type == "door_control_panel" and description ~= "loc_interactable_door") then
+		mod.base_scoreboard_reference_update_unit("machinery_operated", interactor_unit, 1, "ADD")
+		write_event("machinery_operated", common, false)
+	end
+end
+
+-- Resolve animation indices for remote husks. This mirrors the game-facing idea used by
+-- animation-event resources but is intentionally scoped to DTLogs' tiny event set.
+function mod.dtlogs_animation_event_name_for_index(unit, event_index, cache_group, event_set)
+	if not unit or event_index == nil or type(event_set) ~= "table" then return nil end
+	mod.scoreboard_animation_index_cache = mod.scoreboard_animation_index_cache or {}
+	local by_unit = mod.scoreboard_animation_index_cache[unit]
+	if not by_unit then
+		by_unit = {}
+		mod.scoreboard_animation_index_cache[unit] = by_unit
+	end
+	local cache = by_unit[cache_group]
+	if not cache then
+		cache = { built = false, by_index = {} }
+		by_unit[cache_group] = cache
+	end
+	if cache.by_index[event_index] ~= nil then
+		return cache.by_index[event_index] or nil
+	end
+	if not cache.built then
+		cache.built = true
+		mod.dtlogs_animation_diag_inc("index_cache_build_attempt")
+		local ok_machine, has_machine = pcall(Unit.has_animation_state_machine, unit)
+		if ok_machine and has_machine then
+			local mapped = 0
+			for event_name, _ in pairs(event_set) do
+				local ok_has, has_event = pcall(Unit.has_animation_event, unit, event_name)
+				if ok_has and has_event then
+					local ok_state, animation_state = pcall(Unit.animation_get_state, unit)
+					if ok_state and animation_state ~= nil then
+						local ok_index, index = pcall(Unit.animation_event, unit, event_name)
+						if type(animation_state) == "table" then
+							pcall(Unit.animation_set_state, unit, unpack(animation_state))
+						else
+							mod.dtlogs_animation_diag_inc("animation_state_non_table")
+						end
+						if ok_index and index ~= nil then
+							cache.by_index[index] = event_name
+							mapped = mapped + 1
+						end
+					else
+						mod.dtlogs_animation_diag_inc("animation_state_read_failed")
+					end
+				end
+			end
+			if mapped > 0 then
+				mod.dtlogs_animation_diag_inc("index_cache_build_success")
+			else
+				mod.dtlogs_animation_diag_inc("index_cache_build_empty")
+			end
+		else
+			mod.dtlogs_animation_diag_inc("unit_without_animation_state_machine")
+		end
+	end
+	return cache.by_index[event_index] or nil
+end
+
+function mod.dtlogs_handle_animation_event(event_name, unit, first_person, capture_backend, forced_strength)
+	if not event_name or not unit then return end
+	if first_person then return end
+	local strength = forced_strength or mod.scoreboard_stagger_event_strength[event_name]
+	local is_relevant = strength ~= nil or event_name == "equip_crate" or event_name == "drop"
+	if not is_relevant then return end
+	mod.dtlogs_animation_diag_inc("relevant_animation_handled")
+
+	-- The same animation may be observed both locally and through an RPC (or through the
+	-- optional Animation Events mod). Collapse only near-simultaneous duplicates.
+	local now_ms = mission_elapsed_ms()
+	local semantic_event_key = strength and ("stagger:" .. tostring(strength)) or tostring(event_name)
+	local dedupe_key = tostring(unit) .. "|" .. semantic_event_key
+	local previous_ms = mod.scoreboard_animation_dedupe and mod.scoreboard_animation_dedupe[dedupe_key] or nil
+	if previous_ms and math.abs(now_ms - previous_ms) <= 40 then return end
+	mod.scoreboard_animation_dedupe = mod.scoreboard_animation_dedupe or {}
+	mod.scoreboard_animation_dedupe[dedupe_key] = now_ms
+
+	if strength then
+		mod.dtlogs_enemy_stagger(event_name, unit, strength == "heavy", capture_backend)
+	elseif event_name == "equip_crate" then
+		mod.dtlogs_equip_pocketable(unit, false)
+	elseif event_name == "drop" then
+		mod.dtlogs_drop_pocketable(unit, false, event_name, capture_backend)
+	end
+end
+
+function mod.dtlogs_handle_minion_rpc_animation_event(unit_id, event_index, capture_backend)
+	local spawner = Managers and Managers.state and Managers.state.unit_spawner
+	if not spawner then return end
+	local ok, unit = pcall(function() return spawner:unit(unit_id) end)
+	if not ok or not unit then return end
+	local event_name = mod.dtlogs_animation_event_name_for_index(unit, event_index, "minion_stagger", mod.scoreboard_stagger_event_strength)
+	if event_name then
+		mod.dtlogs_animation_diag_inc("minion_rpc_resolved")
+		mod.dtlogs_handle_animation_event(event_name, unit, false, capture_backend)
+	else
+		mod.dtlogs_animation_diag_inc("minion_rpc_unresolved")
+	end
+end
+
+function mod.dtlogs_handle_player_rpc_animation_event(unit_id, event_index, first_person, capture_backend)
+	if first_person then return end
+	local spawner = Managers and Managers.state and Managers.state.unit_spawner
+	if not spawner then return end
+	local ok, unit = pcall(function() return spawner:unit(unit_id) end)
+	if not ok or not unit then return end
+	local event_name = mod.dtlogs_animation_event_name_for_index(unit, event_index, "player_pocketable", mod.scoreboard_native_player_animation_events)
+	if event_name then
+		mod.dtlogs_animation_diag_inc("player_rpc_resolved")
+		mod.dtlogs_handle_animation_event(event_name, unit, false, capture_backend)
+	else
+		mod.dtlogs_animation_diag_inc("player_rpc_unresolved")
+	end
+end
+
+function mod.dtlogs_enemy_stagger(event_name, target_unit, heavy, capture_backend)
+	if not mod.current_file or not target_unit then return end
+	guarded_event("STAGGER", function()
+		local source = mod.scoreboard_last_enemy_interaction[target_unit]
+		if not source or not source.unit then
+			mod.dtlogs_animation_diag_inc("stagger_source_missing")
+			return
+		end
+		local age_ms = math.max(0, mission_elapsed_ms() - (source.time_ms or mission_elapsed_ms()))
+		mod.dtlogs_animation_diag_inc("stagger_written")
+		local live_player = player_from_unit(source.unit)
+		local source_uuid = source.player_uuid or unit_uuid(source.unit)
+		local source_name = source.player_name or safe_player_name(live_player)
+		local source_position_json = source.unit and unit_position_json(source.unit) or json_value(source.player_position)
+		if source_position_json == "null" and source.player_position then source_position_json = json_value(source.player_position) end
+		if capture_backend == "animation_events_mod" then
+			mod.base_scoreboard_reference_update_unit("enemies_staggerd", source.unit, heavy and 2 or 1, "ADD")
+		end
+		write_event("enemy_staggered", {
+			'"player_uuid":' .. json_string(source_uuid),
+			'"player_name":' .. json_string(source_name),
+			'"player_position":' .. source_position_json,
+			'"target_uuid":' .. json_string(unit_uuid(target_unit)),
+			'"enemy_instance_id":' .. json_string(mod.dtlogs_enemy_instance_id(target_unit, safe_breed_name(target_unit))),
+			'"target_breed":' .. json_string(safe_breed_name(target_unit)),
+			'"target_position":' .. unit_position_json(target_unit),
+			'"stagger_strength":' .. json_string(heavy and "heavy" or "normal"),
+			'"animation_event":' .. json_string(event_name),
+			'"capture_backend":' .. json_string(capture_backend),
+			'"attribution":"last_attacking_player"',
+			'"attribution_age_ms":' .. json_number(age_ms),
+		}, false)
+	end)
+end
+
+function mod.dtlogs_file_name(path)
+	if type(path) ~= "string" then return nil end
+	return path:match("([^/\\]+)$") or path
+end
+
+function mod.dtlogs_normalize_main_pocketable_name(raw_name)
+	local raw = mod.dtlogs_file_name(raw_name)
+	if not raw or raw == "" then return nil end
+	for _, known in ipairs({
+		"med_crate_pocketable", "ammo_cache_pocketable", "grimoire_pocketable",
+		"scripture_pocketable", "expedition_pocketable",
+	}) do
+		if raw == known or raw:find(known, 1, true) then return known end
+	end
+	return raw
+end
+
+function mod.dtlogs_current_main_pocketable(unit)
+	if not unit then return nil end
+	local extension = safe_extension(unit, "unit_data_system")
+	if not extension or type(extension.read_component) ~= "function" then return nil end
+	local ok, inventory = pcall(extension.read_component, extension, "inventory")
+	if not ok or not inventory then return nil end
+	return mod.dtlogs_normalize_main_pocketable_name(inventory.slot_pocketable)
+end
+
+function mod.dtlogs_note_pocketable_slot_event(unit, slot_name, is_wielded, source)
+	if not mod.current_file or not unit or slot_name ~= "slot_pocketable" then return end
+	mod.scoreboard_main_pocketable_by_unit = mod.scoreboard_main_pocketable_by_unit or {}
+	mod.scoreboard_pending_pocketable_unwield = mod.scoreboard_pending_pocketable_unwield or {}
+	local tracked = mod.scoreboard_main_pocketable_by_unit[unit] or mod.dtlogs_current_main_pocketable(unit)
+	if is_wielded then
+		if tracked then
+			mod.scoreboard_equipped_pocketable[unit] = tracked
+			mod.scoreboard_main_pocketable_by_unit[unit] = tracked
+		end
+		mod.scoreboard_pending_pocketable_unwield[unit] = nil
+	else
+		local equipped = mod.scoreboard_equipped_pocketable[unit] or tracked
+		if equipped then
+			mod.scoreboard_pending_pocketable_unwield[unit] = {
+				pocketable_type = equipped,
+				time_ms = mission_elapsed_ms(),
+				source = source,
+			}
+		end
+	end
+end
+
+function mod.dtlogs_poll_pending_pocketable_deploys()
+	if not mod.current_file then return end
+	local pending = mod.scoreboard_pending_pocketable_unwield or {}
+	local now_ms = mission_elapsed_ms()
+	for unit, state in pairs(pending) do
+		local age_ms = math.max(0, now_ms - (state.time_ms or now_ms))
+		if age_ms >= 150 then
+			local current = mod.dtlogs_current_main_pocketable(unit)
+			local previous = state.pocketable_type
+			if current ~= previous then
+				local recent = mod.scoreboard_recent_pocketable_drop and mod.scoreboard_recent_pocketable_drop[unit] or nil
+				local recent_age_ms = recent and math.max(0, now_ms - (recent.time_ms or now_ms)) or nil
+				local duplicate_of_animation = recent and recent.pocketable_type == previous and recent_age_ms <= 2000
+				if duplicate_of_animation then
+					mod.dtlogs_animation_diag_inc("pocketable_cross_backend_duplicate_suppressed")
+				else
+					local event_name = (previous == "med_crate_pocketable" or previous == "ammo_cache_pocketable")
+						and "pocketable_deployed" or "pocketable_dropped"
+					write_event(event_name, {
+						'"player_uuid":' .. json_string(unit_uuid(unit)),
+						'"player_name":' .. json_string(safe_player_name(player_from_unit(unit))),
+						'"player_position":' .. unit_position_json(unit),
+						'"pocketable_type":' .. json_string(previous),
+						'"raw_pocketable_name":' .. json_string(previous),
+						'"animation_event":null',
+						'"capture_backend":"slot_inventory_transition"',
+						'"capture_delay_ms":' .. json_number(age_ms),
+						'"previous_slot_pocketable":' .. json_string(previous),
+						'"current_slot_pocketable":' .. json_string(current),
+					}, false)
+					mod.dtlogs_animation_diag_inc("pocketable_slot_transition_written")
+				end
+				mod.scoreboard_main_pocketable_by_unit[unit] = current
+				mod.scoreboard_equipped_pocketable[unit] = nil
+				pending[unit] = nil
+			elseif age_ms >= 900 then
+				-- The item is still present: the player merely switched away/cancelled use.
+				mod.dtlogs_animation_diag_inc("pocketable_slot_transition_cancelled")
+				mod.scoreboard_equipped_pocketable[unit] = previous
+				pending[unit] = nil
+			end
+		end
+	end
+end
+
+function mod.dtlogs_equip_pocketable(unit, first_person)
+	if first_person or not unit then return end
+	local player = player_from_unit(unit)
+	if not player then return end
+	local extension = safe_extension(unit, "unit_data_system")
+	if not extension or type(extension.read_component) ~= "function" then return end
+	local ok, inventory = pcall(extension.read_component, extension, "inventory")
+	if not ok or not inventory then return end
+	local raw_name = mod.dtlogs_file_name(inventory.slot_pocketable)
+	if raw_name and raw_name ~= "" then mod.scoreboard_equipped_pocketable[unit] = raw_name end
+end
+
+function mod.dtlogs_drop_pocketable(unit, first_person, animation_event, capture_backend)
+	if first_person or not mod.current_file or not unit then return end
+	local raw_name = mod.scoreboard_equipped_pocketable[unit]
+	if not raw_name then return end
+	local subtype = raw_name
+	for known_subtype, _ in pairs({
+		med_crate_pocketable=true, ammo_cache_pocketable=true, grimoire_pocketable=true,
+		scripture_pocketable=true, expedition_pocketable=true,
+	}) do
+		if raw_name == known_subtype or raw_name:find(known_subtype, 1, true) then subtype = known_subtype break end
+	end
+	guarded_event("POCKETABLE_DROP", function()
+		local event_name = (subtype == "med_crate_pocketable" or subtype == "ammo_cache_pocketable") and "pocketable_deployed" or "pocketable_dropped"
+		if capture_backend == "animation_events_mod" then
+			if subtype == "med_crate_pocketable" then
+				mod.base_scoreboard_reference_update_unit("health_placed", unit, 1, "ADD")
+			elseif subtype == "ammo_cache_pocketable" then
+				mod.base_scoreboard_reference_update_unit("ammo_placed", unit, 1, "ADD")
+			end
+			mod.base_scoreboard_reference_remove_pocketable(unit, subtype)
+		end
+		write_event(event_name, {
+			'"player_uuid":' .. json_string(unit_uuid(unit)),
+			'"player_name":' .. json_string(safe_player_name(player_from_unit(unit))),
+			'"player_position":' .. unit_position_json(unit),
+			'"pocketable_type":' .. json_string(subtype),
+			'"raw_pocketable_name":' .. json_string(raw_name),
+			'"animation_event":' .. json_string(animation_event),
+			'"capture_backend":' .. json_string(capture_backend),
+		}, false)
+	end)
+	mod.scoreboard_recent_pocketable_drop = mod.scoreboard_recent_pocketable_drop or {}
+	mod.scoreboard_recent_pocketable_drop[unit] = { pocketable_type = subtype, time_ms = mission_elapsed_ms() }
+	mod.scoreboard_equipped_pocketable[unit] = nil
+	mod.scoreboard_main_pocketable_by_unit[unit] = nil
+	if mod.scoreboard_pending_pocketable_unwield then mod.scoreboard_pending_pocketable_unwield[unit] = nil end
+	mod.dtlogs_animation_diag_inc("pocketable_animation_drop_written")
+end
+
+function mod.dtlogs_objective_player(unit)
+	return unit and mod.scoreboard_interaction_units[unit] or nil
+end
+
+function mod.dtlogs_write_objective_event(event_name, objective_type, objective_unit, player_unit, source_method)
+	if not mod.current_file then return end
+	write_event(event_name, {
+		'"objective_type":' .. json_string(objective_type),
+		'"objective_uuid":' .. json_string(unit_uuid(objective_unit)),
+		'"objective_position":' .. unit_position_json(objective_unit),
+		'"player_uuid":' .. json_string(unit_uuid(player_unit)),
+		'"player_name":' .. json_string(safe_player_name(player_from_unit(player_unit))),
+		'"player_position":' .. unit_position_json(player_unit),
+		'"source_method":' .. json_string(source_method),
+	}, false)
+end
+
+-- Detailed objective/device lifecycle telemetry (v0.13.68). This supplements the
+-- legacy objective_progressed/objective_completed events; it does not replace them.
+function mod.dtlogs_objective_device_instance_id(device_unit)
+	if not device_unit then return nil end
+	mod.objective_device_instance_by_unit = mod.objective_device_instance_by_unit or {}
+	local existing = mod.objective_device_instance_by_unit[device_unit]
+	if existing then return existing end
+	mod.objective_device_instance_sequence = (mod.objective_device_instance_sequence or 0) + 1
+	local instance_id = "objective-device-" .. tostring(mod.objective_device_instance_sequence)
+	mod.objective_device_instance_by_unit[device_unit] = instance_id
+	return instance_id
+end
+
+function mod.dtlogs_write_objective_device_event(device_type, action, device_unit, player_unit, source_method, extra_fields)
+	if not mod.current_file then return end
+	local payload = {
+		'"device_type":' .. json_string(device_type),
+		'"action":' .. json_string(action),
+		'"device_instance_id":' .. json_string(mod.dtlogs_objective_device_instance_id(device_unit)),
+		'"device_raw_unit":' .. json_string(unit_uuid(device_unit)),
+		'"device_uuid":' .. json_string(unit_uuid(device_unit)),
+		'"device_position":' .. unit_position_json(device_unit),
+		'"player_uuid":' .. json_string(unit_uuid(player_unit)),
+		'"player_name":' .. json_string(safe_player_name(player_from_unit(player_unit))),
+		'"player_position":' .. unit_position_json(player_unit),
+		'"source_method":' .. json_string(source_method),
+	}
+	if type(extra_fields) == "table" then
+		for i = 1, #extra_fields do payload[#payload + 1] = extra_fields[i] end
+	end
+	write_event("objective_device_event", payload, false)
+	mod.objective_device_event_counts = mod.objective_device_event_counts or {}
+	local key = tostring(device_type) .. "." .. tostring(action)
+	mod.objective_device_event_counts[key] = (mod.objective_device_event_counts[key] or 0) + 1
+end
+
+-- Objective carry / luggable lifecycle telemetry (v0.13.70). This covers
+-- interactions and objective objects that are not decoder/scanner devices.
+-- v0.13.71 adds addon-owned instance IDs because tostring(Unit) / unit_uuid()
+-- is a resource-style handle and is reused by many physical luggables/sockets.
+function mod.dtlogs_objective_luggable_instance_id(luggable_unit)
+	if not luggable_unit then return nil end
+	mod.objective_luggable_instance_by_unit = mod.objective_luggable_instance_by_unit or {}
+	local existing = mod.objective_luggable_instance_by_unit[luggable_unit]
+	if existing then return existing end
+	mod.objective_luggable_instance_sequence = (mod.objective_luggable_instance_sequence or 0) + 1
+	local instance_id = "objective-luggable-" .. tostring(mod.objective_luggable_instance_sequence)
+	mod.objective_luggable_instance_by_unit[luggable_unit] = instance_id
+	return instance_id
+end
+
+function mod.dtlogs_objective_socket_instance_id(socket_unit)
+	if not socket_unit then return nil end
+	mod.objective_socket_instance_by_unit = mod.objective_socket_instance_by_unit or {}
+	local existing = mod.objective_socket_instance_by_unit[socket_unit]
+	if existing then return existing end
+	mod.objective_socket_instance_sequence = (mod.objective_socket_instance_sequence or 0) + 1
+	local instance_id = "objective-socket-" .. tostring(mod.objective_socket_instance_sequence)
+	mod.objective_socket_instance_by_unit[socket_unit] = instance_id
+	return instance_id
+end
+
+function mod.dtlogs_write_objective_carry_event(action, luggable_unit, socket_unit, player_unit, source_method, extra_fields)
+	if not mod.current_file then return end
+	local payload = {
+		'"action":' .. json_string(action),
+		'"luggable_instance_id":' .. json_string(mod.dtlogs_objective_luggable_instance_id(luggable_unit)),
+		'"luggable_raw_unit":' .. json_string(unit_uuid(luggable_unit)),
+		'"luggable_uuid":' .. json_string(unit_uuid(luggable_unit)),
+		'"luggable_position":' .. unit_position_json(luggable_unit),
+		'"socket_instance_id":' .. json_string(mod.dtlogs_objective_socket_instance_id(socket_unit)),
+		'"socket_raw_unit":' .. json_string(unit_uuid(socket_unit)),
+		'"socket_uuid":' .. json_string(unit_uuid(socket_unit)),
+		'"socket_position":' .. unit_position_json(socket_unit),
+		'"player_uuid":' .. json_string(unit_uuid(player_unit)),
+		'"player_name":' .. json_string(safe_player_name(player_from_unit(player_unit))),
+		'"player_position":' .. unit_position_json(player_unit),
+		'"source_method":' .. json_string(source_method),
+	}
+	if type(extra_fields) == "table" then
+		for i = 1, #extra_fields do payload[#payload + 1] = extra_fields[i] end
+	end
+	write_event("objective_carry_event", payload, false)
+	mod.objective_carry_event_counts = mod.objective_carry_event_counts or {}
+	mod.objective_carry_event_counts[action] = (mod.objective_carry_event_counts[action] or 0) + 1
+end
+
 -- Full AttackReportManager implementation based on Power DI.
 -- v0.13.14 intentionally uses a regular wrapper hook to match Ovenproof Scoreboard timing.
 -- Compact immutable snapshots are captured before the original function; JSON construction is deferred.
@@ -5142,9 +6410,91 @@ safe_hook("AttackReportManager", "add_attack_result", function(
 			local attacker = capture_actor_snapshot(attacking_unit, event_time_ms)
 			local target = capture_actor_snapshot(attacked_unit, event_time_ms)
 			local numeric_damage = tonumber(damage) or 0
+
+			-- Resolve the Base Scoreboard gate exactly like Scoreboard 22.2.5 instead of
+			-- relying on DTLogs' cached actor classification. Even one skipped player hit
+			-- corrupts the per-enemy health cache and shifts later Actual/Overkill values.
+			local base_scoreboard_player = player_from_unit(attacking_unit)
+			local base_scoreboard_breed = nil
+			local base_scoreboard_target_is_minion = false
+			local target_unit_data_extension = ScriptUnit.has_extension(attacked_unit, "unit_data_system")
+			if target_unit_data_extension then
+				local breed_or_nil = target_unit_data_extension:breed()
+				if breed_or_nil then
+					base_scoreboard_breed = breed_or_nil.name
+					base_scoreboard_target_is_minion = Breed.is_minion(breed_or_nil) == true
+				end
+			end
+
+			-- If the direct player lookup succeeds while the cached snapshot missed,
+			-- repair the serialized actor identity too so the backend can attribute the hit.
+			if base_scoreboard_player and not attacker.is_player then
+				local account_id = safe_account_id(base_scoreboard_player)
+				attacker = {
+					actor_type = "player",
+					uuid = account_id or safe_player_name(base_scoreboard_player),
+					account_id = account_id,
+					character_id = safe_character_id(base_scoreboard_player),
+					name = safe_player_name(base_scoreboard_player),
+					breed = select(1, safe_breed_name(attacking_unit)),
+					position = cached_event_position_snapshot(attacking_unit, event_time_ms),
+					is_player = true,
+					is_minion = false,
+					instance_id = nil,
+				}
+			end
+
+			-- Likewise keep DTLogs' target snapshot aligned with the exact Scoreboard gate.
+			if base_scoreboard_target_is_minion and not target.is_minion then
+				target.actor_type = "minion"
+				target.breed = base_scoreboard_breed
+				target.is_minion = true
+				target.uuid = target.uuid or nonplayer_uuid(attacked_unit)
+				target.instance_id = target.instance_id or mod.dtlogs_enemy_instance_id(attacked_unit, base_scoreboard_breed)
+			end
+
 			local effective_damage, overkill_damage, target_is_minion, damage_accounting_source,
 				target_health_before, target_health_after, health_cache_hit, damage_accounting_anomaly =
 				capture_enemy_damage_accounting(attacked_unit, target, numeric_damage, attack_result)
+			-- Canonical target gate follows the same Breed.is_minion result as Scoreboard.
+			target_is_minion = base_scoreboard_target_is_minion
+
+			local base_scoreboard_actual_damage, base_scoreboard_overkill_damage, base_scoreboard_is_boss = nil, nil, false
+			if base_scoreboard_player and base_scoreboard_target_is_minion then
+				base_scoreboard_actual_damage, base_scoreboard_overkill_damage, base_scoreboard_is_boss =
+					mod.capture_base_scoreboard_damage(attacked_unit, base_scoreboard_breed, numeric_damage, attack_result)
+			end
+
+			-- Scoreboard 22.2.5 ignores the hook argument and reads the live
+			-- critical_strike component. Mirror that behavior for exact parity.
+			local scoreboard_critical = false
+			if base_scoreboard_player then
+				local player_unit_data_extension = ScriptUnit.has_extension(attacking_unit, "unit_data_system")
+				local critical_strike_component = player_unit_data_extension and player_unit_data_extension:read_component("critical_strike")
+				scoreboard_critical = critical_strike_component and critical_strike_component.is_active == true or false
+			end
+
+			local target_health_extension = safe_extension(attacked_unit, "health_system")
+			local target_max_health = safe_numeric_method(target_health_extension, {"max_health"})
+
+			if base_scoreboard_player and base_scoreboard_target_is_minion and base_scoreboard_actual_damage ~= nil then
+				if base_scoreboard_is_boss then
+					mod.base_scoreboard_total_boss_damage = mod.base_scoreboard_total_boss_damage + base_scoreboard_actual_damage
+				else
+					mod.base_scoreboard_total_actual_damage = mod.base_scoreboard_total_actual_damage + base_scoreboard_actual_damage
+				end
+				mod.base_scoreboard_total_overkill_damage = mod.base_scoreboard_total_overkill_damage + (base_scoreboard_overkill_damage or 0)
+			end
+			if base_scoreboard_player and base_scoreboard_target_is_minion then
+				local attacking_player = base_scoreboard_player
+				mod.scoreboard_last_enemy_interaction[attacked_unit] = {
+					unit = attacking_unit,
+					time_ms = event_time_ms,
+					player_uuid = attacker.account_id or attacker.uuid or unit_uuid(attacking_unit),
+					player_name = attacker.name or safe_player_name(attacking_player),
+					player_position = attacker.position,
+				}
+			end
 			mod.record_build_telemetry_damage(attacker, target, effective_damage)
 			local common_payload = {
 				attacker = attacker,
@@ -5155,13 +6505,18 @@ safe_hook("AttackReportManager", "add_attack_result", function(
 				effective_damage = effective_damage,
 				scoreboard_damage = effective_damage,
 				overkill_damage = overkill_damage,
+				base_scoreboard_actual_damage = base_scoreboard_actual_damage,
+				base_scoreboard_overkill_damage = base_scoreboard_overkill_damage,
+				base_scoreboard_is_boss = base_scoreboard_is_boss,
+				base_scoreboard_counted = base_scoreboard_player ~= nil and base_scoreboard_target_is_minion == true,
 				damage_accounting_source = damage_accounting_source,
 				target_health_before = target_health_before,
 				target_health_after = target_health_after,
+				target_max_health = target_max_health,
 				health_cache_hit = health_cache_hit,
 				damage_accounting_anomaly = damage_accounting_anomaly,
 				weakspot = hit_weakspot == true,
-				critical = is_critical_strike == true,
+				critical = scoreboard_critical,
 				result = attack_result,
 				attack_type = attack_type,
 				damage_efficiency = tonumber(damage_efficiency),
@@ -5237,6 +6592,7 @@ safe_hook("WeaponSystem", "rpc_player_blocked_attack", function(
 	if mod.current_file then
 		guarded_event("BLOCK", function()
 			local player_unit = unit_from_network_id(unit_id, false)
+			mod.base_scoreboard_reference_update_unit("attacks_blocked", player_unit, 1, "ADD")
 			local attacking_unit = unit_from_network_id(attacking_unit_id, false)
 			local weapon_template = NetworkLookup.weapon_templates[weapon_template_id]
 			local attack_type = NetworkLookup.attack_types[attack_type_id]
@@ -5298,6 +6654,418 @@ safe_hook("PlayerSuppressionExtension", "rpc_player_suppressed", function(
 	return func(self, channel_id, unit_id, num_suppression_hits, ...)
 end)
 
+-- v0.13.57 Power DI parity telemetry -----------------------------------------
+-- These hooks intentionally retain raw identifiers and timestamps.  They do not
+-- derive scores client-side; the backend can join them to attack/death/stagger
+-- events through enemy_instance_id and unit_uuid.
+function mod._powerdi_note_event(event_name)
+	mod.powerdi_parity_event_counts[event_name] = (mod.powerdi_parity_event_counts[event_name] or 0) + 1
+end
+
+function mod._powerdi_note_callback(hook_name, diagnostic_name)
+	mod.powerdi_hook_callback_counts[hook_name] = (mod.powerdi_hook_callback_counts[hook_name] or 0) + 1
+	if diagnostic_name then
+		local key = hook_name .. ":" .. diagnostic_name
+		mod.powerdi_hook_diagnostics[key] = (mod.powerdi_hook_diagnostics[key] or 0) + 1
+	end
+end
+
+function mod._safe_network_lookup(table_name, key)
+	local lookup = NetworkLookup and NetworkLookup[table_name]
+	if lookup and key ~= nil then
+		return lookup[key]
+	end
+	return nil
+end
+
+function mod._smart_tag_target(target_game_object_id, target_level_index)
+	if target_game_object_id ~= nil then
+		return unit_from_network_id(target_game_object_id, false), false
+	end
+	if target_level_index ~= nil then
+		return unit_from_network_id(target_level_index, true), true
+	end
+	return nil, nil
+end
+
+function mod._log_smart_tag_set(event_name, tag_id, template_name_id, tagger_game_object_id, target_game_object_id, target_level_index, target_location, replies)
+	local tagger_unit = tagger_game_object_id and unit_from_network_id(tagger_game_object_id, false) or nil
+	local target_unit, target_is_level_unit = mod._smart_tag_target(target_game_object_id, target_level_index)
+	local target_breed, target_is_minion = safe_breed_name(target_unit)
+	local target_instance_id = target_is_minion and mod.dtlogs_enemy_instance_id(target_unit, target_breed) or nil
+	local template_name = mod._safe_network_lookup("smart_tag_templates", template_name_id)
+	local cache = {
+		tagger_uuid = unit_uuid(tagger_unit),
+		tagger_name = safe_player_name(player_from_unit(tagger_unit)),
+		target_uuid = unit_uuid(target_unit),
+		target_breed = target_breed,
+		target_instance_id = target_instance_id,
+		target_is_level_unit = target_is_level_unit,
+		template_name_id = template_name_id,
+		template_name = template_name,
+	}
+	mod.active_smart_tags[tag_id] = cache
+	mod._powerdi_note_event(event_name)
+	write_event(event_name, {
+		'"tag_id":' .. json_number(tag_id),
+		'"template_name_id":' .. json_number(template_name_id),
+		'"template_name":' .. json_string(template_name),
+		'"tagger_uuid":' .. json_string(cache.tagger_uuid),
+		'"tagger_name":' .. json_string(cache.tagger_name),
+		'"tagger_position":' .. unit_position_json(tagger_unit),
+		'"target_uuid":' .. json_string(cache.target_uuid),
+		'"target_breed":' .. json_string(target_breed),
+		'"target_instance_id":' .. json_string(target_instance_id),
+		'"target_is_level_unit":' .. (target_is_level_unit == nil and 'null' or tostring(target_is_level_unit == true)),
+		'"target_position":' .. unit_position_json(target_unit),
+		'"target_location":' .. vector_to_json(target_location),
+		'"replies":' .. json_value(replies),
+	}, false)
+end
+
+mod.powerdi_hook_capabilities.unit_spawned = safe_hook("UnitSpawnerManager", "_add_network_unit", function(func, self, unit, game_object_id, is_husk, ...)
+	mod._powerdi_note_callback("unit_spawned", mod.current_file and "during_recording" or "outside_recording")
+
+	-- Power DI resolves the spawned entity from network game-object fields.
+	-- Do this BEFORE calling the original function so the game object is still
+	-- guaranteed to be readable on the current Darktide build.
+	local unit_template_name = nil
+	local breed_name = nil
+	local breed_id = nil
+	local pickup_name = nil
+	local prop_name = nil
+	local max_health = nil
+	local owner_unit = nil
+	local game_session = nil
+	pcall(function()
+		game_session = Managers.state.game_session and Managers.state.game_session:game_session()
+		if game_session and GameSession and GameSession.game_object_field and GameSession.has_game_object_field then
+			if GameSession.has_game_object_field(game_session, game_object_id, "unit_template") then
+				local template_id = GameSession.game_object_field(game_session, game_object_id, "unit_template")
+				unit_template_name = self._unit_template_network_lookup and self._unit_template_network_lookup[template_id] or template_id
+			end
+			if GameSession.has_game_object_field(game_session, game_object_id, "breed_id") then
+				breed_id = GameSession.game_object_field(game_session, game_object_id, "breed_id")
+				breed_name = NetworkLookup and NetworkLookup.breed_names and NetworkLookup.breed_names[breed_id] or tostring(breed_id)
+			end
+			if GameSession.has_game_object_field(game_session, game_object_id, "pickup_id") then
+				local pickup_id = GameSession.game_object_field(game_session, game_object_id, "pickup_id")
+				pickup_name = NetworkLookup and NetworkLookup.pickup_names and NetworkLookup.pickup_names[pickup_id] or tostring(pickup_id)
+			end
+			if GameSession.has_game_object_field(game_session, game_object_id, "prop_id") then
+				local prop_id = GameSession.game_object_field(game_session, game_object_id, "prop_id")
+				prop_name = NetworkLookup and NetworkLookup.level_props_names and NetworkLookup.level_props_names[prop_id] or tostring(prop_id)
+			end
+			if GameSession.has_game_object_field(game_session, game_object_id, "health") then
+				max_health = GameSession.game_object_field(game_session, game_object_id, "health")
+			end
+			if GameSession.has_game_object_field(game_session, game_object_id, "owner_unit_id") then
+				local owner_unit_id = GameSession.game_object_field(game_session, game_object_id, "owner_unit_id")
+				owner_unit = unit_from_network_id(owner_unit_id, false)
+			end
+		end
+	end)
+
+	local result = func(self, unit, game_object_id, is_husk, ...)
+
+	if mod.current_file then
+		guarded_event("UNIT_SPAWNED", function()
+			-- Production filter: only the game's real enemy minion template receives
+			-- an enemy_instance_id. player_character, servo skull companions, pickups,
+			-- props and other network objects must never enter the enemy lifecycle.
+			if unit_template_name ~= "minion" or not breed_name then
+				mod._powerdi_note_callback("unit_spawned", "filtered_non_enemy")
+				return
+			end
+			mod._powerdi_note_callback("unit_spawned", "enemy_minion_resolved")
+			local instance_id = mod.dtlogs_enemy_instance_id(unit, breed_name)
+			mod._powerdi_note_event("unit_spawned")
+			write_event("unit_spawned", {
+				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(instance_id),
+				'"breed":' .. json_string(breed_name),
+				'"unit_template_name":' .. json_string(unit_template_name),
+				'"game_object_id":' .. json_number(game_object_id),
+				'"is_husk":' .. tostring(is_husk == true),
+				'"max_health":' .. json_number(max_health),
+				'"position":' .. unit_position_json(unit),
+				'"owner_uuid":' .. json_string(unit_uuid(owner_unit)),
+			}, false)
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.smart_tag_set = safe_hook("SmartTagSystem", "rpc_set_smart_tag", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("SMART_TAG_SET", function()
+			-- channel_id, tag_id, template_name_id, tagger_go_id, target_go_id,
+			-- target_level_index, target_location
+			mod._log_smart_tag_set("smart_tag_set", args[2], args[3], args[4], args[5], args[6], args[7], nil)
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.smart_tag_hot_join = safe_hook("SmartTagSystem", "rpc_set_smart_tag_hot_join", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("SMART_TAG_HOT_JOIN", function()
+			local replies = {}
+			local replier_array = args[8] or {}
+			local reply_name_id_array = args[9] or {}
+			for i = 1, #replier_array do
+				local replier_unit = unit_from_network_id(replier_array[i], false)
+				replies[#replies + 1] = {
+					replier_uuid = unit_uuid(replier_unit),
+					reply_name_id = reply_name_id_array[i],
+					reply_name = mod._safe_network_lookup("smart_tag_replies", reply_name_id_array[i]),
+				}
+			end
+			mod._log_smart_tag_set("smart_tag_set_hot_join", args[2], args[3], args[4], args[5], args[6], args[7], replies)
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.smart_tag_removed = safe_hook("SmartTagSystem", "rpc_remove_smart_tag", function(func, self, ...)
+	local args = {...}
+	local cached = mod.active_smart_tags[args[2]]
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("SMART_TAG_REMOVED", function()
+			mod._powerdi_note_event("smart_tag_removed")
+			write_event("smart_tag_removed", {
+				'"tag_id":' .. json_number(args[2]),
+				'"reason_id":' .. json_number(args[3]),
+				'"tagger_uuid":' .. json_string(cached and cached.tagger_uuid or nil),
+				'"tagger_name":' .. json_string(cached and cached.tagger_name or nil),
+				'"target_uuid":' .. json_string(cached and cached.target_uuid or nil),
+				'"target_breed":' .. json_string(cached and cached.target_breed or nil),
+				'"target_instance_id":' .. json_string(cached and cached.target_instance_id or nil),
+				'"template_name_id":' .. json_number(cached and cached.template_name_id or nil),
+				'"template_name":' .. json_string(cached and cached.template_name or nil),
+				'"cache_miss":' .. tostring(cached == nil),
+			}, false)
+			mod.active_smart_tags[args[2]] = nil
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.smart_tag_reply = safe_hook("SmartTagSystem", "rpc_smart_tag_reply", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("SMART_TAG_REPLY", function()
+			local cached = mod.active_smart_tags[args[2]]
+			local replier_unit = unit_from_network_id(args[3], false)
+			mod._powerdi_note_event("smart_tag_reply")
+			write_event("smart_tag_reply", {
+				'"tag_id":' .. json_number(args[2]),
+				'"tagger_uuid":' .. json_string(cached and cached.tagger_uuid or nil),
+				'"target_uuid":' .. json_string(cached and cached.target_uuid or nil),
+				'"target_breed":' .. json_string(cached and cached.target_breed or nil),
+				'"target_instance_id":' .. json_string(cached and cached.target_instance_id or nil),
+				'"template_name":' .. json_string(cached and cached.template_name or nil),
+				'"replier_uuid":' .. json_string(unit_uuid(replier_unit)),
+				'"replier_name":' .. json_string(safe_player_name(player_from_unit(replier_unit))),
+				'"reply_name_id":' .. json_number(args[4]),
+				'"reply_name":' .. json_string(mod._safe_network_lookup("smart_tag_replies", args[4])),
+				'"cache_miss":' .. tostring(cached == nil),
+			}, false)
+		end)
+	end
+	return result
+end)
+
+function mod._minion_buff_identity(game_object_id)
+	local unit = unit_from_network_id(game_object_id, false)
+	local breed_name, is_minion = safe_breed_name(unit)
+	if not is_minion then
+		return unit, breed_name, nil
+	end
+	return unit, breed_name, mod.dtlogs_enemy_instance_id(unit, breed_name)
+end
+
+function mod._cache_minion_buff(unit, instance_id, server_index, buff_template_id)
+	if server_index == nil then
+		return
+	end
+	local key = tostring(instance_id or unit_uuid(unit)) .. "_" .. tostring(server_index)
+	mod.active_minion_buffs[key] = { buff_template_id = buff_template_id }
+end
+
+function mod._cached_minion_buff(unit, instance_id, server_index)
+	local key = tostring(instance_id or unit_uuid(unit)) .. "_" .. tostring(server_index)
+	return mod.active_minion_buffs[key], key
+end
+
+mod.powerdi_hook_capabilities.minion_buff_added = safe_hook("MinionBuffExtension", "rpc_add_buff", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("MINION_BUFF_ADD", function()
+			local unit, breed_name, instance_id = mod._minion_buff_identity(args[2])
+			if not instance_id then return end
+			local buff_template_id = args[3]
+			local server_index = args[4]
+			mod._cache_minion_buff(unit, instance_id, server_index, buff_template_id)
+			mod._powerdi_note_event("minion_buff_added")
+			write_event("minion_buff_added", {
+				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(instance_id),
+				'"breed":' .. json_string(breed_name),
+				'"buff_template_id":' .. json_number(buff_template_id),
+				'"buff_template_name":' .. json_string(mod._safe_network_lookup("buff_templates", buff_template_id)),
+				'"server_index":' .. json_number(server_index),
+				'"capture_source":"MinionBuffExtension.rpc_add_buff"',
+			}, false)
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.minion_buff_added_with_stacks = safe_hook("MinionBuffExtension", "rpc_add_buff_with_stacks", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("MINION_BUFF_ADD_STACKS", function()
+			local unit, breed_name, instance_id = mod._minion_buff_identity(args[2])
+			if not instance_id then return end
+			local buff_template_id = args[3]
+			local server_indices = type(args[4]) == "table" and args[4] or {}
+			for i = 1, #server_indices do
+				mod._cache_minion_buff(unit, instance_id, server_indices[i], buff_template_id)
+			end
+			mod._powerdi_note_event("minion_buff_added_with_stacks")
+			write_event("minion_buff_added_with_stacks", {
+				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(instance_id),
+				'"breed":' .. json_string(breed_name),
+				'"buff_template_id":' .. json_number(buff_template_id),
+				'"buff_template_name":' .. json_string(mod._safe_network_lookup("buff_templates", buff_template_id)),
+				'"server_indices":' .. json_number_array(server_indices),
+				'"added_stacks":' .. json_number(#server_indices),
+				'"capture_source":"MinionBuffExtension.rpc_add_buff_with_stacks"',
+			}, false)
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.minion_buff_removed = safe_hook("MinionBuffExtension", "rpc_remove_buff", function(func, self, ...)
+	local args = {...}
+	local unit, breed_name, instance_id = mod._minion_buff_identity(args[2])
+	local cached, cache_key = mod._cached_minion_buff(unit, instance_id, args[3])
+	local result = func(self, ...)
+	if mod.current_file and instance_id then
+		guarded_event("MINION_BUFF_REMOVE", function()
+			mod._powerdi_note_event("minion_buff_removed")
+			write_event("minion_buff_removed", {
+				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(instance_id),
+				'"breed":' .. json_string(breed_name),
+				'"buff_template_id":' .. json_number(cached and cached.buff_template_id or nil),
+				'"buff_template_name":' .. json_string(cached and mod._safe_network_lookup("buff_templates", cached.buff_template_id) or nil),
+				'"server_index":' .. json_number(args[3]),
+				'"cache_miss":' .. tostring(cached == nil),
+				'"capture_source":"MinionBuffExtension.rpc_remove_buff"',
+			}, false)
+			mod.active_minion_buffs[cache_key] = nil
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.minion_buff_proc = safe_hook("MinionBuffExtension", "rpc_buff_batched_proc_set_active_time", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("MINION_BUFF_PROC", function()
+			local unit, breed_name, instance_id = mod._minion_buff_identity(args[2])
+			if not instance_id then return end
+			local server_indices = type(args[3]) == "table" and args[3] or {}
+			local activation_frame = args[4]
+			for i = 1, #server_indices do
+				local cached = mod._cached_minion_buff(unit, instance_id, server_indices[i])
+				mod._powerdi_note_event("minion_buff_proc")
+				write_event("minion_buff_proc", {
+					'"unit_uuid":' .. json_string(unit_uuid(unit)),
+					'"enemy_instance_id":' .. json_string(instance_id),
+					'"breed":' .. json_string(breed_name),
+					'"buff_template_id":' .. json_number(cached and cached.buff_template_id or nil),
+					'"buff_template_name":' .. json_string(cached and mod._safe_network_lookup("buff_templates", cached.buff_template_id) or nil),
+					'"server_index":' .. json_number(server_indices[i]),
+					'"activation_frame":' .. json_number(activation_frame),
+					'"cache_miss":' .. tostring(cached == nil),
+					'"capture_source":"MinionBuffExtension.rpc_buff_batched_proc_set_active_time"',
+				}, false)
+			end
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.minion_buff_start_time = safe_hook("MinionBuffExtension", "rpc_buff_set_start_time", function(func, self, ...)
+	local args = {...}
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("MINION_BUFF_START_TIME", function()
+			local unit, breed_name, instance_id = mod._minion_buff_identity(args[2])
+			if not instance_id then return end
+			local cached = mod._cached_minion_buff(unit, instance_id, args[3])
+			mod._powerdi_note_event("minion_buff_start_time")
+			write_event("minion_buff_start_time", {
+				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(instance_id),
+				'"breed":' .. json_string(breed_name),
+				'"buff_template_id":' .. json_number(cached and cached.buff_template_id or nil),
+				'"buff_template_name":' .. json_string(cached and mod._safe_network_lookup("buff_templates", cached.buff_template_id) or nil),
+				'"server_index":' .. json_number(args[3]),
+				'"activation_frame":' .. json_number(args[4]),
+				'"cache_miss":' .. tostring(cached == nil),
+				'"capture_source":"MinionBuffExtension.rpc_buff_set_start_time"',
+			}, false)
+		end)
+	end
+	return result
+end)
+
+mod.powerdi_hook_capabilities.minion_suppression_changed = safe_hook("MinionSuppressionHuskExtension", "rpc_server_reported_unit_suppression", function(func, self, ...)
+	local args = {...}
+	mod._powerdi_note_callback("minion_suppression_changed", mod.current_file and "during_recording" or "outside_recording")
+	local result = func(self, ...)
+	if mod.current_file then
+		guarded_event("MINION_SUPPRESSION", function()
+			local unit = unit_from_network_id(args[2], false)
+			local breed_name, is_minion = safe_breed_name(unit)
+			if not unit then
+				mod._powerdi_note_callback("minion_suppression_changed", "unit_unresolved")
+				return
+			end
+			if not is_minion then
+				mod._powerdi_note_callback("minion_suppression_changed", "not_minion")
+				return
+			end
+			mod._powerdi_note_callback("minion_suppression_changed", "minion_resolved")
+			local instance_id = mod.dtlogs_enemy_instance_id(unit, breed_name)
+			mod._powerdi_note_event("minion_suppression_changed")
+			write_event("minion_suppression_changed", {
+				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(instance_id),
+				'"breed":' .. json_string(breed_name),
+				'"is_suppressed":' .. tostring(args[3] == true),
+				'"position":' .. unit_position_json(unit),
+			}, false)
+		end)
+	end
+	return result
+end)
+
 safe_hook("InteracteeSystem", "rpc_interaction_started", function(
 	func,
 	self,
@@ -5315,16 +7083,30 @@ safe_hook("InteracteeSystem", "rpc_interaction_started", function(
 			local extension = self._unit_to_extension_map and self._unit_to_extension_map[interactee_unit]
 
 			if extension and extension.interaction_type then
-				local ok, value = pcall(function()
-					return extension:interaction_type()
-				end)
+				local ok, value = pcall(function() return extension:interaction_type() end)
 				interaction_type = ok and value or nil
 			end
 
-			mod.active_interactions[unit_id] = interactor_unit
+			local description = mod.dtlogs_interaction_description(extension, interaction_type)
+			local subtype = mod.dtlogs_normalized_interaction_subtype(interaction_type, description)
+			local key = mod.dtlogs_interaction_key(unit_id, is_level_unit)
+			local context = {
+				interactor_unit = interactor_unit,
+				interactee_unit = interactee_unit,
+				interaction_type = interaction_type,
+				description = description,
+				started_time_ms = mission_elapsed_ms(),
+			}
+			if interaction_type == "ammunition" then context.ammo_before = mod.dtlogs_ammo_snapshot(interactor_unit) end
+			if interaction_type == "health_station" then context.health_before = mod.dtlogs_health_snapshot(interactor_unit) end
+			mod.active_interactions[key] = interactor_unit
+			mod.scoreboard_interaction_context[key] = context
+			if interactee_unit then mod.scoreboard_interaction_units[interactee_unit] = interactor_unit end
 
 			write_event("interaction_started", {
 				'"interaction_type":' .. json_string(interaction_type),
+				'"interaction_description":' .. json_string(description),
+				'"interaction_subtype":' .. json_string(subtype),
 				'"interactor_uuid":' .. json_string(unit_uuid(interactor_unit)),
 				'"interactor_name":' .. json_string(safe_player_name(player_from_unit(interactor_unit))),
 				'"interactor_position":' .. unit_position_json(interactor_unit),
@@ -5350,41 +7132,415 @@ safe_hook("InteracteeSystem", "rpc_interaction_stopped", function(
 )
 	if mod.current_file then
 		guarded_event("INTERACTION_STOP", function()
-			local interactee_unit = unit_from_network_id(unit_id, is_level_unit)
-			local interactor_unit = mod.active_interactions[unit_id]
-				or unit_from_network_id(interactor_game_object_id, false)
-			local interaction_type = nil
+			local key = mod.dtlogs_interaction_key(unit_id, is_level_unit)
+			local saved = mod.scoreboard_interaction_context[key]
+			local interactee_unit = unit_from_network_id(unit_id, is_level_unit) or (saved and saved.interactee_unit)
+			local interactor_unit = (saved and saved.interactor_unit) or mod.active_interactions[key] or unit_from_network_id(interactor_game_object_id, false)
+			local interaction_type = saved and saved.interaction_type or nil
 			local extension = self._unit_to_extension_map and self._unit_to_extension_map[interactee_unit]
 
 			if extension and extension.interaction_type then
-				local ok, value = pcall(function()
-					return extension:interaction_type()
-				end)
-				interaction_type = ok and value or nil
+				local ok, value = pcall(function() return extension:interaction_type() end)
+				if ok and value then interaction_type = value end
 			end
 
-			mod.active_interactions[unit_id] = nil
+			local description = mod.dtlogs_interaction_description(extension, interaction_type) or (saved and saved.description)
+			local subtype = mod.dtlogs_normalized_interaction_subtype(interaction_type, description)
+			local result_name = NetworkLookup.interaction_result[result]
+			local duration_ms = saved and saved.started_time_ms and math.max(0, mission_elapsed_ms() - saved.started_time_ms) or nil
 
 			write_event("interaction_stopped", {
 				'"interaction_type":' .. json_string(interaction_type),
+				'"interaction_description":' .. json_string(description),
+				'"interaction_subtype":' .. json_string(subtype),
 				'"interactor_uuid":' .. json_string(unit_uuid(interactor_unit)),
 				'"interactor_name":' .. json_string(safe_player_name(player_from_unit(interactor_unit))),
+				'"interactor_position":' .. unit_position_json(interactor_unit),
 				'"interactee_uuid":' .. json_string(unit_uuid(interactee_unit)),
+				'"interactee_position":' .. unit_position_json(interactee_unit),
 				'"is_level_unit":' .. tostring(is_level_unit == true),
-				'"result":' .. json_string(NetworkLookup.interaction_result[result]),
+				'"result":' .. json_string(result_name),
+				'"interaction_duration_ms":' .. json_number(duration_ms),
 			}, false)
+
+			if result_name == "success" then
+				mod.dtlogs_write_scoreboard_interaction_event(interaction_type, description, interactor_unit, interactee_unit, saved)
+			end
+
+			mod.active_interactions[key] = nil
+			mod.scoreboard_interaction_context[key] = nil
 		end)
 	end
 
-	return func(
-		self,
-		channel_id,
-		unit_id,
-		is_level_unit,
-		interactor_game_object_id,
-		result,
-		...
-	)
+	return func(self, channel_id, unit_id, is_level_unit, interactor_game_object_id, result, ...)
+end)
+
+mod.powerdi_hook_capabilities.interaction_set_missing_player = safe_hook("InteracteeSystem", "rpc_interaction_set_missing_player", function(func, self, channel_id, unit_id, is_level_unit, is_missing, ...)
+	if mod.current_file then guarded_event("INTERACTION_MISSING_PLAYER", function()
+		local key = mod.dtlogs_interaction_key(unit_id, is_level_unit)
+		local saved = mod.scoreboard_interaction_context[key]
+		local interactee_unit = unit_from_network_id(unit_id, is_level_unit) or (saved and saved.interactee_unit)
+		local interactor_unit = mod.active_interactions[key] or (saved and saved.interactor_unit)
+		write_event("interaction_missing_player_changed", {
+			'"interactor_uuid":' .. json_string(unit_uuid(interactor_unit)),
+			'"interactor_name":' .. json_string(safe_player_name(player_from_unit(interactor_unit))),
+			'"interactee_uuid":' .. json_string(unit_uuid(interactee_unit)),
+			'"interactee_position":' .. unit_position_json(interactee_unit),
+			'"is_level_unit":' .. tostring(is_level_unit == true),
+			'"is_missing":' .. tostring(is_missing == true),
+		}, false)
+	end) end
+	return func(self, channel_id, unit_id, is_level_unit, is_missing, ...)
+end)
+
+mod.powerdi_hook_capabilities.interaction_hot_join = safe_hook("InteracteeSystem", "rpc_interaction_hot_join", function(func, self, channel_id, unit_id, is_level_unit, state, is_used, active_type_id, ...)
+	if mod.current_file then guarded_event("INTERACTION_HOT_JOIN", function()
+		local interactee_unit = unit_from_network_id(unit_id, is_level_unit)
+		local active_type = nil
+		if active_type_id and active_type_id ~= 0 and NetworkLookup and NetworkLookup.interaction_type_strings then
+			active_type = NetworkLookup.interaction_type_strings[active_type_id]
+		end
+		write_event("interaction_hot_join", {
+			'"interactee_uuid":' .. json_string(unit_uuid(interactee_unit)),
+			'"interactee_position":' .. unit_position_json(interactee_unit),
+			'"is_level_unit":' .. tostring(is_level_unit == true),
+			'"state":' .. json_value(state),
+			'"is_used":' .. tostring(is_used == true),
+			'"active_type":' .. json_string(active_type),
+		}, false)
+	end) end
+	return func(self, channel_id, unit_id, is_level_unit, state, is_used, active_type_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.pickup_animation_start = safe_hook("PickupAnimationSystem", "rpc_start_pickup_animation", function(func, self, channel_id, pickup_id, pickup_is_level_unit, end_id, end_is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_CARRY_PICKUP", function()
+		local pickup_unit = unit_from_network_id(pickup_id, pickup_is_level_unit)
+		local player_unit = unit_from_network_id(end_id, end_is_level_unit)
+		mod.dtlogs_write_objective_carry_event("pickup_animation_started", pickup_unit, nil, player_unit, "PickupAnimationSystem.rpc_start_pickup_animation")
+	end) end
+	return func(self, channel_id, pickup_id, pickup_is_level_unit, end_id, end_is_level_unit, ...)
+end)
+
+mod.powerdi_hook_capabilities.place_animation_start = safe_hook("PickupAnimationSystem", "rpc_start_place_animation", function(func, self, channel_id, pickup_id, pickup_is_level_unit, end_id, end_is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_CARRY_PLACE", function()
+		local pickup_unit = unit_from_network_id(pickup_id, pickup_is_level_unit)
+		local player_unit = unit_from_network_id(end_id, end_is_level_unit)
+		mod.dtlogs_write_objective_carry_event("place_animation_started", pickup_unit, nil, player_unit, "PickupAnimationSystem.rpc_start_place_animation")
+	end) end
+	return func(self, channel_id, pickup_id, pickup_is_level_unit, end_id, end_is_level_unit, ...)
+end)
+
+mod.powerdi_hook_capabilities.luggable_socketed = safe_hook("LuggableSocketSystem", "rpc_luggable_socket_luggable", function(func, self, channel_id, socket_id, socket_is_level_unit, socketed_id, socketed_is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_CARRY_SOCKETED", function()
+		local socket_unit = unit_from_network_id(socket_id, socket_is_level_unit)
+		local luggable_unit = unit_from_network_id(socketed_id, socketed_is_level_unit)
+		mod.dtlogs_write_objective_carry_event("socketed", luggable_unit, socket_unit, nil, "LuggableSocketSystem.rpc_luggable_socket_luggable")
+	end) end
+	return func(self, channel_id, socket_id, socket_is_level_unit, socketed_id, socketed_is_level_unit, ...)
+end)
+
+mod.powerdi_hook_capabilities.luggable_socket_unlock = safe_hook("LuggableSocketSystem", "rpc_luggable_socket_unlock", function(func, self, channel_id, socket_id, socket_is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_CARRY_SOCKET_UNLOCK", function()
+		local socket_unit = unit_from_network_id(socket_id, socket_is_level_unit)
+		mod.dtlogs_write_objective_carry_event("socket_unlocked", nil, socket_unit, nil, "LuggableSocketSystem.rpc_luggable_socket_unlock")
+	end) end
+	return func(self, channel_id, socket_id, socket_is_level_unit, ...)
+end)
+
+mod.powerdi_hook_capabilities.luggable_socket_visibility = safe_hook("LuggableSocketSystem", "rpc_luggable_socket_set_visibility", function(func, self, channel_id, socket_id, socket_is_level_unit, value, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_CARRY_SOCKET_VISIBILITY", function()
+		local socket_unit = unit_from_network_id(socket_id, socket_is_level_unit)
+		mod.dtlogs_write_objective_carry_event("socket_visibility_changed", nil, socket_unit, nil, "LuggableSocketSystem.rpc_luggable_socket_set_visibility", {
+			'"visible":' .. tostring(value == true),
+		})
+	end) end
+	return func(self, channel_id, socket_id, socket_is_level_unit, value, ...)
+end)
+
+-- Objective completions used by Scoreboard plus detailed device lifecycle events.
+-- Legacy atomic events remain unchanged for backward compatibility.
+
+mod.powerdi_hook_capabilities.decoder_hot_join = safe_hook("DecoderDeviceSystem", "rpc_decoder_device_hot_join", function(func, self, channel_id, unit_id, unit_is_enabled, is_placed, started_decode, decoding_interrupted, is_finished, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_DECODER_HOT_JOIN", function()
+		local unit = unit_from_network_id(unit_id, true)
+		mod.dtlogs_write_objective_device_event("decoder", "hot_join", unit, mod.dtlogs_objective_player(unit), "DecoderDeviceSystem.rpc_decoder_device_hot_join", {
+			'"unit_is_enabled":' .. tostring(unit_is_enabled == true),
+			'"is_placed":' .. tostring(is_placed == true),
+			'"started_decode":' .. tostring(started_decode == true),
+			'"decoding_interrupted":' .. tostring(decoding_interrupted == true),
+			'"is_finished":' .. tostring(is_finished == true),
+		})
+	end) end
+	return func(self, channel_id, unit_id, unit_is_enabled, is_placed, started_decode, decoding_interrupted, is_finished, ...)
+end)
+
+mod.powerdi_hook_capabilities.decoder_enable = safe_hook("DecoderDeviceSystem", "rpc_decoder_device_enable_unit", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_DECODER_ENABLE", function()
+		local unit = unit_from_network_id(unit_id, true)
+		mod.dtlogs_write_objective_device_event("decoder", "enabled", unit, mod.dtlogs_objective_player(unit), "DecoderDeviceSystem.rpc_decoder_device_enable_unit")
+	end) end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+safe_hook("DecoderDeviceSystem", "rpc_decoder_device_place_unit", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_DECODER_PLACE", function()
+		local unit = unit_from_network_id(unit_id, true)
+		local player = mod.dtlogs_objective_player(unit)
+		mod.dtlogs_write_objective_event("objective_progressed", "decoder_device_place", unit, player, "DecoderDeviceSystem.rpc_decoder_device_place_unit")
+		mod.dtlogs_write_objective_device_event("decoder", "placed", unit, player, "DecoderDeviceSystem.rpc_decoder_device_place_unit")
+	end) end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.decoder_start = safe_hook("DecoderDeviceSystem", "rpc_decoder_device_start_decode", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_DECODER_START", function()
+		local unit = unit_from_network_id(unit_id, true)
+		mod.dtlogs_write_objective_device_event("decoder", "decode_started", unit, mod.dtlogs_objective_player(unit), "DecoderDeviceSystem.rpc_decoder_device_start_decode")
+	end) end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.decoder_interrupt = safe_hook("DecoderDeviceSystem", "rpc_decoder_device_decode_interrupt", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_DECODER_INTERRUPT", function()
+		local unit = unit_from_network_id(unit_id, true)
+		mod.dtlogs_write_objective_device_event("decoder", "decode_interrupted", unit, mod.dtlogs_objective_player(unit), "DecoderDeviceSystem.rpc_decoder_device_decode_interrupt")
+	end) end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+safe_hook("DecoderDeviceSystem", "rpc_decoder_device_finished", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_DECODER_FINISH", function()
+		local unit = unit_from_network_id(unit_id, true)
+		local player = mod.dtlogs_objective_player(unit)
+		mod.dtlogs_write_objective_event("objective_completed", "decoder_device", unit, player, "DecoderDeviceSystem.rpc_decoder_device_finished")
+		mod.dtlogs_write_objective_device_event("decoder", "finished", unit, player, "DecoderDeviceSystem.rpc_decoder_device_finished")
+	end) end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.minigame_start = safe_hook("MinigameSystem", "rpc_minigame_sync_start", function(func, self, channel_id, unit_id, is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_MINIGAME_START", function()
+		local unit = unit_from_network_id(unit_id, is_level_unit)
+		mod.dtlogs_write_objective_device_event("minigame", "started", unit, mod.dtlogs_objective_player(unit), "MinigameSystem.rpc_minigame_sync_start", {'"is_level_unit":' .. tostring(is_level_unit == true)})
+	end) end
+	return func(self, channel_id, unit_id, is_level_unit, ...)
+end)
+
+mod.powerdi_hook_capabilities.minigame_stop = safe_hook("MinigameSystem", "rpc_minigame_sync_stop", function(func, self, channel_id, unit_id, is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_MINIGAME_STOP", function()
+		local unit = unit_from_network_id(unit_id, is_level_unit)
+		mod.dtlogs_write_objective_device_event("minigame", "stopped", unit, mod.dtlogs_objective_player(unit), "MinigameSystem.rpc_minigame_sync_stop", {'"is_level_unit":' .. tostring(is_level_unit == true)})
+	end) end
+	return func(self, channel_id, unit_id, is_level_unit, ...)
+end)
+
+safe_hook("MinigameSystem", "rpc_minigame_sync_completed", function(func, self, channel_id, unit_id, is_level_unit, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_MINIGAME", function()
+		local unit = unit_from_network_id(unit_id, is_level_unit)
+		local player = mod.dtlogs_objective_player(unit)
+		mod.dtlogs_write_objective_event("objective_completed", "minigame", unit, player, "MinigameSystem.rpc_minigame_sync_completed")
+		mod.dtlogs_write_objective_device_event("minigame", "completed", unit, player, "MinigameSystem.rpc_minigame_sync_completed", {'"is_level_unit":' .. tostring(is_level_unit == true)})
+	end) end
+	return func(self, channel_id, unit_id, is_level_unit, ...)
+end)
+
+mod.powerdi_hook_capabilities.scanning_hot_join = safe_hook("ScanningEventSystem", "rpc_scanning_device_hot_join", function(func, self, channel_id, unit_id, past_spline_start_position, at_end_position, reached_end_of_spline, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_SCAN_HOT_JOIN", function()
+		local unit = unit_from_network_id(unit_id, true)
+		mod.dtlogs_write_objective_device_event("scanning_device", "hot_join", unit, mod.dtlogs_objective_player(unit), "ScanningEventSystem.rpc_scanning_device_hot_join", {
+			'"past_spline_start_position":' .. tostring(past_spline_start_position == true),
+			'"at_end_position":' .. tostring(at_end_position == true),
+			'"reached_end_of_spline":' .. tostring(reached_end_of_spline == true),
+		})
+	end) end
+	return func(self, channel_id, unit_id, past_spline_start_position, at_end_position, reached_end_of_spline, ...)
+end)
+
+safe_hook("ScanningEventSystem", "rpc_scanning_device_finished", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then guarded_event("OBJECTIVE_SCAN", function()
+		local unit = unit_from_network_id(unit_id, true)
+		local player = mod.dtlogs_objective_player(unit)
+		mod.dtlogs_write_objective_event("objective_completed", "scanning_device", unit, player, "ScanningEventSystem.rpc_scanning_device_finished")
+		mod.dtlogs_write_objective_device_event("scanning_device", "finished", unit, player, "ScanningEventSystem.rpc_scanning_device_finished")
+	end) end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.servo_pulse = safe_hook("ServoSkullSystem", "rpc_servo_skull_do_pulse_fx", function(func, self, channel_id, game_object_id, ...)
+	if mod.current_file then guarded_event("SERVO_PULSE", function()
+		local unit = unit_from_network_id(game_object_id, false)
+		mod.dtlogs_write_objective_device_event("servo_skull", "pulse", unit, mod.dtlogs_objective_player(unit), "ServoSkullSystem.rpc_servo_skull_do_pulse_fx")
+	end) end
+	return func(self, channel_id, game_object_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.servo_player_nearby = safe_hook("ServoSkullSystem", "rpc_servo_skull_player_nearby", function(func, self, channel_id, game_object_id, player_nearby, ...)
+	if mod.current_file then guarded_event("SERVO_PLAYER_NEARBY", function()
+		local unit = unit_from_network_id(game_object_id, false)
+		mod.dtlogs_write_objective_device_event("servo_skull", "player_nearby_changed", unit, mod.dtlogs_objective_player(unit), "ServoSkullSystem.rpc_servo_skull_player_nearby", {'"player_nearby":' .. tostring(player_nearby == true)})
+	end) end
+	return func(self, channel_id, game_object_id, player_nearby, ...)
+end)
+
+mod.powerdi_hook_capabilities.servo_activator_visibility = safe_hook("ServoSkullSystem", "rpc_servo_skull_activator_set_visibility", function(func, self, channel_id, level_unit_id, value, ...)
+	if mod.current_file then guarded_event("SERVO_VISIBILITY", function()
+		local unit = unit_from_network_id(level_unit_id, true)
+		mod.dtlogs_write_objective_device_event("servo_skull_activator", "visibility_changed", unit, mod.dtlogs_objective_player(unit), "ServoSkullSystem.rpc_servo_skull_activator_set_visibility", {'"visible":' .. tostring(value == true)})
+	end) end
+	return func(self, channel_id, level_unit_id, value, ...)
+end)
+
+mod.powerdi_hook_capabilities.servo_scanning_active = safe_hook("ServoSkullSystem", "rpc_servo_skull_set_scanning_active", function(func, self, channel_id, game_object_id, active, ...)
+	if mod.current_file then guarded_event("SERVO_SCANNING", function()
+		local unit = unit_from_network_id(game_object_id, false)
+		mod.dtlogs_write_objective_device_event("servo_skull", "scanning_active_changed", unit, mod.dtlogs_objective_player(unit), "ServoSkullSystem.rpc_servo_skull_set_scanning_active", {'"active":' .. tostring(active == true)})
+	end) end
+	return func(self, channel_id, game_object_id, active, ...)
+end)
+
+mod.powerdi_hook_capabilities.health_station_socket = safe_hook("HealthStationSystem", "rpc_health_station_on_socket_spawned", function(func, self, channel_id, level_unit_id, socket_object_id, ...)
+	if mod.current_file then guarded_event("HEALTH_STATION_SOCKET", function()
+		local station = unit_from_network_id(level_unit_id, true)
+		local socket = unit_from_network_id(socket_object_id, false)
+		mod.dtlogs_write_objective_device_event("health_station", "socket_spawned", station, mod.dtlogs_objective_player(station), "HealthStationSystem.rpc_health_station_on_socket_spawned", {
+			'"socket_uuid":' .. json_string(unit_uuid(socket)),
+			'"socket_position":' .. unit_position_json(socket),
+		})
+	end) end
+	return func(self, channel_id, level_unit_id, socket_object_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.health_station_charges = safe_hook("HealthStationSystem", "rpc_health_station_sync_charges", function(func, self, channel_id, level_unit_id, charge_amount, ...)
+	if mod.current_file then guarded_event("HEALTH_STATION_CHARGES", function()
+		local station = unit_from_network_id(level_unit_id, true)
+		mod.dtlogs_write_objective_device_event("health_station", "charges_synced", station, mod.dtlogs_objective_player(station), "HealthStationSystem.rpc_health_station_sync_charges", {'"charge_amount":' .. json_number(charge_amount)})
+	end) end
+	return func(self, channel_id, level_unit_id, charge_amount, ...)
+end)
+
+mod.powerdi_hook_capabilities.health_station_hot_join = safe_hook("HealthStationSystem", "rpc_health_station_hot_join", function(func, self, channel_id, level_unit_id, charge_amount, socket_object_id, battery_id, battery_is_level_unit, ...)
+	if mod.current_file then guarded_event("HEALTH_STATION_HOT_JOIN", function()
+		local station = unit_from_network_id(level_unit_id, true)
+		local socket = socket_object_id and unit_from_network_id(socket_object_id, false) or nil
+		local battery = battery_id and unit_from_network_id(battery_id, battery_is_level_unit == true) or nil
+		mod.dtlogs_write_objective_device_event("health_station", "hot_join", station, mod.dtlogs_objective_player(station), "HealthStationSystem.rpc_health_station_hot_join", {
+			'"charge_amount":' .. json_number(charge_amount),
+			'"socket_uuid":' .. json_string(unit_uuid(socket)),
+			'"battery_uuid":' .. json_string(unit_uuid(battery)),
+			'"battery_is_level_unit":' .. tostring(battery_is_level_unit == true),
+		})
+	end) end
+	return func(self, channel_id, level_unit_id, charge_amount, socket_object_id, battery_id, battery_is_level_unit, ...)
+end)
+
+
+-- v0.13.72 Power DI parity: boss encounter start + remote loadout mutation lifecycle.
+-- These are intentionally low-volume events. Build snapshots remain the canonical
+-- mission loadout state; the events below record changes and encounter timing.
+mod.powerdi_hook_capabilities.boss_encounter_started = safe_hook("BossSystem", "rpc_start_boss_encounter", function(func, self, channel_id, unit_id, ...)
+	if mod.current_file then
+		guarded_event("BOSS_ENCOUNTER_START", function()
+			local boss_unit = unit_from_network_id(unit_id, false)
+			local boss_breed = safe_breed_name(boss_unit)
+			local boss_instance_id = boss_unit and mod.dtlogs_enemy_instance_id(boss_unit, boss_breed) or nil
+			write_event("boss_encounter_started", {
+				'"boss_instance_id":' .. json_string(boss_instance_id),
+				'"boss_uuid":' .. json_string(unit_uuid(boss_unit)),
+				'"boss_breed":' .. json_string(boss_breed),
+				'"boss_position":' .. unit_position_json(boss_unit),
+				'"source_method":"BossSystem.rpc_start_boss_encounter"',
+			}, false)
+		end)
+	end
+	return func(self, channel_id, unit_id, ...)
+end)
+
+function mod.dtlogs_network_slot_name(slot_id)
+	local lookup = NetworkLookup and NetworkLookup.player_inventory_slot_names
+	return lookup and lookup[slot_id] or nil
+end
+
+function mod.dtlogs_network_item_name(item_id)
+	local lookup = NetworkLookup and NetworkLookup.player_item_names
+	return lookup and lookup[item_id] or nil
+end
+
+function mod.dtlogs_write_remote_loadout_change(action, player_unit, slot_name, item_name, source_method, optional_existing_unit)
+	if not (slot_name and mod.TELEMETRY_COMBAT_LOADOUT_SLOTS and mod.TELEMETRY_COMBAT_LOADOUT_SLOTS[slot_name]) then
+		mod.remote_loadout_filtered_count = (mod.remote_loadout_filtered_count or 0) + 1
+		return false
+	end
+	write_event("remote_loadout_changed", {
+		'"action":' .. json_string(action),
+		'"player_uuid":' .. json_string(unit_uuid(player_unit)),
+		'"player_name":' .. json_string(safe_player_name(player_from_unit(player_unit))),
+		'"player_position":' .. unit_position_json(player_unit),
+		'"slot_name":' .. json_string(slot_name),
+		'"item_name":' .. json_string(item_name),
+		'"existing_unit_3p_uuid":' .. json_string(unit_uuid(optional_existing_unit)),
+		'"source_method":' .. json_string(source_method),
+	}, false)
+	return true
+end
+
+mod.powerdi_hook_capabilities.remote_loadout_equip_from_profile = safe_hook("PlayerHuskVisualLoadoutExtension", "rpc_player_equip_item_from_profile_to_slot", function(func, self, channel_id, go_id, slot_id, item_id, ...)
+	if mod.current_file then
+		guarded_event("REMOTE_LOADOUT_EQUIP_PROFILE", function()
+			local player_unit = unit_from_network_id(go_id, false)
+			mod.dtlogs_write_remote_loadout_change(
+				"equip_from_profile",
+				player_unit,
+				mod.dtlogs_network_slot_name(slot_id),
+				mod.dtlogs_network_item_name(item_id),
+				"PlayerHuskVisualLoadoutExtension.rpc_player_equip_item_from_profile_to_slot",
+				nil
+			)
+		end)
+	end
+	return func(self, channel_id, go_id, slot_id, item_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.remote_loadout_equip_to_slot = safe_hook("PlayerHuskVisualLoadoutExtension", "rpc_player_equip_item_to_slot", function(func, self, channel_id, go_id, slot_id, item_id, optional_existing_unit_3p_id, ...)
+	if mod.current_file then
+		guarded_event("REMOTE_LOADOUT_EQUIP_SLOT", function()
+			local player_unit = unit_from_network_id(go_id, false)
+			local existing_unit = optional_existing_unit_3p_id and unit_from_network_id(optional_existing_unit_3p_id, false) or nil
+			mod.dtlogs_write_remote_loadout_change(
+				"equip_to_slot",
+				player_unit,
+				mod.dtlogs_network_slot_name(slot_id),
+				mod.dtlogs_network_item_name(item_id),
+				"PlayerHuskVisualLoadoutExtension.rpc_player_equip_item_to_slot",
+				existing_unit
+			)
+		end)
+	end
+	return func(self, channel_id, go_id, slot_id, item_id, optional_existing_unit_3p_id, ...)
+end)
+
+mod.powerdi_hook_capabilities.remote_loadout_unequip = safe_hook("PlayerHuskVisualLoadoutExtension", "rpc_player_unequip_item_from_slot", function(func, self, channel_id, go_id, slot_id, ...)
+	if mod.current_file then
+		guarded_event("REMOTE_LOADOUT_UNEQUIP", function()
+			local player_unit = unit_from_network_id(go_id, false)
+			local slot_name = mod.dtlogs_network_slot_name(slot_id)
+			local item_name = nil
+			local ok, value = pcall(function()
+				local equipment = self and self._equipment
+				local slot = equipment and slot_name and equipment[slot_name]
+				return slot and slot.item or nil
+			end)
+			if ok then item_name = value end
+			mod.dtlogs_write_remote_loadout_change(
+				"unequip",
+				player_unit,
+				slot_name,
+				item_name,
+				"PlayerHuskVisualLoadoutExtension.rpc_player_unequip_item_from_slot",
+				nil
+			)
+		end)
+	end
+	return func(self, channel_id, go_id, slot_id, ...)
 end)
 
 safe_hook("VisualLoadoutSystem", "rpc_player_wield_slot", function(
@@ -5398,9 +7554,11 @@ safe_hook("VisualLoadoutSystem", "rpc_player_wield_slot", function(
 	if mod.current_file then
 		guarded_event("WIELD", function()
 			local player_unit = unit_from_network_id(go_id, false)
+			local slot_name = NetworkLookup.player_inventory_slot_names[slot_id]
+			mod.dtlogs_note_pocketable_slot_event(player_unit, slot_name, true, "network")
 
 			local player_id = unit_uuid(player_unit)
-			if not should_log_slot_event(player_id, NetworkLookup.player_inventory_slot_names[slot_id], "slot_wielded") then
+			if not should_log_slot_event(player_id, slot_name, "slot_wielded") then
 				return
 			end
 
@@ -5408,7 +7566,7 @@ safe_hook("VisualLoadoutSystem", "rpc_player_wield_slot", function(
 				'"source":"network"',
 				'"player_uuid":' .. json_string(unit_uuid(player_unit)),
 				'"player_name":' .. json_string(safe_player_name(player_from_unit(player_unit))),
-				'"slot_name":' .. json_string(NetworkLookup.player_inventory_slot_names[slot_id]),
+				'"slot_name":' .. json_string(slot_name),
 			}, false)
 		end)
 	end
@@ -5427,9 +7585,11 @@ safe_hook("VisualLoadoutSystem", "rpc_player_unwield_slot", function(
 	if mod.current_file then
 		guarded_event("UNWIELD", function()
 			local player_unit = unit_from_network_id(go_id, false)
+			local slot_name = NetworkLookup.player_inventory_slot_names[slot_id]
+			mod.dtlogs_note_pocketable_slot_event(player_unit, slot_name, false, "network")
 
 			local player_id = unit_uuid(player_unit)
-			if not should_log_slot_event(player_id, NetworkLookup.player_inventory_slot_names[slot_id], "slot_unwielded") then
+			if not should_log_slot_event(player_id, slot_name, "slot_unwielded") then
 				return
 			end
 
@@ -5437,7 +7597,7 @@ safe_hook("VisualLoadoutSystem", "rpc_player_unwield_slot", function(
 				'"source":"network"',
 				'"player_uuid":' .. json_string(unit_uuid(player_unit)),
 				'"player_name":' .. json_string(safe_player_name(player_from_unit(player_unit))),
-				'"slot_name":' .. json_string(NetworkLookup.player_inventory_slot_names[slot_id]),
+				'"slot_name":' .. json_string(slot_name),
 			}, false)
 		end)
 	end
@@ -5458,6 +7618,7 @@ safe_hook("PlayerUnitWeaponExtension", "on_slot_wielded", function(
 	if mod.current_file then
 		guarded_event("LOCAL_WIELD", function()
 			local player_unit = self._unit
+			mod.dtlogs_note_pocketable_slot_event(player_unit, slot_name, true, "local")
 			local player_id = unit_uuid(player_unit)
 			if not should_log_slot_event(player_id, slot_name, "slot_wielded") then
 				return
@@ -5487,6 +7648,7 @@ safe_hook("PlayerUnitWeaponExtension", "on_slot_unwielded", function(
 	if mod.current_file then
 		guarded_event("LOCAL_UNWIELD", function()
 			local player_unit = self._unit
+			mod.dtlogs_note_pocketable_slot_event(player_unit, slot_name, false, "local")
 			local player_id = unit_uuid(player_unit)
 			if not should_log_slot_event(player_id, slot_name, "slot_unwielded") then
 				return
@@ -5628,6 +7790,269 @@ mod.buff_talent_name = function(talent_id)
 		return nil
 	end
 	return NetworkLookup.archetype_talent_names[talent_id]
+end
+
+
+-- v0.13.62: Power DI-style buff source attribution. This is intentionally
+-- conservative: player buffs may be attributed to a selected talent or an
+-- equipped perk/blessing; minion buffs are not assigned to a player without
+-- an explicit source-player signal from the game.
+mod.buff_source_talent_map = nil
+mod.buff_source_player_item_maps = {}
+mod.buff_source_attribution_counts = {talent=0, item=0, inherited=0, generic=0, total=0}
+
+mod._buff_source_find_key = function(value, wanted_key)
+	if type(value) ~= "table" then return nil end
+	for key, child in pairs(value) do
+		if key == wanted_key then return child end
+		if type(child) == "table" then
+			local found = mod._buff_source_find_key(child, wanted_key)
+			if found ~= nil then return found end
+		end
+	end
+	return nil
+end
+
+mod._ensure_buff_source_talent_map = function()
+	if mod.buff_source_talent_map then return mod.buff_source_talent_map end
+	local result = {}
+	local by_id = {}
+	local ok, archetypes = pcall(require, "scripts/settings/ability/archetype_talents/archetype_talents")
+	if ok and type(archetypes) == "table" then
+		for _, talents in pairs(archetypes) do
+			if type(talents) == "table" then
+				for talent_id, talent in pairs(talents) do
+					if type(talent) == "table" then
+						local source = {
+							category="Talent", sub_category="Talent",
+							talent_id=tostring(talent_id), source_name=talent.display_name or tostring(talent_id),
+							source_icon=talent.icon,
+						}
+						by_id[tostring(talent_id)] = source
+						local buff_name = mod._buff_source_find_key(talent, "buff_template_name")
+						if type(buff_name) == "string" then
+							result[buff_name] = source
+						end
+					end
+				end
+			end
+		end
+	end
+	mod.buff_source_talent_by_id = by_id
+	mod.buff_source_talent_map = result
+	return result
+end
+
+mod._buff_source_master_items = function()
+	local ok, cache = pcall(function() return Managers.backend.interfaces.master_data:items_cache() end)
+	if not ok or not cache then return nil end
+	local ok2, items = pcall(function() return cache:get_cached() end)
+	return ok2 and type(items)=="table" and items or nil
+end
+
+mod._buff_source_template_name_from_trait = function(trait_key, weapon_traits, buff_templates)
+	local trait = type(weapon_traits)=="table" and weapon_traits[trait_key] or nil
+	if type(trait) ~= "table" or type(trait.buffs) ~= "table" then return nil end
+	local buff_key = next(trait.buffs)
+	if not buff_key then return nil end
+	local bt = type(buff_templates)=="table" and buff_templates[buff_key] or nil
+	if type(bt)=="table" and type(bt.name)=="string" then return bt.name end
+	if type(buff_key)=="string" then return buff_key end
+	return nil
+end
+
+mod._build_player_buff_item_map = function(player, player_uuid)
+	local result = {}
+	local profile = player_profile(player)
+	local loadout = type(profile)=="table" and profile.loadout or nil
+	if type(loadout) ~= "table" then mod.buff_source_player_item_maps[player_uuid]=result; return result end
+	local ok_traits, weapon_traits = pcall(require, "scripts/settings/equipment/weapon_traits/weapon_trait_templates")
+	local ok_buffs, buff_templates = pcall(require, "scripts/settings/buff/buff_templates")
+	local master_items = mod._buff_source_master_items()
+	if not ok_traits then weapon_traits={} end
+	if not ok_buffs then buff_templates={} end
+	for slot_name, item in pairs(loadout) do
+		if mod.TELEMETRY_COMBAT_LOADOUT_SLOTS[slot_name] and type(item)=="table" then
+			local master = type(item.__master_item)=="table" and item.__master_item or {}
+			local gear = type(item.__gear)=="table" and item.__gear or {}
+			local inst = type(gear.masterDataInstance)=="table" and gear.masterDataInstance or {}
+			local overrides = type(inst.overrides)=="table" and inst.overrides or {}
+			local item_name = master.display_name or master.name or inst.id
+			local item_type = master.item_type
+			local function add_sources(values, source_type)
+				if type(values) ~= "table" then return end
+				for _, entry in pairs(values) do
+					if type(entry)=="table" and entry.id and master_items and master_items[entry.id] then
+						local source_item = master_items[entry.id]
+						local trait_key = source_item.trait
+						local buff_name = trait_key and mod._buff_source_template_name_from_trait(trait_key, weapon_traits, buff_templates) or nil
+						if buff_name then
+							result[buff_name] = {
+								category=item_type or "Item", sub_category=source_type,
+								source_item_name=item_name, source_name=source_item.display_name or source_item.name or tostring(entry.id),
+								source_icon=source_item.icon, source_slot=slot_name, source_id=tostring(entry.id),
+							}
+						end
+					end
+				end
+			end
+			add_sources(overrides.perks or master.perks, "Perk")
+			add_sources(overrides.traits or master.traits, "Blessing")
+		end
+	end
+	mod.buff_source_player_item_maps[player_uuid]=result
+	return result
+end
+
+mod._buff_source_copy = function(source)
+	if type(source) ~= "table" then return nil end
+	local out = {}
+	for key, value in pairs(source) do out[key] = value end
+	return out
+end
+
+mod._buff_source_direct = function(unit, identity, buff_template_name, from_talent_id)
+	local direct_talent = mod.buff_talent_name(from_talent_id)
+	if direct_talent and direct_talent ~= "n/a" then
+		return {
+			category="Talent", sub_category="Talent", source_name=direct_talent,
+			talent_id=from_talent_id, source_id=tostring(from_talent_id),
+			confidence="rpc_explicit", source_family=direct_talent,
+		}
+	end
+	local player = player_from_unit(unit)
+	local uuid = identity and identity.uuid or unit_uuid(unit)
+	local item_map = mod.buff_source_player_item_maps[uuid]
+	if item_map == nil then item_map = mod._build_player_buff_item_map(player, uuid) end
+	local item_source = item_map and item_map[buff_template_name]
+	if item_source then
+		local out = mod._buff_source_copy(item_source)
+		out.confidence="loadout_mapping"
+		out.source_family=out.source_name or buff_template_name
+		return out
+	end
+	local talent = mod._ensure_buff_source_talent_map()[buff_template_name]
+	if talent then
+		local out = mod._buff_source_copy(talent)
+		out.confidence="talent_template_mapping"
+		out.source_id=out.talent_id
+		out.source_family=out.source_name or buff_template_name
+		return out
+	end
+	return nil
+end
+
+
+-- v0.13.64: conservative explicit child-buff families observed in live 0.13.63 telemetry.
+-- These are exact template-to-template relationships only; no suffix/prefix guessing.
+mod.buff_source_explicit_family_map = {
+	zealot_stacking_melee_damage_effect = "zealot_stacking_melee_damage",
+	zealot_weakspot_damage_reduction_effect = "zealot_weakspot_damage_reduction",
+	zealot_stacking_melee_damage_after_dodge_effect = "zealot_stacking_melee_damage_after_dodge",
+	zealot_reduced_toughness_damage_taken_on_critical_strike_hits_effect = "zealot_reduced_toughness_damage_taken_on_critical_strike_hits",
+	zealot_preacher_ally_defensive_buff = "zealot_preacher_ally_defensive",
+	veteran_damage_coherency_tracking_buff = "veteran_damage_coherency",
+	psyker_improved_cooldown_reduction_aura_tracking_buff = "psyker_aura_ability_cooldown_improved",
+}
+
+-- v0.13.66: exact buff-template -> talent-id mappings confirmed from live
+-- telemetry/build snapshots. These are semantic attribution only; they do not
+-- claim which teammate supplied an aura/buff when the RPC has no owner field.
+mod.buff_source_explicit_talent_map = {
+	zealot_quickness_counter = "zealot_quickness_passive",
+	adamant_pinning_dog_kills_buff_allies_buff = "adamant_pinning_dog_kills_buff_allies",
+	adamant_companion_coherency_tracking_buff = "adamant_companion_coherency",
+	bolstering_prayer_resist_death = "zealot_bolstering_prayer",
+	zealot_crits_cooldown_buff = "zealot_crits_grant_cd",
+
+	-- v0.13.67: exact cross-player/aura mappings verified against Darktide
+	-- source templates and the corresponding talents present in live team build
+	-- snapshots.  These identify the semantic source talent only; where the
+	-- buff RPC has no owner, they do not claim which teammate supplied it.
+	cryptic_aura_weapon_improved = "cryptic_aura_weapon_improved",
+	broker_coherency_critical_chance_tracking_buff = "broker_coherency_anarchist",
+	cryptic_overload_keystone_allies_buff = "cryptic_overload_keystone",
+	psyker_boost_allies_in_sphere_buff = "psyker_boost_allies_in_sphere",
+}
+
+mod._buff_source_explicit_talent = function(buff_name)
+	local talent_id = mod.buff_source_explicit_talent_map and mod.buff_source_explicit_talent_map[buff_name]
+	if not talent_id then return nil end
+	mod._ensure_buff_source_talent_map()
+	local source = mod.buff_source_talent_by_id and mod.buff_source_talent_by_id[tostring(talent_id)] or nil
+	if source then
+		local out = mod._buff_source_copy(source)
+		out.confidence = "explicit_talent_mapping"
+		out.source_id = tostring(talent_id)
+		out.source_family = out.source_name or tostring(talent_id)
+		out.source_family_talent_id = tostring(talent_id)
+		return out
+	end
+	return {
+		category="Talent", sub_category="Talent", talent_id=tostring(talent_id),
+		source_id=tostring(talent_id), source_name=tostring(talent_id),
+		confidence="explicit_talent_mapping", source_family=tostring(talent_id),
+		source_family_talent_id=tostring(talent_id),
+	}
+end
+
+mod.buff_source_attribution = function(unit, identity, buff_name, from_talent_id, parent_buff_template_id)
+	local direct = mod._buff_source_direct(unit, identity, buff_name, from_talent_id)
+	if direct then return direct end
+
+	local explicit_talent = mod._buff_source_explicit_talent(buff_name)
+	if explicit_talent then return explicit_talent end
+
+	-- Conservative exact family mapping derived from observed child templates.
+	-- Resolve the mapped root through the same authoritative talent/item maps.
+	local family_root = mod.buff_source_explicit_family_map and mod.buff_source_explicit_family_map[buff_name]
+	if family_root then
+		local family_source = mod._buff_source_direct(unit, identity, family_root, nil)
+		if family_source then
+			local inherited = mod._buff_source_copy(family_source)
+			inherited.confidence = "explicit_family_mapping"
+			inherited.source_family = family_source.source_family or family_source.source_name or family_root
+			inherited.source_family_root_buff_template_name = family_root
+			return inherited
+		end
+	end
+
+	-- The RPC explicitly tells us the parent buff template for many internal
+	-- counters/effects.  Only inherit when that parent itself maps cleanly to a
+	-- selected talent or equipped item; no name guessing is used here.
+	local parent_name = parent_buff_template_id ~= nil and buff_template_name(parent_buff_template_id) or nil
+	if parent_name then
+		local parent_source = mod._buff_source_direct(unit, identity, parent_name, nil)
+		if parent_source then
+			local inherited = mod._buff_source_copy(parent_source)
+			inherited.confidence = "parent_inherited"
+			inherited.source_family = parent_source.source_family or parent_source.source_name or parent_name
+			inherited.source_parent_buff_template_id = parent_buff_template_id
+			inherited.source_parent_buff_template_name = parent_name
+			return inherited
+		end
+	end
+
+	return {category="Generic", sub_category="Generic", confidence="unresolved"}
+end
+
+mod._count_buff_source_attribution = function(source, logical_count)
+	local count = tonumber(logical_count) or 1
+	if count < 1 then count = 1 end
+	local counters = mod.buff_source_attribution_counts or {}
+	mod.buff_source_attribution_counts = counters
+	counters.total = (counters.total or 0) + count
+	local confidence = source and source.confidence or "unresolved"
+	if confidence == "parent_inherited" or confidence == "explicit_family_mapping" then
+		counters.inherited = (counters.inherited or 0) + count
+	elseif source and source.category == "Talent" then
+		counters.talent = (counters.talent or 0) + count
+	elseif source and source.category and source.category ~= "Generic" then
+		counters.item = (counters.item or 0) + count
+	else
+		counters.generic = (counters.generic or 0) + count
+	end
+	counters[confidence] = (counters[confidence] or 0) + count
 end
 
 -- Read the real state of a network-synchronised buff after Darktide has applied
@@ -5826,6 +8251,8 @@ local function log_player_buff_added(self, game_object_id, buff_template_id, ser
 	local owner_unit = cached_buff_unit(owner_unit_id)
 	local owner_identity = cached_player_identity(owner_unit, event_time_ms)
 	server_indices = copy_array(server_indices)
+	local current_buff_template_name = cached_buff_template_name(buff_template_id)
+	local source_attribution = mod.buff_source_attribution(unit, identity, current_buff_template_name, from_talent_id, optional_parent_buff_template_id)
 
 	-- Template discovery and visibility analysis are static work. Do them only
 	-- for the first occurrence of this buff template in the mission.
@@ -5883,6 +8310,7 @@ local function log_player_buff_added(self, game_object_id, buff_template_id, ser
 
 	local state = server_indices[1] ~= nil and mod.player_buff_instance_state(self, server_indices[1]) or nil
 	local added_stacks = #server_indices > 0 and #server_indices or 1
+	mod._count_buff_source_attribution(source_attribution, added_stacks)
 	local stack_after = state and state.stack_count or nil
 	local stack_count_before = state_before and state_before.stack_count or nil
 	local effective_stack_count_before = state_before and state_before.effective_stack_count or nil
@@ -5902,7 +8330,18 @@ local function log_player_buff_added(self, game_object_id, buff_template_id, ser
 			character_id = identity.character_id,
 			player_name = identity.name,
 			buff_template_id = buff_template_id,
-			buff_template_name = cached_buff_template_name(buff_template_id),
+			buff_template_name = current_buff_template_name,
+			source_category = source_attribution and source_attribution.category or nil,
+			source_sub_category = source_attribution and source_attribution.sub_category or nil,
+			source_item_name = source_attribution and source_attribution.source_item_name or nil,
+			source_name = source_attribution and source_attribution.source_name or nil,
+			source_icon = source_attribution and source_attribution.source_icon or nil,
+			source_slot = source_attribution and source_attribution.source_slot or nil,
+			source_id = source_attribution and source_attribution.source_id or nil,
+			source_confidence = source_attribution and source_attribution.confidence or nil,
+			source_family = source_attribution and source_attribution.source_family or nil,
+			source_parent_buff_template_id = source_attribution and source_attribution.source_parent_buff_template_id or nil,
+			source_parent_buff_template_name = source_attribution and source_attribution.source_parent_buff_template_name or nil,
 			parent_buff_template_id = optional_parent_buff_template_id,
 			parent_buff_template_name = cached_buff_template_name(optional_parent_buff_template_id),
 			optional_lerp_value = optional_lerp_value,
@@ -6537,6 +8976,8 @@ safe_hook("PlayerUnitMoodExtension", "update", function(func, self, unit, dt, t,
 					}, false)
 				elseif previous ~= "dodging" then
 					local disabling_uuid = nil
+					local disabling_type = nil
+					local is_disabled = nil
 					local unit_data_extension = self._unit_data_extension
 
 					if unit_data_extension then
@@ -6544,8 +8985,10 @@ safe_hook("PlayerUnitMoodExtension", "update", function(func, self, unit, dt, t,
 							return unit_data_extension:read_component("disabled_character_state")
 						end)
 
-						if ok and disabled and disabled.disabling_unit then
-							disabling_uuid = unit_uuid(disabled.disabling_unit)
+						if ok and disabled then
+							is_disabled = disabled.is_disabled == true
+							disabling_type = disabled.disabling_type
+							if disabled.disabling_unit then disabling_uuid = unit_uuid(disabled.disabling_unit) end
 						end
 					end
 
@@ -6554,6 +8997,8 @@ safe_hook("PlayerUnitMoodExtension", "update", function(func, self, unit, dt, t,
 						'"player_name":' .. json_string(safe_player_name(player_from_unit(unit))),
 						'"previous_state":' .. json_string(previous),
 						'"state":' .. json_string(state_name),
+						'"is_disabled":' .. json_boolean(is_disabled),
+						'"disabling_type":' .. json_string(disabling_type),
 						'"disabling_unit_uuid":' .. json_string(disabling_uuid),
 					}, false)
 				end
@@ -6583,9 +9028,12 @@ safe_hook("MinionDeathManager", "rpc_minion_set_dead", function(
 	if mod.current_file then
 		guarded_event("MINION_DEATH", function()
 			local unit = unit_from_network_id(unit_id, false)
+			local breed_name = safe_breed_name(unit)
+			local enemy_instance_id = mod.dtlogs_enemy_instance_id(unit, breed_name)
 
 			write_event("minion_death", {
 				'"unit_uuid":' .. json_string(unit_uuid(unit)),
+				'"enemy_instance_id":' .. json_string(enemy_instance_id),
 				'"breed":' .. json_string(safe_breed_name(unit)),
 				'"position":' .. unit_position_json(unit),
 				'"hit_zone":' .. json_string(hit_zone_id and NetworkLookup.hit_zones[hit_zone_id]),
@@ -6598,6 +9046,7 @@ safe_hook("MinionDeathManager", "rpc_minion_set_dead", function(
 				'"attack_direction":' .. vector_to_json(attack_direction),
 				'"ragdoll_push":' .. tostring(do_ragdoll_push == true),
 			}, false)
+			mod.dtlogs_retire_enemy_instance(unit)
 		end)
 	end
 
@@ -6639,6 +9088,7 @@ safe_hook("GameModeManager", "_set_end_conditions_met", function(func, self, out
 			write_presence_roster_snapshot("mission_end", false)
 		end
 		drain_pending_performance_spikes(math.huge)
+		mod.base_scoreboard_reference_snapshot_events()
 		local recording_duration_ms = mission_elapsed_ms()
 		local recording_gameplay_span_ms = nil
 		local recording_started_at_gameplay_clock_ms = mod.gameplay_clock_first_server_sync_ms or mod.gameplay_clock_first_observed_ms
@@ -6671,10 +9121,58 @@ safe_hook("GameModeManager", "_set_end_conditions_met", function(func, self, out
 			'"presence_semantics_version":1',
 			'"player_identity_semantics_version":1',
 			'"player_identity_semantics_status":"stable_character_id"',
+			'"enemy_instance_semantics_version":3',
+			'"enemy_instance_semantics_status":"addon_monotonic_lifetime_id_with_true_minion_spawn_and_first_seen_fallback"',
+			'"enemy_instance_created_count":' .. json_number(mod.enemy_instance_sequence or 0),
+			'"enemy_instance_retired_count":' .. json_number(mod.enemy_instance_retired_count or 0),
+			'"boss_encounter_semantics_version":1',
+			'"boss_encounter_started_count":' .. json_number((mod.event_type_counts or {}).boss_encounter_started or 0),
+			'"remote_loadout_change_semantics_version":2',
+			'"remote_loadout_changed_count":' .. json_number((mod.event_type_counts or {}).remote_loadout_changed or 0),
+			'"remote_loadout_filtered_count":' .. json_number(mod.remote_loadout_filtered_count or 0),
+			'"powerdi_parity_semantics_version":2',
+			'"powerdi_parity_hook_capabilities":' .. json_value(mod.powerdi_hook_capabilities),
+			'"powerdi_parity_event_counts":' .. json_value(mod.powerdi_parity_event_counts),
+ 			'"objective_device_semantics_version":2',
+			'"objective_device_instance_semantics_version":1',
+			'"objective_device_instance_created_count":' .. json_number(mod.objective_device_instance_sequence or 0),
+			'"objective_device_event_counts":' .. json_value(mod.objective_device_event_counts),
+			'"objective_carry_semantics_version":2',
+			'"objective_carry_instance_semantics_version":1',
+			'"objective_luggable_instance_created_count":' .. json_number(mod.objective_luggable_instance_sequence or 0),
+			'"objective_socket_instance_created_count":' .. json_number(mod.objective_socket_instance_sequence or 0),
+			'"objective_carry_event_counts":' .. json_value(mod.objective_carry_event_counts),
+			'"powerdi_hook_callback_counts":' .. json_value(mod.powerdi_hook_callback_counts),
+			'"powerdi_hook_diagnostics":' .. json_value(mod.powerdi_hook_diagnostics),
+			'"buff_source_attribution_semantics_version":5',
+			'"buff_source_attribution_counts":' .. json_value(mod.buff_source_attribution_counts),
 			'"mission_recording_status":' .. json_string(recording_status),
 			'"mission_recording_status_source":"server_gameplay_clock_vs_recording_monotonic_origin"',
 			'"recording_start_ambiguity_ms":' .. tostring(RECORDING_START_AMBIGUITY_MS),
 			'"recording_complete_to_mission_end":true',
+			'"animation_capture_diagnostic_version":2',
+			'"animation_hook_install_attempts":' .. json_number((mod.animation_hook_install_diagnostics or {}).attempts or 0),
+			'"animation_hook_install_success":' .. json_number((mod.animation_hook_install_diagnostics or {}).success or 0),
+			'"animation_hook_install_failed":' .. json_number((mod.animation_hook_install_diagnostics or {}).failed or 0),
+			'"animation_hook_install_class_missing":' .. json_number((mod.animation_hook_install_diagnostics or {}).class_missing or 0),
+			'"animation_named_seen":' .. json_number((mod.scoreboard_animation_diagnostics or {}).named_animation_seen or 0),
+			'"animation_minion_rpc_seen":' .. json_number((mod.scoreboard_animation_diagnostics or {}).minion_rpc_seen or 0),
+			'"animation_minion_rpc_resolved":' .. json_number((mod.scoreboard_animation_diagnostics or {}).minion_rpc_resolved or 0),
+			'"animation_minion_rpc_unresolved":' .. json_number((mod.scoreboard_animation_diagnostics or {}).minion_rpc_unresolved or 0),
+			'"animation_player_rpc_seen":' .. json_number((mod.scoreboard_animation_diagnostics or {}).player_rpc_seen or 0),
+			'"animation_player_rpc_resolved":' .. json_number((mod.scoreboard_animation_diagnostics or {}).player_rpc_resolved or 0),
+			'"animation_player_rpc_unresolved":' .. json_number((mod.scoreboard_animation_diagnostics or {}).player_rpc_unresolved or 0),
+			'"animation_relevant_handled":' .. json_number((mod.scoreboard_animation_diagnostics or {}).relevant_animation_handled or 0),
+			'"animation_index_cache_build_attempt":' .. json_number((mod.scoreboard_animation_diagnostics or {}).index_cache_build_attempt or 0),
+			'"animation_index_cache_build_success":' .. json_number((mod.scoreboard_animation_diagnostics or {}).index_cache_build_success or 0),
+			'"animation_index_cache_build_empty":' .. json_number((mod.scoreboard_animation_diagnostics or {}).index_cache_build_empty or 0),
+			'"animation_state_non_table":' .. json_number((mod.scoreboard_animation_diagnostics or {}).animation_state_non_table or 0),
+			'"animation_stagger_source_missing":' .. json_number((mod.scoreboard_animation_diagnostics or {}).stagger_source_missing or 0),
+			'"animation_stagger_written":' .. json_number((mod.scoreboard_animation_diagnostics or {}).stagger_written or 0),
+			'"pocketable_animation_drop_written":' .. json_number((mod.scoreboard_animation_diagnostics or {}).pocketable_animation_drop_written or 0),
+			'"pocketable_slot_transition_written":' .. json_number((mod.scoreboard_animation_diagnostics or {}).pocketable_slot_transition_written or 0),
+			'"pocketable_slot_transition_cancelled":' .. json_number((mod.scoreboard_animation_diagnostics or {}).pocketable_slot_transition_cancelled or 0),
+			'"pocketable_cross_backend_duplicate_suppressed":' .. json_number((mod.scoreboard_animation_diagnostics or {}).pocketable_cross_backend_duplicate_suppressed or 0),
 			'"recording_duration_ms":' .. json_number(recording_duration_ms),
 			'"mission_gameplay_duration_ms":' .. json_number(gameplay_clock_end_ms),
 			'"mission_gameplay_duration_source":"server_synced_gameplay_clock"',
@@ -6715,6 +9213,10 @@ safe_hook("GameModeManager", "_set_end_conditions_met", function(func, self, out
 			'"total_effective_enemy_damage":' .. tostring(mod.total_effective_enemy_damage or 0),
 			'"total_scoreboard_damage":' .. tostring(mod.total_effective_enemy_damage or 0),
 			'"total_overkill_damage":null',
+			'"base_scoreboard_total_actual_damage":' .. tostring(mod.base_scoreboard_total_actual_damage or 0),
+			'"base_scoreboard_total_boss_damage":' .. tostring(mod.base_scoreboard_total_boss_damage or 0),
+			'"base_scoreboard_total_overkill_damage":' .. tostring(mod.base_scoreboard_total_overkill_damage or 0),
+			'"base_scoreboard_row_snapshot_semantics_version":1',
 			'"overkill_semantics_available":false',
 			'"enemy_damage_event_count":' .. tostring(mod.enemy_damage_event_count or 0),
 			'"enemy_damage_fallback_count":' .. tostring(mod.enemy_damage_fallback_count or 0),
@@ -6874,12 +9376,6 @@ function mod.on_setting_changed(setting_id)
 	elseif setting_id == "account_link_status" then
 		-- Status is informational. Restore the actual connection state if the user changes the dropdown.
 		mod.sync_account_menu_status(false)
-	elseif setting_id == "build_outcome_telemetry_enabled" then
-		if mod.build_outcome_telemetry_enabled() then
-			mod.pump_build_telemetry_queue()
-		else
-			mod.clear_build_outcome_telemetry_delivery_state(true)
-		end
 	elseif setting_id == "auto_upload_completed_missions" and auto_upload_enabled() then
 		pump_auto_upload_queue()
 	end
@@ -7069,6 +9565,8 @@ function mod.update(dt)
 
 	local resource_started_at = capture_clock_seconds()
 	poll_player_resources(dt)
+	mod.base_scoreboard_reference_poll(dt)
+	mod.dtlogs_poll_pending_pocketable_deploys()
 	local resource_poll_seconds = capture_clock_seconds() - resource_started_at
 
 	local profile_started_at = capture_clock_seconds()

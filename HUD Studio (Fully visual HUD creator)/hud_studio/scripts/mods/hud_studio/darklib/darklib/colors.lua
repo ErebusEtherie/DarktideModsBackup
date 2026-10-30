@@ -23,6 +23,14 @@ local function clamp01(v)
 	return v
 end
 
+local function write_stop(out, color)
+	out[1] = color[1] or 255
+	out[2] = color[2] or 255
+	out[3] = color[3] or 255
+	out[4] = color[4] or 255
+	return out
+end
+
 ---@param mod mod
 return function(mod)
 	---@class DL_Colors
@@ -472,6 +480,19 @@ return function(mod)
 		},
 	}
 
+	function Colors.rgba(value)
+		if
+			type(value) == "table"
+			and type(value[1]) == "number"
+			and type(value[2]) == "number"
+			and type(value[3]) == "number"
+			and type(value[4]) == "number"
+		then
+			return value
+		end
+		return nil
+	end
+
 	function Colors.to_argb(alpha, color)
 
 		if not color or type(color) ~= "table" then
@@ -744,32 +765,18 @@ return function(mod)
 		end
 
 		if heat <= 0 or stop_count == 1 then
-			local stop = palette[1]
-			out[1] = stop[1] or 255
-			out[2] = stop[2] or 255
-			out[3] = stop[3] or 255
-			out[4] = stop[4] or 255
-			return out
+			return write_stop(out, palette[1])
 		end
 
 		if heat >= 1 then
-			local stop = palette[stop_count]
-			out[1] = stop[1] or 255
-			out[2] = stop[2] or 255
-			out[3] = stop[3] or 255
-			out[4] = stop[4] or 255
-			return out
+			return write_stop(out, palette[stop_count])
 		end
 
-		local segment_count = stop_count - 1
-		local palette_position = heat * segment_count
-		local segment_index = math.floor(palette_position) + 1
+		local palette_position = heat * (stop_count - 1)
+		local position_floor = floor(palette_position)
+		local segment_index = position_floor + 1
 
-		if segment_index >= stop_count then
-			segment_index = stop_count - 1
-		end
-
-		local segment_blend = hold_blend(palette_position - math.floor(palette_position), hold)
+		local segment_blend = hold_blend(palette_position - position_floor, hold)
 
 		return Colors.lerp_color(palette[segment_index], palette[segment_index + 1], segment_blend, out)
 	end
@@ -784,20 +791,12 @@ return function(mod)
 			return out
 		end
 
-		local function write(color)
-			out[1] = color[1] or 255
-			out[2] = color[2] or 255
-			out[3] = color[3] or 255
-			out[4] = color[4] or 255
-			return out
-		end
-
 		if stop_count == 1 or heat <= stops[1].position then
-			return write(stops[1].color)
+			return write_stop(out, stops[1].color)
 		end
 
 		if heat >= stops[stop_count].position then
-			return write(stops[stop_count].color)
+			return write_stop(out, stops[stop_count].color)
 		end
 
 		for i = 1, stop_count - 1 do
@@ -807,14 +806,14 @@ return function(mod)
 				local span = high.position - low.position
 
 				if span <= 0 then
-					return write(high.color)
+					return write_stop(out, high.color)
 				end
 
 				return Colors.lerp_color(low.color, high.color, hold_blend((heat - low.position) / span, hold), out)
 			end
 		end
 
-		return write(stops[stop_count].color)
+		return write_stop(out, stops[stop_count].color)
 	end
 
 	return Colors

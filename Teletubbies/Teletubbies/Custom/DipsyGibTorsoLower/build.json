@@ -1,0 +1,761 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_gibs/dipsy/torso_lower"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_bones"
+      },
+      "role": "primary",
+      "path": "torso_lower_bones.bones",
+      "size": 1103
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_bc"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_0_bc.texture",
+      "size": 27234
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/0d3d5cc19c3fec44.stream",
+      "size": 296869
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_nm"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/3e06ee25d0f515a4.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_orm"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/3093ccaa1f930f23.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/154c15cf6f9b968d",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_bc"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_1_bc.texture",
+      "size": 41525
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/e54a5350d4acfa4e.stream",
+      "size": 126158
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_nm"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/52e23da36d801807.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_orm"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/519284efdd7df445.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/dccd1729904b27ac",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_bc"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_2_bc.texture",
+      "size": 27234
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/716edf6c01d049f8.stream",
+      "size": 296869
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_nm"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/04eda42412e6a907.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_orm"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/39f3ba48336faae6.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2"
+      },
+      "role": "primary",
+      "path": "torso_lower_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/8a4d3de37ce7b68c",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower"
+      },
+      "role": "primary",
+      "path": "torso_lower.unit",
+      "size": 15701
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_bones"
+      },
+      "name_hash": "ae0000fed7e40b04",
+      "file": {
+        "path": "torso_lower_bones.bones",
+        "size": 1103,
+        "crc32": "f193db67"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_bc"
+      },
+      "name_hash": "ddca868533d93f00",
+      "file": {
+        "path": "torso_lower_material_0_bc.texture",
+        "size": 27234,
+        "crc32": "5a3a477e"
+      },
+      "stream": {
+        "name": "data/am/0d3d5cc19c3fec44.stream",
+        "file": {
+          "path": "data/am/0d3d5cc19c3fec44.stream",
+          "size": 296869,
+          "crc32": "e8cc3229"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_nm"
+      },
+      "name_hash": "645dbdbe498b1d3f",
+      "file": {
+        "path": "torso_lower_material_0_nm.texture",
+        "size": 357,
+        "crc32": "87de5d27"
+      },
+      "stream": {
+        "name": "data/am/3e06ee25d0f515a4.stream",
+        "file": {
+          "path": "data/am/3e06ee25d0f515a4.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_orm"
+      },
+      "name_hash": "86c9336177d9c98e",
+      "file": {
+        "path": "torso_lower_material_0_orm.texture",
+        "size": 349,
+        "crc32": "0848c2a2"
+      },
+      "stream": {
+        "name": "data/am/3093ccaa1f930f23.stream",
+        "file": {
+          "path": "data/am/3093ccaa1f930f23.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0"
+      },
+      "name_hash": "4793198a47b0b34b",
+      "file": {
+        "path": "torso_lower_material_0.material",
+        "size": 68,
+        "crc32": "4fae6761"
+      },
+      "stream": {
+        "name": "data/am/154c15cf6f9b968d",
+        "file": {
+          "path": "data/am/154c15cf6f9b968d",
+          "size": 760,
+          "crc32": "3e402fa7"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_bc"
+      },
+      "name_hash": "bd7335f1202c4d23",
+      "file": {
+        "path": "torso_lower_material_1_bc.texture",
+        "size": 41525,
+        "crc32": "1d5ebaff"
+      },
+      "stream": {
+        "name": "data/am/e54a5350d4acfa4e.stream",
+        "file": {
+          "path": "data/am/e54a5350d4acfa4e.stream",
+          "size": 126158,
+          "crc32": "65b94bdc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_nm"
+      },
+      "name_hash": "48f8dcac082cb4c2",
+      "file": {
+        "path": "torso_lower_material_1_nm.texture",
+        "size": 357,
+        "crc32": "8eb53e70"
+      },
+      "stream": {
+        "name": "data/am/52e23da36d801807.stream",
+        "file": {
+          "path": "data/am/52e23da36d801807.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_orm"
+      },
+      "name_hash": "e4548272ab5aed48",
+      "file": {
+        "path": "torso_lower_material_1_orm.texture",
+        "size": 349,
+        "crc32": "f4b39063"
+      },
+      "stream": {
+        "name": "data/am/519284efdd7df445.stream",
+        "file": {
+          "path": "data/am/519284efdd7df445.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1"
+      },
+      "name_hash": "42bafe0bf230d75d",
+      "file": {
+        "path": "torso_lower_material_1.material",
+        "size": 68,
+        "crc32": "d7a1c6bb"
+      },
+      "stream": {
+        "name": "data/am/dccd1729904b27ac",
+        "file": {
+          "path": "data/am/dccd1729904b27ac",
+          "size": 760,
+          "crc32": "262d6a32"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_bc"
+      },
+      "name_hash": "7594d0da44f791a2",
+      "file": {
+        "path": "torso_lower_material_2_bc.texture",
+        "size": 27234,
+        "crc32": "016b905f"
+      },
+      "stream": {
+        "name": "data/am/716edf6c01d049f8.stream",
+        "file": {
+          "path": "data/am/716edf6c01d049f8.stream",
+          "size": 296869,
+          "crc32": "e8cc3229"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_nm"
+      },
+      "name_hash": "57aba5231ac1b96d",
+      "file": {
+        "path": "torso_lower_material_2_nm.texture",
+        "size": 357,
+        "crc32": "14584f79"
+      },
+      "stream": {
+        "name": "data/am/04eda42412e6a907.stream",
+        "file": {
+          "path": "data/am/04eda42412e6a907.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_orm"
+      },
+      "name_hash": "4659524472386409",
+      "file": {
+        "path": "torso_lower_material_2_orm.texture",
+        "size": 349,
+        "crc32": "9dacd55d"
+      },
+      "stream": {
+        "name": "data/am/39f3ba48336faae6.stream",
+        "file": {
+          "path": "data/am/39f3ba48336faae6.stream",
+          "size": 86,
+          "crc32": "cda6fca4"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2"
+      },
+      "name_hash": "2ba6ca0c38dd92c6",
+      "file": {
+        "path": "torso_lower_material_2.material",
+        "size": 68,
+        "crc32": "ba7197e6"
+      },
+      "stream": {
+        "name": "data/am/8a4d3de37ce7b68c",
+        "file": {
+          "path": "data/am/8a4d3de37ce7b68c",
+          "size": 760,
+          "crc32": "3318b402"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/dipsy/torso_lower"
+      },
+      "name_hash": "e7c80b02e542634a",
+      "file": {
+        "path": "torso_lower.unit",
+        "size": 15701,
+        "crc32": "4f065f5e"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/dipsy/torso_lower_material_2"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ]
+}

@@ -6,24 +6,26 @@ local mod = get_mod("hud_studio")
 ---@field path string path from the mods root, i.e. what io_dofile takes
 ---@field label string the button face; required, an entry without one is rejected
 ---@field summary string?
----@field kind string? always nil for now -- only "block" (or no kind) may be registered
+---@field kind string? "folder" for a group (several blocks in one file); nil for a single block
 ---@field version integer the author's content version for this entry, >= 1 (default 1)
 ---@field requires string[] mod ids this block needs at runtime
 ---@field tags string[] keywords: shown in the details pane, and offered in the library's tag filter
 
 ---@class ExternalBlockRegistration
 ---@field owner string the registering mod's id (mod:get_name())
----@field owner_label string
----@field author string
+---@field owner_label string  the mod's info.json `name`, else its localized mod_name, else its id
+---@field author string?      the mod's info.json `author`; nil when it names nobody
 ---@field entries ExternalBlockEntry[]
 ---@field manifest table? the manifest as the author gave it, re-normalised on every catalogue build
+---@field functions WorkspaceFunctionRecord[] the manifest's `functions`, checked (document/workspace_functions)
 
-local MAX_ENTRIES_PER_MOD = 64
-local MAX_LABEL_LENGTH = 48
+---@return table
+local function limits()
+	return mod:core(mod.hud_studio_schema, "document/schema").LIMITS
+end
 
 local MAX_SUMMARY_LENGTH = 600
 
-local MAX_TAG_LENGTH = 25
 local MAX_TAGS = 24
 
 ---@param text any
@@ -33,7 +35,8 @@ local function capped(text, limit)
 	if type(text) ~= "string" or text == "" then
 		return nil
 	end
-	return #text > limit and text:sub(1, limit) or text
+
+	return mod.dl.utf8.clip(text, limit)
 end
 
 ---@param list any
@@ -56,7 +59,7 @@ local function tag_list(list)
 	local out = {}
 	local raw = string_list(list)
 	for i = 1, #raw do
-		local tag = capped(raw[i]:match("^%s*(.-)%s*$"), MAX_TAG_LENGTH)
+		local tag = capped(raw[i]:match("^%s*(.-)%s*$"), limits().tag)
 		if tag then
 			out[#out + 1] = tag
 			if #out >= MAX_TAGS then
@@ -108,7 +111,7 @@ local function block_file_at(path)
 end
 
 ---@param owner_mod DL_Mod the registering mod instance, NOT its name -- get_mod("my_mod")
----@param manifest table  { author = string?, label = string?, blocks = (string|table)[] }
+---@param manifest table  { blocks = (string|table)[] }
 ---@return boolean ok
 function mod.register_blocks(owner_mod, manifest)
 	if type(owner_mod) ~= "table" or type(owner_mod.get_name) ~= "function" then
@@ -125,12 +128,26 @@ function mod.register_blocks(owner_mod, manifest)
 
 	owner_mod.hud_studio_blocks = registration
 	mod:info("register_blocks: '%s' registered %d block(s)", registration.owner, #registration.entries)
+
+	local ok, why = pcall(function()
+
+		mod:core(mod.hud_studio_block_library, "document/block_library").refresh(true)
+		mod:core(mod.hud_studio_library_insert, "document/library_insert").keep_updated(registration.owner)
+
+		local Session = rawget(mod, "hud_studio_session")
+		if Session then
+			Session.recompile_function_callers("mod:" .. registration.owner)
+		end
+	end)
+	if not ok then
+		mod.dl.log.error("register_blocks: could not update '%s' blocks: %s", registration.owner, tostring(why))
+	end
 	return true
 end
 
 ---@param owner string
 ---@param manifest table
----@param owner_name string? the mod's own localized display name, used when the manifest names none
+---@param owner_name string? the mod's own localized display name, used when its info.json names none
 ---@param quiet boolean?  suppress the author-facing error lines (see `report`)
 ---@return ExternalBlockRegistration?
 function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
@@ -143,14 +160,15 @@ function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
 	end
 
 	local Schema = mod:core(mod.hud_studio_schema, "document/schema")
+	local info = mod:core(mod.hud_studio_mod_info, "document/mod_info").read(owner)
 
 	local entries = {}
 	for i = 1, #manifest.blocks do
-		if #entries >= MAX_ENTRIES_PER_MOD then
+		if #entries >= limits().mod_blocks then
 			report(
 				"register_blocks: '%s' registered more than %d blocks -- the rest were dropped",
 				owner,
-				MAX_ENTRIES_PER_MOD
+				limits().mod_blocks
 			)
 			break
 		end
@@ -166,7 +184,7 @@ function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
 			return type(entry) == "table" and entry[key] or nil
 		end
 
-		local label = capped(entry_field("label"), MAX_LABEL_LENGTH)
+		local label = capped(entry_field("label"), limits().label)
 		if not relpath or not Schema.is_valid_relpath(relpath) then
 			report(
 				"register_blocks: '%s' entry %d is not a usable block path (got %s). An entry is the path "
@@ -191,15 +209,23 @@ function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
 				i,
 				owner .. "/" .. relpath
 			)
-
-		elseif entry_field("kind") ~= nil and entry_field("kind") ~= "block" then
+		elseif entry_field("kind") ~= nil and entry_field("kind") ~= "block" and entry_field("kind") ~= "folder" then
 			report(
-				"register_blocks: '%s' entry %d ('%s') has kind='%s' -- only 'block' (or no kind) is "
-					.. "supported in this release, folder bundles cannot be registered yet",
+				"register_blocks: '%s' entry %d ('%s') has kind='%s' -- an entry is a 'block' (or no "
+					.. "kind), or a 'folder' for a group",
 				owner,
 				i,
 				relpath,
 				tostring(entry_field("kind"))
+			)
+
+		elseif file.kind == "folder" and (type(file.blocks) ~= "table" or #file.blocks > limits().group_members) then
+			report(
+				"register_blocks: '%s' entry %d ('%s') is a group with no `blocks`, or with more than %d",
+				owner,
+				i,
+				relpath,
+				limits().group_members
 			)
 		else
 			entries[#entries + 1] = {
@@ -213,7 +239,14 @@ function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
 
 				version = version_of(file and file.mod_version or (type(entry) == "table" and entry.version)),
 
-				requires = string_list(entry_field("requires")),
+				requires = string_list(
+					entry_field("requires")
+						or (file and file.kind == "folder" and type(file.blocks) == "table" and Schema.member_union(
+							file.blocks,
+							"requires"
+						))
+						or nil
+				),
 
 				tags = tag_list(entry_field("tags")),
 			}
@@ -223,9 +256,15 @@ function mod.normalise_block_manifest(owner, manifest, owner_name, quiet)
 	return {
 		owner = owner,
 
-		owner_label = capped(manifest.label, MAX_LABEL_LENGTH) or capped(owner_name, MAX_LABEL_LENGTH) or owner,
-		author = capped(manifest.author, MAX_LABEL_LENGTH) or "?",
+		owner_label = capped(info.name, limits().label) or capped(manifest.label, limits().label) or capped(
+			owner_name,
+			limits().label
+		) or owner,
+		author = capped(info.author, limits().label) or capped(manifest.author, limits().label),
 		entries = entries,
+
+		functions = mod:core(mod.hud_studio_workspace_functions, "document/workspace_functions")
+			.clean(manifest.functions, report, "register_blocks: '" .. owner .. "'"),
 	}
 end
 
@@ -247,19 +286,17 @@ local function renormalised(reg, owner_mod)
 	return fresh
 end
 
+---@param reuse boolean?
 ---@return ExternalBlockRegistration[]
-function mod.external_block_registrations()
-	local dmf = get_mod("DMF")
+function mod.external_block_registrations(reuse)
 	local found = {}
-	for _, other in pairs(dmf and dmf.mods or {}) do
-		if other ~= mod and type(other) == "table" then
+	local enabled_mods = mod.dl.mods.enabled()
+	for i = 1, #enabled_mods do
+		local other = enabled_mods[i]
+		if other ~= mod then
 			local reg = rawget(other, "hud_studio_blocks")
 			if type(reg) == "table" and type(reg.entries) == "table" then
-
-				local ok, enabled = pcall(other.is_enabled, other)
-				if ok and enabled then
-					found[#found + 1] = renormalised(reg, other)
-				end
+				found[#found + 1] = reuse and reg or renormalised(reg, other)
 			end
 		end
 	end
@@ -291,73 +328,4 @@ function mod.missing_required_mods(ids)
 		end
 	end
 	return missing
-end
-
----@param entry ExternalBlockEntry
----@return string
-local function probe_entry(entry)
-	local ok, data = pcall(mod.io_dofile, mod, entry.path)
-	if not ok then
-		return string.format("  FAIL io_dofile %s -- %s", entry.path, tostring(data))
-	end
-	if type(data) ~= "table" then
-		return string.format("  FAIL %s returned %s, not a table", entry.path, type(data))
-	end
-
-	local Schema = mod:core(mod.hud_studio_schema, "document/schema")
-
-	if data.kind == "folder" then
-		local members = type(data.blocks) == "table" and data.blocks or nil
-		if not members then
-			return string.format("  FAIL %s is kind='folder' but has no `blocks` table", entry.path)
-		end
-		local schema = "valid"
-		for i = 1, #members do
-			local valid, why = Schema.validate_block(members[i])
-			if not valid then
-				schema = string.format("INVALID block %d: %s", i, tostring(why))
-				break
-			end
-		end
-		return string.format(
-			"  OK   %s -> folder label=%s blocks=%d schema=%s",
-			entry.path,
-			tostring(data.label),
-			#members,
-			schema
-		)
-	end
-
-	local valid, why = Schema.validate_block(data)
-	return string.format(
-		"  OK   %s -> name=%s label=%s nodes=%d schema=%s",
-		entry.path,
-		tostring(data.name),
-		tostring(data.label),
-		#(data.nodes or {}),
-		valid and "valid" or ("INVALID: " .. tostring(why))
-	)
-end
-
-function mod.hud_studio_register_probe_command()
-	mod:command("hud_studio_probe", "hud_studio: test-load every externally registered block", function()
-		local lines = {}
-		local registrations = mod.external_block_registrations()
-		for i = 1, #registrations do
-			local reg = registrations[i]
-			lines[#lines + 1] = string.format("[%s by %s] %d entries", reg.owner, reg.author, #reg.entries)
-			for j = 1, #reg.entries do
-				local ok, line = pcall(probe_entry, reg.entries[j])
-				lines[#lines + 1] = ok and line
-					or string.format("  FAIL %s -- %s", reg.entries[j].path, tostring(line))
-			end
-		end
-		if #lines == 0 then
-			lines[1] = "no enabled mods have called hud_studio.register_blocks"
-		end
-		for i = 1, #lines do
-			mod.dl.log.echo(lines[i])
-			mod:info(lines[i])
-		end
-	end)
 end

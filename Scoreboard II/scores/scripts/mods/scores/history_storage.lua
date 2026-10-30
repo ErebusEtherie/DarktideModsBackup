@@ -219,6 +219,34 @@ local function cached_file_names(self, base_path, cached_files, scan_dir)
 	return cached_files or {}
 end
 
+local function history_file_timestamp(file_name)
+	if type(file_name) ~= "string" then
+		return nil
+	end
+	return tonumber(string.match(file_name, "^(%d+)%.lua$"))
+end
+
+local function sorted_history_files(files)
+	local history_files = {}
+	for _, file_name in pairs(files or {}) do
+		local timestamp = history_file_timestamp(file_name)
+		if timestamp then
+			history_files[#history_files+1] = {
+				file_name = file_name,
+				timestamp = timestamp,
+			}
+		end
+	end
+
+	table.sort(history_files, function(a, b)
+		if a.timestamp == b.timestamp then
+			return a.file_name < b.file_name
+		end
+		return a.timestamp < b.timestamp
+	end)
+	return history_files
+end
+
 mod.get_scoreboard_history_entries = function(self, scan_dir)
 	local base_path = self:appdata_path()
 	if not base_path then
@@ -249,6 +277,45 @@ mod.get_scoreboard_history_entries = function(self, scan_dir)
 	end
 
 	return self.checked_history_files
+end
+
+mod.prune_scoreboard_history_entries = function(self, limit)
+	limit = tonumber(limit)
+	if not limit or limit < 1 then
+		return false
+	end
+
+	local base_path = self:appdata_path()
+	if not base_path then
+		return false
+	end
+
+	local cache = self:get_scoreboard_history_entries_cache() or {}
+	local history_files = sorted_history_files(cache)
+	local prune_count = #history_files - limit
+	if prune_count <= 0 then
+		return false
+	end
+
+	local pruned = {}
+	for i = 1, prune_count do
+		local file_name = history_files[i].file_name
+		pruned[file_name] = true
+		local file_path = base_path..file_name
+		if self:scoreboard_history_file_exists(file_path) then
+			_os.remove(file_path)
+		end
+	end
+
+	local updated = {}
+	for _, cached_file in pairs(cache) do
+		if not pruned[cached_file] then
+			updated[#updated+1] = cached_file
+		end
+	end
+	self:set_scoreboard_history_entries_cache(updated)
+	self.checked_history_files = nil
+	return true
 end
 
 mod.delete_scoreboard_history_entry = function(self, file_name)

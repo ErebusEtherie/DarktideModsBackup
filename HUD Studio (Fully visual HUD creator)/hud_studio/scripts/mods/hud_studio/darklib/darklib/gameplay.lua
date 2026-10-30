@@ -86,6 +86,13 @@ return function(mod)
 		return name == "hub" or name == "hub_singleplay" or name == "prologue_hub"
 	end
 
+	---@return boolean
+	function Gameplay.is_social_space()
+		local name = Gameplay.game_mode_name()
+
+		return name == "hub" or name == "hub_singleplay" or name == "prologue_hub" or name == "shooting_range"
+	end
+
 	function Gameplay.tick(dt)
 		local in_gameplay = Gameplay.is_in_gameplay()
 

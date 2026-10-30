@@ -818,6 +818,10 @@ mod.on_settings_reset = function()
 end
 
 mod.update = function(dt)
+    if not mod:is_enabled() then
+        return
+    end
+
     AggroDetection.scan(dt)
 end
 
@@ -1089,28 +1093,25 @@ mod:hook_require("scripts/ui/hud/elements/world_markers/templates/world_marker_t
     end
 end)
 
-local _packages_loaded = false
-
 mod.on_enabled = function()
-    if not _packages_loaded then
+    if Managers.package then
         for _, package_path in ipairs(packages_to_load) do
             Managers.package:load(package_path, mod:get_name(), nil, true)
         end
-        _packages_loaded = true
     end
 end
 
-local function _release_packages()
-    if _packages_loaded then
-        for _, package_path in ipairs(packages_to_load) do
-            Managers.package:release(package_path, mod:get_name())
-        end
-        _packages_loaded = false
-    end
+local function _cleanup_state()
+    AggroDetection.clear()
 end
 
-mod.on_disabled = _release_packages
-mod.on_unload = _release_packages
+mod.on_disabled = function(is_first_call)
+	_cleanup_state()
+end
+
+mod.on_unload = function(exit_game)
+	_cleanup_state()
+end
 
 -- HUD Studio integration
 local function _resolve_status_and_player(status)

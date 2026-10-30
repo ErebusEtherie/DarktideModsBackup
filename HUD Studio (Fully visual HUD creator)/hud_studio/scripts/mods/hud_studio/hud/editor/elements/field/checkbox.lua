@@ -5,46 +5,133 @@ if mod.hud_studio_checkbox_component then
 	return mod.hud_studio_checkbox_component
 end
 
-local C = mod:core(mod.editor_constants, "hud/editor/constants")
+local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
+local Field = mod:core(mod.hud_studio_field_component, "hud/editor/elements/field/field")
 
 local COLOR = C.COLOR
 local FONT = mod.dl.fonts.validated("proxima_nova_medium")
-local CONTROL_SIZE = 14
+local CLEAR = { 0, 0, 0, 0 }
 
-local INNER_INSET = 5
+local INSET = 6
+local GAP = 6
 
-local LABEL_GAP = 6
+---@class CheckboxTextStyles
+---@field neutral? FieldTextOpts  size / color / font / align / offsets are read
+---@field hover? FieldTextOpts
+
+---@class CheckboxBackingStyles
+---@field neutral? FieldBackingOpts  the cell
+---@field hover? FieldBackingOpts
+
+---@class CheckboxOutlineStyles
+---@field neutral? FieldOutlineOpts | boolean  false = no outline
+---@field hover? FieldOutlineOpts | boolean
+
+---@class CheckboxBoxStyles
+---@field neutral? FieldBackingOpts
+---@field selected? FieldBackingOpts
+
+---@class CheckboxStyles
+---@field text? CheckboxTextStyles
+---@field backing? CheckboxBackingStyles
+---@field outline? CheckboxOutlineStyles
+---@field box? CheckboxBoxStyles
+
+---@class CheckboxOpts
+---@field styles? CheckboxStyles
+---@field align? "left" | "right"
+---@field box_size? number  the box's side (design px)
+---@field inset? number     the box's distance from the cell's edge
+---@field gap? number       between the box and the word
 
 local Checkbox = {}
 
-function Checkbox.parts(x, y, w, h)
-	return { box = { x = x, y = y, w = w, h = h } }
-end
+---@type { default: CheckboxStyles, bare: CheckboxStyles }
+Checkbox.styles = {
+	default = {
+		text = { neutral = { size = 14, color = COLOR.CTRL_TEXT, font = FONT, align = "left" } },
+		backing = {
+			neutral = { color = COLOR.CTRL_BG },
+			hover = { color = COLOR.CTRL_BG_HOVER },
+		},
+		outline = { neutral = true },
+		box = {
+			neutral = { color = COLOR.CHECK_OFF },
+			selected = { color = COLOR.CHECK_ON },
+		},
+	},
 
-function Checkbox.draw(d, ctrl, parts, hovered, z)
-	local box = parts.box
+	bare = {
+		backing = { neutral = { color = CLEAR }, hover = { color = { 20, 0, 0, 0 } } },
+		box = {
+			neutral = { color = COLOR.CHECK_OFF },
+			selected = { color = COLOR.CHECK_ON },
+		},
+		outline = { neutral = false, hover = false },
+	},
+}
+
+local DEFAULT_STYLES = Checkbox.styles.default
+local EMPTY = {}
+
+local _box_backing = {}
+local _box_opts = { shape = "square", backing = _box_backing }
+local _text = { pad = { h = 0 } }
+local _text_opts = { text = _text }
+
+function Checkbox.draw(d, ctrl, parts, z, opts)
+	opts = opts or EMPTY
+	local cell = parts.box
 	local on = ctrl.get() and true or false
+	local hovered, pressed = Field.test(d, ctrl, ctrl, cell.x, cell.y, cell.w, cell.h, z)
 
-	d:field_outline(box.x, box.y, box.x + box.w, box.y + box.h, z)
-	d:rect(box.x, box.y, z, box.w, box.h, hovered and COLOR.CTRL_BG_HOVER or COLOR.CTRL_BG)
+	local styles = opts.styles
+	---@type CheckboxStateName
+	local state_name = hovered and "hover" or "neutral"
+	local backing = Field.style(styles, DEFAULT_STYLES, "backing", state_name, "color")
 
-	local side = box.h - INNER_INSET * 2
-	local inner_x = box.x + INNER_INSET
-	local inner_y = box.y + INNER_INSET
-	d:rect(inner_x, inner_y, z + 1, side, side, on and COLOR.CHECK_ON or COLOR.CHECK_OFF)
-
-	local label_x = inner_x + side + LABEL_GAP
-	d:text_left(
-		on and "On" or "Off",
-		CONTROL_SIZE,
-		label_x,
-		box.y,
-		z + 1,
-		box.x + box.w - label_x,
-		box.h,
-		COLOR.CTRL_TEXT,
-		FONT
+	z = Field.box(
+		d,
+		cell.x,
+		cell.y,
+		z,
+		cell.w,
+		cell.h,
+		backing,
+		Field.style_part(styles, DEFAULT_STYLES, "outline", state_name)
 	)
+
+	local inset = opts.inset or INSET
+	local gap = opts.gap or GAP
+	local side = opts.box_size or (cell.h - inset * 2)
+	local box_y = cell.y + (cell.h - side) / 2
+	local box_x, label_x, label_w
+	if opts.align == "right" then
+		box_x = cell.x + cell.w - inset - side
+		label_x = cell.x + inset
+		label_w = box_x - gap - label_x
+	else
+		box_x = cell.x + inset
+		label_x = box_x + side + gap
+		label_w = cell.x + cell.w - label_x
+	end
+
+	local box_state = on and "selected" or "neutral"
+	_box_backing.color = Field.style(styles, DEFAULT_STYLES, "box", box_state, "color")
+	_box_backing.material = Field.style(styles, DEFAULT_STYLES, "box", box_state, "material")
+	_box_backing.uv = Field.style(styles, DEFAULT_STYLES, "box", box_state, "uv")
+	_box_backing.offsets = Field.style(styles, DEFAULT_STYLES, "box", box_state, "offsets")
+	Field.draw(d, box_x, box_y, z + 1, side, side, _box_opts)
+
+	_text.value = on and (ctrl.on_text or "On") or (ctrl.off_text or "Off")
+	_text.size = Field.style(styles, DEFAULT_STYLES, "text", state_name, "size")
+	_text.color = Field.style(styles, DEFAULT_STYLES, "text", state_name, "color")
+	_text.font = Field.style(styles, DEFAULT_STYLES, "text", state_name, "font")
+	_text.align = Field.style(styles, DEFAULT_STYLES, "text", state_name, "align")
+	_text.offsets = Field.style(styles, DEFAULT_STYLES, "text", state_name, "offsets")
+	Field.draw(d, label_x, cell.y, z + 1, label_w, cell.h, _text_opts)
+
+	return pressed, hovered
 end
 
 mod.hud_studio_checkbox_component = Checkbox

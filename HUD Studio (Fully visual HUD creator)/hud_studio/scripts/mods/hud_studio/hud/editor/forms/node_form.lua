@@ -6,12 +6,35 @@ if mod.hud_studio_node_form then
 end
 
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
-local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
 local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
+local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
-local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
 local Session = mod:core(mod.hud_studio_session, "document/session")
+local Pacing = mod:core(mod.hud_studio_pacing, "blocks/pacing")
+local Bindings = mod:core(mod.hud_studio_form_bindings, "hud/editor/forms/bindings")
+local ThresholdFields = mod:core(mod.hud_studio_threshold_fields, "hud/editor/forms/threshold_fields")
+local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
+local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
+local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
+local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
+local History = mod:core(mod.hud_studio_history, "document/history")
+local Schema = mod:core(mod.hud_studio_schema, "document/schema")
+
+local cap_first = Bindings.cap_first
+local shape_prim = Bindings.shape_prim
+local source_field_hint = Bindings.source_field_hint
+local field_cursor = Bindings.field_cursor
+local get_binding = Bindings.get
+local binding_mode = Bindings.mode
+local set_mode = Bindings.set_mode
+local is_text_field = Bindings.is_text_field
+local seg_loc_slot = Bindings.text_loc_slot
+local field_mode_spec = Bindings.field_mode_spec
+local mode_control = Bindings.mode_control
+local binding_error = Bindings.error
+local code_control = Bindings.code_control
+local ensure_threshold_spec = ThresholdFields.ensure_spec
 
 ---@class NodeForm
 local NodeForm = {}
@@ -24,10 +47,6 @@ end
 local function ensure_values(node)
 	node.values = node.values or {}
 	return node.values
-end
-
-local function cap_first(s)
-	return (s:gsub("^%l", string.upper))
 end
 
 local function node_color(node)
@@ -112,178 +131,60 @@ local function offset_number(node, prefix, index, label)
 	})
 end
 
-local FIELD_TYPES = {
-	visible = "bool",
-	color = "color",
-	bg_color = "color",
-	outline_color = "color",
-	size = "vector",
-
-	offset = "vector",
-
-	shift = "vector",
-	font_type = "enum",
-	font_size = "number",
-	text = "text",
-	material = "material",
-
-	material_fallback = "material",
-	color_fallback = "color",
-	current = "number",
-	max = "number",
-	segments = "number",
-	segment_gap = "number",
-	orientation = "enum",
-	shape = "enum",
-	align = "enum",
-	uvs = "dropdown",
-	clip = "clip",
-	rotation = "number",
-	shadow = "bool",
-	shrink_to_fit = "bool",
-
-	full_color_range = "bool",
-}
-
-local FIELD_LABELS = {
-	visible = mod:localize("field_label_visible"),
-	color = mod:localize("field_label_color"),
-	bg_color = mod:localize("field_label_bg_color"),
-	outline_color = mod:localize("field_label_outline_color"),
-	size = mod:localize("field_label_size"),
-	offset = mod:localize("field_label_offset"),
-	shift = mod:localize("field_label_offset"),
-	font_type = mod:localize("field_label_font_type"),
-	font_size = mod:localize("field_label_font_size"),
-	text = mod:localize("field_label_text"),
-	material = mod:localize("field_label_material"),
-	material_fallback = mod:localize("field_label_material_fallback"),
-	color_fallback = mod:localize("field_label_color_fallback"),
-	current = mod:localize("field_label_current"),
-	max = mod:localize("field_label_max"),
-	segments = mod:localize("field_label_segments"),
-	segment_gap = mod:localize("field_label_segment_gap"),
-	orientation = mod:localize("field_label_orientation"),
-	shape = mod:localize("field_label_shape"),
-	align = mod:localize("field_label_align"),
-	uvs = mod:localize("field_label_uvs"),
-	clip = mod:localize("field_label_clip"),
-	rotation = mod:localize("field_label_rotation"),
-	shadow = mod:localize("field_label_shadow"),
-	shrink_to_fit = mod:localize("field_label_shrink_to_fit"),
-	full_color_range = mod:localize("field_label_full_color_range"),
-}
-
-local FIELD_TOOLTIPS = {
-	full_color_range = mod:localize("field_tooltip_full_color_range"),
-}
-
+---@type table<string, ThresholdPayload>
 local THRESHOLD_TYPES = {
-	color = true,
+	color = "color",
 }
 
-local function has_material(node)
-	local m = node.values and node.values.material
-	if m ~= nil and m ~= "" then
-		return true
+---@param ids string[]  loc keys, each also the stored value
+---@return fun(): table[]
+local function loc_options(ids)
+	local options
+	return function()
+		if not options then
+			options = {}
+			for index = 1, #ids do
+				options[index] = { value = ids[index], text = mod:localize(ids[index]) }
+			end
+		end
+		return options
 	end
-
-	local bind = node.callbacks and node.callbacks.value and node.callbacks.value.material
-	return bind ~= nil and (bind.kind == "source" or bind.kind == "code")
 end
 
-local function material_is_source(node)
-	local bind = node.callbacks and node.callbacks.value and node.callbacks.value.material
-	return bind ~= nil and bind.kind == "source"
-end
+local uv_dropdown_options = loc_options({ "flip_none", "flip_x", "flip_y", "flip_xy" })
 
-local function is_curved(node)
-	return node.style ~= nil and node.style.shape == "curved"
-end
+local clip_dropdown_options = loc_options({
+	"clip_none",
+	"clip_left",
+	"clip_right",
+	"clip_top",
+	"clip_bottom",
+	"clip_center_x",
+	"clip_center_y",
+	"clip_top_left",
+	"clip_top_right",
+	"clip_bottom_left",
+	"clip_bottom_right",
+	"clip_top_center",
+	"clip_bottom_center",
+	"clip_left_center",
+	"clip_right_center",
+	"clip_center",
+	"clip_inset",
+})
 
-local function is_progress_bar(node)
-	return node.type == "progress_bar"
-end
-
-local FIELD_VISIBLE_WHEN = {
-	uvs = has_material,
-	clip = has_material,
-	rotation = function(node)
-		return has_material(node) or is_progress_bar(node)
-	end,
-
-	material_fallback = material_is_source,
-	color_fallback = material_is_source,
-	outline_color = is_curved,
-	full_color_range = is_curved,
+local two_axis_clip_modes = {
+	clip_top_left = true,
+	clip_top_right = true,
+	clip_bottom_left = true,
+	clip_bottom_right = true,
+	clip_top_center = true,
+	clip_bottom_center = true,
+	clip_left_center = true,
+	clip_right_center = true,
+	clip_center = true,
+	clip_inset = true,
 }
-
-local function shape_prim(shape)
-	return DataTypes.type_of(shape)
-end
-
-local function source_field_hint(source, field_path)
-	if not (source and source.fields and field_path) then
-		return nil
-	end
-	local group, leaf = field_path:match("^([^.]+)%.(.+)$")
-	if group then
-		local g = source.fields[group]
-		return (type(g) == "table" and g[leaf]) or nil
-	end
-	return source.fields[field_path]
-end
-
-local source_field_options = FieldOptions.fields
-local first_field_value = FieldOptions.first_value
-local kept_field_value = FieldOptions.kept_value
-
-local function uv_dropdown_options()
-	local uv_values = {
-		"flip_none",
-		"flip_x",
-		"flip_y",
-		"flip_xy",
-	}
-
-	local uvs = {}
-
-	for idx, value in ipairs(uv_values) do
-		uvs[#uvs + 1] = {
-			value = value,
-			text = mod:localize(value),
-		}
-	end
-
-	return uvs
-end
-
-local function clip_dropdown_options()
-	local clip_values = {
-		"clip_none",
-		"clip_left",
-		"clip_right",
-		"clip_top",
-		"clip_bottom",
-		"clip_top_left",
-		"clip_top_right",
-		"clip_bottom_left",
-		"clip_bottom_right",
-		"clip_center",
-		"clip_inset",
-	}
-
-	local clips = {}
-
-	for _, value in ipairs(clip_values) do
-		clips[#clips + 1] = {
-			value = value,
-			text = mod:localize(value),
-		}
-	end
-
-	return clips
-end
 
 ---@param node table
 ---@return NodeType?
@@ -291,6 +192,7 @@ local function node_type_of(node)
 	local registry = mod.hud_studio_node_registry
 	return registry and node.type and registry.get(node.type) or nil
 end
+NodeForm.node_type_of = node_type_of
 
 ---@param node table
 ---@param field string
@@ -301,571 +203,337 @@ local function field_default(node, field)
 	return default_fn and default_fn() or nil
 end
 
-local STRAIGHT_ORIENTATIONS = {
-	"left_right",
-	"right_left",
-	"top_bottom",
-	"bottom_top",
-	"center",
-	"center_vertical",
+---@type table<string, FieldSpec>
+local FIELDS = {
+
+	[Visibility.FIELD] = {
+		type = "bool",
+		label = mod:localize("field_label_visible"),
+		no_fixed = true,
+		default_mode = "conditions",
+	},
+	color = { type = "color", label = mod:localize("field_label_color") },
+	size = { type = "vector", label = mod:localize("field_label_size") },
+
+	offset = { type = "vector", label = mod:localize("field_label_offset") },
+
+	shift = { type = "vector", label = mod:localize("field_label_offset") },
+
+	rotation = {
+		type = "number",
+		label = mod:localize("field_label_rotation"),
+		tooltip = { id = "field_rotation_tooltip" },
+		number = { min = -360, max = 360, default = 0 },
+		no_data_source = true,
+	},
+
+	uvs = {
+		type = "dropdown",
+		label = mod:localize("field_label_uvs"),
+		tooltip = { id = "field_uvs_tooltip", perf = "none" },
+	},
+
+	opacity = {
+		type = "number",
+		label = mod:localize("field_label_opacity"),
+		number = { min = 0, max = 1, step = 0.05, decimals = 2, default = 1 },
+		no_data_source = true,
+		thresholds = "number",
+	},
 }
 
----@param node table?
----@return table[]
-local function orientation_dropdown_options(node)
-	local values = STRAIGHT_ORIENTATIONS
-	if node and node.style and node.style.shape == "curved" then
-		local node_type = node_type_of(node)
-		values = (node_type and node_type.curved_orientations and node_type.curved_orientations()) or values
-	end
-
-	local orientations = {}
-
-	for _, value in ipairs(values) do
-		orientations[#orientations + 1] = {
-			value = value,
-			text = mod:localize(value),
-		}
-	end
-
-	return orientations
-end
-
----@param node table
----@param shape string
-local function reset_orientation_for_shape(node, shape)
-	local node_type = node_type_of(node)
-	if not node_type or not node_type.default_orientation then
-		return
-	end
-	local style = ensure_style(node)
-	style.orientation = node_type.default_orientation(shape)
-end
-
-local function shape_dropdown_options()
-	local shape_values = {
-		"straight",
-		"curved",
-	}
-
-	local shapes = {}
-
-	for _, value in ipairs(shape_values) do
-		shapes[#shapes + 1] = {
-			value = value,
-
-			text = mod:localize("shape_" .. value),
-		}
-	end
-
-	return shapes
-end
-
-local function align_dropdown_options()
-	return {
-		{ value = "top_left", text = mod:localize("align_top_left") },
-		{ value = "top_center", text = mod:localize("align_top_center") },
-		{ value = "top_right", text = mod:localize("align_top_right") },
-
-		{ value = "center_left", text = mod:localize("align_center_left") },
-		{ value = "center_center", text = mod:localize("align_center_center") },
-		{ value = "center_right", text = mod:localize("align_center_right") },
-
-		{ value = "bottom_left", text = mod:localize("align_bottom_left") },
-		{ value = "bottom_center", text = mod:localize("align_bottom_center") },
-		{ value = "bottom_right", text = mod:localize("align_bottom_right") },
-	}
-end
-
-local _font_options = nil
-local function font_dropdown_options()
-	if _font_options then
-		return _font_options
-	end
-	local font_types = mod.dl.fonts.font_types()
-	if not font_types or #font_types == 0 then
+---@type FieldSpec
+local NO_SPEC = { type = "text" }
+---@type FieldNumberSpec
+local STOCK_NUMBER = {}
+---@type FieldEnumSpec
+local NO_ENUM = {
+	options = function()
 		return {}
-	end
-	local options = {}
-	for i = 1, #font_types do
-		local name = font_types[i].font_type
-		options[i] = { value = name, text = name }
-	end
-	_font_options = options
-	return options
-end
-
-local ENUM_FIELDS = {
-
-	orientation = {
-		options = orientation_dropdown_options,
-		default = function(node)
-			local node_type = node_type_of(node)
-			if node_type and node_type.default_orientation then
-				return node_type.default_orientation(node.style and node.style.shape)
-			end
-			return "left_right"
-		end,
-		store = "style",
-	},
-
-	shape = {
-		options = shape_dropdown_options,
-		default = "straight",
-		store = "style",
-
-		on_set = reset_orientation_for_shape,
-	},
-
-	align = { options = align_dropdown_options, default = "top_left", store = "style" },
-
-	font_type = { options = font_dropdown_options, default = "proxima_nova_bold", store = "style" },
+	end,
 }
 
-local source_options = FieldOptions.sources
+---@param node_type NodeType|nil
+---@param field string
+---@return FieldSpec
+local function field_spec(node_type, field)
+	local own = node_type and node_type.fields
+	return (own and own[field]) or FIELDS[field] or NO_SPEC
+end
+
 local type_has_any_source = FieldOptions.any_source
 
----@return BindingCursor
-local function field_cursor(node, field)
+---@alias FixedControlsBuilder fun(node: Node, prefix: string, field: string, is_knob: boolean, spec: FieldSpec, label: string): table[]
+---@type table<string, FixedControlsBuilder>
+local FIXED_CONTROLS = {}
+
+FIXED_CONTROLS.color = function(node, prefix, field, is_knob, spec, label)
+	if field == "color" then
+
+		return {
+			Control.rgba({
+				label = label,
+				token = prefix .. "/color." .. field,
+				get = function()
+					return node_color(node)
+				end,
+				set = function(c)
+					set_node_color(node, c)
+				end,
+			}),
+		}
+	end
+
 	return {
-		get = function()
-			local value = node.callbacks and node.callbacks.value
-			return value and value[field]
-		end,
-		ensure = function()
-			node.callbacks = node.callbacks or {}
-			node.callbacks.value = node.callbacks.value or {}
-			local rec = node.callbacks.value[field]
-			if not rec then
-				rec = {}
-				node.callbacks.value[field] = rec
-			end
-			return rec
-		end,
+		Control.rgba({
+			label = label,
+			token = prefix .. "/color." .. field,
+			get = function()
+				local tbl = is_knob and node.style or node.values
+				local stored = tbl and tbl[field]
+				if stored ~= nil then
+					return stored
+				end
+				return field_default(node, field)
+			end,
+			set = function(c)
+				local tbl = is_knob and ensure_style(node) or ensure_values(node)
+				tbl[field] = c
+			end,
+		}),
 	}
 end
 
-local function get_binding(node, field)
-	local value = node.callbacks and node.callbacks.value
-	return value and value[field]
-end
+FIXED_CONTROLS.vector = function(node, prefix, field, is_knob, spec, label)
+	if field == "offset" then
+		return {
+			{ offset_number(node, prefix, 1, "X"), offset_number(node, prefix, 2, "Y") },
+		}
+	elseif field == "shift" then
 
----@param cursor BindingCursor
----@param default_mode string|nil
-local function binding_mode(cursor, default_mode)
-	local b = cursor.get()
-	if not b or b.kind == "fixed" or b.kind == nil then
-		return default_mode or "fixed"
-	elseif b.kind == "code" then
-		return "code"
-	elseif b.kind == "thresholds" then
-		return "thresholds"
-	elseif b.kind == "conditions" then
-		return "conditions"
+		return {}
 	end
-	return "source"
-end
-
-local THRESHOLD_INPUT_DEFAULTS = { current = 0, max = 100 }
-
-local function ensure_threshold_inputs(spec)
-	spec.current = spec.current or { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS.current }
-	spec.max = spec.max or { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS.max }
-end
-
----@param spec table
----@param payload ThresholdPayload|nil  nil reads as "color"
----@return table spec
-function NodeForm.seed_threshold_spec(spec, payload)
-
-	spec.list = spec.list or {}
-
-	spec.scale = spec.scale or "percent"
-
-	spec.payload = payload or spec.payload or Thresholds.DEFAULT_PAYLOAD
-	return spec
-end
-
----@param payload ThresholdPayload|nil
----@return table entry
-local function first_band(payload)
-	local descriptor = Thresholds.PAYLOADS[payload or Thresholds.DEFAULT_PAYLOAD]
-	local default = descriptor.default
-	local value = (type(default) == "table") and table.clone(default) or default
-	return { pct = 0, [descriptor.key] = value }
-end
-
----@return table spec
-local function ensure_threshold_spec(node, node_type, field)
-	local rec = field_cursor(node, field).ensure()
-	local spec = rec.thresholds
-	if not spec then
-		spec = { list = { first_band("color") } }
-		rec.thresholds = spec
-	end
-	NodeForm.seed_threshold_spec(spec, nil)
-
-	local mirror = node_type and node_type.threshold_values
-	if mirror and spec.mirror ~= false then
-		spec.mirror = { current = mirror.current, max = mirror.max }
-		spec.current, spec.max = nil, nil
-	elseif not mirror then
-		spec.mirror = nil
-		ensure_threshold_inputs(spec)
-	else
-
-		ensure_threshold_inputs(spec)
-	end
-	return spec
-end
-
----@param payload ThresholdPayload|nil
----@return table entry
-function NodeForm.first_threshold_band(payload)
-	return first_band(payload)
-end
-
----@param spec table
-function NodeForm.ensure_threshold_inputs(spec)
-	ensure_threshold_inputs(spec)
-end
-
----@return table|nil spec
-function NodeForm.threshold_spec(node, field)
-	local rec = node and field and get_binding(node, field)
-	return rec and rec.kind == "thresholds" and rec.thresholds or nil
-end
-
----@param slot "current"|"max"
----@return BindingCursor
-local function threshold_input_cursor(spec, slot)
 	return {
-		get = function()
-			return spec[slot]
-		end,
-		ensure = function()
-			local rec = spec[slot]
-			if not rec then
-				rec = { kind = "fixed", value = THRESHOLD_INPUT_DEFAULTS[slot] }
-				spec[slot] = rec
-			end
-			return rec
-		end,
+		{
+			style_size_number(node, prefix, 1, mod:localize("field_label_width")),
+			style_size_number(node, prefix, 2, mod:localize("field_label_height")),
+		},
 	}
 end
 
----@param cursor BindingCursor
----@param seed_thresholds fun()|nil
----@param seed_conditions fun()|nil
-local function set_mode(cursor, mode, target_type, seed_thresholds, seed_conditions)
-	if mode == "source" then
-		local rec = cursor.ensure()
-		rec.kind = "source"
-		if not rec.source then
-			local srcs = source_options(target_type)
-			rec.source = srcs[1] and srcs[1].value
-			rec.field = first_field_value(source_field_options(rec.source, target_type))
-		end
-	elseif mode == "code" then
-		local rec = cursor.ensure()
-		rec.kind = "code"
-		if rec.body == nil then
-			rec.body = ""
-		end
-	elseif mode == "thresholds" and seed_thresholds then
-		cursor.ensure().kind = "thresholds"
-		seed_thresholds()
-	elseif mode == "conditions" and seed_conditions then
-		cursor.ensure().kind = "conditions"
-		seed_conditions()
-	else
-
-		local rec = cursor.get()
-		if rec then
-			rec.kind = "fixed"
-		end
+FIXED_CONTROLS.number = function(node, prefix, field, is_knob, spec, label)
+	local number = spec.number or STOCK_NUMBER
+	local default = number.default
+	if type(default) == "function" then
+		default = default(node)
 	end
+	local opts = {
+		min = number.min or 0,
+		max = number.max or 100000,
+		step = number.step or 1,
+		decimals = number.decimals,
+		default = default or 0,
+	}
+	if is_knob or spec.store == "style" then
+		return { style_number(node, prefix, field, label, opts) }
+	end
+	return { value_number(node, prefix, field, label, opts) }
+end
+
+local image_controls
+
+FIXED_CONTROLS.enum = function(node, prefix, field, is_knob, spec, label)
+	local enum = spec.enum or NO_ENUM
+	local store_style = enum.store == "style" or (enum.store == nil and is_knob)
+	local controls = {
+		Control.dropdown({
+			label = label,
+
+			options = function()
+				return enum.options(node)
+			end,
+			dropdown_grid = enum.dropdown_grid,
+			get = function()
+				local tbl = store_style and node.style or node.values
+				local stored = tbl and tbl[field]
+				if stored ~= nil then
+
+					return (enum.aliases and enum.aliases[stored]) or stored
+				end
+				if type(enum.default) == "function" then
+					return enum.default(node)
+				end
+				return enum.default
+			end,
+			set = function(v)
+				local tbl = store_style and ensure_style(node) or ensure_values(node)
+				tbl[field] = v
+
+				if enum.on_set then
+					enum.on_set(node, v)
+				end
+			end,
+		}),
+	}
+	if enum.trailing then
+		controls[2] = enum.trailing(node)
+	end
+	return controls
+end
+
+FIXED_CONTROLS.bool = function(node, prefix, field, is_knob, spec, label)
+
+	return {
+		Control.checkbox({
+			label = label,
+			get = function()
+				local tbl = is_knob and node.style or node.values
+				return (tbl and tbl[field]) or false
+			end,
+			set = function(v)
+				local tbl = is_knob and ensure_style(node) or ensure_values(node)
+				tbl[field] = v and true or nil
+			end,
+		}),
+	}
+end
+
+FIXED_CONTROLS.material = function(node, prefix, field, is_knob, spec, label)
+
+	local path_box = Control.text({
+		label = label,
+		token = prefix .. "/value." .. field,
+		get = function()
+			return (node.values and node.values[field]) or ""
+		end,
+		set = function(v)
+			ensure_values(node)[field] = (v ~= "" and v) or nil
+		end,
+	})
+	return {
+		path_box,
+
+		Control.button({
+			text = "...",
+			tooltip = { id = "texture_browser_open_tooltip" },
+			trailing = true,
+			action = "open_texture_browser",
+			field = field,
+			browse = path_box,
+		}),
+	}
+end
+
+FIXED_CONTROLS.dropdown = function(node, prefix, field, is_knob, spec, label)
+	return {
+		Control.dropdown({
+			label = label,
+			rebinds = true,
+			options = uv_dropdown_options,
+			get = function()
+				local tbl = is_knob and node.style or node.values
+				return (tbl and tbl.uv) or "flip_none"
+			end,
+			set = function(v)
+				local tbl = is_knob and ensure_style(node) or ensure_values(node)
+				tbl.uv = v or nil
+			end,
+		}),
+	}
+end
+
+FIXED_CONTROLS.clip = function(node, prefix, field, is_knob, spec, label)
+
+	return {
+		{
+			Control.dropdown({
+
+				rebinds = true,
+
+				weight = 2,
+				options = clip_dropdown_options,
+				get = function()
+					return (node.values and node.values.clip_mode) or "clip_none"
+				end,
+				set = function(v)
+					ensure_values(node).clip_mode = (v ~= "clip_none" and v) or nil
+				end,
+			}),
+			Control.numeric({
+				label = mod:localize("field_label_amount"),
+				tooltip = { id = "field_clip_amount_tooltip" },
+				token = prefix .. "/value.clip_amount",
+
+				absorb_hidden_next = true,
+				step = 1,
+				min = 0,
+				max = 100,
+				decimals = 0,
+
+				hidden = function()
+					return not (node.values and node.values.clip_mode)
+				end,
+				get = function()
+					return (node.values and node.values.clip_amount) or 50
+				end,
+				set = function(v)
+					ensure_values(node).clip_amount = v
+				end,
+			}),
+
+			Control.numeric({
+				label = mod:localize("field_label_amount_y"),
+				tooltip = { id = "field_clip_amount_y_tooltip" },
+				token = prefix .. "/value.clip_amount_y",
+				step = 1,
+				min = 0,
+				max = 100,
+				decimals = 0,
+				hidden = function()
+					return not two_axis_clip_modes[node.values and node.values.clip_mode]
+				end,
+				get = function()
+					local values = node.values
+					return (values and (values.clip_amount_y or values.clip_amount)) or 50
+				end,
+				set = function(v)
+					ensure_values(node).clip_amount_y = v
+				end,
+			}),
+		},
+	}
 end
 
 local function fixed_controls(node, prefix, field, is_knob)
-	local ftype = FIELD_TYPES[field] or "text"
-	local label = FIELD_LABELS[field] or cap_first(field)
-
-	if ftype == "color" then
-		if field == "color" then
-
-			return {
-				{
-					kind = "rgba",
-					label = label,
-					get = function()
-						return node_color(node)
-					end,
-					set = function(c)
-						set_node_color(node, c)
-					end,
-				},
-			}
-		end
-
-		return {
-			{
-				kind = "rgba",
-				label = label,
-				get = function()
-					local tbl = is_knob and node.style or node.values
-					local stored = tbl and tbl[field]
-					if stored ~= nil then
-						return stored
-					end
-					return field_default(node, field)
-				end,
-				set = function(c)
-					local tbl = is_knob and ensure_style(node) or ensure_values(node)
-					tbl[field] = c
-				end,
-			},
-		}
-	elseif field == "font_size" then
-		return { style_number(node, prefix, "font_size", label, { min = 4, max = 240, default = 22, step = 1 }) }
-	elseif ftype == "vector" then
-		if field == "offset" then
-			return {
-				{ offset_number(node, prefix, 1, "X"), offset_number(node, prefix, 2, "Y") },
-			}
-		elseif field == "shift" then
-
-			return {}
-		end
-		return {
-			{
-				style_size_number(node, prefix, 1, mod:localize("field_label_width")),
-				style_size_number(node, prefix, 2, mod:localize("field_label_height")),
-			},
-		}
-	elseif ftype == "number" then
-		local opts = { min = 0, max = 100000, step = 1, default = (field == "max") and 100 or 0 }
-		if field == "segments" then
-
-			opts.min, opts.max, opts.default = 1, 200, 1
-		elseif field == "segment_gap" then
-
-			local node_type = node_type_of(node)
-			opts.min, opts.max = 0, 64
-			opts.default = (node_type and node_type.default_segment_gap and node_type.default_segment_gap()) or 3
-		elseif field == "rotation" then
-
-			opts.min, opts.max, opts.default = -360, 360, 0
-		end
-		if is_knob then
-			return { style_number(node, prefix, field, label, opts) }
-		end
-		return { value_number(node, prefix, field, label, opts) }
-	elseif ftype == "enum" then
-
-		local enum = ENUM_FIELDS[field] or {
-			options = function()
-				return {}
-			end,
-		}
-		local store_style = enum.store == "style" or (enum.store == nil and is_knob)
-		return {
-			{
-				kind = "dropdown",
-				label = label,
-
-				options = function()
-					return enum.options(node)
-				end,
-				get = function()
-					local tbl = store_style and node.style or node.values
-					local stored = tbl and tbl[field]
-					if stored ~= nil then
-						return stored
-					end
-
-					if type(enum.default) == "function" then
-						return enum.default(node)
-					end
-					return enum.default
-				end,
-				set = function(v)
-					local tbl = store_style and ensure_style(node) or ensure_values(node)
-					tbl[field] = v
-
-					if enum.on_set then
-						enum.on_set(node, v)
-					end
-				end,
-			},
-		}
-	elseif ftype == "bool" then
-
-		return {
-			{
-				kind = "checkbox",
-				label = label,
-				tooltip = FIELD_TOOLTIPS[field],
-				get = function()
-					local tbl = is_knob and node.style or node.values
-					return (tbl and tbl[field]) or false
-				end,
-				set = function(v)
-					local tbl = is_knob and ensure_style(node) or ensure_values(node)
-					tbl[field] = v and true or nil
-				end,
-			},
-		}
-	elseif ftype == "material" then
-
-		return {
-			{
-				kind = "text",
-				label = label,
-				token = prefix .. "/value." .. field,
-				get = function()
-					return (node.values and node.values[field]) or ""
-				end,
-				set = function(v)
-					ensure_values(node)[field] = (v ~= "" and v) or nil
-				end,
-			},
-
-			{
-				kind = "button",
-				text = "...",
-				tooltip = mod:localize("texture_browser_open_tooltip"),
-				trailing = true,
-				action = "open_texture_browser",
-				field = field,
-			},
-		}
-	elseif ftype == "dropdown" then
-		return {
-			{
-				kind = "dropdown",
-				label = label,
-				rebinds = true,
-				options = uv_dropdown_options,
-				get = function()
-					return (node.values and node.values.uv) or "flip_none"
-				end,
-				set = function(v)
-					ensure_values(node).uv = v or nil
-				end,
-			},
-		}
-	elseif ftype == "clip" then
-
-		return {
-			{
-				{
-					kind = "dropdown",
-
-					label = mod:localize("field_label_preset"),
-					rebinds = true,
-					options = clip_dropdown_options,
-
-					get = function()
-						return (node.values and node.values.clip_mode) or "clip_none"
-					end,
-					set = function(v)
-						ensure_values(node).clip_mode = (v ~= "clip_none" and v) or nil
-					end,
-				},
-				{
-					kind = "numeric",
-					label = mod:localize("field_label_amount"),
-					token = prefix .. "/value.clip_amount",
-					step = 1,
-					min = 0,
-					max = 100,
-					decimals = 0,
-
-					hidden = function()
-						return not (node.values and node.values.clip_mode)
-					end,
-					get = function()
-						return (node.values and node.values.clip_amount) or 50
-					end,
-					set = function(v)
-						ensure_values(node).clip_amount = v
-					end,
-				},
-			},
-		}
+	local spec = field_spec(node_type_of(node), field)
+	local builder = FIXED_CONTROLS[spec.type]
+	if not builder then
+		return {}
 	end
-	return {}
+	local controls = builder(node, prefix, field, is_knob, spec, spec.label or cap_first(field))
+
+	if spec.tooltip then
+		local first = controls[1]
+		first = first and first[1] or first
+		if first and first.tooltip == nil then
+			first.tooltip = spec.tooltip
+		end
+	end
+	return controls
 end
-
-local NO_FIXED = { [Visibility.FIELD] = true }
-
-local NO_DATA_SOURCE = { rotation = true }
-
-local DEFAULT_MODE = { [Visibility.FIELD] = "conditions" }
 
 local source_controls = Rows.source_controls
 
-local _form_block = nil
+---@type TextInputOpts
+local GLYPHS_ON_FOCUS = { glyph_picker = "focus" }
 
----@param node Node|nil     nil = the block's own visibility binding
----@param field string|nil  the value field name, or "style"
----@return fun(): any
-local function binding_error(node, field)
-	return function()
-		local block = _form_block
-		return block and block.binding_error and block:binding_error(node, field)
-	end
-end
-
-local function code_control(node, field, slot, mode_get)
-	return Rows.ide_button({
-		ide_field = field,
-		ide_threshold_slot = slot,
-		mode_get = mode_get,
-		error = binding_error(node, slot and (field .. "/" .. slot) or field),
-	})
-end
-
-local function is_text_field(field)
-	return field == "text" or field:match("^text%d+$") ~= nil
-end
-
-local function seg_mode_slot(field)
-	return (field == "text") and "mode" or ("mode" .. field:match("%d+"))
-end
-
-local function seg_loc_slot(field)
-	return (field == "text") and "loc_id" or ("loc_id" .. field:match("%d+"))
-end
-
-local function text_mode(node, field)
-	local b = get_binding(node, field)
-	if b and b.kind == "source" then
-		return "source"
-	elseif b and b.kind == "code" then
-		return "code"
-	end
-	local m = node.values and node.values[seg_mode_slot(field)]
-	return (m == "localized") and "localized" or "fixed"
-end
-
-local function set_text_mode(node, field, v, target_type)
-	local mode_slot = seg_mode_slot(field)
-	if v == "source" or v == "code" then
-		set_mode(field_cursor(node, field), v, target_type)
-
-		ensure_values(node)[mode_slot] = "fixed"
-	else
-		set_mode(field_cursor(node, field), "fixed", target_type)
-		ensure_values(node)[mode_slot] = (v == "localized") and "localized" or "fixed"
-	end
-end
-
-local function text_value_control(node, prefix, label, mode_name, store_field, mode_get)
-	return {
-		kind = "text",
+---@param input_opts TextInputOpts?
+---@param tooltip TooltipSpec?
+local function text_value_control(node, prefix, label, mode_name, store_field, mode_get, input_opts, tooltip)
+	return Control.text({
 		label = label,
+		input_opts = input_opts,
+		tooltip = tooltip,
 		token = prefix .. "/value." .. store_field,
 		hidden = function()
 			return mode_get() ~= mode_name
@@ -876,97 +544,308 @@ local function text_value_control(node, prefix, label, mode_name, store_field, m
 		set = function(v)
 			ensure_values(node)[store_field] = (v ~= "" and v) or nil
 		end,
-	}
+	})
 end
 
----@param cursor BindingCursor
-local function field_mode_spec(
-	node,
-	cursor,
-	field,
-	target_type,
-	bindable,
-	no_fixed,
-	has_src,
-	has_thr,
-	seed_thresholds,
-	seed_conditions,
-	default_mode
-)
+---@type table[]|nil
+local image_mod_options_cache = nil
 
-	if node and is_text_field(field) then
-		return {
-			options = function()
+local function image_mod_options()
+	if not image_mod_options_cache then
+		local File = mod.dl.file
+		image_mod_options_cache = {}
+		local enabled_mods = mod.dl.mods.enabled()
+		for i = 1, #enabled_mods do
+			local name = enabled_mods[i]:get_name()
+			local option = { value = name, text = name }
 
-				local ids = { "fixed" }
+			if enabled_mods[i] == mod then
+				table.insert(image_mod_options_cache, 1, option)
+			elseif File.is_dir(File.mods(name .. "/assets")) or File.is_dir(File.user_mods(name .. "/assets")) then
+				image_mod_options_cache[#image_mod_options_cache + 1] = option
+			end
+		end
+	end
+	return image_mod_options_cache
+end
 
-				if has_src then
-					ids[#ids + 1] = "source"
-				end
-				ids[#ids + 1] = "code"
-				return Rows.mode_options(ids)
-			end,
+---@param reference string
+---@return DropdownGridSlotDrawCallback
+local function image_slot_draw(reference)
+	return function(x, y, z, w, h, slot_state)
+		local d = slot_state.draw
+		local descriptor = SimpleAssets.resolve(reference)
+		if descriptor and MaterialDeps.ready_to_draw(descriptor.material) then
+			local material = CompositeMaterial.resolve(d.ui_renderer, descriptor)
+			if material then
+				d:texture(material, x, y, z, w, h)
+			end
+		end
+	end
+end
+
+local function image_file_options(parts)
+	local memo_files, memo_path, memo_options = nil, nil, nil
+	return function()
+		local mod_name, path = parts()
+		local files, listed = SimpleAssets.files(mod_name)
+		if files == memo_files and path == memo_path then
+			return memo_options
+		end
+		local options = {}
+		local found = path == ""
+		for i = 1, #files do
+			options[i] = {
+				value = files[i],
+				text = files[i],
+				slot_draw = image_slot_draw(SimpleAssets.join(mod_name, files[i])),
+			}
+			found = found or files[i] == path
+		end
+
+		if listed and not found then
+			table.insert(options, 1, { value = path, text = mod:localize("image_file_missing", path) })
+		end
+		if #options == 0 then
+
+			local key = (not SimpleAssets.available() and "image_simple_assets_missing")
+				or (listed and "image_files_none")
+				or "image_files_loading"
+			options[1] = { value = "", text = mod:localize(key), disabled = true }
+		end
+		memo_files, memo_path, memo_options = files, path, options
+		return options
+	end
+end
+
+local function font_file_options(parts)
+	local memo_files, memo_path, memo_landed, memo_options = nil, nil, nil, nil
+	return function()
+		local mod_name, path = parts()
+		local files = SimpleAssets.font_files(mod_name)
+		local landed = SimpleAssets.fonts_landed()
+		if files == memo_files and path == memo_path and landed == memo_landed then
+			return memo_options
+		end
+		local options = {}
+		local found = path == ""
+		for i = 1, #files do
+			local file = files[i]
+			options[i] = {
+				value = file,
+				text = (file:sub(#SimpleAssets.FONTS_FOLDER + 1):gsub("%.[sS][lL][uU][gG]$", "")),
+				font = SimpleAssets.font(SimpleAssets.join(mod_name, file)),
+			}
+			found = found or file == path
+		end
+
+		if not found then
+			table.insert(options, 1, { value = path, text = mod:localize("image_file_missing", path) })
+		end
+		if #options == 0 then
+			options[1] = { value = "", text = mod:localize("font_files_none"), disabled = true }
+		end
+		memo_files, memo_path, memo_landed, memo_options = files, path, landed, options
+		return options
+	end
+end
+
+---@param get fun(): any
+---@param set fun(reference: string)
+---@param hidden? fun(): boolean
+---@param trailing? FormControl  rides at the row's end (the fill's Flip)
+---@param fonts? boolean  pick a .slug font from the mod's fonts folder instead (a Text node's Custom font)
+function image_controls(get, set, hidden, trailing, fonts)
+	local function parts()
+		return SimpleAssets.split(get())
+	end
+	local row = {
+		Control.dropdown({
+			searchable = true,
+			weight = 2,
+			tooltip = { id = fonts and "font_mod_tooltip" or "image_mod_tooltip" },
+			options = image_mod_options,
 			get = function()
-				return text_mode(node, field)
+				local mod_name = parts()
+				return mod_name
+			end,
+
+			set = function(v)
+				set(SimpleAssets.join(v, ""))
+			end,
+		}),
+		Control.dropdown({
+			weight = 3,
+			dropdown_grid = not fonts and { columns = 5, close_on_click = true } or nil,
+			tooltip = { id = fonts and "font_file_tooltip" or "image_file_tooltip" },
+			options = fonts and font_file_options(parts) or image_file_options(parts),
+			get = function()
+				local _, path = parts()
+				return path
 			end,
 			set = function(v)
-				set_text_mode(node, field, v, target_type)
+				local mod_name = parts()
+				set(SimpleAssets.join(mod_name, v))
 			end,
-		}
-	end
-
-	return {
-		options = function()
-			local ids = {}
-			if not no_fixed then
-				ids[#ids + 1] = "fixed"
-			end
-			if seed_conditions and default_mode == "conditions" then
-
-				ids[#ids + 1] = "conditions"
-			end
-			if has_src then
-				ids[#ids + 1] = "source"
-			end
-			if has_thr then
-				ids[#ids + 1] = "thresholds"
-			end
-			if seed_conditions and default_mode ~= "conditions" then
-				ids[#ids + 1] = "conditions"
-			end
-			if bindable then
-				ids[#ids + 1] = "code"
-			end
-			return Rows.mode_options(ids)
-		end,
-		get = function()
-			local m = binding_mode(cursor, default_mode)
-			if m == "fixed" and no_fixed then
-
-				return has_src and "source" or "code"
-			end
-			return m
-		end,
-		set = function(v)
-			set_mode(cursor, v, target_type, seed_thresholds, seed_conditions)
-		end,
+		}),
 	}
+	if trailing then
+		trailing.weight = 2
+		row[3] = trailing
+	end
+	row.hidden = hidden
+	return row
 end
 
-local function mode_control(spec)
-	return { kind = "dropdown", rebinds = true, options = spec.options, get = spec.get, set = spec.set }
+local OWN_OPTIONS_TYPES = { enum = true, dropdown = true, clip = true }
+
+---@param rec table|nil
+---@return FormModeId
+local function record_mode(rec)
+	return binding_mode({
+		get = function()
+			return rec
+		end,
+	})
+end
+
+---@param node Node
+---@param node_type NodeType
+---@param field string
+---@param label string
+---@param controls (FormControl|FormSplit)[]  the group's controls
+---@param target_type string
+---@param statics (FormControl|FormSplit)[]
+---@param mode_options fun(): table[]  the group's mode dropdown options
+---@return RowClipboard
+local function binding_clipboard(node, node_type, field, label, controls, target_type, statics, mode_options)
+	local shape = "binding:" .. target_type .. (OWN_OPTIONS_TYPES[target_type] and (":" .. field) or "")
+	local clipboard = Rows.binding_clipboard(shape, label, controls, {
+		get = function()
+			return get_binding(node, field)
+		end,
+
+		set = function(rec)
+			if rec then
+				node.callbacks = node.callbacks or {}
+				node.callbacks.value = node.callbacks.value or {}
+				node.callbacks.value[field] = rec
+			elseif get_binding(node, field) then
+				node.callbacks.value[field] = nil
+			end
+		end,
+	}, statics, function(value)
+		local mode = record_mode(value.record)
+		if mode == "fixed" then
+			return true
+		end
+		local options = mode_options()
+		for i = 1, #options do
+			if options[i].value == mode then
+				return true
+			end
+		end
+		return false
+	end)
+
+	local own_get = clipboard.get
+	clipboard.get = function()
+		local value = own_get()
+		local spec = value.record and value.record.thresholds
+		if spec then
+			value.ratio = ThresholdFields.mirrored_inputs(node, node_type, spec)
+			value.own_ratio = ThresholdFields.mirror(node_type) == nil or nil
+		end
+		return value
+	end
+
+	clipboard.import = function(from_shape, value)
+		if from_shape ~= shape then
+			local foreign = type(value) == "table" and value.record
+			if
+				from_shape:sub(1, 8) ~= "binding:"
+				or type(foreign) ~= "table"
+				or foreign.kind ~= "source"
+				or not FieldOptions.type_accepts(target_type, Bindings.source_primitive(foreign))
+			then
+				return nil
+			end
+
+			local own = own_get()
+			local rec = History.copy(own.record) or {}
+			rec.kind, rec.source, rec.field = "source", foreign.source, foreign.field
+			return { record = rec, statics = own.statics }
+		end
+		local spec = value.record and value.record.thresholds
+		if spec then
+			if ThresholdFields.mirror(node_type) then
+				if value.own_ratio then
+					spec.mirror = false
+				end
+			else
+				if value.ratio then
+					spec.current, spec.max = value.ratio.current, value.ratio.max
+				end
+				spec.mirror = nil
+			end
+		end
+		return value
+	end
+	return clipboard
+end
+
+---@param group FormGroup
+---@param predicate fun(): boolean
+---@param disabled_id string?
+local function disable_group_when(group, predicate, disabled_id)
+	local function gate(control)
+		local own = control.disabled
+		control.disabled = function()
+			return predicate() or own == true or (type(own) == "function" and own() and true or false)
+		end
+		if disabled_id and type(control.tooltip) == "table" then
+			local tooltip = {}
+			for key, value in pairs(control.tooltip) do
+				tooltip[key] = value
+			end
+			tooltip.disabled_id = disabled_id
+			control.tooltip = tooltip
+		end
+	end
+	gate(group.mode)
+	for i = 1, #group.controls do
+		local control = group.controls[i]
+		if control.kind == nil and control[1] then
+			for j = 1, #control do
+				gate(control[j])
+			end
+		else
+			gate(control)
+		end
+	end
 end
 
 local function field_group(node, node_type, prefix, field, bindable, is_knob)
-	local target_type = FIELD_TYPES[field] or "text"
-	local label = FIELD_LABELS[field] or cap_first(field)
-	local no_fixed = NO_FIXED[field] == true
-	local default_mode = DEFAULT_MODE[field]
-	local has_src = bindable and not NO_DATA_SOURCE[field] and type_has_any_source(target_type)
-	local has_thr = bindable and THRESHOLD_TYPES[target_type] == true
+	local definition = field_spec(node_type, field)
+	local target_type = definition.type
+	local label = definition.label or cap_first(field)
+	local no_fixed = definition.no_fixed == true
+	local default_mode = definition.default_mode
+
+	local enum = definition.enum
+	local fonts = enum ~= nil and enum.font_file == true
+	local image_store = (target_type == "material" and "values")
+		or (enum and (enum.image or fonts) and SimpleAssets.available() and (
+			(enum.store == "style" or (enum.store == nil and is_knob)) and "style" or "values"
+		))
+		or nil
+	local has_src = bindable and not definition.no_data_source and type_has_any_source(target_type)
+	local threshold_payload = definition.thresholds or THRESHOLD_TYPES[target_type]
+	local has_thr = bindable and threshold_payload ~= nil
+	local has_var = bindable and Bindings.type_reads_variables(target_type)
 	local cursor = field_cursor(node, field)
 	local seed_thresholds = has_thr and function()
-		ensure_threshold_spec(node, node_type, field)
+		ensure_threshold_spec(node, node_type, field, threshold_payload)
 	end or nil
 
 	local seed_conditions = (bindable and field == Visibility.FIELD)
@@ -990,40 +869,69 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 		has_thr,
 		seed_thresholds,
 		seed_conditions,
-		default_mode
+		default_mode,
+		has_var,
+		nil,
+		image_store,
+		definition.screen == true,
+		fonts and "font" or "image"
 	)
 	local mode_get = spec.get
 	local controls = {}
 
-	local visible_when = FIELD_VISIBLE_WHEN[field]
+	local statics = {}
+
+	local visible_when = definition.visible_when
 	local group_hidden = visible_when and function()
 		return not visible_when(node)
 	end or nil
 
 	if is_text_field(field) then
-
-		controls[#controls + 1] =
-			text_value_control(node, prefix, mod:localize("field_label_value"), "fixed", field, mode_get)
+		local fixed_text =
+			text_value_control(node, prefix, mod:localize("field_label_value"), "fixed", field, mode_get, GLYPHS_ON_FOCUS)
+		controls[#controls + 1] = fixed_text
 		controls[#controls + 1] = text_value_control(
 			node,
 			prefix,
 			mod:localize("field_label_loc_id"),
 			"localized",
 			seg_loc_slot(field),
-			mode_get
+			mode_get,
+			nil,
+			{ id = "field_loc_id_tooltip" }
 		)
+		statics = { fixed_text, controls[#controls] }
 	elseif not no_fixed then
 		local fixed = fixed_controls(node, prefix, field, is_knob)
+		statics = fixed
 		for i = 1, #fixed do
 			local c = fixed[i]
 
 			if c.label == label then
 				c.label = nil
 			end
+
+			local own_hidden = c.hidden
 			c.hidden = function()
-				return mode_get() ~= "fixed"
+				return mode_get() ~= "fixed" or (own_hidden ~= nil and own_hidden())
 			end
 			controls[#controls + 1] = c
+		end
+		if image_store then
+			local function slots(ensure)
+				if image_store == "style" then
+					return ensure and ensure_style(node) or node.style
+				end
+				return ensure and ensure_values(node) or node.values
+			end
+			controls[#controls + 1] = image_controls(function()
+				local tbl = slots()
+				return tbl and tbl[field]
+			end, function(reference)
+				slots(true)[field] = reference
+			end, function()
+				return mode_get() ~= (fonts and "font" or "image")
+			end, enum and enum.trailing and enum.trailing(node), fonts)
 		end
 	end
 
@@ -1033,10 +941,13 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 			controls[#controls + 1] = sc[i]
 		end
 	end
+	if has_var then
+		controls[#controls + 1] =
+			Bindings.variable_control(cursor, target_type, mode_get, nil, prefix .. "/variable_alpha." .. field)
+	end
 	if has_thr then
 
-		controls[#controls + 1] = {
-			kind = "thresholds",
+		controls[#controls + 1] = Control.thresholds({
 			field = field,
 			hidden = function()
 				return mode_get() ~= "thresholds"
@@ -1046,16 +957,20 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 				return rec and rec.thresholds and rec.thresholds.list
 			end,
 
+			td_spec = function()
+				local rec = cursor.get()
+				return rec and rec.thresholds
+			end,
+
 			band_scale = function()
 				local rec = cursor.get()
-				return NodeForm.threshold_scale(rec and rec.thresholds)
+				return ThresholdFields.scale(rec and rec.thresholds)
 			end,
-		}
+		})
 	end
 	if seed_conditions then
 
-		controls[#controls + 1] = {
-			kind = "conditions",
+		controls[#controls + 1] = Control.conditions({
 			field = field,
 			cb_node = node,
 			hidden = function()
@@ -1065,7 +980,7 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 				local rec = cursor.get()
 				return rec and rec.conditions or nil
 			end,
-		}
+		})
 	end
 	if bindable then
 		controls[#controls + 1] = code_control(node, field, nil, mode_get)
@@ -1073,346 +988,80 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 
 	local group = Rows.group(field, label, mode_control(spec), controls)
 	group.hidden = group_hidden
+	group.clipboard = binding_clipboard(node, node_type, field, label, controls, target_type, statics, spec.options)
+	local disabled_when = definition.disabled_when
+	if disabled_when then
+		disable_group_when(group, function()
+			return disabled_when(node)
+		end, definition.disabled_id)
+	end
 	return group
+end
+
+local POSITION_PINNED_TOOLTIP = { id = "field_position_pinned_tooltip" }
+
+---@param group FormGroup
+local function disable_while_pinned(group, node, node_type)
+	disable_group_when(group, function()
+		return node_type.screen_box(node) ~= nil
+	end)
+	for i = 1, #group.controls do
+		local control = group.controls[i]
+
+		if control.kind == nil and control[1] then
+			for j = 1, #control do
+				control[j].tooltip = POSITION_PINNED_TOOLTIP
+			end
+		end
+	end
 end
 
 ---@param node Node
 local function position_group(node, node_type, prefix, bindable)
 	local group = field_group(node, node_type, prefix, "shift", bindable, true)
 
-	group.label = FIELD_LABELS.offset
+	group.label = FIELDS.offset.label
 
-	table.insert(group.controls, 1, { offset_number(node, prefix, 1, "X"), offset_number(node, prefix, 2, "Y") })
+	local origin = { offset_number(node, prefix, 1, "X"), offset_number(node, prefix, 2, "Y") }
+	table.insert(group.controls, 1, origin)
+
+	group.clipboard = binding_clipboard(
+		node,
+		node_type,
+		"shift",
+		group.label,
+		group.controls,
+		FIELDS.shift.type,
+		{ origin },
+		group.mode.options
+	)
+	if node_type and node_type.screen_box then
+		disable_while_pinned(group, node, node_type)
+	end
 	return group
 end
 
----@param slot "current"|"max"
----@return table|nil group
-function NodeForm.threshold_input_group(node, prefix, field, slot, label, spec)
-	spec = spec or NodeForm.threshold_spec(node, field)
-	if not spec or NodeForm.threshold_uses_mirror(spec) then
-		return nil
+local MIRROR_TOOLTIP = { id = "td_mirror_tooltip" }
+local function always_disabled()
+	return true
+end
+
+---@param label string  the Designer's name for the column (Current / Max)
+---@return FormGroup
+function NodeForm.mirror_group(node, node_type, prefix, field, label)
+	local group = field_group(node, node_type, prefix, field, true, false)
+	group.label = label
+	group.mode.disabled = always_disabled
+	group.mode.tooltip = MIRROR_TOOLTIP
+	for i = 1, #group.controls do
+		group.controls[i].disabled = always_disabled
+		group.controls[i].tooltip = MIRROR_TOOLTIP
 	end
-	local boolean_scale = NodeForm.threshold_scale(spec) == "boolean"
-	if boolean_scale and slot == "max" then
-		return nil
-	end
-
-	local cursor = threshold_input_cursor(spec, slot)
-	local label = label or cap_first(slot)
-
-	local target_type = boolean_scale and "bool" or "number"
-	local has_src = type_has_any_source(target_type)
-
-	local seed_conditions = boolean_scale and function()
-		Visibility.ensure_conditions(cursor.ensure())
-	end or nil
-	local mode_spec =
-		field_mode_spec(node, cursor, field, target_type, true, false, has_src, false, nil, seed_conditions)
-	local mode_get = mode_spec.get
-
-	local fixed_ctrl
-	if boolean_scale then
-
-		fixed_ctrl = {
-			kind = "checkbox",
-			label = mod:localize("field_label_value"),
-			get = function()
-				local rec = cursor.get()
-				return rec ~= nil and rec.value == true
-			end,
-			set = function(v)
-				cursor.ensure().value = v and true or false
-			end,
-		}
-	else
-		fixed_ctrl = {
-			kind = "numeric",
-			label = mod:localize("field_label_value"),
-			token = prefix .. "/thresholds." .. field .. "." .. slot,
-			step = 1,
-			min = 0,
-			max = 100000,
-			decimals = 0,
-			get = function()
-				local rec = cursor.get()
-				return (rec and rec.value) or THRESHOLD_INPUT_DEFAULTS[slot]
-			end,
-			set = function(v)
-				cursor.ensure().value = v
-			end,
-		}
-	end
-	fixed_ctrl.hidden = function()
-		return mode_get() ~= "fixed"
-	end
-	local controls = { fixed_ctrl }
-	if has_src then
-		local sc = source_controls(cursor, target_type, mode_get)
-		for i = 1, #sc do
-			controls[#controls + 1] = sc[i]
-		end
-	end
-	if seed_conditions then
-
-		controls[#controls + 1] = {
-			kind = "conditions",
-			field = field,
-			cb_node = node,
-			cb_threshold_slot = slot,
-			cb_spec = function()
-				local rec = cursor.get()
-				return rec and rec.kind == "conditions" and rec.conditions or nil
-			end,
-			hidden = function()
-				return mode_get() ~= "conditions"
-			end,
-			get = function()
-				local rec = cursor.get()
-				return rec and rec.conditions or nil
-			end,
-		}
-	end
-	controls[#controls + 1] = code_control(node, field, slot, mode_get)
-	if not node then
-
-		controls[#controls].ide_block_opacity = true
-	end
-
-	local group = Rows.group(field, label, mode_control(mode_spec), controls)
-	group.slot = slot
 	return group
 end
 
-local SCALE_OPTIONS = {
-	{ value = "number", text = mod:localize("scale_number") },
-	{ value = "percent", text = mod:localize("scale_percent") },
-	{ value = "boolean", text = mod:localize("scale_boolean") },
-}
-
----@return table|nil ctrl
-function NodeForm.threshold_scale_control(node, field, spec)
-	spec = spec or NodeForm.threshold_spec(node, field)
-	if not spec then
-		return nil
-	end
-	return {
-		kind = "checklist",
-		label = mod:localize("field_label_threshold_mode"),
-		left_label = "",
-		items = SCALE_OPTIONS,
-		is_on = function(value)
-			return (spec.scale or "percent") == value
-		end,
-		toggle = function(value)
-			spec.scale = value
-			if value == "boolean" then
-
-				spec.current = spec.current or { kind = "fixed", value = false }
-				if type(spec.current.value) ~= "boolean" then
-					spec.current.value = false
-				end
-			end
-		end,
-	}
-end
-
-local MIRROR_OPTIONS = {
-	{ value = "mirror", text = mod:localize("td_ratio_from_value") },
-	{ value = "custom", text = mod:localize("td_ratio_custom") },
-}
-
----@return table binding
-local function copied_input(node, field_name, fallback)
-	local bound = node and node.callbacks and node.callbacks.value and node.callbacks.value[field_name]
-	if type(bound) == "table" and (bound.kind == "source" or bound.kind == "code") then
-		return { kind = bound.kind, source = bound.source, field = bound.field, body = bound.body, value = bound.value }
-	end
-
-	local static = node and node.values and node.values[field_name]
-	return { kind = "fixed", value = (type(static) == "number") and static or fallback }
-end
-
----@return table|nil ctrl
-function NodeForm.threshold_ratio_control(node, node_type, spec)
-	local mirror = NodeForm.threshold_mirror(node_type)
-	if not spec or not mirror then
-		return nil
-	end
-	return {
-		kind = "checklist",
-		label = mod:localize("field_label_threshold_ratio"),
-		left_label = "",
-		items = MIRROR_OPTIONS,
-		is_on = function(value)
-			local mirroring = spec.mirror ~= false
-			return (mirroring and "mirror" or "custom") == value
-		end,
-		toggle = function(value)
-			if value == "custom" then
-				if spec.mirror ~= false then
-
-					spec.current = spec.current or copied_input(node, mirror.current, THRESHOLD_INPUT_DEFAULTS.current)
-					spec.max = spec.max or copied_input(node, mirror.max, THRESHOLD_INPUT_DEFAULTS.max)
-				end
-				spec.mirror = false
-			else
-
-				spec.mirror = { current = mirror.current, max = mirror.max }
-			end
-		end,
-	}
-end
-
----@return "percent"|"number"|"boolean"
-function NodeForm.threshold_scale(spec)
-	local scale = spec ~= nil and spec.scale or nil
-	if scale == "number" or scale == "boolean" then
-		return scale
-	end
-	return "percent"
-end
-
----@return boolean
-function NodeForm.threshold_uses_mirror(spec)
-
-	return spec ~= nil and type(spec.mirror) == "table" and NodeForm.threshold_scale(spec) ~= "boolean"
-end
-
----@return { current: string, max: string }|nil
-function NodeForm.threshold_mirror(node_type)
-	return node_type and node_type.threshold_values or nil
-end
-
----@return table|nil spec
-function NodeForm.condition_spec(node, field)
-	if not (node and field) then
-		return nil
-	end
-
-	if field == Visibility.FIELD then
-		return Visibility.node_conditions(node)
-	end
-	local rec = get_binding(node, field)
-	return rec and rec.kind == "conditions" and rec.conditions or nil
-end
-
----@param slot "lhs"|"rhs"|"rhs2"
----@return BindingCursor
-local function condition_operand_cursor(spec, row_index, slot)
-	return {
-		get = function()
-			local row = spec.rows[row_index]
-			return row and row[slot]
-		end,
-		ensure = function()
-			local row = spec.rows[row_index]
-			local rec = row[slot]
-			if not rec then
-				rec = { kind = "fixed" }
-				row[slot] = rec
-			end
-			return rec
-		end,
-	}
-end
-
----@param binding Binding|nil
----@return string|nil
-function NodeForm.condition_operand_type(binding)
-	if not binding or binding.kind ~= "source" then
-		return nil
-	end
-	return shape_prim(source_field_hint(Registry.get(binding.source), binding.field))
-end
-
----@param slot "lhs"|"rhs"|"rhs2"
----@param threshold_slot "current"|"max"|nil
----@return table|nil group
-function NodeForm.condition_operand_group(node, prefix, field, spec, row_index, slot, threshold_slot)
-	if not spec or not spec.rows[row_index] then
-		return nil
-	end
-	local cursor = condition_operand_cursor(spec, row_index, slot)
-	local slot_key = row_index .. "." .. slot
-
-	local error_field = threshold_slot and (field .. "/" .. threshold_slot) or field
-	local target_type = "operand"
-	local has_src = type_has_any_source(target_type)
-	local mode_spec = field_mode_spec(node, cursor, field, target_type, true, false, has_src, false, nil, nil)
-	local mode_get = mode_spec.get
-
-	local controls = {
-		{
-			kind = "text",
-			label = mod:localize("field_label_value"),
-			token = prefix .. "/conditions." .. field .. "." .. slot_key,
-			hidden = function()
-				return mode_get() ~= "fixed"
-			end,
-			get = function()
-				local rec = cursor.get()
-				return rec and rec.value ~= nil and tostring(rec.value) or ""
-			end,
-			set = function(v)
-
-				cursor.ensure().value = tonumber(v) or v
-			end,
-		},
-	}
-	if has_src then
-		local sc = source_controls(cursor, target_type, mode_get)
-		for i = 1, #sc do
-			controls[#controls + 1] = sc[i]
-		end
-	end
-
-	controls[#controls + 1] = Rows.ide_button({
-		ide_field = field,
-		ide_condition_slot = slot_key,
-		ide_threshold_slot = threshold_slot,
-		ide_block_conditions = node == nil and threshold_slot == nil,
-		ide_block_opacity = node == nil and threshold_slot ~= nil,
-		mode_get = mode_get,
-		error = binding_error(node, (node or threshold_slot) and (error_field .. "/" .. slot_key) or slot_key),
-	})
-
-	local group = Rows.group(field, cap_first(slot), mode_control(mode_spec), controls)
-	group.slot = slot_key
-	return group
-end
-
----@param binding Binding|nil
----@return string
-function NodeForm.condition_operand_summary(binding)
-	local kind = binding and binding.kind
-	if kind == "source" then
-		local field = binding.field and (tostring(binding.field)):match("^[^.]+%.([^.]+)")
-		return mod:localize(binding.source or "?") .. "  " .. mod:localize(field or "?")
-	elseif kind == "code" then
-		return mod:localize("field_mode_code")
-	end
-	local v = binding and binding.value
-	return (v ~= nil and tostring(v) ~= "") and tostring(v) or "-"
-end
-
----@return string
-function NodeForm.value_summary(node, field)
-	local b = get_binding(node, field)
-	local kind = b and b.kind
-	if kind == "source" then
-		return tostring(b.source or "?") .. "." .. tostring(b.field or "?")
-	elseif kind == "code" then
-		return mod:localize("field_mode_code")
-	elseif kind == "thresholds" then
-		return mod:localize("field_mode_thresholds")
-	end
-	local v = node.values and node.values[field]
-	return (v ~= nil) and tostring(v) or "-"
-end
-
-local STYLE_PATCH_W = 100
-local STYLE_PATCH_ERROR_W = 142
+local STYLE_PATCH_W = 80
+local STYLE_PATCH_ERROR_W = 128
 
 local function style_patch_button(node)
 	local patch_error = binding_error(node, "style")
@@ -1425,8 +1074,6 @@ local function style_patch_button(node)
 		end,
 	})
 end
-
-local MAX_TEXT_SEGMENTS = 10
 
 local function seg_field(i)
 	return (i == 1) and "text" or ("text" .. i)
@@ -1445,18 +1092,17 @@ local VALUE_MODE_OPTIONS = {
 	{ value = "chain", text = mod:localize("value_mode_chain") },
 }
 
-local VALUE_MODE_W = 104
+local VALUE_MODE_W = 90
 
 local function value_mode_action(node)
-	return {
-		kind = "button",
+	return Control.button({
 		action = "open_menu",
 		width = VALUE_MODE_W,
 		text = function()
 			return mod:localize("value_mode_action", mod:localize("value_mode_" .. value_mode(node)))
 		end,
 		button_opts = {
-			tooltip = mod:localize("value_mode_tooltip"),
+			tooltip = { id = "value_mode_tooltip" },
 		},
 		options = VALUE_MODE_OPTIONS,
 		get = function()
@@ -1465,7 +1111,7 @@ local function value_mode_action(node)
 		set = function(v)
 			set_value_mode(node, v)
 		end,
-	}
+	})
 end
 
 local function segment_has_value(node, field)
@@ -1480,8 +1126,7 @@ local function segment_has_value(node, field)
 			return true
 		end
 	end
-	local b = get_binding(node, field)
-	return b ~= nil and (b.kind == "source" or b.kind == "code")
+	return Schema.is_resolved(get_binding(node, field))
 end
 
 local function segment_is_numeric(node, field)
@@ -1503,6 +1148,7 @@ local function decimals_control(node, prefix, i, segment_hidden)
 		mod:localize("field_label_decimals"),
 		{ min = 0, max = 5, step = 1, default = 0 }
 	)
+	ctrl.tooltip = { id = "field_decimals_tooltip" }
 
 	ctrl.right_column = true
 	ctrl.hidden = function()
@@ -1515,28 +1161,453 @@ local function decimals_control(node, prefix, i, segment_hidden)
 	return ctrl
 end
 
-local function text_value_rows(node, node_type, prefix)
-	local rows = {}
-
-	for i = 1, MAX_TEXT_SEGMENTS do
-		local field = seg_field(i)
-
-		local group = field_group(node, node_type, prefix, field, true, false)
-		if i > 1 then
-			group.label = mod:localize("n_form_segment", i)
-			local previous = seg_field(i - 1)
-			group.hidden = function()
-				if value_mode(node) ~= "chain" then
-					return true
-				end
-				return not (segment_has_value(node, previous) or segment_has_value(node, field))
-			end
-		end
-		rows[#rows + 1] = group
-		rows[#rows + 1] = decimals_control(node, prefix, i, group.hidden)
+---@param node Node
+---@param prefix string
+---@param block Block|nil
+---@return FormControl
+local function update_rate_row(node, prefix, block)
+	local options = {}
+	for i = 1, #Pacing.NODE_RATES do
+		options[i] = { value = Pacing.NODE_RATES[i] }
 	end
 
-	return rows
+	local resolved = block and block.tier_of and block:tier_of(node)
+	return Control.dropdown({
+		label = mod:localize("field_label_update_rate"),
+		token = prefix .. "/update_rate",
+		rebinds = true,
+		options = function()
+
+			for i = 1, #options do
+				local option = options[i]
+				if option.value == "auto" then
+					option.text = resolved and mod:localize("update_rate_auto_derived", Rows.rate_hz_text(resolved))
+						or mod:localize("update_rate_auto")
+				else
+					option.text = Rows.rate_hz_text(option.value)
+				end
+			end
+			return options
+		end,
+		get = function()
+			return Pacing.node_tier(node)
+		end,
+		set = function(value)
+			node.update_rate = value ~= "auto" and value or nil
+		end,
+		tooltip = { id = "field_update_rate_tooltip" },
+	})
+end
+
+local function text_value_rows(node, node_type, prefix)
+	local function in_chain()
+		return value_mode(node) == "chain"
+	end
+	local function in_single()
+		return value_mode(node) ~= "chain"
+	end
+
+	local group = field_group(node, node_type, prefix, seg_field(1), true, false)
+	group.hidden = in_chain
+
+	local chain_preview = node_type.chain_preview
+	local empty_text = mod:localize("text_chain_empty")
+	local chain = NodeForm.chain_snapshot(node, node_type.value_segments)
+	return {
+		group,
+		decimals_control(node, prefix, 1, in_chain),
+		Control.readonly({
+			label = mod:localize("field_label_text_chain"),
+			hidden = in_single,
+
+			value = function()
+				return chain_preview and chain_preview(node) or empty_text
+			end,
+		}),
+		{
+			Control.button({
+				text = mod:localize("text_chain_open"),
+				tooltip = { id = "text_chain_open_tooltip" },
+				action = "open_text_chain",
+				weight = 2,
+			}),
+
+			Control.button({
+				field = "text_chain/copy",
+				text = mod:localize("text_chain_copy"),
+				tooltip = { id = "text_chain_copy_tooltip" },
+				on_click = function()
+					mod.hud_studio_text_chain_stash = chain.get()
+					mod:notify(mod:localize("text_chain_copied"))
+				end,
+			}),
+
+			Control.button({
+				field = "text_chain/paste",
+				action = "apply_field",
+				text = mod:localize("text_chain_paste"),
+				tooltip = { id = "text_chain_paste_tooltip" },
+				rebinds = true,
+				disabled = function()
+					return mod.hud_studio_text_chain_stash == nil
+				end,
+				get = chain.get,
+				set = chain.set,
+				press_value = function()
+					return mod.hud_studio_text_chain_stash
+				end,
+			}),
+			hidden = in_single,
+		},
+	}
+end
+
+---@param base string
+---@param slot integer
+---@return string
+local function segment_key(base, slot)
+	return (slot == 1) and base or (base .. slot)
+end
+NodeForm.segment_key = segment_key
+
+---@param ctrl FormControl
+---@param max_length integer
+local function cap_text(ctrl, max_length)
+	ctrl.input_opts = { glyph_picker = GLYPHS_ON_FOCUS.glyph_picker, max_length = max_length }
+	ctrl.hint = mod:localize("field_hint_max", max_length)
+end
+
+local AFFIX_MAX_CHARS = 8
+local SEPARATOR_MAX_CHARS = 4
+
+local function style_text(node, prefix, key, label, max_length)
+	local ctrl = Control.text({
+		label = label,
+		token = prefix .. "/style." .. key,
+		get = function()
+			return (node.style and node.style[key]) or ""
+		end,
+		set = function(v)
+			ensure_style(node)[key] = (v ~= "" and v) or nil
+		end,
+	})
+	cap_text(ctrl, max_length)
+
+	ctrl.input_opts.placeholder = false
+	return ctrl
+end
+
+local function segment_visibility_group(node, slot)
+	local field = segment_key("segment_visible", slot)
+	local cursor = field_cursor(node, field)
+	local has_src = type_has_any_source("bool")
+	local seed_conditions = function()
+		Visibility.ensure_conditions(cursor.ensure())
+	end
+	local spec = field_mode_spec(node, cursor, field, "bool", true, false, has_src, false, nil, seed_conditions)
+	local mode_get = spec.get
+	local stock_options = spec.options
+	spec.options = function()
+		local options = stock_options()
+		for i = 1, #options do
+			if options[i].value == "fixed" then
+				options[i].text = mod:localize("field_mode_always")
+			end
+		end
+		return options
+	end
+
+	local controls = {}
+	if has_src then
+		local sc = source_controls(cursor, "bool", mode_get)
+		for i = 1, #sc do
+			controls[#controls + 1] = sc[i]
+		end
+	end
+
+	controls[#controls + 1] = Control.conditions({
+		field = field,
+		cb_node = node,
+		cb_spec = function()
+			local rec = cursor.get()
+			return rec and rec.kind == "conditions" and rec.conditions or nil
+		end,
+		hidden = function()
+			return mode_get() ~= "conditions"
+		end,
+		get = function()
+			local rec = cursor.get()
+			return rec and rec.conditions or nil
+		end,
+	})
+	controls[#controls + 1] = code_control(node, field, nil, mode_get)
+
+	return Rows.group(field, mod:localize("field_label_visible_if"), mode_control(spec), controls)
+end
+
+local SEGMENT_COLOR_OPTIONS = {
+	{ value = "node", text = mod:localize("segment_color_node") },
+	{ value = "custom", text = mod:localize("segment_color_custom") },
+}
+
+---@return FormControl mode
+---@return FormControl swatch
+---@return FormControl[] binding  the Data source pickers and the Code button
+local function segment_color_controls(node, node_type, prefix, slot)
+	local key = segment_key("segment_color", slot)
+	local function custom()
+		local stored = node.style and node.style[key]
+		return type(stored) == "table" and stored or nil
+	end
+	local cursor = field_cursor(node, key)
+	local has_src = type_has_any_source("color")
+	local spec = field_mode_spec(node, cursor, key, "color", true, false, has_src, true, function()
+		ensure_threshold_spec(node, node_type, key, "color")
+	end)
+	local function mode_get()
+		local mode = spec.get()
+		if mode ~= "fixed" then
+			return mode
+		end
+		return custom() and "custom" or "node"
+	end
+
+	local color_options, built_from
+	local mode = mode_control({
+		label = mod:localize("field_label_color"),
+		options = function()
+			local stock = spec.options()
+			if built_from ~= stock then
+				color_options, built_from = { SEGMENT_COLOR_OPTIONS[1], SEGMENT_COLOR_OPTIONS[2] }, stock
+				for i = 1, #stock do
+					if stock[i].value ~= "fixed" then
+						color_options[#color_options + 1] = stock[i]
+					end
+				end
+			end
+			return color_options
+		end,
+		get = mode_get,
+		set = function(v)
+			if v ~= "node" and v ~= "custom" then
+
+				spec.set(v)
+				return
+			end
+			spec.set("fixed")
+			if v == "node" then
+				ensure_style(node)[key] = nil
+			elseif not custom() then
+
+				ensure_style(node)[key] = table.clone(node_color(node) or { 255, 255, 255, 255 })
+			end
+		end,
+	})
+	local swatch = Control.rgba({
+		token = prefix .. "/color." .. key,
+		hidden = function()
+			return mode_get() ~= "custom"
+		end,
+		get = custom,
+		set = function(c)
+			ensure_style(node)[key] = c
+		end,
+	})
+	local binding = has_src and source_controls(cursor, "color", mode_get) or {}
+
+	binding[#binding + 1] = Control.thresholds({
+		field = key,
+		hidden = function()
+			return mode_get() ~= "thresholds"
+		end,
+		get = function()
+			local rec = cursor.get()
+			return rec and rec.thresholds and rec.thresholds.list
+		end,
+		td_spec = function()
+			local rec = cursor.get()
+			return rec and rec.thresholds
+		end,
+		band_scale = function()
+			local rec = cursor.get()
+			return ThresholdFields.scale(rec and rec.thresholds)
+		end,
+	})
+	binding[#binding + 1] = code_control(node, key, nil, mode_get)
+	return mode, swatch, binding
+end
+
+---@class ChainSegmentControls
+---@field content FormGroup      the segment's value: mode + its controls
+---@field visibility FormGroup   "Visible if": mode + its controls
+---@field prefix FormControl
+---@field suffix FormControl
+---@field separator FormControl
+---@field color_mode FormControl
+---@field color FormControl      hidden unless the colour is the segment's own
+---@field color_binding FormControl[]  the colour's Data source pickers and Code button
+---@field size FormControl       percent of the node's drawn size
+---@field decimals FormControl   hidden unless the segment is bound to a numeric source
+---@field hide_zero FormControl  hidden unless the value can be a number (numeric source, or Code)
+
+---@param node Node
+---@param node_type NodeType|nil
+---@param prefix string
+---@param slot integer
+---@return ChainSegmentControls
+local function segment_controls(node, node_type, prefix, slot)
+	local content = field_group(node, node_type, prefix, seg_field(slot), true, false)
+
+	local max_chars = node_type and node_type.segment_max_chars
+	if max_chars then
+		for i = 1, #content.controls do
+			local ctrl = content.controls[i]
+			if ctrl.kind == "text" and ctrl.input_opts == GLYPHS_ON_FOCUS then
+				cap_text(ctrl, max_chars)
+				ctrl.input_opts.placeholder = false
+			end
+		end
+	end
+	local color_mode, color, color_binding = segment_color_controls(node, node_type, prefix, slot)
+	local decimals = decimals_control(node, prefix, slot, nil)
+	decimals.right_column = nil
+	local hide_key = segment_key("hide_when", slot)
+	return {
+		content = content,
+		visibility = segment_visibility_group(node, slot),
+		prefix = style_text(
+			node,
+			prefix,
+			segment_key("prefix", slot),
+			mod:localize("field_label_prefix"),
+			AFFIX_MAX_CHARS
+		),
+		suffix = style_text(
+			node,
+			prefix,
+			segment_key("suffix", slot),
+			mod:localize("field_label_suffix"),
+			AFFIX_MAX_CHARS
+		),
+		separator = style_text(
+			node,
+			prefix,
+			segment_key("separator", slot),
+			mod:localize("field_label_separator"),
+			SEPARATOR_MAX_CHARS
+		),
+		color_mode = color_mode,
+		color = color,
+		color_binding = color_binding,
+		size = style_number(
+			node,
+			prefix,
+			segment_key("segment_size", slot),
+			mod:localize("field_label_segment_size"),
+			{ min = 10, max = 400, step = 5, default = 100 }
+		),
+		decimals = decimals,
+		hide_zero = Control.checkbox({
+			label = mod:localize("field_label_hide_zero"),
+			tooltip = { id = "field_hide_zero_tooltip" },
+
+			hidden = function()
+				local field = seg_field(slot)
+				local binding = get_binding(node, field)
+				return not (segment_is_numeric(node, field) or (binding ~= nil and binding.kind == "code"))
+			end,
+			get = function()
+				return (node.style and node.style[hide_key]) == "zero"
+			end,
+			set = function(v)
+				ensure_style(node)[hide_key] = v and "zero" or nil
+			end,
+		}),
+	}
+end
+
+local SEGMENT_STYLE_KEYS = { "prefix", "suffix", "separator", "hide_when", "segment_color", "segment_size", "decimals" }
+local SEGMENT_VALUE_KEYS = { "text", "loc_id", "mode" }
+local SEGMENT_BINDING_KEYS = { "text", "segment_visible", "segment_color" }
+
+---@param node Node
+---@param slot integer
+function NodeForm.clear_segment(node, slot)
+	local function clear(carrier, keys)
+		if carrier then
+			for i = 1, #keys do
+				carrier[segment_key(keys[i], slot)] = nil
+			end
+		end
+	end
+	clear(node.values, SEGMENT_VALUE_KEYS)
+	clear(node.style, SEGMENT_STYLE_KEYS)
+	clear(node.callbacks and node.callbacks.value, SEGMENT_BINDING_KEYS)
+end
+
+---@param node Node
+---@param slots integer
+---@return FormControl
+function NodeForm.chain_snapshot(node, slots)
+	local carriers = {
+		{ "values", SEGMENT_VALUE_KEYS },
+		{ "style", SEGMENT_STYLE_KEYS },
+		{ "bindings", SEGMENT_BINDING_KEYS },
+	}
+	local function carrier_of(name)
+		if name == "bindings" then
+			return node.callbacks and node.callbacks.value
+		end
+		return node[name]
+	end
+	return {
+		rebinds = true,
+		get = function()
+			local snapshot = { values = {}, style = {}, bindings = {} }
+			for carrier_index = 1, #carriers do
+				local name, keys = carriers[carrier_index][1], carriers[carrier_index][2]
+				local carrier = carrier_of(name)
+				if carrier then
+					for slot = 1, slots do
+						for i = 1, #keys do
+							local key = segment_key(keys[i], slot)
+							snapshot[name][key] = History.copy(carrier[key])
+						end
+					end
+				end
+			end
+			snapshot.style.segment_order = History.copy(node.style and node.style.segment_order)
+			return snapshot
+		end,
+		set = function(snapshot)
+			for slot = 1, slots do
+				NodeForm.clear_segment(node, slot)
+			end
+			if node.style then
+				node.style.segment_order = nil
+			end
+			for key, value in pairs(snapshot.values) do
+				ensure_values(node)[key] = History.copy(value)
+			end
+			for key, value in pairs(snapshot.style) do
+				ensure_style(node)[key] = History.copy(value)
+			end
+			if next(snapshot.bindings) then
+				node.callbacks = node.callbacks or {}
+				node.callbacks.value = node.callbacks.value or {}
+				for key, value in pairs(snapshot.bindings) do
+					node.callbacks.value[key] = History.copy(value)
+				end
+			end
+		end,
+	}
+end
+
+---@param node Node
+---@param slot integer
+---@return boolean
+function NodeForm.segment_has_value(node, slot)
+	return segment_has_value(node, seg_field(slot))
 end
 
 local function bindable_set(node_type)
@@ -1549,12 +1620,6 @@ local function bindable_set(node_type)
 	end
 	return set
 end
-
----@param node Node
----@param node_type NodeType|nil
----@param prefix string
----@param block Block|nil
----@return FormSection[]
 
 local function NOOP_SET() end
 local function TRUE_FN()
@@ -1591,45 +1656,81 @@ local function freeze(value, seen)
 	end
 end
 
-function NodeForm.build(node, node_type, prefix, block)
+---@param node Node
+---@param node_type NodeType|nil
+---@param prefix string
+---@param slot integer
+---@param block Block|nil  the node's owning block
+---@return ChainSegmentControls
+function NodeForm.segment(node, node_type, prefix, slot, block)
+	Bindings.set_block(block)
+	local controls = segment_controls(node, node_type, prefix, slot)
+	if block and Session.is_mod_block(block) then
+		freeze(controls, mark_document(node, {}))
+	end
+	return controls
+end
 
-	_form_block = block
+---@param node_type NodeType|nil
+---@param key string
+---@return string
+local function section_title(node_type, key)
+	local title = mod:localize(key)
+	if not (node_type and node_type.label) then
+		return title
+	end
+	return mod:localize("section_title_owned", node_type.label, title)
+end
+
+---@param node Node
+---@param node_type NodeType|nil
+---@param prefix string
+---@param block Block|nil  the node's owning block
+---@return FormSection[]
+function NodeForm.build(node, node_type, prefix, block)
+	Bindings.set_block(block)
+
+	image_mod_options_cache = nil
+	SimpleAssets.refresh_listings()
 
 	local frozen = Session.is_mod_block(block)
-	local sections = {}
 
-	if node.type == "progress_bar" then
-		local v = ensure_values(node)
-		if v.current == nil and v.max == nil and v.progress == nil then
-			v.current, v.max = 60, 100
-		end
-	end
+	local sections = { Visibility.filter_section(node) }
 
 	local bindable = bindable_set(node_type)
 	local is_style_knob = {}
 
 	is_style_knob["visible"] = true
+
+	local player_rows = Visibility.player_toggles(node)
+	local quick_action = Visibility.quick_conditions(node, player_rows, "quick_conditions")
 	local visibility_rows = {}
+	for i = 1, #player_rows do
+		visibility_rows[i] = player_rows[i]
+	end
+	visibility_rows[#visibility_rows + 1] =
+		field_group(node, node_type, prefix, "visible", bindable["visible"] == true, true)
+
+	is_style_knob["opacity"] = true
+	visibility_rows[#visibility_rows + 1] = field_group(node, node_type, prefix, "opacity", true, false)
 
 	local style = style_handle(node)
-	local transition_rows = Rows.transitions({ get = style.get, ensure = style.ensure, prefix = prefix })
-
+	local transition_rows = Rows.transitions({
+		get = style.get,
+		ensure = style.ensure,
+		prefix = prefix,
+		hidden = function()
+			return not Visibility.node_has_timing(node)
+		end,
+	})
 	for i = 1, #transition_rows do
 		visibility_rows[#visibility_rows + 1] = transition_rows[i]
 	end
 
-	visibility_rows[#visibility_rows + 1] =
-		field_group(node, node_type, prefix, "visible", bindable["visible"] == true, true)
-
-	local player_rows = Visibility.player_checklists(node)
-	local quick_action = Visibility.quick_conditions(node, player_rows)
-	for i = 1, #player_rows do
-		visibility_rows[#visibility_rows + 1] = player_rows[i]
-	end
-
 	sections[#sections + 1] = {
 		key = "visibility",
-		title = mod:localize("section_visibility"),
+		title = section_title(node_type, "section_visibility"),
+		icon = EditorIcons.draw_section_visibility_icon,
 		rows = visibility_rows,
 		action = quick_action,
 	}
@@ -1641,7 +1742,6 @@ function NodeForm.build(node, node_type, prefix, block)
 		rows[#rows + 1] = position_group(node, node_type, prefix, bindable["offset"] == true)
 		for i = 1, #node_type.style_knobs do
 			local knob = node_type.style_knobs[i]
-
 			if knob ~= "visible" and knob ~= "offset" then
 				is_style_knob[knob] = true
 				rows[#rows + 1] = field_group(node, node_type, prefix, knob, bindable[knob] == true, true)
@@ -1650,7 +1750,8 @@ function NodeForm.build(node, node_type, prefix, block)
 		local has_patch = node_type.callbacks and node_type.callbacks.style ~= nil
 		sections[#sections + 1] = {
 			key = "style",
-			title = mod:localize("section_style"),
+			title = section_title(node_type, "section_style"),
+			icon = EditorIcons.draw_section_style_icon,
 			rows = rows,
 			action = has_patch and style_patch_button(node) or nil,
 		}
@@ -1659,9 +1760,8 @@ function NodeForm.build(node, node_type, prefix, block)
 	local value_cb = node_type and node_type.callbacks and node_type.callbacks.value
 	if value_cb and value_cb.fields then
 		local rows
-
 		local value_action
-		if node.type == "text" then
+		if node_type.value_segments then
 
 			rows = text_value_rows(node, node_type, prefix)
 			value_action = value_mode_action(node)
@@ -1675,14 +1775,33 @@ function NodeForm.build(node, node_type, prefix, block)
 			end
 		end
 		if #rows > 0 then
-			sections[#sections + 1] =
-				{ key = "value", title = mod:localize("section_value"), rows = rows, action = value_action }
+			sections[#sections + 1] = {
+				key = "value",
+				title = section_title(node_type, "section_value"),
+				icon = EditorIcons.draw_section_value_icon,
+				rows = rows,
+				action = value_action,
+			}
 		end
 	end
 
+	local tabs = {
+		group = "node",
+		default = "properties",
+		Rows.tab_button("node", "properties", " " .. mod:localize("form_tab_properties")),
+		Rows.tab_spacer(),
+		Rows.tab_spacer(),
+		corner = Rows.performance_tab(update_rate_row(node, prefix, block), "node", function()
+			return block and block.auto_tier_of and block:auto_tier_of(node)
+		end),
+	}
+
 	if frozen then
-		freeze(sections, mark_document(node, {}))
+		local doc = mark_document(node, {})
+		freeze(sections, doc)
+		freeze(tabs.corner, doc)
 	end
+	sections.tabs = tabs
 
 	return sections
 end

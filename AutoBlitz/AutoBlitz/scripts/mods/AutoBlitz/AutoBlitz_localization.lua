@@ -73,6 +73,14 @@ return {
         en = "If enabled, auto-throw can be cancelled by swapping weapons or aiming.",
         ["zh-cn"] = "开启后，切换武器、开镜瞄准可打断正在执行的自动投掷动作。",
     },
+    throw_on_release = {
+        en = "Throw on Release",
+        ["zh-cn"] = "松开按键投掷",
+    },
+    throw_on_release_tooltip = {
+        en = "If enabled, blitzes will be thrown when the keybind is released instead of when it is pressed.",
+        ["zh-cn"] = "开启后，手雷将在松开按键时投掷，而不是按下时投掷。",
+    },
     -- Grenade Throw Mode 投掷方式
     overhand = {
         en = "Overhand",

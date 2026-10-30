@@ -1,8 +1,8 @@
 -- Keep selection policy identical in the editor, local validator and host validator.
 local Rules = {}
 
--- Audited independent keystone/modifier effects, including the Zealot's
--- cooldown and Broker's dodge choices. Never relax the whole node type.
+-- Audited independent keystone/modifier effects, including the Broker's
+-- dodge choices. Never relax the whole node type.
 -- mark_1 also needs the per-instance duration bridge in talent_effects.lua.
 local compatible_keystone_upgrades = {
 	psyker_mark_increased_max_stacks = "mark_1",
@@ -21,9 +21,8 @@ local compatible_keystone_upgrades = {
 	ogryn_heavy_hitter_max_stacks_improves_toughness = "hh_1",
 	ogryn_heavy_hitter_cleave = "hh_2",
 	ogryn_heavy_hitter_stagger = "hh_2",
-	zealot_restore_stealth_cd_on_damage = "cdr_1",
-	zealot_backstab_kills_restore_cd = "cdr_1",
-	zealot_crits_grant_cd = "cdr_1",
+	zealot_resist_death_heal = "resist_death_1",
+	zealot_resist_death_ability = "resist_death_1",
 	broker_passive_improved_dodges = "dodge_upgrade",
 	broker_passive_longer_dodges = "dodge_upgrade",
 	cryptic_chordclaw_capacitance_restoration = "chordclaw_2",
@@ -37,6 +36,9 @@ local compatible_skill_upgrades = {
 	veteran_combat_ability_ogryn_outlines = "stance_1",
 	zealot_channel_grants_toughness_damage_reduction = "prayer_1",
 	zealot_channel_grants_damage = "prayer_1",
+	zealot_restore_stealth_cd_on_damage = "cdr_1",
+	zealot_backstab_kills_restore_cd = "cdr_1",
+	zealot_crits_grant_cd = "cdr_1",
 	psyker_discharge_damage_debuff = "shout_1",
 	psyker_warpfire_on_shout = "shout_1",
 	psyker_overcharge_weakspot_kill_bonuses = "stance_1",
@@ -119,6 +121,27 @@ function Rules.exclusive_group(node, rules)
 		return nil
 	end
 	return group
+end
+
+-- Mirror native 1.13 _has_conflicting_abilities for host-side validation too.
+-- Upgrades further down the same slot remain legal; competing choices at the
+-- same depth do not become legal when aura/keystone exclusivity is relaxed.
+function Rules.valid_target_slots(archetype, layout, selected)
+	local slots = {}
+	for _, node in ipairs(layout.nodes) do
+		if selected[node.widget_name] and node.target_slot then
+			local NodeLayout = require("scripts/ui/views/node_builder_view_base/utilities/node_layout")
+			local _, depth = NodeLayout.num_steps_to_start_recursive(layout, node.widget_name)
+			local talent = archetype.talents[node.talent]
+			local ability = talent and talent.player_ability and talent.player_ability.ability
+			local ability_name = ability and ability.name or false
+			local depths = slots[node.target_slot] or {}
+			if depths[depth] ~= nil and depths[depth] ~= ability_name then return false end
+			depths[depth] = ability_name
+			slots[node.target_slot] = depths
+		end
+	end
+	return true
 end
 
 function Rules.configure_layout(layout, original, rules)

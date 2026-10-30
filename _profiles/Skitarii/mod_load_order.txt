@@ -109,7 +109,7 @@ RememberDifficulty
 --RemoveTagSkulls
 RetainSelection
 --ReviveSuccessSound
-train_timer
+--train_timer
 --ScannerSuccessSound
 ScoreboardExplosive
 settings_extension
@@ -225,7 +225,7 @@ LobbyModifierInfo
 --emperor_vision
 --transonic_crosshair
 --AutoMedicaeServoSkull
-Noospheric Mercy
+--Noospheric Mercy
 ServoSkullTransparency
 --AutoBlitz
 --transonic_slayer
@@ -263,7 +263,7 @@ RitualDangerZones
 Expeditions Auto-marker
 --aggro_indicator
 mod_shrine
-RespawnRewind
+--RespawnRewind
 --StickySprint
 weakspots
 --WarpHorror

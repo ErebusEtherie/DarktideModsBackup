@@ -1,8 +1,8 @@
 
 local mod = get_mod("hud_studio")
 
-if mod.grid_component then
-	return mod.grid_component
+if mod.hud_studio_grid_component then
+	return mod.hud_studio_grid_component
 end
 
 local COLOR = {
@@ -33,6 +33,6 @@ function Grid.draw(d, x, y, w, h, rows, cols, z, color)
 	end
 end
 
-mod.grid_component = Grid
+mod.hud_studio_grid_component = Grid
 
 return Grid

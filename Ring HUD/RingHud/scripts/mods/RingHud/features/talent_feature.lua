@@ -1,146 +1,52 @@
 -- File: RingHud/scripts/mods/RingHud/features/talent_feature.lua
+-- Talent-bar renderer (update + layout). Loaded by RingHud_definitions_player.lua and
+-- HudElementRingHud_player.lua on every player HUD build.
+--  • State (hud_state.talent_data + Broker hook): features/talent_state.lua
+--  • Widget factory (pass definitions):           features/talent_widgets.lua
+--  • Shared segment counts, arcs and style ids:    features/talent_constants.lua
 local mod = get_mod("RingHud"); if not mod then return {} end
 
-local UIWidget                = require("scripts/managers/ui/ui_widget")
-local U                       = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
-local Notch                   = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
+local U                        = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+local Notch                    = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/notch_split")
+local TC                       = mod:io_dofile("RingHud/scripts/mods/RingHud/features/talent_constants")
+local TalentWidgets            = mod:io_dofile("RingHud/scripts/mods/RingHud/features/talent_widgets")
 
-local TalentFeature           = {}
+local TalentFeature            = {}
 
-local SETTINGS                = mod._settings
-local EPS                     = mod.NOTCH_EPSILON or 1e-4
+local SETTINGS                 = mod._settings
+local EPS                      = mod.NOTCH_EPSILON or 1e-4
 
-local PSYKER_TALENT_SEGMENTS  = 3
-
-local ADAMANT_TALENT_SEGMENTS = 2
-local ADAMANT_SEGMENT_STACKS  = 20
-local ADAMANT_MAX_STACKS      = 20
-
-local CRYPTIC_MAX_SEGMENTS    = 7
-
-local OGRYN_BLO_MAX_STACKS     = 10
-local OGRYN_BLO_BRIGHT_STACKS  = 9
+local PSYKER_TALENT_SEGMENTS   = TC.PSYKER_TALENT_SEGMENTS
+local ADAMANT_TALENT_SEGMENTS  = TC.ADAMANT_TALENT_SEGMENTS
+local ADAMANT_MAX_STACKS       = TC.ADAMANT_MAX_STACKS
+local CRYPTIC_MAX_SEGMENTS     = TC.CRYPTIC_MAX_SEGMENTS
+local TALENT_ARC_MIN           = TC.TALENT_ARC_MIN
+local TALENT_ARC_MAX           = TC.TALENT_ARC_MAX
 
 local SEGMENT_GAP              = 0.03
-local OGRYN_BLO_SEGMENT_GAP    = 0.012
-local TALENT_ARC_MIN           = 0.49
-local TALENT_ARC_MAX           = 0.98
 
-local _psyker_style_keys      = {}
-for i = 1, PSYKER_TALENT_SEGMENTS do
-    _psyker_style_keys[i] = "talent_seg_" .. i
-end
+local _psyker_style_keys       = TC.psyker_style_keys
+local _adamant_style_keys_base = TC.adamant_style_keys_base
+local _adamant_style_keys_edge = TC.adamant_style_keys_edge
+local _cryptic_style_keys_base = TC.cryptic_style_keys_base
+local _cryptic_style_keys_edge = TC.cryptic_style_keys_edge
 
-local _adamant_style_keys_base = {}
-local _adamant_style_keys_edge = {}
-for i = 1, ADAMANT_TALENT_SEGMENTS do
-    _adamant_style_keys_base[i] = "talent_adamant_seg_" .. i
-    _adamant_style_keys_edge[i] = "talent_adamant_seg_" .. i .. "_edge"
-end
+-- Segment arcs come from the shared U.get_segment_arcs (count-keyed cache).
+local _arc_cache               = {}
 
-local _cryptic_style_keys_base = {}
-local _cryptic_style_keys_edge = {}
-for i = 1, CRYPTIC_MAX_SEGMENTS do
-    _cryptic_style_keys_base[i] = "talent_cryptic_seg_" .. i
-    _cryptic_style_keys_edge[i] = "talent_cryptic_seg_" .. i .. "_edge"
-end
+local PSYKER_ARCS              = U.get_segment_arcs(_arc_cache, PSYKER_TALENT_SEGMENTS, TALENT_ARC_MIN, TALENT_ARC_MAX,
+    SEGMENT_GAP)
+local ADAMANT_ARCS             = U.get_segment_arcs(_arc_cache, ADAMANT_TALENT_SEGMENTS, TALENT_ARC_MIN, TALENT_ARC_MAX,
+    SEGMENT_GAP)
 
-local _ogryn_blo_style_keys = {}
-for i = 1, OGRYN_BLO_MAX_STACKS do
-    _ogryn_blo_style_keys[i] = "talent_ogryn_blo_seg_" .. i
-end
-
-local function _compute_segment_arcs(num_segments, lo, hi, segment_gap)
-    local arcs         = {}
-    local total_arc    = hi - lo
-    local num_gaps     = math.max(0, num_segments - 1)
-    local gap          = segment_gap or SEGMENT_GAP
-    local gap_space    = num_gaps * gap
-    local visual_space = math.max(0, total_arc - gap_space)
-    local seg_arc      = (visual_space / num_segments)
-    local current_bot  = lo
-
-    for i = 1, num_segments do
-        local top = math.min(hi, current_bot + seg_arc)
-        if i == num_segments then
-            top = hi
-        end
-        arcs[i] = { top, current_bot } -- {top, bottom}
-        current_bot = top + gap
-    end
-
-    return arcs
-end
-
-local PSYKER_ARCS    = _compute_segment_arcs(PSYKER_TALENT_SEGMENTS, TALENT_ARC_MIN, TALENT_ARC_MAX)
-local ADAMANT_ARCS   = _compute_segment_arcs(ADAMANT_TALENT_SEGMENTS, TALENT_ARC_MIN, TALENT_ARC_MAX)
-local OGRYN_BLO_ARCS = _compute_segment_arcs(OGRYN_BLO_MAX_STACKS, TALENT_ARC_MIN, TALENT_ARC_MAX, OGRYN_BLO_SEGMENT_GAP)
-
--- Cryptic keeps a count-keyed cache because its segment count can change mid-game.
-local _cryptic_arcs_cache = {}
+-- Cryptic's segment count can change mid-game, so it is looked up from the same cache each frame.
 local function _get_cryptic_arcs(num_segments)
-    if num_segments <= 0 then return nil end
-    if _cryptic_arcs_cache[num_segments] then
-        return _cryptic_arcs_cache[num_segments]
-    end
-    local arcs = _compute_segment_arcs(num_segments, TALENT_ARC_MIN, TALENT_ARC_MAX)
-    _cryptic_arcs_cache[num_segments] = arcs
-    return arcs
+    return U.get_segment_arcs(_arc_cache, num_segments, TALENT_ARC_MIN, TALENT_ARC_MAX, SEGMENT_GAP)
 end
 
 -- Pre-calculate Opacity Tables
 local OPACITY_DIM  = { 0.7, 0.5 }
 local OPACITY_FULL = { 1.3, 1.3 }
-
-local function _fast_hide_all(widget, style)
-    local changed = false
-    -- Standard bars
-    if style.talent_bar and style.talent_bar.visible then
-        style.talent_bar.visible = false; changed = true
-    end
-    if style.talent_bar_edge and style.talent_bar_edge.visible then
-        style.talent_bar_edge.visible = false; changed = true
-    end
-
-    -- Psyker segments
-    for i = 1, PSYKER_TALENT_SEGMENTS do
-        local seg = style[_psyker_style_keys[i]]
-        if seg and seg.visible then
-            seg.visible = false; changed = true
-        end
-    end
-
-    for i = 1, ADAMANT_TALENT_SEGMENTS do
-        local base = style[_adamant_style_keys_base[i]]
-        local edge = style[_adamant_style_keys_edge[i]]
-        if base and base.visible then
-            base.visible = false; changed = true
-        end
-        if edge and edge.visible then
-            edge.visible = false; changed = true
-        end
-    end
-
-    for i = 1, CRYPTIC_MAX_SEGMENTS do
-        local base = style[_cryptic_style_keys_base[i]]
-        local edge = style[_cryptic_style_keys_edge[i]]
-        if base and base.visible then
-            base.visible = false; changed = true
-        end
-        if edge and edge.visible then
-            edge.visible = false; changed = true
-        end
-    end
-
-    for i = 1, OGRYN_BLO_MAX_STACKS do
-        local seg = style[_ogryn_blo_style_keys[i]]
-        if seg and seg.visible then
-            seg.visible = false; changed = true
-        end
-    end
-
-    if changed then widget.dirty = true end
-end
 
 local function _hide_psyker_segments(style)
     local changed = false
@@ -183,17 +89,6 @@ local function _hide_cryptic_segments(style)
     return changed
 end
 
-local function _hide_ogryn_blo_segments(style)
-    local changed = false
-    for i = 1, OGRYN_BLO_MAX_STACKS do
-        local seg = style[_ogryn_blo_style_keys[i]]
-        if seg and seg.visible then
-            seg.visible = false; changed = true
-        end
-    end
-    return changed
-end
-
 local function _hide_standard_passes(style)
     local changed = false
     if style.talent_bar and style.talent_bar.visible then
@@ -205,13 +100,28 @@ local function _hide_standard_passes(style)
     return changed
 end
 
+local function _fast_hide_all(widget, style)
+    -- Already fully hidden on an earlier frame: nothing to do (see U.latch_widget_hidden).
+    -- The talent bar is hidden most of the time, so this skips both the
+    -- hide loops below and the per-pass draw checks.
+    if U.widget_latched_hidden(widget) then return end
+
+    local changed = _hide_standard_passes(style)
+    changed = _hide_psyker_segments(style) or changed
+    changed = _hide_adamant_segments(style) or changed
+    changed = _hide_cryptic_segments(style) or changed
+
+    if changed then widget.dirty = true end
+    U.latch_widget_hidden(widget)
+end
+
 local function _write_simple_segment(seg_style, seg_top, seg_bottom, amount, visible, changed)
     if not seg_style or not seg_style.material_values then
         return changed
     end
 
     local mv = seg_style.material_values
-    amount   = (amount == 1) and 1 or 0
+    amount   = math.clamp(amount or 0, 0, 1)
 
     if mv.amount ~= amount then
         mv.amount = amount
@@ -313,7 +223,6 @@ local function _update_cryptic(widget, style, data, force_show, partial_outline_
     local changed = _hide_standard_passes(style)
     changed = _hide_psyker_segments(style) or changed
     changed = _hide_adamant_segments(style) or changed
-    changed = _hide_ogryn_blo_segments(style) or changed
 
     local max_charges = math.clamp(tonumber(data and data.segment_max) or 1, 1, CRYPTIC_MAX_SEGMENTS)
     local current_charges = math.clamp(tonumber(data and data.stacks) or 0, 0, max_charges)
@@ -384,20 +293,19 @@ end
 -- Adamant Update Logic
 -- ============================================================
 local function _update_adamant(widget, style, data, force_show, partial_outline_rgba)
-    local changed         = _hide_standard_passes(style)
-    changed               = _hide_psyker_segments(style) or changed
-    changed               = _hide_cryptic_segments(style) or changed
-    changed               = _hide_ogryn_blo_segments(style) or changed
+    local changed        = _hide_standard_passes(style)
+    changed              = _hide_psyker_segments(style) or changed
+    changed              = _hide_cryptic_segments(style) or changed
 
-    local melee_stacks    = math.clamp(tonumber(data and data.adamant_tw_melee_stacks) or 0, 0, ADAMANT_MAX_STACKS)
-    local ranged_stacks   = math.clamp(tonumber(data and data.adamant_tw_ranged_stacks) or 0, 0, ADAMANT_MAX_STACKS)
+    local melee_stacks   = math.clamp(tonumber(data and data.adamant_tw_melee_stacks) or 0, 0, ADAMANT_MAX_STACKS)
+    local ranged_stacks  = math.clamp(tonumber(data and data.adamant_tw_ranged_stacks) or 0, 0, ADAMANT_MAX_STACKS)
 
-    local ranged_frac     = math.clamp(ranged_stacks / ADAMANT_MAX_STACKS, 0, 1)
-    local melee_frac      = math.clamp(melee_stacks / ADAMANT_MAX_STACKS, 0, 1)
+    local ranged_frac    = math.clamp(ranged_stacks / ADAMANT_MAX_STACKS, 0, 1)
+    local melee_frac     = math.clamp(melee_stacks / ADAMANT_MAX_STACKS, 0, 1)
 
     -- Dynamic Opacity
-    local ranged_opacity  = (ranged_stacks >= 20) and OPACITY_FULL or OPACITY_DIM
-    local melee_opacity   = (melee_stacks >= 20) and OPACITY_FULL or OPACITY_DIM
+    local ranged_opacity = (ranged_stacks >= 20) and OPACITY_FULL or OPACITY_DIM
+    local melee_opacity  = (melee_stacks >= 20) and OPACITY_FULL or OPACITY_DIM
 
     local function set_opacity(pass_base, pass_edge, opacity)
         local c = false
@@ -462,7 +370,6 @@ local function _update_psyker(widget, style, data, force_show)
     local changed = _hide_standard_passes(style)
     changed = _hide_adamant_segments(style) or changed
     changed = _hide_cryptic_segments(style) or changed
-    changed = _hide_ogryn_blo_segments(style) or changed
 
     local stacks = math.clamp(tonumber(data and data.stacks) or 0, 0, PSYKER_TALENT_SEGMENTS)
 
@@ -491,51 +398,12 @@ local function _update_psyker(widget, style, data, force_show)
 end
 
 -- ============================================================
--- Ogryn Lucky Bullet Update Logic
--- ============================================================
-local function _update_ogryn_blo(widget, style, data, force_show)
-    local changed = _hide_standard_passes(style)
-    changed = _hide_psyker_segments(style) or changed
-    changed = _hide_adamant_segments(style) or changed
-    changed = _hide_cryptic_segments(style) or changed
-
-    local stacks = math.clamp(tonumber(data and data.stacks) or 0, 0, OGRYN_BLO_MAX_STACKS)
-    local bright = stacks >= OGRYN_BLO_BRIGHT_STACKS
-    local opacity = bright and OPACITY_FULL or OPACITY_DIM
-    local arcs = OGRYN_BLO_ARCS
-
-    for i = 1, OGRYN_BLO_MAX_STACKS do
-        local seg = style[_ogryn_blo_style_keys[i]]
-        local arc = arcs and arcs[i]
-        if seg and seg.material_values and arc then
-            local mv = seg.material_values
-            local outline = bright and seg.__ringhud_outline_bright or seg.__ringhud_outline_dim
-
-            changed = U.mv_set_outline(mv, outline, changed)
-            if not mv.fill_outline_opacity
-                or mv.fill_outline_opacity[1] ~= opacity[1]
-                or mv.fill_outline_opacity[2] ~= opacity[2] then
-                mv.fill_outline_opacity = opacity
-                changed = true
-            end
-
-            local filled = i <= stacks
-            local visible = filled or (force_show and stacks == 0)
-            changed = _write_simple_segment(seg, arc[1], arc[2], filled and 1 or 0, visible, changed) or changed
-        end
-    end
-
-    if changed then widget.dirty = true end
-end
-
--- ============================================================
 -- Standard Update Logic
 -- ============================================================
 local function _update_standard(widget, style, data, force_show)
     local changed = _hide_psyker_segments(style)
     changed = _hide_adamant_segments(style) or changed
     changed = _hide_cryptic_segments(style) or changed
-    changed = _hide_ogryn_blo_segments(style) or changed
 
     local base = style.talent_bar
     local edge = style.talent_bar_edge
@@ -687,15 +555,6 @@ function TalentFeature.apply_layout(widget, ctx)
         end
     end
 
-    for i = 1, OGRYN_BLO_MAX_STACKS do
-        local st = style[_ogryn_blo_style_keys[i]]
-        if st and apply_shake_offset(
-                st, 0, 0, 1, ctx.apply_shake, ctx.dx, ctx.dy, ctx.user_bias_px, ctx.n_user_bias_px
-            ) then
-            changed = true
-        end
-    end
-
     if changed then widget.dirty = true end
 end
 
@@ -731,8 +590,6 @@ function TalentFeature.update(widget, hud_state, hotkey_override)
         visible = (melee_stacks > 0) or (ranged_stacks > 0) or force_show
     elseif mode == "psyker_empowered_grenades" then
         visible = (stacks > 0) or (force_show and available)
-    elseif mode == "ogryn_blo_melee" then
-        visible = (stacks > 0) or (force_show and available)
     elseif mode == "cryptic_ability_charges" then
         local g_setting = SETTINGS.grenade_bar_dropdown
         is_hide_full_mode = (g_setting == "grenade_hide_full_compact" or g_setting == "grenade_hide_full")
@@ -758,13 +615,13 @@ function TalentFeature.update(widget, hud_state, hotkey_override)
         return
     end
 
+    U.unlatch_widget(widget)
+
     -- Render
     if mode == "adamant_terminus_warrant" then
         _update_adamant(widget, widget.style, data, force_show, partial_outline_rgba)
     elseif mode == "psyker_empowered_grenades" then
         _update_psyker(widget, widget.style, data, force_show)
-    elseif mode == "ogryn_blo_melee" then
-        _update_ogryn_blo(widget, widget.style, data, force_show)
     elseif mode == "cryptic_ability_charges" then
         _update_cryptic(widget, widget.style, data, force_show, partial_outline_rgba, is_hide_full_mode)
     else
@@ -772,274 +629,6 @@ function TalentFeature.update(widget, hud_state, hotkey_override)
     end
 end
 
-function TalentFeature.add_widgets(widget_defs, _, layout, palettes)
-    local size                                 = (layout and layout.size) or { 240, 240 }
-    local inner                                = (layout and layout.inner_size_factor) or 0.8
-    local parent_id                            = (layout and layout.scenegraph_id) or "talent_bar"
-    local ARGB                                 = (palettes and palettes.ARGB) or (mod.PALETTE_ARGB255 or {})
-    local RGBA1                                = (palettes and palettes.RGBA1) or (mod.PALETTE_RGBA1 or {})
-
-    local inner_size                           = { size[1] * inner, size[2] * inner }
-
-    -- Outlines:
-    --  • Default cooldown (Zealot + Broker countdown): same outline
-    --  • Psyker segments: purple
-    --  • Adamant Terminus Warrant: active (ranged) / inactive (melee)
-    --  • Cryptic segments: cyan
-    --  • Ogryn Back Off stacks: grey below guaranteed chance, orange at 9+
-    local zealot_outline                       = table.clone(RGBA1.dodge_color_negative_rgba or { 1, 0, 0, 1 })
-    local psyker_outline                       = table.clone(RGBA1.GRIMOIRE_PURPLE or { 0.6, 0.2, 0.8, 1 })
-    local adamant_inactive                     = table.clone(RGBA1.NEEDLE_SPECIAL_INACTIVE or { 0.75, 0.75, 0.75, 1 })
-    local adamant_active                       = table.clone(RGBA1.NEEDLE_SPECIAL_ACTIVE or { 0.2, 1.0, 0.8, 1 })
-    -- local cryptic_outline                      = table.clone(RGBA1.GENERIC_CYAN or { 0.24, 0.86, 0.86, 1 })
-    local cryptic_outline                      = table.clone(RGBA1.NEEDLE_SPECIAL_ACTIVE or { 0.2, 1.0, 0.8, 1 })
-    local ogryn_blo_dim_outline                 = table.clone(RGBA1.default_damage_color_rgba or { 0.5, 0.5, 0.5, 1 })
-    local ogryn_blo_bright_outline              = table.clone(RGBA1.AMMO_ORANGE or { 1.0, 0.51, 0.0, 1 })
-
-    local passes                               = {
-        -- Cooldown base
-        {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_bar",
-            style     = {
-                uvs                  = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment = "center",
-                vertical_alignment   = "center",
-                offset               = { 0, 0, 1 },
-                size                 = inner_size,
-                color                = ARGB.GENERIC_WHITE,
-                visible              = false,
-                pivot                = { 0, 0 },
-                angle                = 0,
-                material_values      = {
-                    amount               = 1,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MAX, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = zealot_outline,
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        },
-        -- Cooldown notch edge
-        {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_bar_edge",
-            style     = {
-                uvs                  = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment = "center",
-                vertical_alignment   = "center",
-                offset               = { 0, 0, 2 },
-                size                 = inner_size,
-                color                = ARGB.GENERIC_WHITE,
-                visible              = false,
-                pivot                = { 0, 0 },
-                angle                = 0,
-                material_values      = {
-                    amount               = 0,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MAX, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = table.clone(zealot_outline),
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        },
-    }
-
-    -- Psyker segmented passes (3)
-    for i = 1, PSYKER_TALENT_SEGMENTS do
-        passes[#passes + 1] = {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_seg_" .. i,
-            style     = {
-                uvs                  = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment = "center",
-                vertical_alignment   = "center",
-                offset               = { 0, 0, 1 },
-                size                 = inner_size,
-                color                = ARGB.GENERIC_WHITE,
-                visible              = false,
-                pivot                = { 0, 0 },
-                angle                = 0,
-                material_values      = {
-                    amount               = 0,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MIN, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = table.clone(psyker_outline),
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        }
-    end
-
-    -- Adamant segmented passes (2 segments, each with a notch/edge split)
-    -- NOTE: Seg 1 is RANGED (active), Seg 2 is MELEE (inactive)
-    for i = 1, ADAMANT_TALENT_SEGMENTS do
-        local outline = (i == 1) and adamant_active or adamant_inactive
-
-        -- Base (filled)
-        passes[#passes + 1] = {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_adamant_seg_" .. i,
-            style     = {
-                uvs                       = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment      = "center",
-                vertical_alignment        = "center",
-                offset                    = { 0, 0, 1 },
-                size                      = inner_size,
-                color                     = ARGB.GENERIC_WHITE,
-                visible                   = false,
-                pivot                     = { 0, 0 },
-                angle                     = 0,
-                __ringhud_outline_default = table.clone(outline),
-                material_values           = {
-                    amount               = 1,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MIN, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 0.7, 0.5 },
-                    outline_color        = table.clone(outline),
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        }
-
-        -- Edge (outline-only leading sliver)
-        passes[#passes + 1] = {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_adamant_seg_" .. i .. "_edge",
-            style     = {
-                uvs                       = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment      = "center",
-                vertical_alignment        = "center",
-                offset                    = { 0, 0, 2 },
-                size                      = inner_size,
-                color                     = ARGB.GENERIC_WHITE,
-                visible                   = false,
-                pivot                     = { 0, 0 },
-                angle                     = 0,
-                __ringhud_outline_default = table.clone(outline),
-                material_values           = {
-                    amount               = 0,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MIN, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 0.7, 0.5 },
-                    outline_color        = table.clone(outline),
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        }
-    end
-
-    -- Cryptic segmented passes
-    for i = 1, CRYPTIC_MAX_SEGMENTS do
-        -- Base (filled)
-        passes[#passes + 1] = {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_cryptic_seg_" .. i,
-            style     = {
-                uvs                       = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment      = "center",
-                vertical_alignment        = "center",
-                offset                    = { 0, 0, 1 },
-                size                      = inner_size,
-                color                     = ARGB.GENERIC_WHITE,
-                visible                   = false,
-                pivot                     = { 0, 0 },
-                angle                     = 0,
-                __ringhud_outline_default = table.clone(cryptic_outline),
-                material_values           = {
-                    amount               = 1,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MIN, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = table.clone(cryptic_outline),
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.036 },
-                },
-            },
-        }
-
-        -- Edge (outline-only leading sliver)
-        passes[#passes + 1] = {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_cryptic_seg_" .. i .. "_edge",
-            style     = {
-                uvs                       = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment      = "center",
-                vertical_alignment        = "center",
-                offset                    = { 0, 0, 2 },
-                size                      = inner_size,
-                color                     = ARGB.GENERIC_WHITE,
-                visible                   = false,
-                pivot                     = { 0, 0 },
-                angle                     = 0,
-                __ringhud_outline_default = table.clone(cryptic_outline),
-                material_values           = {
-                    amount               = 0,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MIN, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 1.3, 1.3 },
-                    outline_color        = table.clone(cryptic_outline),
-                    -- SizeThicknessOutline = { 0.405, 0.027, 0.018 },
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        }
-    end
-
-    -- Ogryn Back Off stacks (10 discrete segments)
-    for i = 1, OGRYN_BLO_MAX_STACKS do
-        passes[#passes + 1] = {
-            pass_type = "rotated_texture",
-            value     = "content/ui/materials/effects/forcesword_bar",
-            style_id  = "talent_ogryn_blo_seg_" .. i,
-            style     = {
-                uvs                       = { { 0, 0 }, { 1, 1 } },
-                horizontal_alignment      = "center",
-                vertical_alignment        = "center",
-                offset                    = { 0, 0, 1 },
-                size                      = inner_size,
-                color                     = ARGB.GENERIC_WHITE,
-                visible                   = false,
-                pivot                     = { 0, 0 },
-                angle                     = 0,
-                __ringhud_outline_dim      = table.clone(ogryn_blo_dim_outline),
-                __ringhud_outline_bright   = table.clone(ogryn_blo_bright_outline),
-                material_values           = {
-                    amount               = 1,
-                    glow_on_off          = 0,
-                    lightning_opacity    = 0,
-                    arc_top_bottom       = { TALENT_ARC_MIN, TALENT_ARC_MIN },
-                    fill_outline_opacity = { 0.7, 0.5 },
-                    outline_color        = table.clone(ogryn_blo_dim_outline),
-                    SizeThicknessOutline = { 0.405, 0.027, 0.037 },
-                },
-            },
-        }
-    end
-
-    widget_defs.talent_bar = UIWidget.create_definition(passes, parent_id)
-end
+TalentFeature.add_widgets = TalentWidgets and TalentWidgets.add_widgets
 
 return TalentFeature

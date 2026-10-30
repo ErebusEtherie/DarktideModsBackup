@@ -174,7 +174,6 @@ local Definitions = {
     },
 }
 
--- Automatically load and map features to their parameters
 local feature_bindings = {
     { name = "stamina_feature" },
     { name = "charge_feature" },
@@ -196,7 +195,6 @@ for i = 1, #feature_bindings do
     end
 end
 
--- Talent bar validation (always created)
 local TalentFeature = mod:io_dofile("RingHud/scripts/mods/RingHud/features/talent_feature")
 if TalentFeature and TalentFeature.add_widgets then
     TalentFeature.add_widgets(
@@ -205,6 +203,86 @@ if TalentFeature and TalentFeature.add_widgets then
         { size = size, inner_size_factor = inner_size_factor, scenegraph_id = "talent_bar" },
         colors
     )
+end
+
+
+-- Advanced ring placement. Every overlay sharing a scenegraph ring node moves together;
+-- geometry changes are build-time only, avoiding per-frame allocations.
+-- The text and pocketable entries (peril_text .. crate) have X/Y settings only: their ellipse
+-- stays 1, set_player_ring_radius returns early for them, and their rotation stays 0.
+local RING_NODES = {
+    toughness = { "toughness_bar_corruption", "toughness_bar_health", "toughness_bar_damage" },
+    peril = { "peril_bar" },
+    stamina = { "stamina_bar" },
+    charge = { "charge_bar" },
+    dodge = { "dodge_bar" },
+    blitz = { "grenade_bar" },
+    talent = { "talent_bar" },
+    ammo = { "ammo_clip_bar" },
+    peril_text = { "peril_text_display_node" },
+    reserve_text = { "ammo_reserve_text_display_node" },
+    clip_text = { "ammo_clip_text_display_node" },
+    health_text = { "health_text_display_node" },
+    ability_text = { "ability_timer" },
+    stimm = { "stimm_indicator" },
+    crate = { "crate_indicator" },
+}
+local aspect_by_node = {}
+for ring, nodes in pairs(RING_NODES) do
+    local dx = tonumber(mod._settings and mod._settings["offset_" .. ring .. "_x"]) or 0
+    local dy = tonumber(mod._settings and mod._settings["offset_" .. ring .. "_y"]) or 0
+    local ellipse = tonumber(mod._settings and mod._settings["ellipse_" .. ring]) or 1
+    for i = 1, #nodes do
+        local node_id = nodes[i]
+        local node = Definitions.scenegraph_definition[node_id]
+        if node then
+            node.position[1] = node.position[1] + dx * u
+            node.position[2] = node.position[2] - dy * u
+            if ellipse ~= 1 then aspect_by_node[node_id] = ellipse end
+        end
+    end
+end
+if next(aspect_by_node) then
+    for _, widget in pairs(Definitions.widget_definitions) do
+        local ellipse = aspect_by_node[widget.scenegraph_id]
+        if ellipse and widget.style then
+            for _, style in pairs(widget.style) do
+                if style.material_values and style.material_values.arc_top_bottom and style.size then
+                    style.size = { style.size[1], style.size[2] * ellipse }
+                end
+            end
+        end
+    end
+end
+
+-- Set each ring's individual radius through the existing shader uniform.
+-- At saved defaults this writes precisely the original shader values.
+for ring, nodes in pairs(RING_NODES) do
+    local radius = mod._settings and mod._settings["radius_" .. ring]
+    for _, widget in pairs(Definitions.widget_definitions) do
+        for i = 1, #nodes do
+            if widget.scenegraph_id == nodes[i] then
+                mod.set_player_ring_radius(widget, ring, radius)
+                break
+            end
+        end
+    end
+end
+
+-- Apply saved rotation at construction. Rotating the texture rather than
+-- changing arc_top_bottom keeps all live fill and segmented arc calculations.
+for ring, nodes in pairs(RING_NODES) do
+    local rotation = tonumber(mod._settings and mod._settings["rotation_" .. ring]) or 0
+    if rotation ~= 0 then
+        for _, widget in pairs(Definitions.widget_definitions) do
+            for i = 1, #nodes do
+                if widget.scenegraph_id == nodes[i] then
+                    mod.set_player_ring_rotation(widget, rotation)
+                    break
+                end
+            end
+        end
+    end
 end
 
 return Definitions

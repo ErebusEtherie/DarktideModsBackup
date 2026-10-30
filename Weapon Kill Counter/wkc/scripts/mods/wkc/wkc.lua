@@ -9,7 +9,7 @@ local attack_types   = AttackSettings.attack_types
 local ATTACK_TYPE_COMPANION_DOG = rawget(attack_types, "companion_dog")
 local ATTACK_TYPE_PUSH = rawget(attack_types, "push")
 
-mod.version = "1.32.0"
+mod.version = "1.35.0"
 
 mod._stats_dirty = false
 mod._stats = mod:get("stats_data") or {
@@ -27,10 +27,8 @@ local WKC_LEGACY_JOURNAL = "./../mods/WeaponStats/weaponstats_crashsafe.lua"
 
 local WKC_APPDATA_DIR
 do
-	local ok, appdata = pcall(function()
-		return _wkc_os and _wkc_os.getenv and _wkc_os.getenv("APPDATA")
-	end)
-	if ok and type(appdata) == "string" and appdata ~= "" then
+	local appdata = _wkc_os and _wkc_os.getenv("APPDATA")
+	if type(appdata) == "string" and appdata ~= "" then
 		WKC_APPDATA_DIR = appdata .. "/Fatshark/Darktide/wkc/"
 	end
 end
@@ -45,7 +43,7 @@ end
 local function _wkc_ensure_appdata_dir()
 	if not (WKC_APPDATA_DIR and _wkc_os) then return false end
 	if not _wkc_isdir(WKC_APPDATA_DIR) then
-		pcall(_wkc_os.execute, 'mkdir "' .. WKC_APPDATA_DIR .. '"')
+		_wkc_os.execute('mkdir "' .. WKC_APPDATA_DIR .. '"')
 	end
 	return true
 end
@@ -62,44 +60,33 @@ do
 	local path  = WKC_APPDATA_DIR and (WKC_APPDATA_DIR .. "wkc_dev_damage.txt")
 	local dbgio = Mods and Mods.lua and Mods.lua.io
 	if WKC_DEV_DEBUG and dbgio and path then
-		pcall(function()
-			local f = dbgio.open(path, "w")
-			if f then f:close() end
-		end)
+		local f = dbgio.open(path, "w")
+		if f then f:close() end
 	end
 	wkc_dev_damage_log = function(line)
 		if not (WKC_DEV_DEBUG and dbgio and path) then return end
-		pcall(function()
-			local f = dbgio.open(path, "a")
-			if f then f:write(line .. "\n"); f:close() end
-		end)
+		local f = dbgio.open(path, "a")
+		if f then f:write(line .. "\n"); f:close() end
 	end
 end
 
 mod._APPDATA_DIR = WKC_APPDATA_DIR
 mod._DEV_DEBUG   = WKC_DEV_DEBUG
 mod._debug_trace_remaining = 0
+mod._decode = mod:io_dofile("wkc/scripts/mods/wkc/wkc_decode")
 
 do
 	local lua_io = Mods and Mods.lua and Mods.lua.io
-	local lua_loadstring = Mods and Mods.lua and Mods.lua.loadstring
-	if lua_io and lua_loadstring then
+	if lua_io then
 		local function try_read(path)
-			local ok, result = pcall(function()
-				local f = lua_io.open(path, "r")
-				if not f then return nil end
-				local content = f:read("*a")
-				f:close()
-				if not content or content == "" then return nil end
-				local chunk = lua_loadstring(content)
-				if not chunk then return nil end
-				local data = chunk()
-				if type(data) ~= "table" or type(data.weapons) ~= "table" then
-					return nil
-				end
-				return data
-			end)
-			return ok and result or nil
+			local f = lua_io.open(path, "r")
+			if not f then return nil end
+			local data = mod._decode(f:read("*a"))
+			f:close()
+			if type(data) ~= "table" or type(data.weapons) ~= "table" then
+				return nil
+			end
+			return data
 		end
 		local function _fresher(a, b)
 			if not a then return b end
@@ -287,6 +274,7 @@ local function fill_bucket(w)
 	w.damage_type_kills   = w.damage_type_kills   or {}
 	w.special_active_kills = w.special_active_kills or 0
 	w.special_active_hits  = w.special_active_hits  or 0
+	w.full_charge_special_kills = w.full_charge_special_kills or 0
 	w.parry_kills         = w.parry_kills         or 0
 	w.melee_kills         = w.melee_kills         or 0
 	w.missions_played     = w.missions_played     or 0
@@ -296,15 +284,15 @@ end
 
 local function item_rating(item)
 	if type(item) ~= "table" then return nil end
-	local ok_t, tsv = pcall(Items.total_stats_value, item)
-	if ok_t and type(tsv) == "number" and tsv > 0 then
+	local tsv = Items.total_stats_value(item)
+	if type(tsv) == "number" and tsv > 0 then
 		return math.floor(tsv + 0.5)
 	end
 	local bs = item.base_stats
 	if type(bs) ~= "table" then return nil end
 	local allowed
-	local ok, tmpl = pcall(WeaponTemplate.weapon_template_from_item, item)
-	if ok and type(tmpl) == "table" and type(tmpl.base_stats) == "table" then
+	local tmpl = WeaponTemplate.weapon_template_from_item(item)
+	if type(tmpl) == "table" and type(tmpl.base_stats) == "table" then
 		allowed = tmpl.base_stats
 	end
 	local sum, n = 0, 0
@@ -421,8 +409,8 @@ end
 local function capture_display_names(weapon_bucket, item)
 	if weapon_bucket.display_family == nil then
 		local function safe(fn)
-			local ok, val = pcall(fn, item)
-			if ok and type(val) == "string" and val ~= "" and val ~= "-" and val ~= "n/a" then
+			local val = fn(item)
+			if type(val) == "string" and val ~= "" and val ~= "-" and val ~= "n/a" then
 				return val
 			end
 			return nil
@@ -464,12 +452,10 @@ end
 local function projectile_owner_if_ours(unit)
 	local em = Managers and Managers.state and Managers.state.extension
 	if not em then return nil end
-	local ok, entities = pcall(em.get_entities, em, "ProjectileUnitLocomotionExtension")
-	if not (ok and entities) then return nil end
-	local ext = entities[unit]
+	local ext = em:get_entities("ProjectileUnitLocomotionExtension")[unit]
 	if not ext then return nil end
-	local ok_o, owner = pcall(ext.owner_unit, ext)
-	if ok_o and is_local_player_unit(owner) then
+	local owner = ext:owner_unit()
+	if is_local_player_unit(owner) then
 		return owner
 	end
 	return nil
@@ -479,9 +465,7 @@ local function breed_for_unit(unit)
 	if not unit then return nil end
 	local ude = ScriptUnit.has_extension(unit, "unit_data_system")
 	if not ude then return nil end
-	local ok, breed = pcall(ude.breed, ude)
-	if not ok then return nil end
-	return breed
+	return ude:breed()
 end
 
 local function classify_breed(breed)
@@ -499,9 +483,8 @@ local function is_local_player_companion(unit)
 	if not (Managers and Managers.state and Managers.state.player_unit_spawn) then
 		return false
 	end
-	local ok, owner = pcall(Managers.state.player_unit_spawn.owner,
-	                         Managers.state.player_unit_spawn, unit)
-	if not (ok and owner) then return false end
+	local owner = Managers.state.player_unit_spawn:owner(unit)
+	if not owner then return false end
 	return is_local_player_unit(owner.player_unit)
 end
 
@@ -517,13 +500,62 @@ local function is_in_meat_grinder()
 	local gm = Managers and Managers.state and Managers.state.game_mode
 	if not gm then return false end
 	if gm == _mode_mgr then return _mode_is_grinder end
-	local ok, name = pcall(gm.game_mode_name, gm)
-	if not ok then return false end
-	_mode_mgr, _mode_is_grinder = gm, name == "shooting_range"
+	_mode_mgr, _mode_is_grinder = gm, gm:game_mode_name() == "shooting_range"
 	return _mode_is_grinder
 end
 
+local function read_replay_state()
+	local r = get_mod and get_mod("Replays")
+	local rec = type(r) == "table" and rawget(r, "rec")
+	local pb = type(rec) == "table" and rawget(rec, "playback")
+	return type(pb) == "table" and rawget(pb, "state") or nil
+end
+
+local function replay_running()
+	local state = read_replay_state()
+	return state ~= nil and state ~= "idle" and state ~= "booting"
+end
+
+local _replay_world, _replay_pending = false, false
+
+local function in_replay()
+	if _replay_world then return true end
+	if replay_running() then
+		_replay_world = true
+		return true
+	end
+	return false
+end
+mod._in_replay = in_replay
+
+local function counting_blocked()
+	if in_replay() then return true end
+	return is_in_meat_grinder() and not WKC_DEV_DEBUG
+end
+
+function mod._replay_state_changed(status, state_name)
+	if status ~= "enter" then return end
+	local running = replay_running()
+	if state_name == "GameplayStateRun" then
+		_replay_world = running or _replay_pending
+		_replay_pending = false
+		mod._replay_sink = nil
+	elseif running then
+		_replay_pending = true
+	end
+end
+
+local function replay_sink()
+	local s = mod._replay_sink
+	if not s then
+		s = { weapons = {}, totals = {} }
+		mod._replay_sink = s
+	end
+	return s
+end
+
 stats_target = function()
+	if in_replay() then return replay_sink() end
 	if WKC_DEV_DEBUG and is_in_meat_grinder() then return mod._debug_stats end
 	return mod._stats
 end
@@ -540,23 +572,16 @@ local function is_local_player_weapon_special_active()
 	local unit_data_ext = ScriptUnit.has_extension(player_unit, "unit_data_system")
 	if not unit_data_ext then return false end
 
-	local ok_inv, inv_component = pcall(unit_data_ext.read_component, unit_data_ext, "inventory")
-	if not (ok_inv and inv_component) then return false end
-	local wielded_slot = inv_component.wielded_slot
-	if not wielded_slot or wielded_slot == "" then return false end
+	local wielded_slot = unit_data_ext:read_component("inventory").wielded_slot
+	if wielded_slot ~= "slot_primary" and wielded_slot ~= "slot_secondary" then return false end
 
-	local ok_slot, slot_component = pcall(unit_data_ext.read_component, unit_data_ext, wielded_slot)
-	if not (ok_slot and slot_component) then return false end
-
-	return slot_component.special_active and true or false
+	return unit_data_ext:read_component(wielded_slot).special_active and true or false
 end
 
 local function _game_time()
 	local tm = Managers and Managers.time
-	if not tm then return nil end
-	local ok, t = pcall(tm.time, tm, "gameplay")
-	if ok and type(t) == "number" then return t end
-	return nil
+	if not (tm and tm:has_timer("gameplay")) then return nil end
+	return tm:time("gameplay")
 end
 
 local function local_player_archetype()
@@ -564,11 +589,10 @@ local function local_player_archetype()
 	if not (pm and pm.local_player_safe) then return nil end
 	local local_player = pm:local_player_safe(1)
 	if not local_player then return nil end
-	local ok, name = pcall(local_player.archetype_name, local_player)
-	return ok and name or nil
+	return local_player:archetype_name()
 end
 
-local function is_local_player_stealthed()
+local function local_player_has_keyword(keyword)
 	local pm = Managers and Managers.player
 	if not (pm and pm.local_player_safe) then return false end
 	local local_player = pm:local_player_safe(1)
@@ -576,8 +600,68 @@ local function is_local_player_stealthed()
 	if not player_unit or not ALIVE[player_unit] then return false end
 	local buff_ext = ScriptUnit.has_extension(player_unit, "buff_system")
 	if not (buff_ext and buff_ext.has_keyword) then return false end
-	local ok, has = pcall(buff_ext.has_keyword, buff_ext, "invisible")
-	return ok and has == true
+	return buff_ext:has_keyword(keyword) == true
+end
+
+local function is_local_player_stealthed()
+	return local_player_has_keyword("invisible")
+end
+
+local ZEALOT_FIRE = {
+	talent      = "zealot_resist_death_fire",
+	buff        = "flamer_assault",
+	tick        = "burning",
+	status      = "burning",
+	apply_window = 1.0,
+	late_window  = 0.5,
+	ttl          = 10,
+	recheck      = 2,
+}
+
+local function zealot_fire_node_picked()
+	local now = _game_time()
+	local at = ZEALOT_FIRE.checked_at
+	if now and at and now >= at and (now - at) < ZEALOT_FIRE.recheck then
+		return ZEALOT_FIRE.picked
+	end
+	local picked = false
+	if local_player_archetype() == "zealot" then
+		local local_player = Managers.player:local_player_safe(1)
+		local profile = local_player:profile()
+		local talents = type(profile) == "table" and rawget(profile, "talents")
+		picked = type(talents) == "table" and rawget(talents, ZEALOT_FIRE.talent) ~= nil
+	end
+	ZEALOT_FIRE.checked_at, ZEALOT_FIRE.picked = now, picked
+	return picked
+end
+
+local function zealot_fire_ready()
+	return zealot_fire_node_picked() and local_player_has_keyword("unkillable")
+end
+
+mod._unowned_fire = setmetatable({}, { __mode = "k" })
+mod._unowned_fire_pending = setmetatable({}, { __mode = "k" })
+
+function mod._unowned_fire_claim(buff_template_name, owner_unit, hit, now)
+	if buff_template_name ~= ZEALOT_FIRE.buff or owner_unit then return nil end
+	if not (hit and hit.template_name and hit.unkillable) then return nil end
+	if now and hit.t and (now - hit.t) > ZEALOT_FIRE.apply_window then return nil end
+	return { template_name = hit.template_name, item = hit.item, t = now or hit.t }
+end
+
+function mod._unowned_fire_late_claim(pending_t, hit)
+	if not (pending_t and hit and hit.template_name and hit.unkillable) then return nil end
+	if not hit.t or hit.t < pending_t or (hit.t - pending_t) > ZEALOT_FIRE.late_window then
+		return nil
+	end
+	return { template_name = hit.template_name, item = hit.item, t = hit.t }
+end
+
+function mod._unowned_fire_kill(claim, attacking_unit, is_tick, kill_dp_name, now)
+	if not claim or attacking_unit then return false end
+	if not is_tick or kill_dp_name ~= ZEALOT_FIRE.tick then return false end
+	if now and claim.t and (now - claim.t) > ZEALOT_FIRE.ttl then return false end
+	return true
 end
 
 local function local_player_has_buff(buff_template_name)
@@ -588,8 +672,7 @@ local function local_player_has_buff(buff_template_name)
 	if not player_unit or not ALIVE[player_unit] then return false end
 	local buff_ext = ScriptUnit.has_extension(player_unit, "buff_system")
 	if not (buff_ext and buff_ext.has_buff_using_buff_template) then return false end
-	local ok, has = pcall(buff_ext.has_buff_using_buff_template, buff_ext, buff_template_name)
-	return ok and has == true
+	return buff_ext:has_buff_using_buff_template(buff_template_name) == true
 end
 
 local function unit_is_undamaged(unit)
@@ -597,12 +680,12 @@ local function unit_is_undamaged(unit)
 	local ext = ScriptUnit.has_extension(unit, "health_system")
 	if not ext then return false end
 	if ext.damage_taken then
-		local ok, taken = pcall(ext.damage_taken, ext)
-		if ok and type(taken) == "number" then return taken <= 0 end
+		local taken = ext:damage_taken()
+		if type(taken) == "number" then return taken <= 0 end
 	end
 	if ext.current_health_percent then
-		local ok, pct = pcall(ext.current_health_percent, ext)
-		if ok and type(pct) == "number" then return pct >= 0.999 end
+		local pct = ext:current_health_percent()
+		if type(pct) == "number" then return pct >= 0.999 end
 	end
 	return false
 end
@@ -610,8 +693,6 @@ end
 mod._dot_source_by_unit = setmetatable({}, { __mode = "k" })
 
 local DOT_SOURCE_TTL = 20
-
-mod._companion_dot_units = setmetatable({}, { __mode = "k" })
 
 mod._bomber_pin_pulled = setmetatable({}, { __mode = "k" })
 
@@ -641,16 +722,13 @@ local HOUND_LEAP_SPEED_THRESHOLD = 15
 local function hound_is_leaping(unit)
 	local behavior = ScriptUnit.has_extension(unit, "behavior_system")
 	if behavior and behavior.running_action then
-		local ok, action = pcall(behavior.running_action, behavior)
-		if ok then return action == "leap" end
+		return behavior:running_action() == "leap"
 	end
 	local loco = ScriptUnit.has_extension(unit, "locomotion_system")
-	if loco and loco.current_velocity and Vector3 and Vector3.length then
-		local ok, v = pcall(loco.current_velocity, loco)
-		if ok and v then
-			local ok_len, len = pcall(Vector3.length, v)
-			return (ok_len and type(len) == "number"
-				and len >= HOUND_LEAP_SPEED_THRESHOLD) or false
+	if loco and loco.current_velocity then
+		local v = loco:current_velocity()
+		if v then
+			return Vector3.length(v) >= HOUND_LEAP_SPEED_THRESHOLD
 		end
 	end
 	return false
@@ -672,8 +750,8 @@ function(self, channel_id, buffer_index, template_id, optional_unit_id,
 	if not (template_name and GRENADIER_PRIME_EFFECTS[template_name]) then return end
 	local us = Managers and Managers.state and Managers.state.unit_spawner
 	if not us then return end
-	local ok, unit = pcall(us.unit, us, optional_unit_id)
-	if ok and unit then
+	local unit = us:unit(optional_unit_id)
+	if unit then
 		mod._bomber_pin_pulled[unit] = true
 	end
 end)
@@ -708,26 +786,18 @@ local TICK_PROFILE_DAMAGE_TYPE = {
 }
 
 local function collect_live_dot_sources(unit, dtype)
+	if not dtype then return nil end
 	local by_type = mod._dot_source_by_unit[unit]
-	if not by_type then return nil end
+	local sources = by_type and by_type[dtype]
+	if not sources then return nil end
 	local now = _game_time()
 	local out
-	local function scan(sources)
-		for tn, e in pairs(sources) do
-			if now and e.t and (now - e.t) > DOT_SOURCE_TTL then
-				sources[tn] = nil
-			else
-				out = out or {}
-				out[#out + 1] = e
-			end
-		end
-	end
-	if dtype then
-		local sources = by_type[dtype]
-		if sources then scan(sources) end
-	else
-		for _, sources in pairs(by_type) do
-			scan(sources)
+	for key, e in pairs(sources) do
+		if now and e.t and (now - e.t) > DOT_SOURCE_TTL then
+			sources[key] = nil
+		else
+			out = out or {}
+			out[#out + 1] = e
 		end
 	end
 	return out
@@ -735,26 +805,27 @@ end
 
 local DOT_LATE_ATTRIBUTE_WINDOW = 0.5
 
-local function upgrade_pending_dots_to_weapon(unit, template_name, item, now)
-	if not (unit and template_name) then return end
+function mod._adopt_pending_status(unit, key, template_name, item, now)
+	if not (unit and key) then return end
 	local by_type = mod._dot_source_by_unit[unit]
 	if not by_type then return end
 	for dtype, sources in pairs(by_type) do
 		local nw = sources["__nonweapon"]
 		if nw and (nw.count or 0) > 0 and now and nw.t
 		   and (now - nw.t) <= DOT_LATE_ATTRIBUTE_WINDOW then
-			local e = sources[template_name]
+			local e = sources[key]
 			if e then
 				e.count = (e.count or 0) + nw.count
 				e.t = now
 				e.item = item or e.item
 			else
-				sources[template_name] = {
+				sources[key] = {
 					template_name = template_name,
 					item          = item,
 					count         = nw.count,
 					t             = now,
 					dtype         = dtype,
+					kind          = (not template_name) and "grenade" or nil,
 				}
 			end
 			sources["__nonweapon"] = nil
@@ -790,30 +861,27 @@ local function upgrade_pending_splash_toxin(template_name, item, now)
 	end
 end
 
-local function best_dot_source(entries)
+local STATUS_KIND_RANK = { grenade = 1, unknown = 2, companion = 3 }
+
+function mod._status_kill_verdict(entries)
 	if not entries then return nil end
-	local best
+	local best, best_rank
 	for i = 1, #entries do
 		local e = entries[i]
-		if not best
-		   or (e.count or 0) > (best.count or 0)
-		   or ((e.count or 0) == (best.count or 0) and (e.t or 0) > (best.t or 0)) then
-			best = e
+		local count = e.count or 0
+		if count > 0 then
+			local rank = e.template_name and 0 or STATUS_KIND_RANK[e.kind] or 2
+			local best_count = best and (best.count or 0) or -1
+			if count > best_count
+			   or (count == best_count and (rank < best_rank
+			       or (rank == best_rank and (e.t or 0) > (best.t or 0)))) then
+				best, best_rank = e, rank
+			end
 		end
 	end
-	return best
-end
-
-local function best_weapon_dot_source(entries)
-	if not entries then return nil end
-	local weapon_entries
-	for i = 1, #entries do
-		if entries[i].template_name then
-			weapon_entries = weapon_entries or {}
-			weapon_entries[#weapon_entries + 1] = entries[i]
-		end
-	end
-	return best_dot_source(weapon_entries)
+	if not best then return nil end
+	if best.template_name then return "weapon", best end
+	return best.kind or "unknown"
 end
 
 local function snapshot_local_wielded()
@@ -827,18 +895,16 @@ local function snapshot_local_wielded()
 
 	local unit_data_ext = ScriptUnit.has_extension(player_unit, "unit_data_system")
 	if not unit_data_ext then return nil, nil end
-	local ok_inv, inv = pcall(unit_data_ext.read_component, unit_data_ext, "inventory")
-	if not (ok_inv and inv) then return nil, nil end
-	local wielded_slot = inv.wielded_slot
+	local wielded_slot = unit_data_ext:read_component("inventory").wielded_slot
 	if not wielded_slot or wielded_slot == "" then return nil, nil end
 
 	local visual_loadout = ScriptUnit.has_extension(player_unit, "visual_loadout_system")
 	if not visual_loadout or not visual_loadout.item_in_slot then return nil, nil end
-	local ok_item, item = pcall(visual_loadout.item_in_slot, visual_loadout, wielded_slot)
-	if not (ok_item and item) then return nil, nil end
+	local item = visual_loadout:item_in_slot(wielded_slot)
+	if not item then return nil, nil end
 
-	local ok_t, template = pcall(WeaponTemplate.weapon_template_from_item, item)
-	if not (ok_t and template) then return nil, nil end
+	local template = WeaponTemplate.weapon_template_from_item(item)
+	if not template then return nil, nil end
 	if template.name == "unarmed" then return nil, nil end
 	note_gear(template.name, item)
 	return item, template.name
@@ -856,11 +922,11 @@ local function equipped_slot_template(slot_name)
 
 	local visual_loadout = ScriptUnit.has_extension(player_unit, "visual_loadout_system")
 	if not visual_loadout or not visual_loadout.item_in_slot then return nil, nil end
-	local ok_item, item = pcall(visual_loadout.item_in_slot, visual_loadout, slot_name)
-	if not (ok_item and item) then return nil, nil end
+	local item = visual_loadout:item_in_slot(slot_name)
+	if not item then return nil, nil end
 
-	local ok_t, template = pcall(WeaponTemplate.weapon_template_from_item, item)
-	if not (ok_t and template) then return nil, nil end
+	local template = WeaponTemplate.weapon_template_from_item(item)
+	if not template then return nil, nil end
 	if template.name == "unarmed" then return nil, nil end
 	note_gear(template.name, item)
 	return item, template.name
@@ -874,9 +940,7 @@ local function local_wielded_slot()
 	if not player_unit or not ALIVE[player_unit] then return nil end
 	local unit_data_ext = ScriptUnit.has_extension(player_unit, "unit_data_system")
 	if not unit_data_ext then return nil end
-	local ok_inv, inv = pcall(unit_data_ext.read_component, unit_data_ext, "inventory")
-	if not (ok_inv and inv) then return nil end
-	local s = inv.wielded_slot
+	local s = unit_data_ext:read_component("inventory").wielded_slot
 	if not s or s == "" then return nil end
 	return s
 end
@@ -932,21 +996,20 @@ local GAS_WIELDED_DOT_APPLIER = {
 
 local function recent_weapon_hit(target_unit)
 	local hit = mod._last_damaging_hit[target_unit]
-	if not (hit and hit.template_name) then return nil, nil, nil end
+	if not (hit and hit.template_name) then return nil, nil, nil, nil end
 	local now = _game_time()
-	if now and hit.t and (now - hit.t) > DOT_APPLY_HIT_WINDOW then return nil, nil, nil end
-	return hit.item, hit.template_name, hit.melee
+	if now and hit.t and (now - hit.t) > DOT_APPLY_HIT_WINDOW then return nil, nil, nil, nil end
+	return hit.item, hit.template_name, hit.melee, hit.t
 end
 
 local GRENADE_LIQUID_BUFFS = {
 	broker_tox_grenade_in_liquid_buff = "toxin",
-	flame_grenade_liquid_area         = "burning",
-	fire_burninating                  = "burning",
 }
 
 local GRENADE_LIQUID_TTL = 12
 
 mod._grenade_liquid = setmetatable({}, { __mode = "k" })
+mod._last_blitz_hit = setmetatable({}, { __mode = "k" })
 
 local PSYKER_STAFF_TEMPLATES = {
 	forcestaff_p1_m1 = true,
@@ -955,7 +1018,7 @@ local PSYKER_STAFF_TEMPLATES = {
 	forcestaff_p4_m1 = true,
 }
 
-local function capture_soulblaze_apply_ctx(target_unit, n)
+local function capture_soulblaze_apply_ctx(target_unit, n, known_template, known_item)
 	if not target_unit then return end
 	local a = mod._sb_apply_ctx[target_unit]
 	if not a then
@@ -977,16 +1040,21 @@ local function capture_soulblaze_apply_ctx(target_unit, n)
 		a.melee_equipped_template = me_tn
 	end
 
-	local now = _game_time()
-	local imp = mod._last_weapon_impact
-	local recent = imp and imp.template_name and now and imp.t
-		and (now - imp.t) <= DOT_APPLY_HIT_WINDOW
-	if recent and PSYKER_STAFF_TEMPLATES[imp.template_name] then
+	local by_item, by_template = known_item, known_template
+	if not by_template then
+		local now = _game_time()
+		local imp = mod._last_weapon_impact
+		if imp and imp.template_name and now and imp.t
+		   and (now - imp.t) <= DOT_APPLY_HIT_WINDOW then
+			by_item, by_template = imp.item, imp.template_name
+		end
+	end
+	if by_template and PSYKER_STAFF_TEMPLATES[by_template] then
 		a.staff_stacks = a.staff_stacks + n
-		a.staff_item, a.staff_template = imp.item, imp.template_name
-	elseif recent then
+		a.staff_item, a.staff_template = by_item, by_template
+	elseif by_template then
 		a.nonstaff_stacks = a.nonstaff_stacks + n
-		a.nonstaff_item, a.nonstaff_template = imp.item, imp.template_name
+		a.nonstaff_item, a.nonstaff_template = by_item, by_template
 	else
 		a.unknown_stacks = a.unknown_stacks + n
 	end
@@ -1058,63 +1126,24 @@ local function soulblaze_damage_applier()
 	return nil, nil
 end
 
-local function record_dot_source_resolved(target_unit, buff_template_name, owner_unit, count)
-	if not target_unit then return end
+function mod._status_source_item(source_item)
+	if type(source_item) ~= "table" then return nil, nil, false end
+	if not mod._item_is_weapon_slot(source_item) then return nil, nil, true end
+	local template = WeaponTemplate.weapon_template_from_item(source_item)
+	local name = type(template) == "table" and template.name or nil
+	if not name or name == "unarmed" then return nil, nil, false end
+	return name, source_item, false
+end
 
-	if not is_local_player_unit(owner_unit) then
-		if is_local_player_companion(owner_unit) then
-			mod._companion_dot_units[target_unit] = true
-		end
-		return
-	end
+function mod._status_applier(src_template, src_is_blitz, hit_template, hit_t, blitz_t, in_liquid)
+	if src_template then return src_template end
+	if src_is_blitz then return "__grenade" end
+	if hit_template and not (blitz_t and hit_t and blitz_t > hit_t) then return hit_template end
+	if blitz_t or in_liquid then return "__grenade" end
+	return "__nonweapon"
+end
 
-	local liquid_dtype = buff_template_name and GRENADE_LIQUID_BUFFS[buff_template_name]
-	if liquid_dtype then
-		local marks = mod._grenade_liquid[target_unit]
-		if not marks then marks = {} mod._grenade_liquid[target_unit] = marks end
-		marks[liquid_dtype] = _game_time() or 0
-		return
-	end
-
-	local dtype = buff_template_name and BUFF_TEMPLATE_DAMAGE_TYPE[buff_template_name]
-	if not dtype then return end
-
-	local from_grenade = false
-	do
-		local marks = mod._grenade_liquid[target_unit]
-		local marked = marks and marks[dtype]
-		if marked then
-			local t = _game_time()
-			from_grenade = (not t) or (t - marked) <= GRENADE_LIQUID_TTL
-		end
-	end
-
-	local item, template_name, via_melee
-
-	if from_grenade then
-		item, template_name, via_melee = nil, nil, nil
-	elseif buff_template_name == "warp_fire" then
-		capture_soulblaze_apply_ctx(target_unit, count)
-		item, template_name = soulblaze_damage_applier()
-	else
-		item, template_name, via_melee = recent_weapon_hit(target_unit)
-		if not template_name then
-			local wielded_item, wielded_tn = snapshot_local_wielded()
-			if wielded_tn and GAS_WIELDED_DOT_APPLIER[dtype] == wielded_tn then
-				item, template_name = wielded_item, wielded_tn
-			end
-		end
-		if not template_name and dtype == "toxin" then
-			local k = mod._last_melee_elite_kill
-			local now = _game_time()
-			if k and k.template_name and now and k.t
-			   and (now - k.t) <= DOT_APPLY_HIT_WINDOW
-			   and local_player_has_buff("broker_passive_toxin_spread_on_kills") then
-				item, template_name = k.item, k.template_name
-			end
-		end
-	end
-
+function mod._status_store(target_unit, dtype, key, kind, template_name, item, via_melee, n, now)
 	local by_type = mod._dot_source_by_unit[target_unit]
 	if not by_type then
 		by_type = {}
@@ -1125,11 +1154,6 @@ local function record_dot_source_resolved(target_unit, buff_template_name, owner
 		sources = {}
 		by_type[dtype] = sources
 	end
-
-	local now = _game_time()
-	local n = tonumber(count) or 1
-	if n < 1 then n = 1 end
-	local key = template_name or "__nonweapon"
 	local e = sources[key]
 	if e then
 		if now and e.t and (now - e.t) > DOT_SOURCE_TTL then
@@ -1139,7 +1163,6 @@ local function record_dot_source_resolved(target_unit, buff_template_name, owner
 		e.t = now
 		e.item = item or e.item
 		e.via_melee = via_melee or nil
-		e.grenade = e.grenade or (from_grenade or nil)
 	else
 		sources[key] = {
 			template_name = template_name,
@@ -1148,59 +1171,116 @@ local function record_dot_source_resolved(target_unit, buff_template_name, owner
 			t             = now,
 			dtype         = dtype,
 			via_melee     = via_melee or nil,
-			nonweapon     = not template_name or nil,
-			grenade       = from_grenade or nil,
+			kind          = kind,
 		}
 	end
 end
 
-local function record_dot_source(self_buff_ext, buff_template_id, owner_unit_id, count)
-	if not (Managers and Managers.state and Managers.state.unit_spawner) then return end
-	local target_unit = self_buff_ext and self_buff_ext._unit
+function mod._note_status(target_unit, buff_template_name, owner_unit, source_item, count)
 	if not target_unit then return end
+	local ours = is_local_player_unit(owner_unit)
+	local companion = not ours and is_local_player_companion(owner_unit)
+	if not (ours or companion) then return end
+	if counting_blocked() then return end
 
-	local ok_owner, owner_unit = pcall(Managers.state.unit_spawner.unit,
-	                                    Managers.state.unit_spawner, owner_unit_id)
-	if not ok_owner then return end
-
-	local buff_template_name
-	if NetworkLookup and NetworkLookup.buff_templates and buff_template_id then
-		buff_template_name = NetworkLookup.buff_templates[buff_template_id]
+	local now = _game_time()
+	local liquid_dtype = GRENADE_LIQUID_BUFFS[buff_template_name]
+	if liquid_dtype then
+		if ours then
+			local marks = mod._grenade_liquid[target_unit]
+			if not marks then marks = {} mod._grenade_liquid[target_unit] = marks end
+			marks[liquid_dtype] = now or 0
+		end
+		return
 	end
 
-	record_dot_source_resolved(target_unit, buff_template_name, owner_unit, count)
+	local dtype = BUFF_TEMPLATE_DAMAGE_TYPE[buff_template_name]
+	if not dtype then return end
+
+	local n = tonumber(count) or 1
+	if n < 1 then n = 1 end
+
+	if companion then
+		mod._status_store(target_unit, dtype, "__companion", "companion", nil, nil, nil, n, now)
+		return
+	end
+
+	local src_template, src_item, src_is_blitz = mod._status_source_item(source_item)
+	local key, item, via_melee
+
+	if buff_template_name == "warp_fire" then
+		capture_soulblaze_apply_ctx(target_unit, n, src_template, src_item)
+		if src_template then
+			item, key = src_item, src_template
+		else
+			item, key = soulblaze_damage_applier()
+		end
+		key = key or "__nonweapon"
+	else
+		local hit_item, hit_template, hit_melee, hit_t = recent_weapon_hit(target_unit)
+		local blitz_t = mod._last_blitz_hit[target_unit]
+		if blitz_t and now and (now - blitz_t) > DOT_APPLY_HIT_WINDOW then blitz_t = nil end
+		local marks = mod._grenade_liquid[target_unit]
+		local marked = marks and marks[dtype]
+		local in_liquid = marked ~= nil and ((not now) or (now - marked) <= GRENADE_LIQUID_TTL)
+
+		key = mod._status_applier(src_template, src_is_blitz, hit_template, hit_t, blitz_t, in_liquid)
+		if src_template and key == src_template then
+			item = src_item
+			if key == hit_template then via_melee = hit_melee end
+		elseif hit_template and key == hit_template then
+			item, via_melee = hit_item, hit_melee
+		end
+
+		if key == "__nonweapon" and GAS_WIELDED_DOT_APPLIER[dtype] then
+			local wielded_item, wielded_template = snapshot_local_wielded()
+			if wielded_template and GAS_WIELDED_DOT_APPLIER[dtype] == wielded_template then
+				key, item = wielded_template, wielded_item
+			end
+		end
+		if key == "__nonweapon" and dtype == "toxin" then
+			local k = mod._last_melee_elite_kill
+			if k and k.template_name and now and k.t
+			   and (now - k.t) <= DOT_APPLY_HIT_WINDOW
+			   and local_player_has_buff("broker_passive_toxin_spread_on_kills") then
+				key, item = k.template_name, k.item
+			end
+		end
+	end
+
+	local kind, template_name
+	if key == "__grenade" then
+		kind = "grenade"
+	elseif key == "__nonweapon" then
+		kind = "unknown"
+	else
+		template_name = key
+	end
+	mod._status_store(target_unit, dtype, key, kind, template_name, item, via_melee, n, now)
 end
 
-mod:hook_safe(CLASS.BuffExtensionBase, "rpc_add_buff",
-function(self, channel_id, game_object_id, buff_template_id, server_index,
-		owner_unit_id, optional_lerp_value, optional_item_slot_id,
-		optional_parent_buff_template_id, from_talent)
-	if WKC_DEV_DEBUG and mod._debug_trace_remaining > 0 then
-		local tn = NetworkLookup and NetworkLookup.buff_templates
-		           and NetworkLookup.buff_templates[buff_template_id]
-		local owner = Managers and Managers.state and Managers.state.unit_spawner
-		              and Managers.state.unit_spawner:unit(owner_unit_id)
-		mod:echo(string.format("[rpc_add_buff] tmpl=%s owner_is_us=%s target=%s",
-			tostring(tn), tostring(is_local_player_unit(owner)),
-			tostring(self and self._unit ~= nil)))
+function mod._status_buff_args(...)
+	local owner_unit, source_item
+	local n = select("#", ...)
+	for i = 1, n, 2 do
+		local k = select(i, ...)
+		if k == "owner_unit" then
+			owner_unit = select(i + 1, ...)
+		elseif k == "source_item" then
+			source_item = select(i + 1, ...)
+		end
 	end
-	record_dot_source(self, buff_template_id, owner_unit_id, 1)
-end)
+	return owner_unit, source_item
+end
 
-mod:hook_safe(CLASS.BuffExtensionBase, "rpc_add_buff_with_stacks",
-function(self, channel_id, game_object_id, buff_template_id, server_index_array,
-		owner_unit_id, optional_lerp_value, optional_item_slot_id,
-		optional_parent_buff_template_id)
-	if WKC_DEV_DEBUG and mod._debug_trace_remaining > 0 then
-		local tn = NetworkLookup and NetworkLookup.buff_templates
-		           and NetworkLookup.buff_templates[buff_template_id]
-		local owner = Managers and Managers.state and Managers.state.unit_spawner
-		              and Managers.state.unit_spawner:unit(owner_unit_id)
-		mod:echo(string.format("[rpc_add_buff_with_stacks] tmpl=%s owner_is_us=%s",
-			tostring(tn), tostring(is_local_player_unit(owner))))
+mod:hook_safe(CLASS.MinionBuffExtension, "_add_buff",
+function(self, template, t, from_server_correction, ...)
+	local name = template and template.name
+	if not (name and (BUFF_TEMPLATE_DAMAGE_TYPE[name] or GRENADE_LIQUID_BUFFS[name])) then
+		return
 	end
-	local stacks = type(server_index_array) == "table" and #server_index_array or 1
-	record_dot_source(self, buff_template_id, owner_unit_id, stacks)
+	local owner_unit, source_item = mod._status_buff_args(...)
+	mod._note_status(self._unit, name, owner_unit, source_item, 1)
 end)
 
 local function _named_owner_unit(...)
@@ -1213,18 +1293,53 @@ local function _named_owner_unit(...)
 	return nil
 end
 
-mod:hook_safe(CLASS.BuffExtensionBase, "add_internally_controlled_buff",
-function(self, template_name, t, ...)
-	if BUFF_TEMPLATE_DAMAGE_TYPE[template_name] then
-		record_dot_source_resolved(self and self._unit, template_name, _named_owner_unit(...), 1)
+local function note_unowned_fire(target_unit, owner_unit)
+	if owner_unit or not target_unit then return end
+	if counting_blocked() then return end
+	local now = _game_time()
+	local claim = mod._unowned_fire_claim(ZEALOT_FIRE.buff, owner_unit,
+		mod._last_damaging_hit[target_unit], now)
+	if claim then
+		mod._unowned_fire[target_unit] = claim
+		mod._unowned_fire_pending[target_unit] = nil
+	elseif zealot_fire_node_picked() then
+		mod._unowned_fire_pending[target_unit] = now
 	end
+end
+
+local function settle_pending_fire(target_unit, hit)
+	local pending_t = mod._unowned_fire_pending[target_unit]
+	if not pending_t then return end
+	mod._unowned_fire_pending[target_unit] = nil
+	local claim = mod._unowned_fire_late_claim(pending_t, hit)
+	if claim then
+		mod._unowned_fire[target_unit] = claim
+	end
+end
+
+mod:hook_safe(CLASS.MinionBuffExtension, "rpc_add_buff",
+function(self, channel_id, game_object_id, buff_template_id, server_index, owner_unit_id)
+	local lookup = NetworkLookup and NetworkLookup.buff_templates
+	if not (lookup and buff_template_id and lookup[buff_template_id] == ZEALOT_FIRE.buff) then
+		return
+	end
+	local owner_unit
+	if owner_unit_id then
+		local spawner = Managers.state and Managers.state.unit_spawner
+		if not spawner then return end
+		owner_unit = spawner:unit(owner_unit_id)
+	end
+	note_unowned_fire(self._unit, owner_unit)
 end)
 
-mod:hook_safe(CLASS.BuffExtensionBase, "add_internally_controlled_buff_with_stacks",
-function(self, template_name, stack_count, t, ...)
-	if BUFF_TEMPLATE_DAMAGE_TYPE[template_name] then
-		record_dot_source_resolved(self and self._unit, template_name, _named_owner_unit(...), stack_count)
+mod:hook_safe(CLASS.MinionBuffExtension, "add_internally_controlled_buff",
+function(self, template_name, t, ...)
+	if template_name ~= ZEALOT_FIRE.buff or not self._is_server then return end
+	local owner_unit = _named_owner_unit(...)
+	if not owner_unit then
+		owner_unit = self:owner_of_buff_with_id(ZEALOT_FIRE.buff)
 	end
+	note_unowned_fire(self._unit, owner_unit)
 end)
 
 local SPECIAL_ACTIVE_DAMAGE_PROFILES = {
@@ -1233,6 +1348,25 @@ local SPECIAL_ACTIVE_DAMAGE_PROFILES = {
 	ogryn_powermaul_explosion       = true,
 	ogryn_powermaul_explosion_outer = true,
 }
+
+mod._FULL_CHARGE_SPECIALS = {
+	ogryn_hammer_2h_p1_m1 = { child = "windup_increases_power_default_four_steps_child", full = 4 },
+}
+
+function mod._sweep_thrust(action)
+	local wt = action and action._weapon_template
+	local cfg = wt and mod._FULL_CHARGE_SPECIALS[wt.name]
+	if not cfg then return nil end
+	local be = ScriptUnit.has_extension(action._player_unit, "buff_system")
+	if not be then return nil end
+	return be:current_stacks(cfg.child) - 1
+end
+
+function mod._full_charge_kill(template_name, ctx)
+	local cfg = template_name and mod._FULL_CHARGE_SPECIALS[template_name]
+	if not (cfg and ctx and ctx.was_special_active == true) then return false end
+	return (tonumber(ctx.thrust) or 0) >= cfg.full
+end
 
 local WEAPON_AOE_FALLBACK = {
 	close_light_plasma_demolition_p1_m2           = "plasmagun_p1_m2",
@@ -1393,6 +1527,7 @@ do
 
 	nw({
 		"flame_grenade_liquid_area_fire_burning",
+		"liquid_area_fire_burning",
 	})
 end
 
@@ -1503,7 +1638,7 @@ do
 	       "ogryn_heavystubber_p2_m1", "ogryn_heavystubber_p2_m2", "ogryn_heavystubber_p2_m3" },
 		"bleeding", "electrocution")
 	deny({ "combataxe_p1_m1", "combataxe_p1_m2", "combataxe_p1_m3" },
-		"burning", "electrocution")
+		"electrocution")
 	deny({ "autogun_p1_m1", "autogun_p1_m2", "autogun_p1_m3",
 	       "autogun_p2_m1", "autogun_p2_m2", "autogun_p2_m3",
 	       "autogun_p3_m1", "autogun_p3_m2", "autogun_p3_m3" },
@@ -1517,7 +1652,7 @@ do
 		"bleeding", "electrocution")
 	deny({ "forcestaff_p3_m1" }, "bleeding")
 	deny({ "combataxe_p2_m1", "combataxe_p2_m2", "combataxe_p2_m3" },
-		"burning", "electrocution")
+		"electrocution")
 	deny({ "ogryn_gauntlet_p1_m1" }, "electrocution")
 	deny({ "ogryn_pickaxe_2h_p1_m1", "ogryn_pickaxe_2h_p1_m2", "ogryn_pickaxe_2h_p1_m3" },
 		"burning", "electrocution")
@@ -1536,16 +1671,14 @@ do
 		"burning", "electrocution")
 	deny({ "ogryn_combatblade_p1_m1", "ogryn_combatblade_p1_m2", "ogryn_combatblade_p1_m3" },
 		"burning", "electrocution")
-	deny({ "chainsword_p1_m1", "chainsword_p1_m2" }, "burning")
 	deny({ "combatsword_p1_m1", "combatsword_p1_m2", "combatsword_p1_m3" },
-		"burning", "electrocution")
-	deny({ "combatknife_p1_m1", "combatknife_p1_m2" }, "burning")
+		"electrocution")
 	deny({ "saw_p1_m1" }, "bleeding", "burning", "electrocution")
 	deny({ "forcesword_p1_m1", "forcesword_p1_m2", "forcesword_p1_m3",
 	       "forcesword_2h_p1_m1", "forcesword_2h_p1_m2" },
 		"bleeding", "burning", "electrocution")
 	deny({ "thunderhammer_2h_p1_m1", "thunderhammer_2h_p1_m2" },
-		"burning", "electrocution")
+		"electrocution")
 	deny({ "shotgun_p2_m1" }, "burning", "electrocution")
 	deny({ "crowbar_p1_m1" }, "bleeding", "burning", "electrocution")
 	deny({ "shotgun_p4_m1", "shotgun_p4_m2" }, "bleeding", "burning", "electrocution")
@@ -1554,7 +1687,7 @@ do
 	deny({ "bolter_p1_m1", "bolter_p1_m2", "boltpistol_p1_m1", "boltpistol_p1_m2" },
 		"burning", "electrocution")
 	deny({ "dual_shivs_p1_m1", "dual_shivs_p1_m2" }, "burning", "electrocution")
-	deny({ "powermaul_2h_p1_m1" }, "burning", "electrocution")
+	deny({ "powermaul_2h_p1_m1" }, "electrocution")
 	deny({ "autopistol_p1_m1" }, "bleeding", "burning", "electrocution")
 	deny({ "shotpistol_shield_p1_m1" }, "bleeding", "burning", "electrocution")
 	deny({ "lasgun_p1_m1", "lasgun_p1_m2", "lasgun_p1_m3" },
@@ -1564,23 +1697,25 @@ do
 	deny({ "plasmagun_p1_m1", "plasmagun_p1_m2" },
 		"bleeding", "burning", "electrocution")
 	deny({ "combatsword_p3_m1", "combatsword_p3_m2", "combatsword_p3_m3" },
-		"burning", "electrocution")
+		"electrocution")
 	deny({ "combataxe_p3_m1", "combataxe_p3_m2", "combataxe_p3_m3" },
 		"burning", "electrocution")
-	deny({ "powersword_2h_p1_m1", "powersword_2h_p1_m2" }, "burning", "electrocution")
-	deny({ "powermaul_p1_m1", "powermaul_p1_m2" }, "burning")
-	deny({ "chainaxe_p1_m1", "chainaxe_p1_m2" }, "burning", "electrocution")
+	deny({ "powersword_2h_p1_m1", "powersword_2h_p1_m2" }, "electrocution")
+	deny({ "chainaxe_p1_m1", "chainaxe_p1_m2" }, "electrocution")
 	deny({ "ogryn_powermaul_slabshield_p1_m1" }, "burning", "electrocution")
-	deny({ "chainsword_2h_p1_m1", "chainsword_2h_p1_m2" }, "burning", "electrocution")
+	deny({ "chainsword_2h_p1_m1", "chainsword_2h_p1_m2" }, "electrocution")
 	deny({ "combatsword_p2_m1", "combatsword_p2_m2", "combatsword_p2_m3" },
-		"burning", "electrocution")
+		"electrocution")
 	deny({ "shotgun_p1_m1" }, "burning", "electrocution")
 end
 
 function mod._dot_status_denied(template_name, dtype, kill_dp_name,
-		used_dot_source, via_melee)
+		used_dot_source, via_melee, zealot_fire)
 	if not (template_name and dtype) then return false end
 	if kill_dp_name and mod._DOT_ALLOW_PROFILES[kill_dp_name] == dtype then
+		return false
+	end
+	if zealot_fire and dtype == ZEALOT_FIRE.status then
 		return false
 	end
 	if dtype == "bleeding" and mod._MELEE_ONLY_BLEED[template_name] then
@@ -1620,6 +1755,59 @@ local function classify_melee_kill(attack_type, dp_name)
 	end
 	return false
 end
+
+mod._PUNCH_BLASTS = {
+	special_gauntlet_grenade = "ogryn_gauntlet_p1_m1",
+}
+mod._PUNCH_BLAST_OUTER_PROFILES = {
+	default_gauntlet_demolitions = true,
+}
+mod._PUNCH_BLAST_WINDOW = 1
+mod._PUNCH_BLAST_SLACK = 3
+mod._punch_blast = nil
+
+function mod._punch_blast_claims(blast, now, template_name, dp_name, distance)
+	if not (blast and now and blast.t and distance) then return false end
+	if blast.template_name ~= template_name then return false end
+	if not (dp_name and mod._PUNCH_BLAST_OUTER_PROFILES[dp_name]) then return false end
+	local age = now - blast.t
+	if age < 0 or age > mod._PUNCH_BLAST_WINDOW then return false end
+	return distance <= (blast.radius or 0) + mod._PUNCH_BLAST_SLACK
+end
+
+function mod._note_explosion(owner_unit, explosion_template, position, radius_variables)
+	local name = explosion_template and explosion_template.name
+	local template_name = name and mod._PUNCH_BLASTS[name]
+	if not template_name then return end
+	if not is_local_player_unit(owner_unit) then return end
+	if counting_blocked() then return end
+	local x, y, z = Vector3.to_elements(position)
+	mod._punch_blast = {
+		template_name = template_name,
+		t = _game_time(),
+		x = x,
+		y = y,
+		z = z,
+		radius = radius_variables.x,
+	}
+end
+
+function mod._punch_blast_kill(unit, template_name, dp_name)
+	local blast = mod._punch_blast
+	if not (blast and dp_name and mod._PUNCH_BLAST_OUTER_PROFILES[dp_name]) then return false end
+	if not Unit.alive(unit) then return false end
+	local x, y, z = Vector3.to_elements(Unit.world_position(unit, 1))
+	local dx, dy, dz = x - blast.x, y - blast.y, z - blast.z
+	return mod._punch_blast_claims(blast, _game_time(), template_name, dp_name,
+		math.sqrt(dx * dx + dy * dy + dz * dz))
+end
+
+mod:hook_require("scripts/utilities/attack/explosion", function(explosion)
+	mod:hook_safe(explosion, "create_husk_explosion",
+	function(world, physics_world, wwise_world, owner_unit, explosion_template, position, rotation, radius_variables)
+		mod._note_explosion(owner_unit, explosion_template, position, radius_variables)
+	end)
+end)
 
 local TEMPLATE_PARRY_PROFILES = {
 	combatsword_p1_m1 = { "combatsword_parry_special" },
@@ -1668,8 +1856,8 @@ function mod._note_instance_label(item, template_name)
 	if not gid then return end
 	local w = S.instances[gid]
 	if not w then return end
-	local ok, val = pcall(Items.display_name, item)
-	if ok and type(val) == "string" and val ~= "" and val ~= "-" and val ~= "n/a"
+	local val = Items.display_name(item)
+	if type(val) == "string" and val ~= "" and val ~= "-" and val ~= "n/a"
 	   and w.label ~= val then
 		w.label = val
 		mod._stats_dirty = true
@@ -1696,8 +1884,8 @@ local function item_is_weapon_slot(item)
 	local cached = _item_weapon_slot_cache[item]
 	if cached ~= nil then return cached end
 	local is_weapon = false
-	local ok, slots = pcall(function() return item.slots end)
-	if ok and type(slots) == "table" then
+	local slots = item.slots
+	if type(slots) == "table" then
 		for i = 1, #slots do
 			local s = slots[i]
 			if s == "slot_primary" or s == "slot_secondary" then
@@ -1705,15 +1893,16 @@ local function item_is_weapon_slot(item)
 				break
 			end
 		end
-	elseif not ok or slots == nil then
+	elseif slots == nil then
 		is_weapon = true
 	end
 	_item_weapon_slot_cache[item] = is_weapon
 	return is_weapon
 end
+mod._item_is_weapon_slot = item_is_weapon_slot
 
 local function stash_kill_context(attacked_unit, named, damage_profile)
-	if is_in_meat_grinder() and not WKC_DEV_DEBUG then return end
+	if counting_blocked() then return end
 
 	if ATTACK_TYPE_PUSH and named.attack_type == ATTACK_TYPE_PUSH then
 		return
@@ -1767,6 +1956,7 @@ local function stash_kill_context(attacked_unit, named, damage_profile)
 		damage_type        = named.damage_type,
 		dp_name            = dp_name,
 		was_special_active = was_special_active,
+		thrust             = mod._current_sweep_thrust,
 		was_stealth_kill   = was_stealth_kill,
 		target_undamaged   = target_undamaged,
 		was_hound_leaping  = was_hound_leaping,
@@ -1776,7 +1966,7 @@ end
 
 local function record_damage_and_hits(attacked_unit, damage_dealt, named, damage_profile)
 	if not (damage_dealt and damage_dealt > 0) then return end
-	if is_in_meat_grinder() and not WKC_DEV_DEBUG then return end
+	if counting_blocked() then return end
 
 	if ATTACK_TYPE_PUSH and named.attack_type == ATTACK_TYPE_PUSH then
 		return
@@ -1805,9 +1995,11 @@ local function record_damage_and_hits(attacked_unit, damage_dealt, named, damage
 		item          = item,
 		t             = _game_time(),
 		melee         = (named.attack_type == attack_types.melee) or nil,
+		unkillable    = zealot_fire_ready() or nil,
 	}
 	mod._last_damaging_hit[attacked_unit] = stamp
 	mod._last_weapon_impact = stamp
+	settle_pending_fire(attacked_unit, stamp)
 
 	local w = get_weapon_bucket(template_name, item)
 	capture_display_names(w, item)
@@ -1845,26 +2037,22 @@ mod._HAVOC_MODIFIERS = HAVOC_MODIFIERS
 local function _mutator_active(name)
 	local mm = Managers and Managers.state and Managers.state.mutator
 	if not mm then return false end
-	local ok, mut = pcall(mm.mutator, mm, name)
-	return ok and mut ~= nil
+	return mm:mutator(name) ~= nil
 end
 
 local function _unit_buff_extension(unit)
 	if not (ScriptUnit and unit) then return nil end
-	local ok, ext = pcall(ScriptUnit.has_extension, unit, "buff_system")
-	return ok and ext or nil
+	return ScriptUnit.has_extension(unit, "buff_system")
 end
 
 local function _unit_has_havoc_modifier(buff_ext, hm)
 	if not buff_ext then return false end
 	if hm.keyword and buff_ext.has_keyword then
-		local ok, has = pcall(buff_ext.has_keyword, buff_ext, hm.keyword)
-		if ok and has then return true end
+		if buff_ext:has_keyword(hm.keyword) then return true end
 	end
 	if hm.buffs and buff_ext.has_buff_using_buff_template then
 		for i = 1, #hm.buffs do
-			local ok, has = pcall(buff_ext.has_buff_using_buff_template, buff_ext, hm.buffs[i])
-			if ok and has then return true end
+			if buff_ext:has_buff_using_buff_template(hm.buffs[i]) then return true end
 		end
 	end
 	return false
@@ -1877,8 +2065,7 @@ local HAVOC_MISSION_INDICATORS = {
 local function _is_havoc_mission()
 	local dm = Managers and Managers.state and Managers.state.difficulty
 	if dm and dm.get_parsed_havoc_data then
-		local ok, data = pcall(dm.get_parsed_havoc_data, dm)
-		if ok and data ~= nil then return true end
+		if dm:get_parsed_havoc_data() ~= nil then return true end
 	end
 	for i = 1, #HAVOC_MISSION_INDICATORS do
 		if _mutator_active(HAVOC_MISSION_INDICATORS[i]) then return true end
@@ -1886,12 +2073,14 @@ local function _is_havoc_mission()
 	return false
 end
 
-local function record_havoc(w, attacked_unit, breed_name)
+local function record_havoc(w, attacked_unit, breed_name, weapon_only)
 	if not _is_havoc_mission() then return end
 
 	bump(w, "havoc_kills", 1)
 	local th = mod._stats.totals
-	th.havoc_kills = (th.havoc_kills or 0) + 1
+	if not weapon_only then
+		th.havoc_kills = (th.havoc_kills or 0) + 1
+	end
 
 	local buff_ext = _unit_buff_extension(attacked_unit)
 	if not buff_ext then return end
@@ -1900,8 +2089,143 @@ local function record_havoc(w, attacked_unit, breed_name)
 		local hm = HAVOC_MODIFIERS[i]
 		if _unit_has_havoc_modifier(buff_ext, hm) then
 			bump_sub(w, "havoc", hm.key, 1)
-			th.havoc = th.havoc or {}
-			th.havoc[hm.key] = (th.havoc[hm.key] or 0) + 1
+			if not weapon_only then
+				th.havoc = th.havoc or {}
+				th.havoc[hm.key] = (th.havoc[hm.key] or 0) + 1
+			end
+		end
+	end
+end
+
+mod._kill_counted_at = setmetatable({}, { __mode = "k" })
+
+function mod._kill_already_counted(unit, now)
+	local prev = mod._kill_counted_at[unit]
+	if prev and now and now >= prev and now - prev < 5 then return true end
+	mod._kill_counted_at[unit] = now or 0
+	return false
+end
+
+mod._CONTRIBUTION_BOSSES = {
+	renegade_wizard = 0.15,
+}
+mod._contribution_tally = {}
+mod._contribution_done = {}
+
+function mod._unit_max_health(unit)
+	local ext = ScriptUnit.has_extension(unit, "health_system")
+	if not (ext and ext.max_health) then return nil end
+	local max_health = ext:max_health()
+	if type(max_health) == "number" and max_health > 0 then return max_health end
+	return nil
+end
+
+function mod._unit_health_spent(unit)
+	if not ALIVE[unit] then return false end
+	local ext = ScriptUnit.has_extension(unit, "health_system")
+	if not (ext and ext.current_health_percent) then return false end
+	local percent = ext:current_health_percent()
+	return type(percent) == "number" and percent <= 0
+end
+
+function mod._contribution_amount(amount, hit_total, max_health, hit_cap)
+	if not (amount and amount > 0) then return 0 end
+	if type(hit_cap) == "number" and max_health and hit_total and hit_total > 0 then
+		local limit = max_health * hit_cap
+		if hit_total > limit then return amount * limit / hit_total end
+	end
+	return amount
+end
+
+function mod._contribution_note(unit, breed, template_name, item, amount, hit_total)
+	if not (unit and breed and template_name) then return end
+	if not mod._CONTRIBUTION_BOSSES[breed.name] then return end
+	if mod._contribution_done[unit] then return end
+	local dealt = mod._contribution_amount(amount, hit_total, mod._unit_max_health(unit),
+		rawget(breed, "clamp_health_percent_damage"))
+	if dealt <= 0 then return end
+	local tally = mod._contribution_tally[unit]
+	if not tally then
+		tally = {}
+		mod._contribution_tally[unit] = tally
+	end
+	local e = tally[template_name]
+	if not e then
+		e = { dmg = 0 }
+		tally[template_name] = e
+	end
+	e.dmg = e.dmg + dealt
+	if item then e.item = item end
+end
+
+function mod._contribution_winners(tally, max_health, share)
+	local out = {}
+	if not (tally and max_health and max_health > 0 and share) then return out end
+	local need = max_health * share
+	for template_name, e in pairs(tally) do
+		if (e.dmg or 0) >= need then
+			out[#out + 1] = { template_name = template_name, item = e.item, dmg = e.dmg }
+		end
+	end
+	table.sort(out, function(a, b) return a.dmg > b.dmg end)
+	return out
+end
+
+function mod._contribution_settle(unit, breed_name, share)
+	if mod._contribution_done[unit] then return end
+	if not mod._unit_health_spent(unit) then return end
+	mod._contribution_done[unit] = true
+
+	local tally = mod._contribution_tally[unit]
+	mod._contribution_tally[unit]   = nil
+	mod._last_attack_context[unit]  = nil
+	mod._dot_source_by_unit[unit]   = nil
+	mod._sb_tally[unit]             = nil
+	mod._sb_apply_ctx[unit]         = nil
+	mod._instakill_pending[unit]    = nil
+	mod._unowned_fire[unit]         = nil
+	mod._unowned_fire_pending[unit] = nil
+
+	local winners = mod._contribution_winners(tally, mod._unit_max_health(unit), share)
+	if #winners == 0 then return end
+
+	bump_total("kills")
+	local per_instance = mod._per_instance()
+	for i = 1, #winners do
+		local win = winners[i]
+		local w = get_weapon_bucket(win.template_name, win.item)
+		if win.item then capture_display_names(w, win.item) end
+		bump(w, "kills", 1)
+		bump(get_breed_bucket(w, breed_name), "kills", 1)
+		record_havoc(w, unit, breed_name, i > 1)
+		advance_honorific(w, win.template_name, not per_instance)
+		local mirror_bucket = _mirror[w]
+		if mirror_bucket then
+			advance_honorific(mirror_bucket, win.template_name, per_instance)
+		end
+	end
+	mod._stats_dirty = true
+end
+
+function mod._contribution_kill(unit)
+	local breed = breed_for_unit(unit)
+	local share = breed and mod._CONTRIBUTION_BOSSES[breed.name]
+	if not share then return false end
+	mod._contribution_settle(unit, breed.name, share)
+	return true
+end
+
+function mod._contribution_poll()
+	if counting_blocked() then return end
+	for unit in pairs(mod._contribution_tally) do
+		if not ALIVE[unit] then
+			mod._contribution_tally[unit] = nil
+		else
+			local breed = breed_for_unit(unit)
+			local share = breed and mod._CONTRIBUTION_BOSSES[breed.name]
+			if share then
+				mod._contribution_settle(unit, breed.name, share)
+			end
 		end
 	end
 end
@@ -1909,7 +2233,8 @@ end
 local function record_kill(attacked_unit, attacking_unit, attack_result, hit_weakspot, is_critical_strike, attack_type, damage_profile)
 	if attack_result ~= attack_results.died then return end
 	if not attacked_unit then return end
-	if is_in_meat_grinder() and not WKC_DEV_DEBUG then return end
+	if counting_blocked() then return end
+	if mod._contribution_kill(attacked_unit) then return end
 	local is_us = is_local_player_unit(attacking_unit)
 
 	if WKC_DEV_DEBUG and mod._debug_trace_remaining > 0 then
@@ -1924,16 +2249,25 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 				end
 			end
 		end
-		mod:echo(string.format("[KILL] is_us=%s atk_type=%s dp=%s ctx=%s%s dot_ledger=%s%s companion_dot=%s",
+		mod:echo(string.format("[KILL] is_us=%s atk_type=%s dp=%s ctx=%s%s dot_ledger=%s%s",
 			tostring(is_us), tostring(attack_type),
 			tostring(damage_profile and damage_profile.name),
 			tostring(ctx_dbg ~= nil),
 			ctx_dbg and (" tmpl="..tostring(ctx_dbg.template_name)) or "",
-			tostring(ds_dbg ~= nil), ledger_dbg,
-			tostring(mod._companion_dot_units[attacked_unit] ~= nil)))
+			tostring(ds_dbg ~= nil), ledger_dbg))
 	end
 
-	if not is_us then return end
+	local fire_claim = mod._unowned_fire[attacked_unit]
+	mod._unowned_fire[attacked_unit] = nil
+	mod._unowned_fire_pending[attacked_unit] = nil
+	if is_us then
+		fire_claim = nil
+	elseif not mod._unowned_fire_kill(fire_claim, attacking_unit,
+			attack_type == attack_types.buff, damage_profile and damage_profile.name,
+			_game_time()) then
+		return
+	end
+	if mod._kill_already_counted(attacked_unit, _game_time()) then return end
 
 	if ATTACK_TYPE_PUSH and attack_type == ATTACK_TYPE_PUSH then
 		return
@@ -1946,7 +2280,6 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 	   or is_companion_damage_profile_name(damage_profile and damage_profile.name) then
 		mod._last_attack_context[attacked_unit] = nil
 		mod._dot_source_by_unit[attacked_unit]  = nil
-		mod._companion_dot_units[attacked_unit] = nil
 		return
 	end
 
@@ -1955,7 +2288,6 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 		if prop_breed and mod._PROP_BREEDS[prop_breed.name] then
 			mod._last_attack_context[attacked_unit] = nil
 			mod._dot_source_by_unit[attacked_unit]  = nil
-			mod._companion_dot_units[attacked_unit] = nil
 			return
 		end
 	end
@@ -1963,36 +2295,40 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 	local ctx = mod._last_attack_context[attacked_unit]
 	mod._last_attack_context[attacked_unit] = nil
 
-	local dot_src, dot_from_grenade
+	local dot_src, dot_from_grenade, status_orphan, status_settled
 	if attack_type == attack_types.buff then
 		local kill_dtype = damage_profile and damage_profile.name
 		                   and TICK_PROFILE_DAMAGE_TYPE[damage_profile.name] or nil
-		local entries = collect_live_dot_sources(attacked_unit, kill_dtype)
-		if not entries and kill_dtype then
-			entries = collect_live_dot_sources(attacked_unit, nil)
+		local verdict, src = mod._status_kill_verdict(
+			collect_live_dot_sources(attacked_unit, kill_dtype))
+		if kill_dtype ~= "warpfire" and (verdict == "weapon" or verdict == "unknown") then
+			status_settled = true
 		end
-		dot_src = best_weapon_dot_source(entries)
-		if not dot_src and entries then
-			for i = 1, #entries do
-				if entries[i].grenade then dot_from_grenade = true break end
-			end
+		if verdict == "weapon" then
+			dot_src = src
+			if ctx and ctx.template_name ~= src.template_name then ctx = nil end
+		elseif verdict == "grenade" then
+			dot_from_grenade = true
+		elseif verdict == "companion" then
+			mod._dot_source_by_unit[attacked_unit] = nil
+			mod._sb_tally[attacked_unit]     = nil
+			mod._sb_apply_ctx[attacked_unit] = nil
+			return
+		elseif verdict == "unknown" and kill_dtype ~= "warpfire" then
+			status_orphan = true
 		end
-	else
-		dot_src = best_weapon_dot_source(collect_live_dot_sources(attacked_unit, nil))
 	end
 	mod._dot_source_by_unit[attacked_unit] = nil
 
-	local was_companion_dot = mod._companion_dot_units[attacked_unit]
-	mod._companion_dot_units[attacked_unit] = nil
-
-	if attack_type == attack_types.buff
-	   and was_companion_dot
-	   and not (dot_src and dot_src.template_name) then
-		return
-	end
-
 	local kill_dp_name = damage_profile and damage_profile.name
 	local forced_template_name, forced_item, forced_sb_dtype
+
+	if fire_claim and not (ctx and ctx.template_name == fire_claim.template_name) then
+		ctx = nil
+		forced_template_name = fire_claim.template_name
+		forced_item          = fire_claim.item
+	end
+	if fire_claim then status_orphan = nil end
 
 	if kill_dp_name == "poxwalker_bomber_instakill" then
 		local dmg = mod._last_damaging_hit[attacked_unit]
@@ -2024,7 +2360,8 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 		end
 	end
 
-	local sb_decision = not nonweapon_kill and decide_soulblaze_kill(attacked_unit) or nil
+	local sb_decision = not nonweapon_kill and not status_settled
+		and decide_soulblaze_kill(attacked_unit) or nil
 	mod._sb_tally[attacked_unit]     = nil
 	mod._sb_apply_ctx[attacked_unit] = nil
 	if sb_decision and not forced_template_name then
@@ -2059,6 +2396,11 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 		return
 	end
 
+	if status_orphan and not forced_template_name then
+		mod._stats_dirty = true
+		return
+	end
+
 	local template_name, fallback_item, used_dot_source, dot_source_damage_type
 	local dot_source_via_melee
 
@@ -2086,17 +2428,8 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 				fallback_item = hit.item
 			end
 		end
-	else
-		if ctx then
-			template_name = ctx.template_name
-		else
-			if dot_src and dot_src.template_name then
-				template_name = dot_src.template_name
-				fallback_item = dot_src.item
-				used_dot_source = true
-				dot_source_via_melee = dot_src.via_melee
-			end
-		end
+	elseif ctx then
+		template_name = ctx.template_name
 	end
 
 	if not template_name and damage_profile and damage_profile.name then
@@ -2128,7 +2461,9 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 	   and (attack_type == attack_types.buff or forced_electro
 	        or not (ctx and ctx.damage_type == damage_type_key))
 	   and mod._dot_status_denied(template_name, damage_type_key, kill_dp_name,
-	                             used_dot_source, dot_source_via_melee) then
+	                             used_dot_source, dot_source_via_melee,
+	                             damage_type_key == ZEALOT_FIRE.status
+	                             and zealot_fire_node_picked()) then
 		if (WKC_DEV_DEBUG and is_in_meat_grinder()) then
 			wkc_dev_damage_log(string.format(
 				"KILL DROPPED (%s cannot inflict %s) dp=%s",
@@ -2170,7 +2505,8 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 	if WEAPONS_WITH_MELEE_TRACKER[template_name] then
 		local dp_for_class = (damage_profile and damage_profile.name)
 		                     or (ctx and ctx.dp_name)
-		if classify_melee_kill(attack_type, dp_for_class) then
+		if classify_melee_kill(attack_type, dp_for_class)
+		   or mod._punch_blast_kill(attacked_unit, template_name, dp_for_class) then
 			bump(w, "melee_kills", 1)
 		end
 	end
@@ -2272,6 +2608,9 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 	if counts_special_active then
 		bump(w, "special_active_kills", 1)
 	end
+	if mod._full_charge_kill(template_name, ctx) then
+		bump(w, "full_charge_special_kills", 1)
+	end
 
 	if kill_dp_name and WARPSHOCK_SLASH_PROFILES[kill_dp_name] then
 		bump(w, "warpshock_slash_kills", 1)
@@ -2316,10 +2655,10 @@ local function track_unit_health(attacked_unit, attack_result)
 		mod._unit_tracked_health[attacked_unit] = nil
 		return
 	end
-	local ok, ext = pcall(ScriptUnit.has_extension, attacked_unit, "health_system")
-	if ok and ext and ext.current_health then
-		local ok_h, ch = pcall(ext.current_health, ext)
-		if ok_h and type(ch) == "number" then
+	local ext = ScriptUnit.has_extension(attacked_unit, "health_system")
+	if ext and ext.current_health then
+		local ch = ext:current_health()
+		if type(ch) == "number" then
 			mod._unit_tracked_health[attacked_unit] = ch
 		end
 	end
@@ -2329,10 +2668,10 @@ local function clamp_overkill(attacked_unit, damage, attack_result)
 	if attack_result ~= attack_results.died then return damage end
 	local pre = mod._unit_tracked_health[attacked_unit]
 	if pre == nil then
-		local ok, ext = pcall(ScriptUnit.has_extension, attacked_unit, "health_system")
-		if ok and ext and ext.max_health then
-			local ok_m, mh = pcall(ext.max_health, ext)
-			if ok_m and type(mh) == "number" then pre = mh end
+		local ext = ScriptUnit.has_extension(attacked_unit, "health_system")
+		if ext and ext.max_health then
+			local mh = ext:max_health()
+			if type(mh) == "number" then pre = mh end
 		end
 	end
 	if type(pre) == "number" and pre > 0 and pre < damage then
@@ -2355,7 +2694,7 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 			tostring(br and br.name), tostring(slot), tostring(wtn)))
 	end
 
-	if is_in_meat_grinder() and not WKC_DEV_DEBUG then return end
+	if counting_blocked() then return end
 	if not is_local_player_unit(attacking_unit) then return end
 
 	if ATTACK_TYPE_PUSH and attack_type == ATTACK_TYPE_PUSH then return end
@@ -2370,6 +2709,9 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 	damage = clamp_overkill(attacked_unit, damage, attack_result)
 
 	if is_non_weapon_profile(dp_name) then
+		local now = _game_time()
+		mod._last_blitz_hit[attacked_unit] = now
+		mod._adopt_pending_status(attacked_unit, "__grenade", nil, nil, now)
 		sb_tally_add_nonweapon(attacked_unit, damage)
 		bump_total("damage", damage)
 		mod._stats_dirty = true
@@ -2391,9 +2733,6 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 	if attack_type == attack_types.buff then
 		local dtype = dp_name and TICK_PROFILE_DAMAGE_TYPE[dp_name] or nil
 		local entries = collect_live_dot_sources(attacked_unit, dtype)
-		if not entries and dtype then
-			entries = collect_live_dot_sources(attacked_unit, nil)
-		end
 		if entries then
 			local total = 0
 			for i = 1, #entries do
@@ -2405,8 +2744,8 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 				local paid = 0
 				for i = 1, #entries do
 					local e = entries[i]
+					local share = damage * (e.count or 1) / total
 					if e.template_name then
-						local share = damage * (e.count or 1) / total
 						local ew = get_weapon_bucket(e.template_name, e.item)
 						if e.item then
 							capture_display_names(ew, e.item)
@@ -2418,6 +2757,12 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 						if not is_sb_tick then
 							sb_tally_add_weapon(attacked_unit, e.template_name, e.item, share)
 						end
+						mod._contribution_note(attacked_unit, breed, e.template_name, e.item, share, damage)
+					elseif e.kind == "grenade" then
+						sb_tally_add_nonweapon(attacked_unit, share)
+						paid = paid + share
+					elseif e.kind ~= "companion" then
+						paid = paid + share
 					end
 				end
 				if paid > 0 then
@@ -2439,24 +2784,8 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 		elseif ctx then
 			template_name, item = ctx.template_name, ctx.item
 		end
-	else
-		if ctx then
-			template_name, item = ctx.template_name, ctx.item
-		else
-			local entries = collect_live_dot_sources(attacked_unit, nil)
-			if entries then
-				local best
-				for i = 1, #entries do
-					local e = entries[i]
-					if e.template_name and (not best or (e.count or 0) > (best.count or 0)) then
-						best = e
-					end
-				end
-				if best then
-					template_name, item = best.template_name, best.item
-				end
-			end
-		end
+	elseif ctx then
+		template_name, item = ctx.template_name, ctx.item
 	end
 
 	if not template_name and dp_name then
@@ -2488,6 +2817,7 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 	local breed_name = breed and breed.name or "unknown"
 	local b = get_breed_bucket(w, breed_name)
 	bump(b, "damage", damage)
+	mod._contribution_note(attacked_unit, breed, template_name, item, damage, damage)
 
 	if attack_type ~= attack_types.buff then
 		if mod._pending_shot[template_name] and hit_credit_allowed(attack_type, dp_name) then
@@ -2500,12 +2830,14 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 			item          = item,
 			t             = _game_time(),
 			melee         = (attack_type == attack_types.melee) or nil,
+			unkillable    = zealot_fire_ready() or nil,
 		}
 		mod._last_damaging_hit[attacked_unit] = stamp
 		mod._last_weapon_impact = stamp
+		settle_pending_fire(attacked_unit, stamp)
 		if attack_type == attack_types.explosion
 		   or attack_type == attack_types.ranged then
-			upgrade_pending_dots_to_weapon(attacked_unit, template_name, item, stamp.t)
+			mod._adopt_pending_status(attacked_unit, template_name, template_name, item, stamp.t)
 		end
 	end
 
@@ -2516,20 +2848,10 @@ mod:hook_safe(CLASS.AttackReportManager, "add_attack_result",
 function(self, damage_profile, attacked_unit, attacking_unit, attack_direction,
 		hit_world_position, hit_weakspot, damage, attack_result, attack_type,
 		damage_efficiency, is_critical_strike)
-	local ok_d, err_d = xpcall(record_damage_from_report, debug.traceback,
-		attacked_unit, attacking_unit, damage, attack_type, damage_profile, attack_result)
-	if not ok_d then
-		mod:echo("[Weapon Kill Counter] record_damage_from_report threw: " .. tostring(err_d))
-	end
-
-	local ok, err = xpcall(record_kill, debug.traceback,
-		attacked_unit, attacking_unit, attack_result,
+	record_damage_from_report(attacked_unit, attacking_unit, damage, attack_type, damage_profile, attack_result)
+	record_kill(attacked_unit, attacking_unit, attack_result,
 		hit_weakspot, is_critical_strike, attack_type, damage_profile)
-	if not ok then
-		mod:echo("[Weapon Kill Counter] record_kill threw: " .. tostring(err))
-	end
-
-	pcall(track_unit_health, attacked_unit, attack_result)
+	track_unit_health(attacked_unit, attack_result)
 end)
 
 mod._current_sweep_is_special_active = nil
@@ -2541,6 +2863,7 @@ mod:hook(CLASS.ActionSweep, "_do_damage_to_unit", function(func, self,
 		abort_attack, amount_of_mass_hit, damage_type, is_special_active, ...)
 	mod._current_sweep_is_special_active = is_special_active and true or false
 	mod._current_sweep_damage_profile_name = damage_profile and damage_profile.name or nil
+	mod._current_sweep_thrust = mod._sweep_thrust(self)
 
 	local r1, r2, r3, r4, r5 = func(self, damage_profile, hit_unit, hit_actor,
 		hit_position, hit_normal, attack_direction, target_index,
@@ -2549,6 +2872,7 @@ mod:hook(CLASS.ActionSweep, "_do_damage_to_unit", function(func, self,
 
 	mod._current_sweep_is_special_active = nil
 	mod._current_sweep_damage_profile_name = nil
+	mod._current_sweep_thrust = nil
 	return r1, r2, r3, r4, r5
 end)
 
@@ -2623,21 +2947,21 @@ mod:hook(Attack, "execute", function(func, attacked_unit, damage_profile, ...)
 	end
 
 	if named then
-		pcall(stash_kill_context, attacked_unit, named, damage_profile)
+		stash_kill_context(attacked_unit, named, damage_profile)
 	end
 
 	local damage_dealt, attack_result, damage_efficiency, stagger_result, hit_weakspot =
 		func(attacked_unit, damage_profile, ...)
 
 	if named then
-		pcall(record_damage_and_hits, attacked_unit, damage_dealt, named, damage_profile)
+		record_damage_and_hits(attacked_unit, damage_dealt, named, damage_profile)
 	end
 
 	return damage_dealt, attack_result, damage_efficiency, stagger_result, hit_weakspot
 end)
 
 local function action_is_ours(self)
-	if is_in_meat_grinder() and not WKC_DEV_DEBUG then return false end
+	if counting_blocked() then return false end
 	return is_local_player_unit(self._player_unit)
 end
 
@@ -2706,6 +3030,7 @@ end
 
 local function on_projectile_concluded(player, impact_hit, _weakspot, _kill, _elite,
 		_special, projectile_name, explosion_hits, minion_hits)
+	if counting_blocked() then return end
 	if not (player and is_local_player_unit(player.player_unit)) then return end
 
 	local projectile_unit = mod._concluding_projectile
@@ -2764,7 +3089,7 @@ end
 
 local function before(handler)
 	return function(func, self, ...)
-		pcall(handler, self)
+		handler(self)
 		return func(self, ...)
 	end
 end
@@ -2788,7 +3113,7 @@ mod:hook(CLASS.ActionShootHitScan, "_shoot", before(begin_shot))
 mod:hook(CLASS.ActionShootPellets, "_prepare_shooting", before(begin_shot))
 mod:hook(CLASS.ActionShootProjectile, "_shoot",
 	function(func, self, position, rotation, power_level, charge_level, t, fire_config, ...)
-		pcall(begin_projectile_shot, self, fire_config)
+		begin_projectile_shot(self, fire_config)
 		return func(self, position, rotation, power_level, charge_level, t, fire_config, ...)
 	end)
 
@@ -2796,14 +3121,13 @@ mod:hook(CLASS.ProjectileDamageExtension, "_record_impact_concluded_stats",
 	function(func, self, ...)
 		local previous = mod._concluding_projectile
 		mod._concluding_projectile = self._projectile_unit
-		local ok, err = pcall(func, self, ...)
+		func(self, ...)
 		mod._concluding_projectile = previous
-		if not ok then error(err) end
 	end)
 
 mod:hook(CLASS.StatsManager, "record_private", function(func, self, stat_name, player, ...)
 	if stat_name == PROJECTILE_HIT_STAT then
-		pcall(on_projectile_concluded, player, ...)
+		on_projectile_concluded(player, ...)
 	end
 	return func(self, stat_name, player, ...)
 end)
@@ -2873,8 +3197,7 @@ local function write_crash_journal()
 	mod._stats.save_counter = (mod._stats.save_counter or 0) + 1
 
 	local out = { "return " }
-	local ok = pcall(_serialize, mod._stats, out)
-	if not ok then return end
+	_serialize(mod._stats, out)
 	local payload = table.concat(out)
 
 	local f = lua_io.open(JOURNAL_TMP, "w+")
@@ -2891,15 +3214,15 @@ local function write_crash_journal()
 	f:close()
 
 	if lua_os then
-		pcall(lua_os.remove, JOURNAL_PATH)
-		pcall(lua_os.rename, JOURNAL_TMP, JOURNAL_PATH)
+		lua_os.remove(JOURNAL_PATH)
+		lua_os.rename(JOURNAL_TMP, JOURNAL_PATH)
 	end
 end
 mod._write_crash_journal = write_crash_journal
 
 if mod._seed_appdata_pending then
 	mod._seed_appdata_pending = nil
-	pcall(write_crash_journal)
+	write_crash_journal()
 end
 
 mod:hook_safe("UIHud", "update", function(self, dt, t)
@@ -2930,6 +3253,7 @@ mod:hook_safe("UIHud", "update", function(self, dt, t)
 	if t - (mod._mission_poll_t or -99) >= 1 then
 		mod._mission_poll_t = t
 		if mod._poll_mission_end then mod._poll_mission_end() end
+		mod._contribution_poll()
 	end
 
 	if mod._stats_dirty and (t < _last_flush_t or t - _last_flush_t >= 5) then
@@ -2971,7 +3295,7 @@ function mod.on_setting_changed(setting_id)
 	end
 	if setting_id == "wkc_per_instance" then
 		if mod._layout_invalidate then mod._layout_invalidate() end
-		if mod._share_refresh then pcall(mod._share_refresh) end
+		if mod._share_refresh then mod._share_refresh() end
 	end
 	if setting_id == "wkc_reset_trigger" then
 		if mod:get("wkc_reset_trigger") == 1 then
@@ -2994,10 +3318,10 @@ mod._MISSION_MIN_TIME = 120
 local function record_mission_result(outcome)
 	if outcome ~= "won" and outcome ~= "lost" then return end
 	if _mission_result_recorded then return end
+	if in_replay() then return end
 
 	local gm = Managers.state and Managers.state.game_mode
-	local ok_name, mode_name = pcall(function() return gm:game_mode_name() end)
-	if not ok_name or not MISSION_GAME_MODES[mode_name] then return end
+	if not (gm and MISSION_GAME_MODES[gm:game_mode_name()]) then return end
 
 	if (mod._mission_time or 0) < mod._MISSION_MIN_TIME then return end
 
@@ -3010,8 +3334,8 @@ local function record_mission_result(outcome)
 	for _, slot in ipairs({ "slot_primary", "slot_secondary" }) do
 		local item, template_name
 		if visual_loadout then
-			local ok_item, live_item = pcall(visual_loadout.item_in_slot, visual_loadout, slot)
-			if ok_item and live_item then
+			local live_item = visual_loadout:item_in_slot(slot)
+			if live_item then
 				item = live_item
 				template_name = live_item.weapon_template
 			end
@@ -3031,8 +3355,7 @@ local function record_mission_result(outcome)
 
 	_mission_result_recorded = true
 	local won = outcome == "won"
-	local is_havoc = false
-	pcall(function() is_havoc = _is_havoc_mission() end)
+	local is_havoc = _is_havoc_mission()
 
 	for i = 1, #slots do
 		local w = get_weapon_bucket(slots[i].template_name, slots[i].item)
@@ -3058,15 +3381,12 @@ local function record_mission_result(outcome)
 		mod._write_crash_journal()
 	end
 	if mod._share_refresh then
-		pcall(mod._share_refresh)
+		mod._share_refresh()
 	end
 end
 
 mod:hook_safe(CLASS.GameModeManager, "_set_end_conditions_met", function(self, outcome)
-	local ok, err = pcall(record_mission_result, outcome)
-	if not ok then
-		mod:print_debug("record_mission_result failed: " .. tostring(err))
-	end
+	record_mission_result(outcome)
 end)
 
 function mod._poll_mission_end()
@@ -3076,15 +3396,13 @@ function mod._poll_mission_end()
 	if not (gm and gm.has_met_end_conditions and gm.end_conditions_met_outcome) then
 		return
 	end
-	local ok_met, met = pcall(gm.has_met_end_conditions, gm)
-	if not (ok_met and met) then return end
-	local ok_out, outcome = pcall(gm.end_conditions_met_outcome, gm)
-	if not ok_out then return end
-	pcall(record_mission_result, outcome)
+	if not gm:has_met_end_conditions() then return end
+	record_mission_result(gm:end_conditions_met_outcome())
 end
 
 function mod.on_game_state_changed(status, state_name)
 	_mode_mgr, _mode_is_grinder = nil, nil
+	mod._replay_state_changed(status, state_name)
 	if status == "enter" then
 		_mission_result_recorded = false
 		if state_name == "GameplayStateRun" then
@@ -3095,6 +3413,8 @@ function mod.on_game_state_changed(status, state_name)
 			mod._mission_poll_t = nil
 			mod._projectile_shots = {}
 			mod._pending_shot = {}
+			mod._contribution_tally = {}
+			mod._contribution_done = {}
 			if WKC_DEV_DEBUG then
 				mod._debug_stats = { weapons = {}, totals = {
 					kills = 0, elite_kills = 0, special_kills = 0,

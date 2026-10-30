@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "roots": [
+    {
+      "type": "material",
+      "name": "#ID[f22b37b546d2d2f4]"
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "name_hash": "f22b37b546d2d2f4",
+      "file": {
+        "path": "f22b37b546d2d2f4.material",
+        "size": 68,
+        "crc32": "9370b05a"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/native_surface/parent_0"
+      },
+      "name_hash": "1231e83b13b6e61d",
+      "file": {
+        "path": "f22b37b546d2d2f4_probe.material",
+        "size": 68,
+        "crc32": "c28c19de"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "name_hash": "9c33755d58f9a78c",
+      "file": {
+        "path": "9c33755d58f9a78c.material",
+        "size": 68,
+        "crc32": "9e60508f"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/native_surface/parent_1"
+      },
+      "name_hash": "56dce3c73b132f4b",
+      "file": {
+        "path": "9c33755d58f9a78c_probe.material",
+        "size": 68,
+        "crc32": "91592aff"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "name_hash": "6b55b52eefb4ac51",
+      "file": {
+        "path": "6b55b52eefb4ac51.material",
+        "size": 68,
+        "crc32": "b5bea5c6"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies/native_surface/parent_2"
+      },
+      "name_hash": "273d1e2353d3388f",
+      "file": {
+        "path": "6b55b52eefb4ac51_probe.material",
+        "size": 68,
+        "crc32": "2012592a"
+      },
+      "stream": null,
+      "dependencies": []
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "role": "primary",
+      "path": "f22b37b546d2d2f4.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/native_surface/parent_0"
+      },
+      "role": "primary",
+      "path": "f22b37b546d2d2f4_probe.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "role": "primary",
+      "path": "9c33755d58f9a78c.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/native_surface/parent_1"
+      },
+      "role": "primary",
+      "path": "9c33755d58f9a78c_probe.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "role": "primary",
+      "path": "6b55b52eefb4ac51.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies/native_surface/parent_2"
+      },
+      "role": "primary",
+      "path": "6b55b52eefb4ac51_probe.material",
+      "size": 68
+    }
+  ],
+  "target": {
+    "id": "darktide",
+    "unit_version": 115,
+    "material_version": 62
+  },
+  "emitted_clips": [],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "native-reference-envelope-v16"
+  },
+  "emitter": {
+    "name": "Teletubbies authored native stream references",
+    "native_payload_bytes": 0
+  }
+}

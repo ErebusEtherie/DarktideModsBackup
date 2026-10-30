@@ -32,6 +32,90 @@ local function set_compact_visibility(view, visible)
     end
 end
 
+local function copy_offset(offset)
+    if type(offset) ~= "table" then return offset end
+    return {offset[1], offset[2], offset[3]}
+end
+
+-- Scores 1.7 initializes style.original_offset before IY populates the hosted
+-- board. Its later mission-end slide then restores those prototype offsets,
+-- breaking the internal bar and label geometry. Let Scores move its own
+-- widgets normally, but preserve every nested IY style and translate each
+-- complete hosted widget by the same horizontal amount instead.
+local function install_scoreboard_offset_isolation(view)
+    if not view or view._iy_scoreboard_offset_isolated then return end
+
+    local original_field = rawget(view, "update_scoreboard_offset")
+    local original_callable = view.update_scoreboard_offset
+    if type(original_callable) ~= "function" then return end
+
+    view._iy_original_update_scoreboard_offset_field = original_field
+    view._iy_original_update_scoreboard_offset_callable = original_callable
+    view._iy_scoreboard_offset_isolated = true
+
+    view.update_scoreboard_offset = function(self, offset_x, ...)
+        local preserved = {}
+
+        for _, name in ipairs(mod.victory_host_compact_widgets or {}) do
+            local widget = hosted_widget(self, name)
+            if widget then
+                for _, style in pairs(widget.style or {}) do
+                    preserved[#preserved + 1] = {
+                        style = style,
+                        offset = copy_offset(style.offset),
+                        had_original = style.original_offset ~= nil,
+                        original_offset = copy_offset(style.original_offset),
+                    }
+                end
+            end
+        end
+
+        local result = original_callable(self, offset_x, ...)
+
+        for _, state in ipairs(preserved) do
+            state.style.offset = state.offset
+            state.style.original_offset = state.had_original and state.original_offset or nil
+        end
+
+        local horizontal_offset = tonumber(offset_x) or 0
+        for _, name in ipairs(mod.victory_host_compact_widgets or {}) do
+            local widget = hosted_widget(self, name)
+            if widget then
+                widget.offset = widget.offset or {0, 0, 0}
+                if widget._iy_scoreboard_base_x == nil then
+                    widget._iy_scoreboard_base_x = tonumber(widget.offset[1]) or 0
+                end
+                widget.offset[1] = widget._iy_scoreboard_base_x + horizontal_offset
+            end
+        end
+
+        return result
+    end
+end
+
+local function remove_scoreboard_offset_isolation(view)
+    if not view or not view._iy_scoreboard_offset_isolated then return end
+
+    if view._iy_original_update_scoreboard_offset_field ~= nil then
+        view.update_scoreboard_offset = view._iy_original_update_scoreboard_offset_field
+    else
+        view.update_scoreboard_offset = nil
+    end
+
+    for _, name in ipairs(mod.victory_host_compact_widgets or {}) do
+        local widget = hosted_widget(view, name)
+        if widget and widget._iy_scoreboard_base_x ~= nil then
+            widget.offset = widget.offset or {0, 0, 0}
+            widget.offset[1] = widget._iy_scoreboard_base_x
+            widget._iy_scoreboard_base_x = nil
+        end
+    end
+
+    view._iy_original_update_scoreboard_offset_field = nil
+    view._iy_original_update_scoreboard_offset_callable = nil
+    view._iy_scoreboard_offset_isolated = nil
+end
+
 -- Feature gate for replacing Scores' visible end screen.
 local function replacement_enabled()
     return tostring(mod:get("end_board_preference") or "improve_yourself") == "improve_yourself"
@@ -159,6 +243,36 @@ local function recently_saved_entry(view)
     return nil
 end
 
+-- Tactical always augments its normalized match directly from the live damage
+-- tracker before drawing. The mission-end host normally receives the same
+-- information through IY's hidden rows in the newly saved Scores entry, but a
+-- changed save/finalization path can return that entry without those rows.
+-- Repair only the current live mission entry while the tracker still owns the
+-- matching totals. Never apply current live state to an archived /iy_eom_test
+-- entry, which must remain an exact representation of its saved match.
+local function prepare_live_end_entry(entry)
+    if type(entry) ~= "table" or entry == mod._iy_eom_test_entry then
+        return entry
+    end
+
+    local tracker = mod.damage_source_tracker
+    if tracker and type(tracker.append_history_rows) == "function" then
+        tracker:append_history_rows(entry)
+    end
+
+    return entry
+end
+
+local function current_end_entry(view)
+    if mod._iy_eom_test_entry then
+        return mod._iy_eom_test_entry
+    end
+
+    local entry = recently_saved_entry(view)
+        or (mod.build_live_scoreboard_entry and mod.build_live_scoreboard_entry() or nil)
+    return prepare_live_end_entry(entry)
+end
+
 local function compact_widgets_exist(view)
     for _, name in ipairs(mod.victory_host_compact_widgets or {}) do
         if not hosted_widget(view, name) then
@@ -176,9 +290,7 @@ end
 local function prepare_initial_host(view)
     if not view or not compact_widgets_exist(view) then return false end
 
-    local entry = mod._iy_eom_test_entry
-        or recently_saved_entry(view)
-        or (mod.build_live_scoreboard_entry and mod.build_live_scoreboard_entry() or nil)
+    local entry = current_end_entry(view)
     if not entry or not mod.render_victory_host then return false end
 
     view._iy_host_ready = mod.render_victory_host(view, entry)
@@ -315,6 +427,7 @@ local function restore_view(view)
     if not view then return end
     set_compact_visibility(view, false)
     if not view._iy_live_host_attached then return end
+    remove_scoreboard_offset_isolation(view)
     if view._iy_original_draw_widgets_field ~= nil then
         view._draw_widgets = view._iy_original_draw_widgets_field
     else
@@ -349,6 +462,7 @@ attach_live_view = function(view)
     set_compact_visibility(view, false)
     view._iy_original_draw_widgets_field = rawget(view, "_draw_widgets")
     view._iy_original_draw_widgets_callable = view._draw_widgets
+    install_scoreboard_offset_isolation(view)
     view._iy_live_host_attached = true
     view._iy_host_attached_at = os.time()
     view._iy_host_ready = false
@@ -481,9 +595,7 @@ function mod.poll_scores_end_host(dt)
     if view._iy_host_finalized or view._iy_host_retry > 0 then return end
     view._iy_host_retry = 0.1
 
-    local entry = mod._iy_eom_test_entry
-        or recently_saved_entry(view)
-        or (mod.build_live_scoreboard_entry and mod.build_live_scoreboard_entry() or nil)
+    local entry = current_end_entry(view)
     if entry and mod.render_victory_host then
         local signature = entry_signature(entry)
         if signature == view._iy_host_last_signature then

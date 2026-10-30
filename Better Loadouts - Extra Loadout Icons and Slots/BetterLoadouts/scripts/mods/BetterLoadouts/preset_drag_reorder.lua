@@ -480,5 +480,3 @@ mod:hook(CLASS.ViewElementProfilePresets, "update", function(func, self, dt, t, 
 
     return result
 end)
-
-

@@ -10,8 +10,7 @@ local special_rules                                 = SpecialRulesSettings.speci
 local CLASS                                         = CLASS
 local Managers                                      = Managers
 local ScriptUnit                                    = ScriptUnit
-
-local EMPTY_TABLE                                   = {}
+local table_clear                                   = table.clear
 
 ---@class AutoMedicaeServoSkullModSettings
 local mod_settings                                  = {
@@ -51,20 +50,25 @@ local class_name                                    = nil
 local ally_unit                                     = nil
 local targeting_data                                = {}
 
+local previous_grenade_ability_action_name          = "none"
+local current_grenade_ability_action_name           = "none"
+
 local is_auto_inject                                = false
 local is_manual_inject                              = false
 local is_manual_inject_key_held                     = false
 local is_manual_inject_key_pressed                  = false
+local is_manual_flame                               = false
+local is_manual_flame_key_pressed                   = false
+local last_deploy_time                              = 0
 
 local companion_spawner_extension                   = nil
 local player_talent_extension                       = nil
 local player_ability_extension                      = nil
 
-local weapon_action_component                       = EMPTY_TABLE
-local combat_ability_action_component               = EMPTY_TABLE
-local grenade_ability_action_component              = EMPTY_TABLE
-local action_module_ability_target_finder_component = EMPTY_TABLE
-
+local weapon_action_component                       = nil
+local combat_ability_action_component               = nil
+local grenade_ability_action_component              = nil
+local action_module_ability_target_finder_component = nil
 
 local function print_debug(...)
     if mod_settings.debug_mode then
@@ -122,10 +126,10 @@ local function init_components(player_data_extension)
 end
 
 local function reset_components()
-    weapon_action_component = EMPTY_TABLE
-    combat_ability_action_component = EMPTY_TABLE
-    grenade_ability_action_component = EMPTY_TABLE
-    action_module_ability_target_finder_component = EMPTY_TABLE
+    weapon_action_component = nil
+    combat_ability_action_component = nil
+    grenade_ability_action_component = nil
+    action_module_ability_target_finder_component = nil
 end
 
 local function init_context()
@@ -136,10 +140,16 @@ end
 
 local function reset_context()
     ally_unit = nil
-    is_auto_inject = false
-    is_manual_inject = false
-    is_manual_inject_key_held = false
-    is_manual_inject_key_pressed = false
+    table_clear(targeting_data)
+    previous_grenade_ability_action_name = "none"
+    current_grenade_ability_action_name  = "none"
+    is_auto_inject                       = false
+    is_manual_inject                     = false
+    is_manual_inject_key_held            = false
+    is_manual_inject_key_pressed         = false
+    is_manual_flame                      = false
+    is_manual_flame_key_pressed          = false
+    last_deploy_time                     = 0
 end
 
 local function destroy_reference()
@@ -147,10 +157,10 @@ local function destroy_reference()
     companion_spawner_extension                   = nil
     player_talent_extension                       = nil
     player_ability_extension                      = nil
-    weapon_action_component                       = EMPTY_TABLE
-    combat_ability_action_component               = EMPTY_TABLE
-    grenade_ability_action_component              = EMPTY_TABLE
-    action_module_ability_target_finder_component = EMPTY_TABLE
+    weapon_action_component                       = nil
+    combat_ability_action_component               = nil
+    grenade_ability_action_component              = nil
+    action_module_ability_target_finder_component = nil
 end
 
 mod.on_enabled            = function()
@@ -183,6 +193,10 @@ end
 
 mod.manual_inject_press   = function()
     is_manual_inject_key_pressed = true
+end
+
+mod.manual_flame_press    = function()
+    is_manual_flame_key_pressed = true
 end
 
 local function is_human_player(unit)
@@ -218,74 +232,107 @@ local function is_auto_release_target_valid(target_unit, character_state_compone
         or mod_settings.auto_release_netted and character_state_component.state_name == "netted" and remaining_grenades >= mod_settings.auto_release_netted_threshold
 end
 
+local function can_flame()
+    local companion_unit = companion_spawner_extension and companion_spawner_extension:spawned_unit_lookup(special_rules.cryptic_servo_skull_flamethrower)
+    return CompanionServoSkullAbility.validate_target_func_flamethrower_ability(true, player_ability_extension, companion_unit)
+end
+
 mod:hook(CLASS.InputService, "_get",
     function(func, self, action_name)
         local result = func(self, action_name)
         if action_name == "grenade_ability_pressed" then
             if result then
+                is_manual_flame = false
                 is_auto_inject = false
                 is_manual_inject = false
-            elseif ally_unit and not func(self, "grenade_ability_hold") then
+                ally_unit = nil
+                is_manual_flame_key_pressed = false
+                print_debug("grenade_ability_pressed player")
+            elseif is_manual_flame_key_pressed then
+                is_manual_flame_key_pressed = false
+                if class_name == "cryptic"
+                    and grenade_ability_action_component
+                    and grenade_ability_action_component.template_name == "cryptic_servo_skull_order"
+                    and grenade_ability_action_component.current_action_name == "none"
+                    and player_talent_extension and player_talent_extension:has_special_rule(special_rules.cryptic_servo_skull_flamethrower)
+                    and can_flame()
+                then
+                    is_manual_flame = true
+                    is_auto_inject = false
+                    is_manual_inject = false
+                    ally_unit = nil
+                    print_debug("grenade_ability_pressed flame")
+                    return true
+                end
+            elseif ally_unit then
+                print_debug("grenade_ability_pressed inject")
                 return true
             end
         elseif action_name == "grenade_ability_hold" then
-            if (is_auto_inject or is_manual_inject or mod_settings.toggle_mod and mod_settings.auto_release)
-                and class_name == "cryptic"
-                and grenade_ability_action_component.template_name == "cryptic_servo_skull_order"
-                and grenade_ability_action_component.current_action_name == "action_aim"
-                and player_talent_extension and player_talent_extension:has_special_rule(special_rules.cryptic_servo_skull_inject_ally)
-            then
-                local target_unit = action_module_ability_target_finder_component.target_unit_1
-                if target_unit then
-                    if is_manual_inject then
-                        return false
-                    end
+            if result then
+                is_manual_flame = false
+                is_auto_inject = false
+                is_manual_inject = false
+                ally_unit = nil
+            end
 
-                    local unit_data_extension = ScriptUnit.has_extension(target_unit, "unit_data_system")
-                    local character_state_component = unit_data_extension and unit_data_extension:read_component("character_state")
-                    local remaining_grenades = player_ability_extension and player_ability_extension:remaining_ability_charges("grenade_ability") or 0
-                    if is_auto_inject then
-                        if is_auto_inject_target_valid(target_unit, character_state_component, remaining_grenades) then
+            if is_manual_flame then
+                return false
+            elseif is_auto_inject or is_manual_inject or mod_settings.toggle_mod and mod_settings.auto_release then
+                if class_name == "cryptic"
+                    and grenade_ability_action_component
+                    and grenade_ability_action_component.template_name == "cryptic_servo_skull_order"
+                    and grenade_ability_action_component.current_action_name == "action_aim"
+                    and player_talent_extension and player_talent_extension:has_special_rule(special_rules.cryptic_servo_skull_inject_ally)
+                then
+                    local target_unit = action_module_ability_target_finder_component and action_module_ability_target_finder_component.target_unit_1
+                    if target_unit then
+                        if is_manual_inject then
+                            is_auto_inject = false
+                            is_manual_inject = false
+                            print_debug("Deploy Manual Inject")
                             return false
                         end
-                    else
-                        if is_auto_release_target_valid(target_unit, character_state_component, remaining_grenades) then
-                            return false
+
+                        local unit_data_extension = ScriptUnit.has_extension(target_unit, "unit_data_system")
+                        local character_state_component = unit_data_extension and unit_data_extension:read_component("character_state")
+                        local remaining_grenades = player_ability_extension and player_ability_extension:remaining_ability_charges("grenade_ability") or 0
+                        if is_auto_inject then
+                            if is_auto_inject_target_valid(target_unit, character_state_component, remaining_grenades) then
+                                is_auto_inject = false
+                                is_manual_inject = false
+                                print_debug("Deploy Auto Inject")
+                                return false
+                            end
+                        else
+                            if is_auto_release_target_valid(target_unit, character_state_component, remaining_grenades) then
+                                is_auto_inject = false
+                                is_manual_inject = false
+                                print_debug("Deploy Auto Release")
+                                return false
+                            end
                         end
                     end
-                end
 
-                if is_auto_inject or is_manual_inject then
-                    return true
+                    if is_auto_inject or is_manual_inject then
+                        print_debug("Hold Inject due to invalid target")
+                        return true
+                    end
                 end
             end
         elseif action_name == "action_two_pressed" then
             if (is_auto_inject or is_manual_inject)
                 and class_name == "cryptic"
+                and grenade_ability_action_component
                 and grenade_ability_action_component.template_name == "cryptic_servo_skull_order"
                 and grenade_ability_action_component.current_action_name == "action_aim"
             then
-                local target_unit = action_module_ability_target_finder_component.target_unit_1
-                if is_auto_inject then
-                    if target_unit then
-                        local unit_data_extension = ScriptUnit.has_extension(target_unit, "unit_data_system")
-                        local character_state_component = unit_data_extension and unit_data_extension:read_component("character_state")
-                        local remaining_grenades = player_ability_extension and player_ability_extension:remaining_ability_charges("grenade_ability") or 0
-                        if not is_auto_inject_target_valid(target_unit, character_state_component, remaining_grenades) then
-                            return true
-                        end
-                    else
-                        return true
-                    end
-                elseif is_manual_inject then
-                    if not target_unit then
-                        return true
-                    end
-                end
+                return true
             end
         elseif action_name == "action_one_pressed" then
             if (is_auto_inject or is_manual_inject)
                 and class_name == "cryptic"
+                and grenade_ability_action_component
                 and grenade_ability_action_component.template_name == "cryptic_servo_skull_order"
                 and grenade_ability_action_component.current_action_name == "action_aim"
             then
@@ -302,16 +349,22 @@ mod:hook_safe(CLASS.PlayerUnitSmartTargetingExtension, "fixed_update",
             return
         end
 
-        if (is_manual_inject_key_held or is_manual_inject_key_pressed
-                or mod_settings.toggle_mod
-                and mod_settings.auto_inject
-                and (mod_settings.auto_inject_hogtied or mod_settings.auto_inject_knocked_down or mod_settings.auto_inject_netted)
-                and (mod_settings.auto_inject_ignore_weapon_action or weapon_action_component.current_action_name == "none")
-                and (mod_settings.auto_inject_ignore_ability_action or combat_ability_action_component.current_action_name == "none"))
+        if self._unit_data_extension.is_resimulating then
+            return
+        end
+
+        if not ally_unit and not is_manual_flame and t >= last_deploy_time + 0.5
             and class_name == "cryptic"
+            and grenade_ability_action_component
             and grenade_ability_action_component.template_name == "cryptic_servo_skull_order"
             and grenade_ability_action_component.current_action_name == "none"
             and player_talent_extension and player_talent_extension:has_special_rule(special_rules.cryptic_servo_skull_inject_ally)
+            and (is_manual_inject_key_held or is_manual_inject_key_pressed
+                or mod_settings.toggle_mod
+                and mod_settings.auto_inject
+                and (mod_settings.auto_inject_hogtied or mod_settings.auto_inject_knocked_down or mod_settings.auto_inject_netted)
+                and (mod_settings.auto_inject_ignore_weapon_action or weapon_action_component and weapon_action_component.current_action_name == "none")
+                and (mod_settings.auto_inject_ignore_ability_action or combat_ability_action_component and combat_ability_action_component.current_action_name == "none"))
         then
             local ray_origin, forward, right, up = self:_targeting_parameters()
             self._precision_target_aim_assist:update_precision_target(
@@ -327,9 +380,7 @@ mod:hook_safe(CLASS.PlayerUnitSmartTargetingExtension, "fixed_update",
                 if is_manual_inject_key_held or is_manual_inject_key_pressed then
                     is_auto_inject = false
                     is_manual_inject = true
-                    is_manual_inject_key_pressed = false
                     ally_unit = target_unit
-                    return
                 end
 
                 local unit_data_extension = ScriptUnit.has_extension(target_unit, "unit_data_system")
@@ -339,44 +390,75 @@ mod:hook_safe(CLASS.PlayerUnitSmartTargetingExtension, "fixed_update",
                     is_auto_inject = true
                     is_manual_inject = false
                     ally_unit = target_unit
-                    return
                 end
             end
         end
 
         is_manual_inject_key_pressed = false
-        ally_unit = nil
     end)
 
-local function on_action_finish(id)
-    if id == "grenade_ability_action" then
-        is_auto_inject = false
-        is_manual_inject = false
-    end
-end
-
-mod:hook_safe(CLASS.ActionHandler, "server_correction_occurred",
-    function(self, id, action_objects, action_params, actions)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
+mod:hook_safe(CLASS.ActionHandler, "start_action",
+    function(self, id, action_objects, action_name, action_params, action_settings, used_input, t, transition_type, condition_func_params, automatic_input, reset_combo_override)
+        local unit_data_extension = self._unit_data_extension
+        if unit_data_extension._player.viewport_name ~= 'player1' or unit_data_extension.is_resimulating then
             return
         end
 
-        local handler_data = self._registered_components[id]
-        local component = handler_data.component
-        local current_action_name = component.current_action_name
-        if current_action_name == "none" then
-            on_action_finish(id)
+        if id == "grenade_ability_action" then
+            previous_grenade_ability_action_name = current_grenade_ability_action_name
+            current_grenade_ability_action_name = action_name
+            if action_name == "action_aim" then
+                ally_unit = nil
+            end
         end
     end)
 
 mod:hook_safe(CLASS.ActionHandler, "_finish_action",
     function(self, handler_data, reason, data, t, next_action_params, condition_func_params)
-        if self._unit_data_extension._player.viewport_name ~= 'player1' then
+        local unit_data_extension = self._unit_data_extension
+        if unit_data_extension._player.viewport_name ~= 'player1' or unit_data_extension.is_resimulating then
             return
         end
 
         local id = handler_data.id
-        on_action_finish(id)
+        if id == "grenade_ability_action" then
+            previous_grenade_ability_action_name = current_grenade_ability_action_name
+            current_grenade_ability_action_name = "none"
+            local component = handler_data.component
+            local previous_action_name = component.previous_action_name
+            if previous_action_name == "action_aim" then
+                is_manual_flame = false
+                is_auto_inject = false
+                is_manual_inject = false
+            elseif previous_action_name == "action_companion_start_ability" then
+                last_deploy_time = t
+            end
+        end
+    end)
+
+mod:hook_safe(CLASS.ExtensionSystemHolder, "fixed_update_resimulate_unit",
+    function(self, unit, from_frame, simulated_components, system_map, server_correction_system_map)
+        local player_unit = player and player.player_unit
+        if not player_unit or player_unit ~= unit then
+            return
+        end
+
+        local new_grenade_ability_action_name = grenade_ability_action_component and grenade_ability_action_component.current_action_name or "none"
+        if new_grenade_ability_action_name ~= current_grenade_ability_action_name then
+            previous_grenade_ability_action_name = current_grenade_ability_action_name
+            current_grenade_ability_action_name = new_grenade_ability_action_name
+            if new_grenade_ability_action_name == "action_aim" then
+                ally_unit = nil
+            else
+                is_manual_flame = false
+                is_auto_inject = false
+                is_manual_inject = false
+            end
+
+            if previous_grenade_ability_action_name == "action_companion_start_ability" or grenade_ability_action_component and grenade_ability_action_component.previous_action_name == "action_companion_start_ability" then
+                last_deploy_time = self._system_update_context.fixed_frame * self._fixed_time_step
+            end
+        end
     end)
 
 -- Cache Player

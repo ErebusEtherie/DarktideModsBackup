@@ -1,630 +1,120 @@
 ---@meta
 
-table = {}
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.add_missing(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.filter(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.filter_array(arg0, arg1, arg2) end
-
----@param destination? table
----@param original table
----@return table destination
-function table.create_copy(destination, original) end
-
----@param destination? table
----@param original table
----@return table destination
-function table.create_copy_instance(destination, original) end
-
----@param source table
----@param lookup table
----@return table
-function table.clone_instance(source, lookup) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.shallow_copy_array(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.shallow_copy(arg0) end
-
----@param arg0 unknown
----@return any
-function table.ensure_not_nil(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.equals(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.contains(arg0, arg1) end
-
----@param ... unknown
----@return any
-function table.enum(...) end
-
----@param ... unknown
----@return any
-function table.size(...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.append(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.set(arg0, arg1) end
-
----@param t table
----@param arg1? unknown
----@return string[] keys
-function table.keys(t, arg1) end
-
----@param arg0 unknown
----@return any
-function table.reverse(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.index_of_condition(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.add_missing_recursive(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function table.dump(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.find(arg0, arg1) end
-
----@param source table
----@return table copy
-function table.clone(source) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.merge_recursive_advanced(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.map(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.merge(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@return any
-function table.move(arg0, arg1, arg2, arg3, arg4) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.select_array(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.enum_from_array(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.merge_recursive(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.variance(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.check_interface(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function table.remove_empty_values(arg0) end
-
----@param arg0 unknown
----@return any
-function table.is_empty(arg0) end
-
----@param arg0 unknown
----@return any
-function table.sum(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.foreachi(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.average(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param ... unknown
----@return any
-function table.nested_get(arg0, arg1, ...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.crop(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.compact_array(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.merge_array(arg0, arg1) end
+---@field filter_array fun(array: table, predicate: function, target?: table): table    Filters array elements into a target array
+---@field shallow_copy_array fun(source: table, target?: table): table    Copies an array without cloning its elements
+---@field add_missing fun(target: table, source: table): table    Adds entries missing from the target
+---@field filter fun(t: table, predicate: function): table    Returns entries matching a predicate
+---@field shallow_copy fun(source: table): table    Copies a table without cloning its values
+---@field ensure_not_nil fun(value: unknown): unknown    Returns a fallback when the value is nil
+---@field equals fun(a: unknown, b: unknown): boolean    Checks whether two values are equal
+---@field contains fun(t: table, value: unknown): boolean    Checks whether a table contains a value
+---@field enum fun(...: string): table    Creates an enumeration from the given values
+---@field size fun(...: unknown): integer    Returns the number of elements
+---@field append fun(target: table, value: unknown, ...: unknown): table    Appends values to a table
+---@field set fun(t: table, key: unknown): table    Adds a value to a set
+---@field keys fun(t: table, target?: table): string[]    Returns the table keys as an array
+---@field reverse fun(array: table): table    Reverses an array
+---@field index_of_condition fun(array: table, predicate: function, start_index?: integer): integer?    Returns the first index matching a condition
+---@field add_missing_recursive fun(target: table, source: table): table    Recursively adds missing entries
+---@field dump fun(value: unknown, ...: unknown): string    Returns a formatted representation of a value
+---@field find fun(array: table, value: unknown): integer?    Returns the index of a matching value
+---@field clone fun(source: table): table    Allocates a new table and copies the source entries
+---@field merge_recursive_advanced fun(target: table, source: table, options: table): table    Recursively merges tables with additional options
+---@field map fun(t: table, callback: function, target?: table): table    Maps table entries through a callback
+---@field merge fun(target: table, source: table): table    Merges source entries into the target
+---@field move fun(source: table, first: integer, last: integer, target_index: integer, target: table): table    Moves array elements to a target range
+---@field select_array fun(array: table, predicate: function): table    Returns elements matching a predicate
+---@field enum_from_array fun(array: table): table    Creates an enumeration from an array
+---@field merge_recursive fun(target: table, source: table): table    Recursively merges nested tables
+---@field variance fun(values: table): number    Returns the variance of numeric values
+---@field check_interface fun(value: table, interface: table, ...: unknown): boolean    Checks whether a value implements an interface
+---@field remove_empty_values fun(t: table): table    Removes empty values from a table
+---@field is_empty fun(t: table): boolean    Checks whether a table is empty
+---@field sum fun(values: table): number    Returns the sum of numeric values
+---@field foreachi fun(array: table, callback: function): nil    Calls a function for each array element
+---@field average fun(values: table): number    Returns the arithmetic mean of numeric values
+---@field nested_get fun(t: table, key: unknown, ...: unknown): unknown    Gets a value using a nested key path
+---@field crop fun(array: table, count: integer): table    Truncates an array to a given length
+---@field compact_array fun(array: table): table    Removes nil entries from an array
+---@field merge_array fun(target: table, source: table): table    Appends source elements to the target array
+---@field safe_get fun(t: table, ...: unknown): unknown    Safely retrieves a nested value
+---@field partition_map fun(array: table, predicate: function, mapper: function): table    Maps elements into separate partitions
+---@field partition fun(array: table, predicate: function, target_true?: table): table    Splits elements by a predicate
+---@field map_to_array fun(t: table, callback: function): table    Maps table entries into an array
+---@field array_to_map fun(array: table, key_func: function): table    Converts an array into a map
+---@field remap fun(t: table, mapping: table): table    Remaps table keys using a mapping
+---@field select_map fun(t: table, predicate: function): table    Returns entries matching a predicate
+---@field max fun(values: table): number    Returns the maximum value in a table
+---@field concat_arrays fun(...: table): table    Concatenates multiple arrays
+---@field is_array fun(value: unknown): boolean    Checks whether a value is an array
+---@field conditional_copy fun(source: table, target: table, predicate: function): table    Copies entries matching a predicate
+---@field any fun(array: table, predicate: function): boolean    Checks whether any element matches a predicate
+---@field tostring fun(value: unknown, ...: unknown): string    Converts a value to a formatted string
+---@field percentile fun(values: table, percentile: number): number    Returns the value at a given percentile
+---@field array_remove_if fun(array: table, predicate: function): integer    Removes elements matching a predicate
+---@field generate_random_table fun(count: integer, min: number, max: number): table    Generates a table of random values
+---@field unique_array_values fun(array: table, target?: table): table    Returns unique array values
+---@field make_strict_readonly fun(t: table, ...: unknown): table    Makes a table strictly read-only
+---@field make_strict_nil_exceptions fun(t: table): table    Allows nil exceptions in a strict table
+---@field make_locked fun(t: table): table    Locks a table against modification
+---@field verify_schema fun(value: unknown, schema: table, ...: unknown): boolean    Validates a value against a schema
+---@field make_strict_with_interface fun(t: table, interface: table, ...: unknown): table    Enforces a table interface
+---@field make_strict fun(t: table, ...: unknown): table    Enforces strict table access
+---@field make_non_unique fun(t: table): table    Allows duplicate values in a unique table
+---@field make_unique fun(t: table, ...: unknown): table    Enforces unique values in a table
+---@field index_lookup_table fun(...: unknown): table    Builds a table for index-based lookups
+---@field remove_sequence fun(array: table, first: integer, last: integer): table    Removes a sequence of array elements
+---@field set_readonly fun(t: table): table    Makes a table read-only
+---@field swap_delete fun(array: table, index: integer): unknown    Removes an element by swapping with the last
+---@field clear fun(...: unknown): nil    Clears table entries
+---@field foreach fun(t: table, callback: function): nil    Calls a function for each table entry
+---@field add_meta_logging fun(t: table, logger: function, ...: unknown): table    Adds logging to table metamethods
+---@field table_to_array fun(t: table, target?: table, ...: unknown): table    Converts table entries to an array
+---@field array_to_table fun(array: table, target?: table, ...: unknown): table    Converts an array into a table
+---@field pack fun(...: unknown): table    Packs arguments into a table with an explicit count
+---@field merge_varargs fun(target: table, source: table, ...: unknown): table    Merges arguments into a table
+---@field append_varargs fun(target: table, ...: unknown): table    Appends arguments to a table
+---@field values fun(t: table, target?: table): table    Returns the table values as an array
+---@field ukeys fun(t: table, target?: table): table    Returns the unique table keys as an array
+---@field invert_inplace fun(t: table): table    Inverts key-value pairs in place
+---@field invert fun(value: unknown): table    Returns a table mapping each value to its key
+---@field mirror_array_inplace fun(array: table)    Reverses an array in place
+---@field add_mirrored_entry fun(array: table, key: unknown, value: unknown)    Adds a mirrored key-value entry
+---@field mirror_array fun(array: table, target: table): table    Copies an array in reverse order
+---@field mirror_table fun(source: table, target: table): table    Copies a table with mirrored entries
+---@field get_random_array_indices fun(array: table, count: integer): table    Returns random array indices
+---@field for_each fun(array: table, callback: function)    Calls a function for each array element
+---@field reduce fun(array: table, callback: function, initial: unknown): unknown    Reduces an array to one value
+---@field shuffle fun(array: table, target: table): table    Returns a shuffled array
+---@field minidump fun(value: unknown, depth: integer): string    Returns a compact string representation
+---@field clear_array fun(array: table, first: integer)    Clears array entries from an index onward
+---@field insert_unique fun(array: table, value: unknown): boolean    Inserts a value if not already present
+---@field insert_sorted fun(array: table, value: unknown)    Inserts a value in sorted order
+---@field sorted fun(t: table, keys: table, order_func?: fun(a: unknown, b: unknown): boolean): function    Returns an iterator over sorted keys
+---@field slice fun(array: table, first: integer, last: integer): table    Returns a slice of an array
+---@field getn fun(array: table): integer    Returns the number of array elements
+---@field index_of fun(array: table, value: unknown): integer?    Returns the index of a value
+---@field find_func_array fun(array: table, predicate: function): unknown?    Returns the first element matching a predicate
+---@field find_func fun(t: table, predicate: function): unknown?    Returns the first value matching a predicate
+---@field find_by_key fun(array: table, key: string, value: unknown): table?    Returns the first entry matching a key-value pair
+---@field has_intersection fun(array_a: table, array_b: table): boolean    Checks whether arrays share an element
+---@field array_equals fun(array_a: table, array_b: table): boolean    Checks whether arrays contain equal elements in order
+---@field array_contains fun(array: table, value: unknown): boolean    Checks whether an array contains a value
+---@field append_non_indexed fun(target: table, source: table)    Copies non-array entries into a table
+---@field create_copy fun(destination?: table, original: table) : table  Copies `original` into `destination`, removing extra keys; defaults to table.clone
+---@field create_copy_instance fun(destination?: table, original: table) : table  Copies `original` and its metatable into `destination`, removing extra keys; defaults to table.clone_instance
+---@field clone_instance fun(source: table, lookup: table) : table  Returns `lookup[source]` or clones `source` and its metatable into `lookup`
+---@field concat fun(list: table, sep?: string, i?: integer, j?: integer) : string  Concatenates list elements from `i` to `j` using `sep`
+---@field create fun(nseq: integer, nrec?: integer) : table  Creates a table preallocated for `nseq` sequence and `nrec` other elements
+---@field insert fun(list: table, value: any) | fun(list: table, pos: integer, value: any)  Inserts a value into a list
+---@field maxn fun(table: table) : integer  Returns the largest positive numerical index, or zero
+---@field move fun(a1: table, f: integer, e: integer, t: integer, a2?: table) : table  Moves elements from `a1[f..e]` to `a2` starting at `t`
+---@field pack fun() : table  Packs arguments into indexed fields and stores their count in `n`
+---@field remove fun(list: table, pos?: integer) : any  Removes and returns the element at `pos`
+---@field sort fun(list: any[], comp?: fun(a: any, b: any):boolean)  Sorts a list in-place
+---@field unpack fun(list: any[], i?: integer, j?: integer) : ...any  Returns list elements from `i` to `j`
+---@field foreach fun(list: any, callback: fun(key: string, value: any):any|nil) : any|nil  Iterates elements, stopping and returning the first non-nil callback result
+---@field foreachi fun(list: any, callback: fun(key: string, value: any):any|nil) : any|nil  Iterates sequential indices, stopping and returning the first non-nil callback result
+---@field getn fun(list: any[]) : integer  Returns the list length (`#list`)*table = {}
 
 table.fatshark = {}
-
----@param arg0 unknown
----@param ... unknown
----@return any
-function table.safe_get(arg0, ...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.partition_map(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.partition(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.map_to_array(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.array_to_map(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.remap(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.select_map(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.max(arg0) end
-
----@param ... unknown
----@return any
-function table.concat_arrays(...) end
-
----@param arg0 unknown
----@return any
-function table.is_array(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.conditional_copy(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.any(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@return any
-function table.tostring(arg0, arg1, arg2, arg3, arg4) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.percentile(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.array_remove_if(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.generate_random_table(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.unique_array_values(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@param arg4 unknown
----@param arg5 unknown
----@return any
-function table.make_strict_readonly(arg0, arg1, arg2, arg3, arg4, arg5) end
-
----@param arg0 unknown
----@return any
-function table.make_strict_nil_exceptions(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.make_locked(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.verify_schema(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function table.make_strict_with_interface(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@param arg3 unknown
----@return any
-function table.make_strict(arg0, arg1, arg2, arg3) end
-
----@param arg0 unknown
----@return any
-function table.make_non_unique(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.make_unique(arg0, arg1) end
-
----@param ... unknown
----@return any
-function table.index_lookup_table(...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.remove_sequence(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function table.set_readonly(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.swap_delete(arg0, arg1) end
-
----@param ... unknown
----@return any
-function table.clear(...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.foreach(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.add_meta_logging(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.table_to_array(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.array_to_table(arg0, arg1, arg2) end
-
----@param ... unknown
----@return any
-function table.pack(...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param ... unknown
----@return any
-function table.merge_varargs(arg0, arg1, ...) end
-
----@param arg0 unknown
----@param ... unknown
----@return any
-function table.append_varargs(arg0, ...) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.values(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.ukeys(arg0, arg1) end
-
----@param arg0 unknown
----@return any
-function table.invert_inplace(arg0) end
-
----@param arg0 unknown
----@return any
-function table.invert(arg0) end
-
----@param arg0 unknown
----@return any
-function table.mirror_array_inplace(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.add_mirrored_entry(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.mirror_array(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.mirror_table(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.get_random_array_indices(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.for_each(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.reduce(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.shuffle(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.minidump(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.clear_array(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.insert_unique(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.insert_sorted(arg0, arg1) end
-
----@param t table
----@param keys table
----@param order_func? fun():boolean
----@return function
-function table.sorted(t, keys, order_func) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.slice(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@return any
-function table.getn(arg0) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.index_of(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.find_func_array(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.find_func(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@param arg2 unknown
----@return any
-function table.find_by_key(arg0, arg1, arg2) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.has_intersection(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.array_equals(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.array_contains(arg0, arg1) end
-
----@param arg0 unknown
----@param arg1 unknown
----@return any
-function table.append_non_indexed(arg0, arg1) end
-
----@param list table
----@param sep? string
----@param i?   integer
----@param j?   integer
----@return string
----@nodiscard
-function table.concat(list, sep, i, j) end
-
----@version >5.5
-
----@param nseq integer
----@param nrec? integer
----@return table
----@nodiscard
-function table.create(nseq, nrec) end
-
----@overload fun(list: table, value: any)
----@param list table
----@param pos integer
----@param value any
-function table.insert(list, pos, value) end
-
----@version <5.1
-
----@param table table
----@return integer
----@nodiscard
-function table.maxn(table) end
-
----@version >5.3, JIT
-
----@param a1  table
----@param f   integer
----@param e   integer
----@param t   integer
----@param a2? table
----@return table a2
-function table.move(a1, f, e, t, a2) end
-
----@version >5.2, JIT
-
----@return table
----@nodiscard
-function table.pack(...) end
-
----@param list table
----@param pos? integer
----@return any
-function table.remove(list, pos) end
-
----@generic T
----@param list T[]
----@param comp? fun(a: T, b: T):boolean
-function table.sort(list, comp) end
-
----@version >5.2, JIT
-
----@generic T1, T2, T3, T4, T5, T6, T7, T8, T9, T10
----@param list {
-
----@param i?   integer
----@param j?   integer
----@return T1, T2, T3, T4, T5, T6, T7, T8, T9, T10
----@nodiscard
-function table.unpack(list, i, j) end
-
----@version <5.1, JIT
-
----@generic T
----@param list any
----@param callback fun(key: string, value: any):T|nil
----@return T|nil
----@deprecated
-function table.foreach(list, callback) end
-
----@version <5.1, JIT
-
----@generic T
----@param list any
----@param callback fun(key: string, value: any):T|nil
----@return T|nil
----@deprecated
-function table.foreachi(list, callback) end
-
----@version <5.1, JIT
-
----@generic T
----@param list T[]
----@return integer
----@nodiscard
----@deprecated
-function table.getn(list) end

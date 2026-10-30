@@ -6,23 +6,21 @@ if mod.hud_studio_player_blitz then
 end
 
 local Ability = mod:core(mod.hud_studio_player_ability_read, "sources/player/reads/ability_read")
+local MasterItems = mod:core(mod.hud_studio_master_items, "sources/master_items")
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
-local Localize = mod:core(mod.hud_studio_source_localize, "sources/localize")
 local LoadoutCache = mod:core(mod.hud_studio_player_loadout_cache, "sources/player/cache/loadout_cache")
 local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
+local WeaponTemplates = mod:original_require("scripts/settings/equipment/weapon_templates/weapon_templates")
+local AbilityTemplates = mod:original_require("scripts/settings/ability/ability_templates/ability_templates")
 local Player = mod.dl.player
 
 local ABILITY_ID = "grenade_ability"
 
 local ABILITY_SLOT = WieldedSlot.BLITZ
 
-local HARDCODED_ICON_FROM_ABILITY = {
-	["content/ui/materials/icons/throwables/hud/cryptic_servo_skull_order_shooting"] = true,
-	["content/ui/materials/icons/throwables/hud/cryptic_force_field"] = true,
-	["content/ui/materials/icons/throwables/hud/adamant_whistle"] = true,
-}
+local DEFAULT_BLITZ_ICON = "content/ui/materials/icons/abilities/throwables/default"
 
-local MASTER_ITEMS_PATH = "scripts/backend/master_items"
+local DEFAULT_BLITZ_ICON_SMALL = "content/ui/materials/hud/icons/party_throwable"
 
 ---@type table<string, table|false>
 local item_by_name = {}
@@ -38,13 +36,8 @@ local function master_item(inventory_item_name)
 		return cached or nil
 	end
 
-	local ok_items, MasterItems = pcall(mod.original_require, mod, MASTER_ITEMS_PATH)
-	if not ok_items or type(MasterItems) ~= "table" then
-		return nil
-	end
-
-	local ok_cache, items = pcall(MasterItems.get_cached)
-	local item = ok_cache and type(items) == "table" and items[inventory_item_name] or nil
+	local items = MasterItems.all()
+	local item = items and items[inventory_item_name] or nil
 
 	if item then
 		item_by_name[inventory_item_name] = item
@@ -58,68 +51,52 @@ local scratch = {}
 local Field = {
 	fields = {
 		blitz = {
+			id = DataTypes.id_field("ability", "raw ability key, e.g. zealot_throwing_knives"),
 
-			is_equipped = DataTypes.field("boolean", "whether the blitz is currently in hand"),
 			icon = DataTypes.field("material", "path of material to blitz icon"),
-			count = DataTypes.field("integer", "number of currently available blitz charges"),
-			max_count = DataTypes.field("integer", "maximum number of blitz charges"),
-			uses_charges = DataTypes.field("boolean", "does the blitz use charges?"),
-			progress_percent_to_next_charge = DataTypes.field("%", "% progress to next blitz charge"),
-			progress_percent_to_max_charges = DataTypes.field("%", "% progress to all blitz charges"),
-			cooldown_seconds_to_next_charge = DataTypes.field("number", "seconds left until the next blitz charge"),
-			is_ready = DataTypes.field("boolean", "whether at least one blitz charge is ready"),
-
-			is_refilling = DataTypes.field("boolean", "whether the blitz refills by itself"),
-
+			icon_small = DataTypes.field(
+				"material",
+				"path of material to blitz icon (small), as on the vanilla team panel"
+			),
 		},
 	},
 	sections = {
+		{ id = "id", label = "ID" },
 		{ id = "icon", label = "Icon" },
 		{ id = "state", label = "State" },
 		{ id = "charges", label = "Charges" },
 	},
 	field_meta = {
+		["blitz.id"] = { section = "id" },
 		["blitz.icon"] = { section = "icon" },
-		["blitz.is_equipped"] = { section = "state" },
-		["blitz.count"] = { section = "charges" },
-		["blitz.max_count"] = { section = "charges" },
-		["blitz.is_ready"] = { section = "charges" },
-		["blitz.is_refilling"] = { section = "charges" },
-		["blitz.uses_charges"] = { section = "charges" },
-		["blitz.progress_percent_to_next_charge"] = { section = "charges" },
-		["blitz.cooldown_seconds_to_next_charge"] = { section = "charges" },
-		["blitz.progress_percent_to_max_charges"] = { section = "charges" },
+		["blitz.icon_small"] = { section = "icon" },
 	},
-	write = function(values, player, unit)
-
-		local ability = Ability.read(unit, ABILITY_ID, scratch, player)
-
-		local blitz = values.blitz or {}
-		values.blitz = blitz
-		blitz.id = ability.id
-		blitz.count = ability.charges
-		blitz.max_count = ability.max_charges
-
-		blitz.progress_percent_to_next_charge = ability.progress_percent_to_next_charge
-		blitz.progress_percent_to_max_charges = ability.progress_percent_to_max_charges
-		blitz.cooldown_seconds_to_next_charge = ability.cooldown_seconds_to_next_charge
-		blitz.is_ready = (ability.charges or 0) > 0
-
-		blitz.uses_charges = (ability.max_charges or 0) > 0
-		blitz.is_refilling = blitz.uses_charges and ability.has_cooldown
-
-		blitz.is_throwable = not blitz.is_refilling
-
-		local unit_data, visual_loadout = Player.extensions(unit, "unit_data_system", "visual_loadout_system")
-		local item = LoadoutCache.item(player, visual_loadout, ABILITY_SLOT) or master_item(ability.inventory_item_name)
-		blitz.icon = HARDCODED_ICON_FROM_ABILITY[ability.icon] and ability.icon or item and (item.hud_icon or item.icon)
-
-		blitz.is_equipped = WieldedSlot.read(unit_data) == ABILITY_SLOT
-
-		blitz.name = (item and Localize.game(item.display_name)) or Localize.game(ability.name_loc) or nil
-
-	end,
 }
+
+---@param values table                    per-slot output table, rewritten in place
+---@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
+---@param unit Unit | nil                  the player's live unit, or nil when dead/absent
+function Field.write(values, player, unit)
+	local blitz = values.blitz or {}
+	values.blitz = blitz
+
+	local ability, config = Ability.read_config(unit, ABILITY_ID, scratch, player)
+
+	local visual_loadout = unit and Player.extensions(unit, "visual_loadout_system")
+	local item = LoadoutCache.item(player, visual_loadout, ABILITY_SLOT) or master_item(ability.inventory_item_name)
+	blitz.id = ability.id
+	blitz.icon = (item and item.hud_icon or ability.icon ~= DEFAULT_BLITZ_ICON and ability.icon or ability.icon)
+
+	local weapon_template_name = item and item.weapon_template
+	local weapon_template = weapon_template_name and rawget(WeaponTemplates, weapon_template_name)
+	local ability_template_name = config and config.ability_template
+	local ability_template = ability_template_name and rawget(AbilityTemplates, ability_template_name)
+	blitz.icon_small = weapon_template and weapon_template.hud_icon_small
+		or config and config.hud_icon_small
+		or ability_template and ability_template.hud_icon_small
+		or config and DEFAULT_BLITZ_ICON_SMALL
+		or nil
+end
 
 mod.hud_studio_player_blitz = Field
 return Field

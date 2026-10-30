@@ -79,6 +79,19 @@ return function(mod)
 		return _preferred_fallback_font
 	end
 
+	function Fonts.fonts(...)
+		local count = select("#", ...)
+		local font_types = { ... }
+
+		for i = 1, count do
+			if not _font_exists[font_types[i]] then
+				font_types[i] = _preferred_fallback_font
+			end
+		end
+
+		return unpack(font_types, 1, count)
+	end
+
 	function Fonts.exists(font_name)
 		return _font_exists[font_name]
 	end

@@ -1,51 +1,42 @@
--- File: RingHud/scripts/mods/RingHud/RingHud.lua
 -- The thinking that went into this mod makes more sense if you are familiar with Edward Tufte ( https://www.geeksforgeeks.org/mastering-tuftes-data-visualization-principles/ )
 
 local mod = get_mod("RingHud")
 if not mod then return end
-mod.version                             = "RingHud version 1.18.0"
+mod.version                            = "RingHud version 1.19.0"
 
-local MISSION_BOARD_PACKAGE             = "packages/ui/views/mission_board_view/mission_board_view"
+local MISSION_BOARD_PACKAGE            = "packages/ui/views/mission_board_view/mission_board_view"
 
-mod._mission_board_package_load_id      = mod._mission_board_package_load_id or nil
-mod._ringhud_visibility_applied_to_hud  = setmetatable({}, { __mode = "k" })
-mod._ringhud_hooked_elements            = setmetatable({}, { __mode = "k" })
-
-local PlayerUnitStatus                  = require("scripts/utilities/attack/player_unit_status")
-local Ammo                              = require("scripts/utilities/ammo")
+mod._mission_board_package_load_id     = mod._mission_board_package_load_id or nil
+mod._ringhud_visibility_applied_to_hud = setmetatable({}, { __mode = "k" })
 
 -------------------------------------------------------------------------------
 -- Global Mod State (non-settings)
--- [ ] TODO Constants or not constants?
 -------------------------------------------------------------------------------
-mod.AMMO_CLIP_ARC_MIN                   = 0.51
-mod.AMMO_CLIP_ARC_MAX                   = 0.975
-mod.MAX_AMMO_CLIP_LOW_COUNT_DISPLAY     = 30
-mod.MAX_DODGE_SEGMENTS                  = 8
-mod.MAX_GRENADE_SEGMENTS_DISPLAY        = 14
+mod.AMMO_CLIP_ARC_MIN                  = 0.51
+mod.AMMO_CLIP_ARC_MAX                  = 0.975
+mod.MAX_AMMO_CLIP_LOW_COUNT_DISPLAY    = 30
+mod.MAX_DODGE_SEGMENTS                 = 8
+mod.MAX_GRENADE_SEGMENTS_DISPLAY       = 14
 
-mod.show_all_hud_hotkey_active          = false
-mod._hotkey_manual_active               = false
+mod.show_all_hud_hotkey_active         = false
+mod._hotkey_manual_active              = false
 
-mod.reassure_health                     = false
-mod.reassure_ammo                       = false
-mod.reassure_health_last_set_time       = 0
-mod.reassure_ammo_last_set_time         = 0
-mod.REASSURE_TIMEOUT                    = 2.0
+mod.reassure_health                    = false
+mod.reassure_ammo                      = false
+mod.reassure_health_last_set_time      = 0
+mod.reassure_ammo_last_set_time        = 0
+mod.REASSURE_TIMEOUT                   = 2.0
 
-mod.team_average_health_fraction        = 1.0
-mod.team_average_ammo_fraction          = 1.0
-mod.next_team_stats_poll_time           = 0
-local TEAM_STATS_POLL_INTERVAL          = 10
+mod._zealot_resist_death_cd_until_t    = 0
 
-mod._zealot_resist_death_cd_until_t     = 0
+mod.ammo_forecast_shot_cost_by_weapon  = mod.ammo_forecast_shot_cost_by_weapon or Script.new_map(8)
+mod.ammo_forecast_prev_weapon_key      = nil
+mod.ammo_forecast_prev_clip            = nil
 
-mod._most_recent_shot_cost_this_mission = 0
-mod._prev_secondary_clip_ammo           = nil
+mod._cached_archetype                  = nil
+mod._havoc_ammo_modifier               = nil
 
-mod._cached_archetype                   = nil
-
-mod._compat_profile_pictures            = false
+mod._compat_profile_pictures           = false
 
 function mod.get_local_archetype()
     if mod._cached_archetype then
@@ -63,11 +54,52 @@ function mod.get_local_archetype()
     return nil
 end
 
-mod:io_dofile("RingHud/scripts/mods/RingHud/systems/settings_manager")
+function mod.ability_cooldown_state(ability_ext, ability_type)
+    if not ability_ext
+        or not ability_ext.ability_is_equipped
+        or not ability_ext:ability_is_equipped(ability_type)
+    then
+        return 0, 0, false, 0
+    end
 
-mod.colors              = mod.colors or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/RingHud_colors")
+    local progress = 0
+    if ability_ext.get_ability_resource_regen_progress then
+        progress = ability_ext:get_ability_resource_regen_progress(ability_type) or 0
+    end
+
+    local max_cooldown = 0
+    if ability_ext.max_regen_time_for_ability_charge then
+        max_cooldown = ability_ext:max_regen_time_for_ability_charge(ability_type) or 0
+    end
+
+    local paused = false
+    if ability_ext.is_ability_resource_regen_paused then
+        paused = ability_ext:is_ability_resource_regen_paused(ability_type) or false
+    end
+
+    progress = math.clamp(tonumber(progress) or 0, 0, 1)
+    max_cooldown = math.max(tonumber(max_cooldown) or 0, 0)
+
+    local remaining = 0
+    if max_cooldown > 0 then
+        remaining = math.max(0, (1 - progress) * max_cooldown)
+    end
+
+    return remaining, max_cooldown, paused, progress
+end
+
+mod:io_dofile("RingHud/scripts/mods/RingHud/systems/settings_manager")
+mod:io_dofile("RingHud/scripts/mods/RingHud/editor/advanced_editor")
+
+mod.colors = mod.colors or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/RingHud_colors")
+local U    = mod.utils or mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils")
+
+mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils_style")
+mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils_buffs")
+mod:io_dofile("RingHud/scripts/mods/RingHud/systems/utils_player")
 
 local ProximitySystem   = mod:io_dofile("RingHud/scripts/mods/RingHud/context/proximity_context")
+local TeamStats         = mod:io_dofile("RingHud/scripts/mods/RingHud/context/team_stats_context")
 local VanillaHudManager = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/vanilla_hud_manager")
 local ReassuranceSystem = mod:io_dofile("RingHud/scripts/mods/RingHud/context/reassurance_context")
 local ScannerContext    = mod:io_dofile("RingHud/scripts/mods/RingHud/context/scanner_context")
@@ -88,10 +120,11 @@ mod:io_dofile("RingHud/scripts/mods/RingHud/systems/player_assistance_suppress")
 local RSBridge = mod:io_dofile("RingHud/scripts/mods/RingHud/compat/recolor_stimms_bridge")
 
 mod:io_dofile("RingHud/scripts/mods/RingHud/systems/sound_manager")
-mod:io_dofile("RingHud/scripts/mods/RingHud/systems/buff_handler")
 
 mod:io_dofile("RingHud/scripts/mods/RingHud/features/ability_sound_feature")
-mod:io_dofile("RingHud/scripts/mods/RingHud/features/talent_feature")
+mod:io_dofile("RingHud/scripts/mods/RingHud/features/talent_state")
+mod:io_dofile("RingHud/scripts/mods/RingHud/features/lucky_bullet_state")
+mod:io_dofile("RingHud/scripts/mods/RingHud/features/charge_state")
 
 do
     local C = mod:io_dofile("RingHud/scripts/mods/RingHud/systems/constants")
@@ -119,19 +152,6 @@ end)
 
 if mod._ringhud_accumulated_time == nil then mod._ringhud_accumulated_time = 0 end
 
-local function _sum_if_table(v)
-    if type(v) ~= "table" then
-        return v
-    end
-    local s = 0
-    for _, x in pairs(v) do
-        if type(x) == "number" then
-            s = s + x
-        end
-    end
-    return s
-end
-
 local function _team_mode()
     return mod._settings.team_hud_mode
 end
@@ -144,7 +164,6 @@ function mod.is_floating_team_tiles_enabled()
         or mode == "team_hud_floating_thin"
 end
 
--- Helper: float mode toggler
 local function _apply_team_mode_runtime()
     local is_floating = mod.is_floating_team_tiles_enabled()
     if mod.floating_manager and mod.floating_manager.set_enabled then
@@ -166,7 +185,6 @@ local function _team_icon_has_status_enabled()
         or icon == "name1_icon0_status1"
 end
 
--- Nudge: when switching into floating, purge any already-spawned player_assistance markers
 function mod._refresh_assistance_markers_visibility()
     local hewm = rawget(mod, "_hewm_world_markers")
     if not hewm or not hewm._markers_by_type then return end
@@ -247,23 +265,6 @@ mod:hook_require("scripts/ui/hud/hud_elements_tutorial", add_or_replace_ring_hud
 
 mod:hook_require("scripts/ui/hud/hud_elements_spectator", add_or_replace_team_only)
 
-mod:hook(CLASS.HudElementTeamPlayerPanel, "draw", function(func, self, ...)
-    local mode = _team_mode()
-    if mode ~= "team_hud_disabled"
-        and mode ~= "team_hud_floating_vanilla"
-        and mode ~= "team_hud_floating_thin"
-        and mode ~= "team_hud_icons_vanilla"
-    then
-        return
-    end
-
-    if VanillaHudManager and VanillaHudManager.apply_team_panel_thin_styles then
-        VanillaHudManager.apply_team_panel_thin_styles(self)
-    end
-
-    return func(self, ...)
-end)
-
 -------------------------------------------------------------------------------
 -- HudElementWorldMarkers orchestration (single init hook)
 -------------------------------------------------------------------------------
@@ -327,21 +328,22 @@ local function _reset_player_hud_ammo_clip_latch()
     hud._latched_max_clip_ammo      = 0
 end
 
+local function _reset_broker_blitz_tracking()
+    mod._broker_blitz_is_tracking = false
+    if mod.set_broker_blitz_tracking_enabled then
+        mod.set_broker_blitz_tracking_enabled(false)
+    end
+
+    mod._broker_blitz_tracked_kills    = 0
+    mod._broker_blitz_prev_grenade_cur = nil
+    mod._broker_blitz_tracking_unit    = nil
+    mod._broker_blitz_tracking_ability = nil
+end
+
 function mod.handle_show_all_hud_hotkey_state(...)
     local a, b = ...
     local pressed = (type(b) == "boolean") and b or (type(a) == "boolean" and a or false)
     mod._hotkey_manual_active = (pressed == true)
-end
-
--- [ ] TODO Would it be more performant to reuse the cached ADS detector from utils instead of duplicating?
-local function _is_ads_now()
-    local player = Managers.player and Managers.player.local_player_safe and Managers.player:local_player_safe(1)
-    local unit   = player and player.player_unit
-    if not (unit and Unit.alive(unit)) then return false end
-    local uds = ScriptUnit.has_extension(unit, "unit_data_system") and ScriptUnit.extension(unit, "unit_data_system")
-    if not uds then return false end
-    local alt = uds:read_component("alternate_fire")
-    return (alt and alt.is_active) or false
 end
 
 mod.update = function(dt)
@@ -352,76 +354,15 @@ mod.update = function(dt)
     mod._ringhud_accumulated_time = mod._ringhud_accumulated_time + dt
     local t = mod._ringhud_accumulated_time
 
-    -- Compute unified force-show flag each frame:
-    -- manual hotkey OR (ADS if ads_visibility_dropdown == "ads_vis_hotkey")
     do
         local ads_counts_as_hotkey     = (mod._settings and mod._settings.ads_visibility_dropdown == "ads_vis_hotkey")
-        local ads_hotkey_active        = ads_counts_as_hotkey and _is_ads_now() or false
+        local ads_hotkey_active        = ads_counts_as_hotkey and U and U.is_ads_now and U.is_ads_now() or false
         mod.show_all_hud_hotkey_active = (mod._hotkey_manual_active == true) or ads_hotkey_active
     end
 
-    if ProximitySystem and ProximitySystem.update then ProximitySystem.update(dt) end
-    if mod.floating_manager and mod.floating_manager.update then mod.floating_manager.update(dt) end
+    if ProximitySystem and ProximitySystem.update then ProximitySystem.update() end
 
-    if t >= (mod.next_team_stats_poll_time or 0) then
-        local total_health, health_count, total_ammo, ammo_count = 0, 0, 0, 0
-        local pm = Managers.player
-        if pm and pm.players then
-            for _, player in pairs(pm:players()) do
-                if not player.__deleted then
-                    local unit = player.player_unit
-                    if unit and Unit.alive(unit) then
-                        local unit_data  = ScriptUnit.has_extension(unit, "unit_data_system")
-                        local health_sys = ScriptUnit.has_extension(unit, "health_system")
-                        local is_dead    = false
-
-                        if unit_data and health_sys then
-                            local character_state_comp = unit_data:read_component("character_state")
-                            is_dead = PlayerUnitStatus.is_dead(character_state_comp, health_sys)
-                            if is_dead then
-                                health_count = health_count + 1
-                            else
-                                total_health = total_health + health_sys:current_health_percent() +
-                                    health_sys:permanent_damage_taken_percent()
-                                health_count = health_count + 1
-                            end
-                        end
-
-                        if unit_data and not is_dead then
-                            local has_ammo = false
-                            for _, slot_name in pairs({ "slot_primary", "slot_secondary" }) do
-                                local slot_comp = unit_data:read_component(slot_name)
-                                if slot_comp then
-                                    local max_res = _sum_if_table(slot_comp.max_ammunition_reserve) or 0
-                                    local cur_res = _sum_if_table(slot_comp.current_ammunition_reserve) or 0
-
-                                    local cur_clip, max_clip = 0, 0
-                                    if slot_comp.current_ammunition_clip and slot_comp.max_ammunition_clip then
-                                        cur_clip = Ammo.current_ammo_in_clips(slot_comp) or 0
-                                        max_clip = Ammo.max_ammo_in_clips(slot_comp) or 0
-                                    end
-
-                                    local total_cur = cur_res + cur_clip
-                                    local total_max = max_res + max_clip
-
-                                    if total_max > 0 then
-                                        total_ammo = total_ammo + (total_cur / total_max)
-                                        has_ammo = true
-                                        break
-                                    end
-                                end
-                            end
-                            if has_ammo then ammo_count = ammo_count + 1 end
-                        end
-                    end
-                end
-            end
-        end
-
-        mod.team_average_health_fraction = (health_count > 0) and (total_health / health_count) or 1.0
-        mod.team_average_ammo_fraction   = (ammo_count > 0) and (total_ammo / ammo_count) or 1.0
-        mod.next_team_stats_poll_time    = t + TEAM_STATS_POLL_INTERVAL
-    end
+    if TeamStats and TeamStats.update then TeamStats.update(t) end
 
     if mod.reassure_health and t >= (mod.reassure_health_last_set_time or 0) + mod.REASSURE_TIMEOUT then
         mod.reassure_health = false
@@ -433,20 +374,28 @@ mod.update = function(dt)
 end
 
 mod.on_game_state_changed = function(status, state_name)
+    if (state_name == "StateGameplay" and (status == "enter" or status == "exit"))
+        or (state_name == "StateLoading" and status == "enter")
+    then
+        _reset_broker_blitz_tracking()
+        if mod.lucky_bullet_reset then mod.lucky_bullet_reset() end
+        mod._havoc_ammo_modifier = nil
+    elseif state_name == "GameplayStateRun" and (status == "enter" or status == "exit") then
+        mod._havoc_ammo_modifier = nil
+    end
+
     if not mod:is_enabled() then return end
 
     if state_name == "StateGameplay" and status == "enter" then
-        mod._grenade_max_override               = nil
+        mod._grenade_max_override           = nil
 
-        mod._broker_blitz_tracked_kills         = 0
-        mod._broker_blitz_prev_grenade_cur      = 0
+        mod._zealot_resist_death_cd_until_t = 0
 
-        mod._zealot_resist_death_cd_until_t     = 0
+        mod._cached_archetype               = nil
 
-        mod._cached_archetype                   = nil
-
-        mod._most_recent_shot_cost_this_mission = 0
-        mod._prev_secondary_clip_ammo           = nil
+        table.clear(mod.ammo_forecast_shot_cost_by_weapon)
+        mod.ammo_forecast_prev_weapon_key = nil
+        mod.ammo_forecast_prev_clip = nil
 
         _reset_player_hud_ammo_clip_latch()
 
@@ -477,6 +426,10 @@ mod.on_game_state_changed = function(status, state_name)
             ProximitySystem.on_game_state_changed(status, state_name)
         end
 
+        if TeamStats and TeamStats.on_game_state_changed then
+            TeamStats.on_game_state_changed(status, state_name)
+        end
+
         if VanillaHudManager and VanillaHudManager.on_game_state_changed then
             VanillaHudManager.on_game_state_changed(status, state_name)
         end
@@ -486,6 +439,7 @@ mod.on_game_state_changed = function(status, state_name)
 end
 
 mod.on_all_mods_loaded = function()
+    if mod.register_advanced_editor then mod.register_advanced_editor() end
     mod:info(mod.version)
 
     mod._compat_profile_pictures = (get_mod("ProfilePictures") ~= nil)
@@ -517,13 +471,13 @@ mod.on_all_mods_loaded = function()
 end
 
 mod.on_disabled = function(initial_call)
-    mod.show_all_hud_hotkey_active      = false
-    mod._hotkey_manual_active           = false
-    mod.reassure_health                 = false
-    mod.reassure_ammo                   = false
+    mod.show_all_hud_hotkey_active = false
+    mod._hotkey_manual_active      = false
+    mod.reassure_health            = false
+    mod.reassure_ammo              = false
 
-    mod._broker_blitz_tracked_kills     = 0
-    mod._broker_blitz_prev_grenade_cur  = 0
+    _reset_broker_blitz_tracking()
+    if mod.lucky_bullet_reset then mod.lucky_bullet_reset() end
 
     mod._zealot_resist_death_cd_until_t = 0
 
@@ -541,6 +495,11 @@ mod.on_disabled = function(initial_call)
     end
 end
 
+mod.on_unload = function(exit_game)
+    _reset_broker_blitz_tracking()
+    if mod.lucky_bullet_reset then mod.lucky_bullet_reset() end
+end
+
 mod.on_enabled = function(initial_call)
     if Managers.package and not mod._mission_board_package_load_id then
         mod._mission_board_package_load_id = Managers.package:load(MISSION_BOARD_PACKAGE, "RingHud", nil, true)
@@ -552,4 +511,8 @@ mod.on_enabled = function(initial_call)
 
     if mod.ammo_vis_on_setting_changed then mod.ammo_vis_on_setting_changed() end
     if mod.pockets_vis_on_setting_changed then mod.pockets_vis_on_setting_changed() end
+end
+
+if rawget(_G, "Managers") and Managers.state and Managers.state.game_mode then
+    if mod.register_advanced_editor then mod.register_advanced_editor() end
 end

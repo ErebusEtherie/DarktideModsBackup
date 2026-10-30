@@ -175,6 +175,7 @@ local require_paths = {
   OFFICIAL_UI .. "/inventory_weapon_details_view/inventory_weapon_details_view",
   OFFICIAL_UI .. "/inventory_weapon_marks_view/inventory_weapon_marks_view",
   OFFICIAL_UI .. "/weapon_forge_view/weapon_forge_view",
+  OFFICIAL_UI .. "/weapon_shrine_view/weapon_shrine_view",
   OFFICIAL_UI .. "/weapon_forge_view/forge_view_element_weapon_stats",
   OFFICIAL_UI .. "/weapon_forge_view/forge_view_element_weapon_stats_definitions",
   OFFICIAL_UI .. "/weapon_forge_view/forge_item_stats_blueprints",
@@ -184,7 +185,6 @@ local require_paths = {
   OFFICIAL_UI .. "/weapon_forge_view/forge_view_element_trait_inventory",
   OFFICIAL_UI .. "/weapon_forge_view/forge_view_element_trait_inventory_blueprints",
   OFFICIAL_UI .. "/weapon_forge_view/forge_view_element_trait_inventory_definitions",
-  OFFICIAL_UI .. "/masteries_overview_view/masteries_overview_view",
   OFFICIAL_UI .. "/view_element_profile_presets/view_element_profile_presets",
 }
 
@@ -235,7 +235,8 @@ mod:register_view(view_data(
     use_transition_ui = true,
     levels = {
       "content/levels/ui/inventory/inventory",
-      "content/levels/ui/credits_vendor/credits_vendor"
+      "content/levels/ui/credits_vendor/credits_vendor",
+      "content/levels/ui/crafting_view_itemization/crafting_view_itemization"
     }
   }
 ))
@@ -305,18 +306,16 @@ mod:register_view(view_data(
 ))
 
 mod:register_view(view_data(
-  "realms_masteries_overview_view",
-  "RealmsMasteriesOverviewView",
-  OFFICIAL_UI .. "/masteries_overview_view/masteries_overview_view",
-  "packages/ui/views/masteries_overview_view/masteries_overview_view",
+  "realms_weapon_shrine_view",
+  "RealmsWeaponShrineView",
+  OFFICIAL_UI .. "/weapon_shrine_view/weapon_shrine_view",
+  "packages/ui/views/credits_goods_vendor_view/credits_goods_vendor_view",
   {
-    display_name = "loc_masteries_view_display_name",
-    parent_transition_view = "realms_inventory_background_view",
-    preload_in_hub = "not_ps5"
+    display_name = "shrine_title",
+    preload_in_hub = "not_ps5",
+    use_transition_ui = true
   }
 ))
-
-
 
 local VIEW_NAME = "realms_inventory_background_view"
 
@@ -333,6 +332,7 @@ mod.workspace_pages = {
   { id = "equipment", order = 10, label = function() return mod:localize("workspace_equipment") end, page = mod.workspace_page },
   { id = "cosmetics", order = 20, label = function() return mod:localize("workspace_cosmetics") end, page = mod.workspace_page },
   { id = "forge", order = 30, label = function() return mod:localize("workspace_forge") end, page = mod.workspace_page },
+  { id = "shrine", order = 35, label = function() return mod:localize("workspace_shrine") end, page = mod.workspace_page },
 }
 mod.open_view = function() return Workspace.open("equipment") end
 mod:command("realms_loadout", mod:localize("command_open_view"), mod.open_view)
@@ -745,48 +745,108 @@ local function open_confirmed_official_view(request)
   end
 end
 
+local context_pending, official_snapshot_pending, countdown_pending = true, true, true
+local registered_event_manager
+
+mod.loadout_context_changed = function()
+  context_pending, official_snapshot_pending, countdown_pending = true, true, true
+  if mod.custom_talents_context_changed then mod.custom_talents_context_changed() end
+  if mod.loadout_transaction_context_changed then mod.loadout_transaction_context_changed() end
+end
+
+mod.loadout_preparation_action_changed = function() countdown_pending = true end
+
+mod.event_loadout_player_set_profile = function(_, player, profile)
+  if not mod:is_enabled() or not player or player.__deleted then return end
+  if player == (Managers.player and Managers.player:local_player_safe(1)) then
+    official_snapshot_pending, countdown_pending = true, true
+  end
+  if mod.custom_talents_profile_changed then mod.custom_talents_profile_changed(player, profile) end
+  if mod.loadout_transaction_profile_changed then
+    mod.loadout_transaction_profile_changed(player:peer_id(), player:local_player_id())
+  end
+end
+
+mod.event_loadout_profile_updated = function(_, peer, id, profile)
+  local player = Managers.player and Managers.player:player(peer, id)
+  mod.event_loadout_player_set_profile(mod, player, profile)
+end
+
+local function register_loadout_events()
+  local events = Managers.event
+  if not events or registered_event_manager == events then return end
+  events:register(mod, "event_player_set_profile", "event_loadout_player_set_profile",
+    "event_player_profile_updated", "event_loadout_profile_updated")
+  registered_event_manager = events
+end
+
+mod:hook_safe("ConnectionManager", "set_connection_host", mod.loadout_context_changed)
+mod:hook_safe("ConnectionManager", "set_connection_client", mod.loadout_context_changed)
+mod:hook_safe("ConnectionManager", "shutdown_connections", mod.loadout_context_changed)
+mod:hook_safe("PlayerManager", "add_player", function(self, _, _, peer, id, profile)
+  mod.loadout_context_changed()
+  mod.event_loadout_player_set_profile(mod, self:player(peer, id), profile)
+end)
+
+function mod.on_game_state_changed()
+  mod.loadout_context_changed()
+end
+
 function mod.update(dt)
   if not mod:is_enabled() then return end
-  local connection = Managers.connection and (Managers.connection._connection_host or Managers.connection._connection_client)
-  if connection ~= mod._loadout_connection then
-    Storage.clear_realms_profile_state()
-    mod._loadout_connection = connection
-  end
-  local realms_session_active = is_realms_client() or is_realms_host()
-
-  if mod._realms_session_active and not realms_session_active then
-    Storage.clear_realms_profile_state()
-  end
-
-  mod._realms_session_active = realms_session_active
-
-  if realms_session_active and not mod._realms_local_profile_applied then
-    Storage.remember_official_profile()
+  if context_pending then
+    context_pending = false
+    local connection = Managers.connection and (Managers.connection._connection_host or Managers.connection._connection_client)
+    if connection ~= mod._loadout_connection then
+      Storage.clear_realms_profile_state()
+      mod._loadout_connection = connection
+    end
+    local active = is_realms_client() or is_realms_host()
+    if mod._realms_session_active and not active then Storage.clear_realms_profile_state() end
+    mod._realms_session_active = active
   end
 
-  local profile_request, transition_error = Storage.update_profile_transition(dt)
-
-  if transition_error then
-    mod:warning("realms_loadout profile isolation failed: %s", tostring(transition_error))
-  end
-  if profile_request then
-    if profile_request._realms_workspace_direct then
-      Workspace.open(profile_request.tab)
-    else
-      open_confirmed_official_view(profile_request)
+  if official_snapshot_pending then
+    official_snapshot_pending = false
+    if mod._realms_session_active and not mod._realms_local_profile_applied then
+      Storage.remember_official_profile()
     end
   end
 
-  if is_realms_preparation_waiting() then
+  if mod._realms_profile_transition or mod._realms_deferred_workspace_request then
+    local previous_mode = mod._realms_profile_mode
+    local profile_request, transition_error = Storage.update_profile_transition(dt)
+
+    if previous_mode ~= mod._realms_profile_mode and mod.loadout_transaction_workspace_changed then
+      mod.loadout_transaction_workspace_changed()
+    end
+    if transition_error then
+      mod:warning("realms_loadout profile isolation failed: %s", tostring(transition_error))
+    end
+    if profile_request then
+      if profile_request._realms_workspace_direct then Workspace.open(profile_request.tab)
+      else open_confirmed_official_view(profile_request) end
+    end
+  end
+
+  if countdown_pending then
+    countdown_pending = false
     update_realms_countdown_validation()
-  else
-    mod._realms_countdown_active = false
-    mod._realms_pre_start_validation_sent = false
   end
 end
 
 
 function mod.on_all_mods_loaded()
+  register_loadout_events()
+  mod.loadout_context_changed()
+  local realms = get_mod("Realms")
+  if realms and realms.on_setting_changed then
+    mod:hook_safe(realms, "on_setting_changed", mod.loadout_context_changed)
+  end
+  local preparation = realms and realms._preparation
+  if preparation and preparation.register_start_guard and preparation.perform_action then
+    mod:hook_safe(preparation, "perform_action", function() countdown_pending = true end)
+  end
   -- UI assets are declared in .mod. DMF owns one reference per package and
   -- releases it after custom views are destroyed on reload or game shutdown.
 
@@ -808,6 +868,11 @@ end
 
 
 function mod.on_disabled()
+  if registered_event_manager then
+    registered_event_manager:unregister(mod, "event_player_set_profile")
+    registered_event_manager:unregister(mod, "event_player_profile_updated")
+    registered_event_manager = nil
+  end
   Workspace.cleanup()
   mod._client_profile_override = nil
   if Managers.ui and Managers.ui:view_instance(VIEW_NAME) then Managers.ui:close_view(VIEW_NAME, true) end
@@ -815,6 +880,8 @@ function mod.on_disabled()
 end
 
 function mod.on_enabled()
+  register_loadout_events()
+  mod.loadout_context_changed()
   Workspace.enable()
 end
 mod.on_unload = mod.on_disabled

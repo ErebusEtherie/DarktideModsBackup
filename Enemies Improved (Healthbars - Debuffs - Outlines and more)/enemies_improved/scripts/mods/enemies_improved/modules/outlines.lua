@@ -23,7 +23,39 @@ local _outline_system = nil
 local _outline_system_checked = false
 local _cached_physics_world = nil
 local _physics_world_checked = false
+local _smart_tag_system = nil
+local _smart_tag_checked = false
+
+-- the players head node never changes for a given player unit
+local _los_origin_unit = nil
+local _los_origin_node = nil
+local _los_origin_pos = Vector3.zero()
+local _los_head_pos = Vector3.zero()
+local _los_spine_pos = Vector3.zero()
+
 local fs = mod.frame_settings
+
+-- Central priority table for all outlines (lower number = higher priority)
+local OUTLINE_PRIORITY = {
+	special_target = 3,
+	psyker_marked_target = 2,
+	smart_tagged_enemy = 3,
+	smart_tagged_enemy_passive = 2,
+	veteran_smart_tag = 2,
+	adamant_smart_tag = 2,
+	adamant_mark_target = 2,
+	hordes_tagged_remaining_target = 4,
+	broker_proximity_target = 2,
+	live_story_spillway_void_shield = 2,
+	owned_companion = 2,
+	allied_companion = 2,
+	scanning = 2,
+	scanning_confirm = 2,
+	enemies_breed = 8,
+	enemies_individual = 7,
+	enemies_improved_alert = 1,
+	enemies_improved_staggered = 1,
+}
 
 local function get_outline_system()
 	if _outline_system_checked then
@@ -56,11 +88,31 @@ local function get_physics_world()
 	return _cached_physics_world
 end
 
+local function get_smart_tag_system()
+	if _smart_tag_checked then
+		return _smart_tag_system
+	end
+
+	local extension_manager = Managers.state.extension
+	if extension_manager then
+		_smart_tag_system = extension_manager:has_system("smart_tag_system")
+				and extension_manager:system("smart_tag_system")
+			or nil
+	end
+
+	_smart_tag_checked = true
+	return _smart_tag_system
+end
+
 mod._clear_outline_caches = function()
 	_outline_system = nil
 	_outline_system_checked = false
 	_cached_physics_world = nil
 	_physics_world_checked = false
+	_smart_tag_system = nil
+	_smart_tag_checked = false
+	_los_origin_unit = nil
+	_los_origin_node = nil
 end
 
 mod.remove_outline = function(unit, outline, outline_system)
@@ -92,10 +144,6 @@ mod.enable_enemy_outlines = function(unit, entry)
 	local breed = entry.breed
 	local breed_name = breed and breed.name
 	local breed_type = entry.breed_type or "enemy"
-
-	-- Decide which outline (if any) should be shown for this enemy.
-	-- An individual "force on" bypasses the category toggle entirely (the global
-	-- outlines_enable master switch is still required by update_enemy_outlines).
 	local target_name
 	local individual_state = breed_name and fs.breed_outline_enabled[breed_name]
 
@@ -111,8 +159,6 @@ mod.enable_enemy_outlines = function(unit, entry)
 		return
 	end
 
-	-- swap the currently applied outline (e.g. category -> individual) so only
-	-- one outline is ever active and its colour is used
 	if entry._outline_applied_name then
 		mod.remove_outline(unit, entry._outline_applied_name, outline_system)
 	end
@@ -142,7 +188,6 @@ mod.disable_enemy_outlines = function(unit, entry)
 	if entry._outline_applied_name then
 		mod.remove_outline(unit, entry._outline_applied_name, outline_system)
 	else
-		-- no tracked name (e.g. state from before a settings change): clear both
 		mod.remove_outline(unit, "enemies_" .. breed_type, outline_system)
 		if breed_name then
 			mod.remove_outline(unit, "enemies_" .. breed_name, outline_system)
@@ -153,9 +198,6 @@ mod.disable_enemy_outlines = function(unit, entry)
 	entry._outline_applied = false
 end
 
--- Remove every currently-applied enemies_improved outline so a settings change (or
--- options menu close) instantly drops them from living enemies; update_enemy_outlines
--- re-applies them with the new settings to any enemy that is still in line of sight.
 mod.remove_all_enemy_outlines = function()
 	local outline_system = get_outline_system()
 	if not outline_system then
@@ -226,6 +268,10 @@ mod.pulse_enemy_outline = function(entry)
 end
 
 mod.remove_stagger_outline = function(entry)
+	if not entry.stagger_outline then
+		return
+	end
+
 	local outline_system = get_outline_system()
 	if not outline_system then
 		return
@@ -236,13 +282,15 @@ mod.remove_stagger_outline = function(entry)
 		return
 	end
 
-	if entry.stagger_outline then
-		mod.remove_outline(unit, "enemies_improved_staggered", outline_system)
-		entry.stagger_outline = false
-	end
+	mod.remove_outline(unit, "enemies_improved_staggered", outline_system)
+	entry.stagger_outline = false
 end
 
 mod.remove_alert_outline = function(entry)
+	if not entry.alert_outline then
+		return
+	end
+
 	local outline_system = get_outline_system()
 	if not outline_system then
 		return
@@ -253,10 +301,8 @@ mod.remove_alert_outline = function(entry)
 		return
 	end
 
-	if entry.alert_outline then
-		mod.remove_outline(unit, "enemies_improved_alert", outline_system)
-		entry.alert_outline = false
-	end
+	mod.remove_outline(unit, "enemies_improved_alert", outline_system)
+	entry.alert_outline = false
 end
 
 mod.outline_safety_cleanup = function()
@@ -284,8 +330,6 @@ mod.outline_safety_cleanup = function()
 	end
 end
 
--- Raycast from player_pos towards target_pos; returns true when the path is clear
--- or the only thing hit is the enemy unit itself.
 local function _los_raycast_hits_enemy(physics_world, player_pos, target_pos, enemy_unit)
 	if not target_pos then
 		return false
@@ -302,6 +346,7 @@ local function _los_raycast_hits_enemy(physics_world, player_pos, target_pos, en
 
 	local distance = math.sqrt(distance_sq)
 	local inv_dist = 1 / distance
+
 	local dir = Vector3(dx * inv_dist, dy * inv_dist, dz * inv_dist)
 
 	local hit = PhysicsWorld.raycast(
@@ -327,8 +372,38 @@ local function _los_raycast_hits_enemy(physics_world, player_pos, target_pos, en
 	return false
 end
 
--- Line of sight is considered clear when either the enemy's head OR spine is visible.
-mod.has_line_of_sight = function(player_unit, enemy_unit, physics_world)
+mod.get_los_origin = function(player_unit)
+	if not player_unit then
+		return nil
+	end
+
+	if player_unit ~= _los_origin_unit then
+		_los_origin_unit = player_unit
+		_los_origin_node = Unit_has_node(player_unit, "j_head") and Unit_node(player_unit, "j_head") or 0
+	end
+
+	return Unit_world_position(player_unit, _los_origin_node, _los_origin_pos)
+end
+
+local function _get_los_nodes(unit, entry)
+	local nodes = entry and entry._los_nodes
+	if nodes then
+		return nodes[1], nodes[2]
+	end
+
+	local head_node = Unit_has_node(unit, "j_head") and Unit_node(unit, "j_head") or 0
+	local spine_node = Unit_has_node(unit, "j_spine1") and Unit_node(unit, "j_spine1")
+		or Unit_has_node(unit, "j_spine") and Unit_node(unit, "j_spine")
+		or 0
+
+	if entry then
+		entry._los_nodes = { head_node, spine_node }
+	end
+
+	return head_node, spine_node
+end
+
+mod.has_line_of_sight = function(player_unit, enemy_unit, physics_world, player_pos)
 	if not player_unit or not enemy_unit then
 		return false
 	end
@@ -337,28 +412,52 @@ mod.has_line_of_sight = function(player_unit, enemy_unit, physics_world)
 		return false
 	end
 
-	local player_node = Unit_has_node(player_unit, "j_head") and Unit_node(player_unit, "j_head") or 0
-	local player_pos = Unit_world_position(player_unit, player_node)
+	if not player_pos then
+		player_pos = mod.get_los_origin(player_unit)
+	end
+
 	if not player_pos then
 		return false
 	end
 
-	local head_node = Unit_has_node(enemy_unit, "j_head") and Unit_node(enemy_unit, "j_head") or 0
-	local head_pos = Unit_world_position(enemy_unit, head_node)
+	local entry = mod.enemy_cache and mod.enemy_cache[enemy_unit]
+	local head_node, spine_node = _get_los_nodes(enemy_unit, entry)
+
+	local head_pos = Unit_world_position(enemy_unit, head_node, _los_head_pos)
 
 	if _los_raycast_hits_enemy(physics_world, player_pos, head_pos, enemy_unit) then
 		return true
 	end
 
-	local spine_node = Unit_has_node(enemy_unit, "j_spine1") and Unit_node(enemy_unit, "j_spine1")
-		or Unit_has_node(enemy_unit, "j_spine") and Unit_node(enemy_unit, "j_spine")
-		or 0
-	local spine_pos = spine_node ~= head_node and Unit_world_position(enemy_unit, spine_node) or nil
+	if spine_node == head_node then
+		return false
+	end
 
-	return _los_raycast_hits_enemy(physics_world, player_pos, spine_pos, enemy_unit)
+	return _los_raycast_hits_enemy(
+		physics_world,
+		player_pos,
+		Unit_world_position(enemy_unit, spine_node, _los_spine_pos),
+		enemy_unit
+	)
 end
 
-mod.get_forward_dot = function(player_unit, enemy_unit)
+mod.get_camera_forward = function()
+	local ui_manager = Managers_ui
+	local hud = ui_manager and ui_manager:get_hud()
+	local world_markers = hud and hud:element("HudElementWorldMarkers")
+	if not world_markers then
+		return nil
+	end
+
+	local camera = world_markers:_get_camera()
+	if not camera then
+		return nil
+	end
+
+	return Quaternion.forward(Camera.local_rotation(camera))
+end
+
+mod.get_forward_dot = function(player_unit, enemy_unit, forward)
 	if not player_unit or not enemy_unit then
 		return 0
 	end
@@ -367,20 +466,12 @@ mod.get_forward_dot = function(player_unit, enemy_unit)
 		return 0
 	end
 
-	local ui_manager = Managers_ui
-	local hud = ui_manager and ui_manager:get_hud()
-	local world_markers = hud and hud:element("HudElementWorldMarkers")
-	if not world_markers then
-		return 1
+	if not forward then
+		forward = mod.get_camera_forward()
+		if not forward then
+			return 1
+		end
 	end
-
-	local camera = world_markers:_get_camera()
-	if not camera then
-		return 1
-	end
-
-	local camera_rotation = Camera.local_rotation(camera)
-	local forward = Quaternion.forward(camera_rotation)
 
 	--local forward = Quaternion.forward(Unit.local_rotation(player_unit, 1))
 
@@ -392,7 +483,6 @@ mod.get_forward_dot = function(player_unit, enemy_unit)
 		return 0
 	end
 
-	-- Flattened direction (scalar math, no Vector3 allocations)
 	local dx = enemy_pos.x - player_pos.x
 	local dy = enemy_pos.y - player_pos.y
 	local len_sq = dx * dx + dy * dy
@@ -407,7 +497,7 @@ mod.get_forward_dot = function(player_unit, enemy_unit)
 	return dot
 end
 
-mod.update_enemy_outlines = function(entry)
+mod.update_enemy_outlines = function(entry, player_unit)
 	if not fs.outlines_enable then
 		return
 	end
@@ -417,13 +507,15 @@ mod.update_enemy_outlines = function(entry)
 		return
 	end
 
-	local player = Managers.player:local_player(1)
-	local player_unit = player and player.player_unit
+	if not player_unit then
+		local player = Managers.player:local_player(1)
+		player_unit = player and player.player_unit
+	end
+
 	if not player_unit or not mod.detect_alive(player_unit) then
 		return
 	end
 
-	-- outline distance individual override (cached in fs)
 	local breed = entry.breed
 	local breed_name = breed and breed.name
 	if breed_name then
@@ -451,11 +543,9 @@ mod.update_enemy_outlines = function(entry)
 		entry._outline_applied = false
 	end
 
-	local smart_tag_system = Managers.state.extension:system("smart_tag_system")
-	local tag_id = smart_tag_system:unit_tag_id(unit)
-	local is_tagged = tag_id ~= nil
+	local smart_tag_system = get_smart_tag_system()
+	local is_tagged = mod.tagged_units[unit] or (smart_tag_system and smart_tag_system:unit_tag_id(unit) ~= nil)
 
-	-- disable our outlines if an enemy is tagged
 	if is_tagged then
 		if entry._outline_applied then
 			mod.disable_enemy_outlines(unit, entry)
@@ -463,12 +553,13 @@ mod.update_enemy_outlines = function(entry)
 		return
 	end
 
-	local physics_world = get_physics_world()
+	local has_los = entry._los_ok
 
-	local has_los = mod.has_line_of_sight(player_unit, unit, physics_world)
+	if not has_los then
+		has_los = mod.has_line_of_sight(player_unit, unit, get_physics_world())
+	end
 
 	if has_los then
-		-- enable_enemy_outlines only does work when the desired outline changed
 		mod.enable_enemy_outlines(unit, entry)
 	elseif entry._outline_applied then
 		mod.disable_enemy_outlines(unit, entry)
@@ -477,7 +568,8 @@ end
 
 -- OUTLINES
 mod.default_outline_enabled = {
-	horde = false,
+	melee_horde = false,
+	ranged_horde = false,
 	monster = false,
 	captain = false,
 	disabler = false,
@@ -490,18 +582,46 @@ mod.default_outline_enabled = {
 	shield = false,
 }
 
+-- some base game breeds are missing the use_outline tag on their gear slots, so the outline colour never reaches it
+local breeds_missing_outline_tag = {
+	cultist_ritualist = true,
+	cultist_assault = true,
+}
+
+function mod.breed_missing_outline_tag(breed_name)
+	return breeds_missing_outline_tag[breed_name] == true
+end
+
+local function fix_missing_outline_tag(unit, breed)
+	if not mod.breed_missing_outline_tag(breed.name) then
+		return
+	end
+
+	local visual_loadout_extension = ScriptUnit.extension(unit, "visual_loadout_system")
+	if not visual_loadout_extension then
+		return
+	end
+
+	for slot_name, slot in pairs(visual_loadout_extension:inventory_slots()) do
+		-- only slots that spawned a unit, material override slots have none and the outline system errors on them
+		if slot.use_outline == nil and visual_loadout_extension:slot_unit(slot_name) then
+			slot.use_outline = true
+		end
+	end
+end
+
 mod.apply_enemy_outlines = function(settings)
 	for _, entry in next, mod.breed_types do
 		local breed = entry.value
 		if breed ~= "select" then
 			local key = "outline_" .. breed .. "_enable"
-			-- "follow global" (dont_override) keeps this type's historical default (off);
-			-- only an explicit "force on" registers the per-type outline.
+
 			local enabled = mod.override_value(mod:get(key), true) == "true_override"
 
 			local r = mod:get("outline_" .. breed .. "_colour_R")
 			local g = mod:get("outline_" .. breed .. "_colour_G")
 			local b = mod:get("outline_" .. breed .. "_colour_B")
+			local a = mod:get("outline_" .. breed .. "_colour_A")
 
 			-- initialise to defaults if nil values...
 			if r == nil or g == nil or b == nil then
@@ -511,6 +631,10 @@ mod.apply_enemy_outlines = function(settings)
 				mod:set("outline_" .. breed .. "_colour_G", g)
 				b = mod.OUTLINE_COLOURS_DEFAULT[breed][4]
 				mod:set("outline_" .. breed .. "_colour_B", b)
+				if a == nil then
+					a = mod.OUTLINE_COLOURS_DEFAULT[breed][1] or 255
+					mod:set("outline_" .. breed .. "_colour_A", a)
+				end
 			end
 
 			if enabled then
@@ -523,19 +647,45 @@ mod.apply_enemy_outlines = function(settings)
 				if not b then
 					b = 0
 				end
+				if not a then
+					a = 255
+				end
 
-				r = r / 255
-				g = g / 255
-				b = b / 255
+				r = r / 255 * (a / 255)
+				g = g / 255 * (a / 255)
+				b = b / 255 * (a / 255)
 
 				settings.MinionOutlineExtension["enemies_" .. breed] = {
-					priority = 6,
+					color = nil,
+					material_layers = nil,
+					override_global_visibility = true,
+					visibility_check = nil,
+
+					priority = OUTLINE_PRIORITY.enemies_breed,
 					material_layers = {
 						"minion_outline",
 					},
 					color = { r, g, b },
-					visibility_check = function()
-						return true
+
+					visibility_check = function(unit)
+						if not HEALTH_ALIVE[unit] then
+							return false
+						end
+
+						-- Fix missing beard and ritualist outlines from base-game models
+						local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
+						if not unit_data then
+							return false
+						end
+
+						local breed = unit_data:breed()
+						if not breed then
+							return false
+						end
+
+						fix_missing_outline_tag(unit, breed)
+
+						return enabled
 					end,
 				}
 			else
@@ -556,6 +706,7 @@ mod.apply_enemy_outlines = function(settings)
 				local r = mod.OUTLINE_COLOURS_OVERRIDE[enemy_individual][2]
 				local g = mod.OUTLINE_COLOURS_OVERRIDE[enemy_individual][3]
 				local b = mod.OUTLINE_COLOURS_OVERRIDE[enemy_individual][4]
+				local a = mod.OUTLINE_COLOURS_OVERRIDE[enemy_individual][1] or 255
 
 				if not r then
 					r = 50
@@ -566,20 +717,23 @@ mod.apply_enemy_outlines = function(settings)
 				if not b then
 					b = 0
 				end
+				if not a then
+					a = 255
+				end
 
-				r = r / 255
-				g = g / 255
-				b = b / 255
+				r = r / 255 * (a / 255)
+				g = g / 255 * (a / 255)
+				b = b / 255 * (a / 255)
 
 				settings.MinionOutlineExtension["enemies_" .. enemy_individual] = {
-					priority = 5,
+					priority = OUTLINE_PRIORITY.enemies_individual,
 					material_layers = {
 						"minion_outline",
 					},
 					color = { r, g, b },
 
 					visibility_check = function(unit)
-						if not Unit.alive(unit) then
+						if not HEALTH_ALIVE[unit] then
 							return false
 						end
 
@@ -597,6 +751,8 @@ mod.apply_enemy_outlines = function(settings)
 							return false
 						end
 
+						fix_missing_outline_tag(unit, breed)
+
 						return enabled
 					end,
 				}
@@ -608,6 +764,7 @@ mod.apply_enemy_outlines = function(settings)
 	local sr = (mod:get("outline_specials_colour_R"))
 	local sg = (mod:get("outline_specials_colour_G"))
 	local sb = (mod:get("outline_specials_colour_B"))
+	local sa = (mod:get("outline_specials_colour_A"))
 
 	if not sr then
 		sr = 255
@@ -618,35 +775,48 @@ mod.apply_enemy_outlines = function(settings)
 	if not sb then
 		sb = 0
 	end
+	if not sa then
+		sa = 255
+	end
 
-	sr = sr / 255
-	sg = sg / 255
-	sb = sb / 255
+	sr = sr / 255 * (sa / 255)
+	sg = sg / 255 * (sa / 255)
+	sb = sb / 255 * (sa / 255)
 
 	settings.MinionOutlineExtension.enemies_improved_alert = {
-		priority = 1,
+		priority = OUTLINE_PRIORITY.enemies_improved_alert,
 		material_layers = {
 			"minion_outline",
+			"minion_outline_reversed_depth",
 		},
 		color = { sr, sg, sb },
-		visibility_check = function()
+		visibility_check = function(unit)
+			if not HEALTH_ALIVE[unit] then
+				return false
+			end
+
 			return true
 		end,
 	}
 
 	-- STAGGERED OUTLINE
 
-	sr = fs.outline_stagger_colour[2] / 255
-	sg = fs.outline_stagger_colour[3] / 255
-	sb = fs.outline_stagger_colour[4] / 255
+	sr = fs.outline_stagger_colour[2] / 255 * (fs.outline_stagger_colour[1] / 255)
+	sg = fs.outline_stagger_colour[3] / 255 * (fs.outline_stagger_colour[1] / 255)
+	sb = fs.outline_stagger_colour[4] / 255 * (fs.outline_stagger_colour[1] / 255)
 
 	settings.MinionOutlineExtension.enemies_improved_staggered = {
-		priority = 2,
+		priority = OUTLINE_PRIORITY.enemies_improved_staggered,
 		material_layers = {
 			"minion_outline",
+			"minion_outline_reversed_depth",
 		},
 		color = { sr, sg, sb },
-		visibility_check = function()
+		visibility_check = function(unit)
+			if not HEALTH_ALIVE[unit] then
+				return false
+			end
+
 			return true
 		end,
 	}
@@ -672,15 +842,16 @@ mod.apply_enemy_outlines = function(settings)
 	local tr = mod:get("outline_tagged_colour_R")
 	local tg = mod:get("outline_tagged_colour_G")
 	local tb = mod:get("outline_tagged_colour_B")
+	local ta = mod:get("outline_tagged_colour_A") or 255
 
 	if tr and tg and tb and mod:get("outline_tagged_enable") then
 		settings.MinionOutlineExtension.smart_tagged_enemy = {
-			color = { tr / 255, tg / 255, tb / 255 },
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
 			material_layers = {
 				"minion_outline",
 				"minion_outline_reversed_depth",
 			},
-			priority = 3,
+			priority = OUTLINE_PRIORITY.smart_tagged_enemy,
 			visibility_check = function(unit)
 				return HEALTH_ALIVE[unit]
 			end,
@@ -691,16 +862,17 @@ mod.apply_enemy_outlines = function(settings)
 	local tpr = mod:get("outline_tagged_passive_colour_R")
 	local tpg = mod:get("outline_tagged_passive_colour_G")
 	local tpb = mod:get("outline_tagged_passive_colour_B")
+	local ta = mod:get("outline_tagged_passive_colour_A") or 255
 
 	-- tag
 	if tpr and tpg and tpb and mod:get("outline_tagged_passive_enable") then
 		settings.MinionOutlineExtension.smart_tagged_enemy_passive = {
-			color = { tpr / 255, tpg / 255, tpb / 255 },
+			color = { tpr / 255 * (ta / 255), tpg / 255 * (ta / 255), tpb / 255 * (ta / 255) },
 			material_layers = {
 				"minion_outline",
 				"minion_outline_reversed_depth",
 			},
-			priority = 1,
+			priority = OUTLINE_PRIORITY.smart_tagged_enemy_passive,
 			visibility_check = function(unit)
 				if not HEALTH_ALIVE[unit] then
 					return false
@@ -715,14 +887,15 @@ mod.apply_enemy_outlines = function(settings)
 	local tr = mod:get("outline_veteran_tagged_colour_R")
 	local tg = mod:get("outline_veteran_tagged_colour_G")
 	local tb = mod:get("outline_veteran_tagged_colour_B")
+	local ta = mod:get("outline_veteran_tagged_colour_A") or 255
 	if tr and tg and tb and mod:get("outline_veteran_tagged_enable") then
 		settings.MinionOutlineExtension.veteran_smart_tag = {
-			color = { tr / 255, tg / 255, tb / 255 },
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
 			material_layers = {
 				"minion_outline",
 				"minion_outline_reversed_depth",
 			},
-			priority = 1,
+			priority = OUTLINE_PRIORITY.veteran_smart_tag,
 			visibility_check = function(unit)
 				return true
 			end,
@@ -733,28 +906,172 @@ mod.apply_enemy_outlines = function(settings)
 	local tr = mod:get("outline_companion_colour_R")
 	local tg = mod:get("outline_companion_colour_G")
 	local tb = mod:get("outline_companion_colour_B")
+	local ta = mod:get("outline_companion_colour_A") or 255
 
 	if tr and tg and tb and mod:get("outline_companion_enable") then
 		settings.MinionOutlineExtension.adamant_smart_tag = {
-			color = { tr / 255, tg / 255, tb / 255 },
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
 			material_layers = {
 				"minion_outline",
 				"minion_outline_reversed_depth",
 			},
-			priority = 1,
+			priority = OUTLINE_PRIORITY.adamant_smart_tag,
 			visibility_check = function(unit)
 				return true
 			end,
 		}
 
 		settings.MinionOutlineExtension.clarity_of_aim_focus = {
-			color = { tr / 255, tg / 255, tb / 255 },
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
 			material_layers = {
 				"minion_outline",
 				"minion_outline_reversed_depth",
 			},
-			priority = 1,
+			priority = OUTLINE_PRIORITY.adamant_smart_tag,
 			visibility_check = function(unit)
+				return true
+			end,
+		}
+	end
+
+	-- special_target override
+	local tr = mod:get("outline_special_target_colour_R")
+	local tg = mod:get("outline_special_target_colour_G")
+	local tb = mod:get("outline_special_target_colour_B")
+	local ta = mod:get("outline_special_target_colour_A") or 255
+	if tr and tg and tb and mod:get("outline_special_target_enable") then
+		settings.MinionOutlineExtension.special_target = {
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
+			material_layers = {
+				"minion_outline_combat_ability",
+				"minion_outline_combat_ability_reversed_depth",
+			},
+			priority = OUTLINE_PRIORITY.special_target,
+			override_global_visibility = nil,
+			visibility_check = function(unit)
+				if not HEALTH_ALIVE[unit] then
+					return false
+				end
+
+				return true
+			end,
+		}
+	end
+
+	-- psyker_marked_target override
+	local tr = mod:get("outline_psyker_marked_colour_R")
+	local tg = mod:get("outline_psyker_marked_colour_G")
+	local tb = mod:get("outline_psyker_marked_colour_B")
+	local ta = mod:get("outline_psyker_marked_colour_A") or 255
+	if tr and tg and tb and mod:get("outline_psyker_marked_enable") then
+		settings.MinionOutlineExtension.psyker_marked_target = {
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
+			material_layers = {
+				"minion_outline_psyker",
+			},
+			priority = OUTLINE_PRIORITY.psyker_marked_target,
+			override_global_visibility = nil,
+			visibility_check = function(unit)
+				if not HEALTH_ALIVE[unit] then
+					return false
+				end
+
+				return true
+			end,
+		}
+	end
+
+	-- adamant_mark_target override
+	local tr = mod:get("outline_adamant_mark_colour_R")
+	local tg = mod:get("outline_adamant_mark_colour_G")
+	local tb = mod:get("outline_adamant_mark_colour_B")
+	local ta = mod:get("outline_adamant_mark_colour_A") or 255
+	if tr and tg and tb and mod:get("outline_adamant_mark_enable") then
+		settings.MinionOutlineExtension.adamant_mark_target = {
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
+			material_layers = {
+				"minion_outline",
+				"minion_outline_reversed_depth",
+			},
+			priority = OUTLINE_PRIORITY.adamant_mark_target,
+			override_global_visibility = nil,
+			visibility_check = function(unit)
+				if not HEALTH_ALIVE[unit] then
+					return false
+				end
+
+				return true
+			end,
+		}
+	end
+
+	-- hordes_tagged_remaining_target override
+	local tr = mod:get("outline_hordes_tagged_colour_R")
+	local tg = mod:get("outline_hordes_tagged_colour_G")
+	local tb = mod:get("outline_hordes_tagged_colour_B")
+	local ta = mod:get("outline_hordes_tagged_colour_A") or 255
+	if tr and tg and tb and mod:get("outline_hordes_tagged_enable") then
+		settings.MinionOutlineExtension.hordes_tagged_remaining_target = {
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
+			material_layers = {
+				"minion_outline",
+				"minion_outline_reversed_depth",
+			},
+			priority = OUTLINE_PRIORITY.hordes_tagged_remaining_target,
+			override_global_visibility = nil,
+			visibility_check = function(unit)
+				if not HEALTH_ALIVE[unit] then
+					return false
+				end
+
+				return true
+			end,
+		}
+	end
+
+	-- broker_proximity_target override
+	local tr = mod:get("outline_broker_proximity_colour_R")
+	local tg = mod:get("outline_broker_proximity_colour_G")
+	local tb = mod:get("outline_broker_proximity_colour_B")
+	local ta = mod:get("outline_broker_proximity_colour_A") or 255
+	if tr and tg and tb and mod:get("outline_broker_proximity_enable") then
+		settings.MinionOutlineExtension.broker_proximity_target = {
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
+			material_layers = {
+				"minion_outline",
+				"minion_outline_reversed_depth",
+			},
+			priority = OUTLINE_PRIORITY.broker_proximity_target,
+			override_global_visibility = nil,
+			visibility_check = function(unit)
+				if not HEALTH_ALIVE[unit] then
+					return false
+				end
+
+				return true
+			end,
+		}
+	end
+
+	-- live_story_spillway_void_shield override
+	local tr = mod:get("outline_spillway_void_shield_colour_R")
+	local tg = mod:get("outline_spillway_void_shield_colour_G")
+	local tb = mod:get("outline_spillway_void_shield_colour_B")
+	local ta = mod:get("outline_spillway_void_shield_colour_A") or 255
+	if tr and tg and tb and mod:get("outline_spillway_void_shield_enable") then
+		settings.MinionOutlineExtension.live_story_spillway_void_shield = {
+			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
+			material_layers = {
+				"minion_outline",
+				"minion_outline_reversed_depth",
+			},
+			priority = OUTLINE_PRIORITY.live_story_spillway_void_shield,
+			override_global_visibility = true,
+			visibility_check = function(unit)
+				if not HEALTH_ALIVE[unit] then
+					return false
+				end
+
 				return true
 			end,
 		}

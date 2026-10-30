@@ -1,4 +1,32 @@
 local mod = get_mod("vfx_swapper")
+local circle_type = {"rotten","blight","chemnade", "fire", "gas_grenade"}
+
+
+for i, v in ipairs(circle_type) do
+	-- mod:echo(v .. "_circle_colors")
+	if mod:get(v .. "_circle_colors") == nil then
+		local old_a = mod:get(v .. "_circle_alpha")
+		local old_r = mod:get(v .. "_circle_red")
+		local old_g = mod:get(v .. "_circle_green")
+		local old_b = mod:get(v .. "_circle_blue")
+
+
+		if old_r and old_g and old_b and old_a then
+			mod:set(v .. "_circle_colors", {
+				old_a * 2.55,
+				old_r * 2.55,
+				old_g * 2.55,
+				old_b * 2.55
+			})
+		end
+	end
+end
+if mod:get("replace_cultist_grenadier_gas") == nil then
+	local old_gas = mod:get("replace_gas_vfx")
+	if old_gas then
+		mod:set("replace_cultist_grenadier_gas", old_gas)
+	end
+end
 
 return {
 	name = mod:localize("mod_name"),
@@ -12,7 +40,7 @@ return {
 				type = "group",
 				sub_widgets = {
 					{
-						setting_id = "replace_gas_vfx",
+						setting_id = "replace_cultist_grenadier_gas",
 						type = "dropdown",
 						default_value = "content/fx/particles/weapons/grenades/gas_grenade_ground",
 						options = {
@@ -24,6 +52,7 @@ return {
 							{ text = "summoning_circle", value = "content/fx/particles/enemies/renegade_psyker/renegade_psyker_summoning_circle" },
 							{ text = "fire_vfx_beast_slime", value = "content/fx/particles/liquid_area/beast_of_nurgle_slime" },
 							{ text = "lightning_liquid_area", value = "content/fx/particles/liquid_area/lightning_liguid_area" },
+							{ text = "vfx_circle_only", value = "CIRCLE_ONLY" },
 						},
 					},
 					{
@@ -94,7 +123,6 @@ return {
 							{ text = "summoning_circle", value = "content/fx/particles/enemies/renegade_psyker/renegade_psyker_summoning_circle" },
 							{ text = "vfx_circle_only", value = "CIRCLE_ONLY" },
 							{ text = "lightning_liquid_area", value = "content/fx/particles/liquid_area/lightning_liguid_area" },
-
 						},
 					},
 					{
@@ -124,7 +152,6 @@ return {
 							{ text = "fire_vfx_beast_goo", value = "content/fx/particles/liquid_area/nurgle_corruption_goo" },
 							{ text = "lightning_liquid_area", value = "content/fx/particles/liquid_area/lightning_liguid_area" },
 							{ text = "corruptor_goo", value = "content/fx/particles/liquid_area/corruptor_nurgle_goo"},
-							{ text = "SMOKE", value = "content/fx/particles/environment/entertainment/creeping_fog_entertainment_01" },
 						},
 					},
 					{
@@ -154,6 +181,15 @@ return {
 					},
 				},
 			},
+			{
+				setting_id = "ring_erode_on",
+				type = "numeric",
+				tooltip = "ring_erode_on_tt",
+				default_value = 0,
+				decimals_number = 1,
+				range = {-10, 1},
+				step_size_value = 0.1,
+			},
 			-- {
 			-- 	setting_id = "flamer_swap",
 			-- 	type = "checkbox",
@@ -181,12 +217,28 @@ return {
 						default_value = true,
 						tooltip = "gal_tt",
 					},
+					{
+						setting_id = "arc_maul_vfx",
+						type = "checkbox",
+						default_value = false,
+						tooltip = "arc_maul_tt",
+					},
+					{
+						setting_id = "arc_grenade_vfx",
+						type = "checkbox",
+						default_value = false,
+					},
 				},
 			},
 			{
-				setting_id = "vfx_limiter_group",
+				setting_id = "grenade_group",
 				type = "group",
 				sub_widgets = {
+					{
+						setting_id = "replace_shock_mine_vfx",
+						type = "checkbox",
+						default_value = false,
+					},
 					{
 						setting_id = "frag_grenade_vfx",
 						type = "checkbox",
@@ -223,21 +275,17 @@ return {
 						default_value = false,
 					},
 					{
-						setting_id = "netgunner_vfx",
+						setting_id = "arc_grenade_vfx_dupe",
 						type = "checkbox",
 						default_value = false,
+						title = "arc_grenade_vfx",
 					},
-					{
-						setting_id = "net_electric_vfx",
-						type = "checkbox",
-						default_value = false,
-					},
-					{
-						setting_id = "kill_flamer_vfx",
-						type = "checkbox",
-						default_value = false,
-						tooltip = "kill_flamer_tt",
-					},
+				},
+			},
+			{
+				setting_id = "weapon_group",
+				type = "group",
+				sub_widgets = {
 					{
 						setting_id = "voidstrike_explosion_vfx",
 						type = "checkbox",
@@ -247,31 +295,9 @@ return {
 						setting_id = "forcesword_vfx",
 						type = "checkbox",
 						default_value = false,
-					},
-					{
-						setting_id = "scum_stimm_screen",
-						type = "checkbox",
-						default_value = false,
-					},
-					{
-						setting_id = "scum_rampage_screen",
-						type = "checkbox",
-						default_value = false,
-					},
-					{
+					},					{
 						setting_id = "lasgun_vfx",
 						type = "checkbox",
-						default_value = false,
-					},
-					-- {
-					-- 	setting_id = "disable_skull_totem_vfx",
-					-- 	type = "checkbox",
-					-- 	default_value = true,
-					-- },
-					{
-						setting_id = "ritual_vfx",
-						type = "checkbox",
-						tooltip = "ritual_vfx_tt",
 						default_value = false,
 					},
 					{
@@ -296,13 +322,31 @@ return {
 						default_value = false,
 					},
 					{
-						setting_id = "impact_fx",
+						setting_id = "kill_flamer_vfx",
+						type = "checkbox",
+						default_value = false,
+						tooltip = "kill_flamer_tt",
+					},
+				},
+			},
+			{
+				setting_id = "enemy_group",
+				type = "group",
+				sub_widgets = {
+					{
+						setting_id = "netgunner_vfx",
 						type = "checkbox",
 						default_value = false,
 					},
 					{
-						setting_id = "network_impact",
+						setting_id = "net_electric_vfx",
 						type = "checkbox",
+						default_value = false,
+					},
+					{
+						setting_id = "ritual_vfx",
+						type = "checkbox",
+						tooltip = "ritual_vfx_tt",
 						default_value = false,
 					},
 					{
@@ -318,6 +362,42 @@ return {
 					},
 					{
 						setting_id = "disable_burster_death",
+						type = "checkbox",
+						default_value = false,
+					},
+				},
+			},
+			{
+				setting_id = "vfx_limiter_group",
+				type = "group",
+				sub_widgets = {
+					{
+						setting_id = "scum_stimm_screen",
+						type = "checkbox",
+						default_value = false,
+					},
+					{
+						setting_id = "scum_rampage_screen",
+						type = "checkbox",
+						default_value = false,
+					},
+					{
+						setting_id = "psyker_overcharge_screen",
+						type = "checkbox",
+						default_value = false,
+					},
+					-- {
+					-- 	setting_id = "disable_skull_totem_vfx",
+					-- 	type = "checkbox",
+					-- 	default_value = true,
+					-- },
+					{
+						setting_id = "impact_fx",
+						type = "checkbox",
+						default_value = false,
+					},
+					{
+						setting_id = "network_impact",
 						type = "checkbox",
 						default_value = false,
 					},
@@ -412,7 +492,15 @@ return {
 					{
 						setting_id = "rotten_circle_enabled",
 						type = "checkbox",
+						tooltip = "circle_tt",
 						default_value = true,
+					},
+					{
+						setting_id = "rotten_armor_alt_decal",
+						title = "alt_decal",
+						tooltip = "alt_decal_tt",
+						type = "checkbox",
+						default_value = false,
 					},
 					{
 						setting_id = "rotten_circle_charge_enabled",
@@ -429,29 +517,35 @@ return {
 						tooltip = "staff_circle_tip"
 					},
 					{
-						setting_id = "rotten_circle_red",
-						type = "numeric",
-						default_value = 50,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "rotten_circle_green",
-						type = "numeric",
-						default_value = 17,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "rotten_circle_blue",
-						type = "numeric",
-						default_value = 0,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "rotten_circle_alpha",
-						type = "numeric",
-						default_value = 60,
-						range = { 0, 100 },
-					},
+						setting_id = "rotten_circle_colors",
+						type = "color",
+						default_value = {60, 50, 17, 0},
+						has_alpha = true,
+					}
+					-- {
+					-- 	setting_id = "rotten_circle_red",
+					-- 	type = "numeric",
+					-- 	default_value = 50,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "rotten_circle_green",
+					-- 	type = "numeric",
+					-- 	default_value = 17,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "rotten_circle_blue",
+					-- 	type = "numeric",
+					-- 	default_value = 0,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "rotten_circle_alpha",
+					-- 	type = "numeric",
+					-- 	default_value = 60,
+					-- 	range = { 0, 100 },
+					-- },
 				},
 			},
 			{
@@ -461,7 +555,15 @@ return {
 					{
 						setting_id = "blight_circle_enabled",
 						type = "checkbox",
+						tooltip = "circle_tt",
 						default_value = true,
+					},
+					{
+						setting_id = "havoc_enemy_corruption_liquid_alt_decal",
+						title = "alt_decal",
+						tooltip = "alt_decal_tt",
+						type = "checkbox",
+						default_value = false,
 					},
 					{
 						setting_id = "blight_circle_charge_enabled",
@@ -478,29 +580,35 @@ return {
 						tooltip = "staff_circle_tip"
 					},
 					{
-						setting_id = "blight_circle_red",
-						type = "numeric",
-						default_value = 10,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "blight_circle_green",
-						type = "numeric",
-						default_value = 50,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "blight_circle_blue",
-						type = "numeric",
-						default_value = 10,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "blight_circle_alpha",
-						type = "numeric",
-						default_value = 60,
-						range = { 0, 100 },
-					},
+						setting_id = "blight_circle_colors",
+						type = "color",
+						default_value = {60, 10, 50, 10},
+						has_alpha = true,
+					}
+					-- {
+					-- 	setting_id = "blight_circle_red",
+					-- 	type = "numeric",
+					-- 	default_value = 10,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "blight_circle_green",
+					-- 	type = "numeric",
+					-- 	default_value = 50,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "blight_circle_blue",
+					-- 	type = "numeric",
+					-- 	default_value = 10,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "blight_circle_alpha",
+					-- 	type = "numeric",
+					-- 	default_value = 60,
+					-- 	range = { 0, 100 },
+					-- },
 				},
 			},
 			{
@@ -509,6 +617,14 @@ return {
 				sub_widgets = {
 					{
 						setting_id = "chemnade_circle_enabled",
+						type = "checkbox",
+						tooltip = "circle_tt",
+						default_value = false,
+					},
+					{
+						setting_id = "broker_tox_grenade_alt_decal",
+						title = "alt_decal",
+						tooltip = "alt_decal_tt",
 						type = "checkbox",
 						default_value = false,
 					},
@@ -527,29 +643,36 @@ return {
 						tooltip = "staff_circle_tip"
 					},
 					{
-						setting_id = "chemnade_circle_red",
-						type = "numeric",
-						default_value = 35,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "chemnade_circle_green",
-						type = "numeric",
-						default_value = 26,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "chemnade_circle_blue",
-						type = "numeric",
-						default_value = 10,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "chemnade_circle_alpha",
-						type = "numeric",
-						default_value = 40,
-						range = { 0, 100 },
-					},
+						setting_id = "chemnade_circle_colors",
+						type = "color",
+						default_value = { 40, 35, 26, 10 },
+						has_alpha = true, 
+						step_size_value = 1,
+					}
+					-- {
+					-- 	setting_id = "chemnade_circle_red",
+					-- 	type = "numeric",
+					-- 	default_value = 35,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "chemnade_circle_green",
+					-- 	type = "numeric",
+					-- 	default_value = 26,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "chemnade_circle_blue",
+					-- 	type = "numeric",
+					-- 	default_value = 10,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "chemnade_circle_alpha",
+					-- 	type = "numeric",
+					-- 	default_value = 40,
+					-- 	range = { 0, 100 },
+					-- },
 				},
 			},
 			{
@@ -558,6 +681,14 @@ return {
 				sub_widgets = {
 					{
 						setting_id = "fire_circle_enabled",
+						type = "checkbox",
+						tooltip = "circle_tt",
+						default_value = false,
+					},
+					{
+						setting_id = "fire_grenade_alt_decal",
+						title = "alt_decal",
+						tooltip = "alt_decal_tt",
 						type = "checkbox",
 						default_value = false,
 					},
@@ -576,29 +707,36 @@ return {
 						tooltip = "staff_circle_tip"
 					},
 					{
-						setting_id = "fire_circle_red",
-						type = "numeric",
-						default_value = 35,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "fire_circle_green",
-						type = "numeric",
-						default_value = 26,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "fire_circle_blue",
-						type = "numeric",
-						default_value = 10,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "fire_circle_alpha",
-						type = "numeric",
-						default_value = 40,
-						range = { 0, 100 },
-					},
+						setting_id = "fire_circle_colors",
+						type = "color",
+						default_value = { 40, 35, 26, 10 },
+						has_alpha = true, 
+						step_size_value = 1,
+					}
+					-- {
+					-- 	setting_id = "fire_circle_red",
+					-- 	type = "numeric",
+					-- 	default_value = 35,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "fire_circle_green",
+					-- 	type = "numeric",
+					-- 	default_value = 26,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "fire_circle_blue",
+					-- 	type = "numeric",
+					-- 	default_value = 10,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "fire_circle_alpha",
+					-- 	type = "numeric",
+					-- 	default_value = 40,
+					-- 	range = { 0, 100 },
+					-- },
 				},
 			},
 			{
@@ -608,32 +746,47 @@ return {
 					{
 						setting_id = "gas_grenade_circle_enabled",
 						type = "checkbox",
+						tooltip = "circle_tt",
 						default_value = false,
 					},
 					{
-						setting_id = "gas_grenade_circle_red",
-						type = "numeric",
-						default_value = 35,
-						range = { 0, 100 },
+						setting_id = "cultist_grenadier_gas_alt_decal",
+						title = "alt_decal",
+						tooltip = "alt_decal_tt",
+						type = "checkbox",
+						default_value = false,
 					},
 					{
-						setting_id = "gas_grenade_circle_green",
-						type = "numeric",
-						default_value = 26,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "gas_grenade_circle_blue",
-						type = "numeric",
-						default_value = 10,
-						range = { 0, 100 },
-					},
-					{
-						setting_id = "gas_grenade_circle_alpha",
-						type = "numeric",
-						default_value = 40,
-						range = { 0, 100 },
-					},
+						setting_id = "gas_grenade_circle_colors",
+						type = "color",
+						default_value = { 40, 35, 26, 10 },
+						has_alpha = true, 
+						step_size_value = 1,
+					}
+					-- {
+					-- 	setting_id = "gas_grenade_circle_red",
+					-- 	type = "numeric",
+					-- 	default_value = 35,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "gas_grenade_circle_green",
+					-- 	type = "numeric",
+					-- 	default_value = 26,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "gas_grenade_circle_blue",
+					-- 	type = "numeric",
+					-- 	default_value = 10,
+					-- 	range = { 0, 100 },
+					-- },
+					-- {
+					-- 	setting_id = "gas_grenade_circle_alpha",
+					-- 	type = "numeric",
+					-- 	default_value = 40,
+					-- 	range = { 0, 100 },
+					-- },
 				},
 			},
 			{
@@ -651,60 +804,3 @@ return {
 		},
 	},
 }
---content/fx/particles/environment/transit/manhole_smoke_01
--- I  wouldn't use these if I were you. 
--- { text = "testvfx", value = "content/fx/particles/enemies/daemonhost/daemonhost_hand_glow" },
--- { text = "test2vfx", value = "content/fx/particles/enemies/buff_gardens_embrace_head" },
--- { text = "test3vfx", value = "content/fx/particles/enemies/buff_gardens_embrace_head_02" },
--- { text = "test4vfx", value = "content/fx/particles/enemies/daemonhost/daemonhost_hand_execution" },
--- { text = "test5vfx", value = "content/fx/particles/enemies/chaos_mutator_daemonhost_shield" },
--- { text = "test6vfx", value = "content/fx/particles/weapons/grenades/twin_grenade_passive" },
--- { text = "test7vfx", value = "content/fx/particles/player_buffs/player_netted_idle" },
--- { text = "test8vfx", value = "content/fx/particles/abilities/ability_radius_aoe" },
--- { text = "gas_grenade_gas", value = "content/fx/particles/weapons/grenades/gas_grenade_gas" },
--- { text = "test6vfx", value = "content/fx/particles/weapons/grenades/twin_grenade_passive" },
--- content/fx/particles/enemies/cultist_ritualist/ritual_force_minions_heresy_target_01
--- { text = "test FX", value = "content/fx/particles/enemies/cultist_flamer/cultist_flame_thrower_hit" },
--- { text = "test FX", value = "content/fx/particles/abilities/biomancer_soul" },
--- content/fx/particles/environment/nurgle_ground_fog 
--- ["content/fx/particles/interacts/skull_totem_buff"] = "disable_skull_totem_vfx",
--- ["content/fx/particles/interacts/skull_totem_pulse"] = "disable_skull_totem_vfx",
--- ["content/fx/particles/interacts/skull_totem_activation"] = "disable_skull_totem_vfx",
--- ["content/fx/particles/interacts/skull_totem_auxiliary"] = "disable_skull_totem_vfx",
--- ["content/fx/particles/destructibles/skull_totem_destroy_top"] = "disable_skull_totem_vfx",
--- ["content/fx/particles/destructibles/skull_totem_destroy_stage"] = "disable_skull_totem_vfx",
---content/fx/particles/environment/backdrop_smoke_billowy_large
---content/fx/particles/environment/tank_foundry/steam_billowy_12
-
---[[
-content/fx/particles/environment/tank_foundry/mist_ambient_thin_slow_big1
-content/fx/particles/environment/tank_foundry/cooling_smoke_01
-content/fx/particles/environment/tank_foundry/steam_billowy_04
-content/fx/particles/environment/tank_foundry/steam_billowy_05
-content/fx/particles/environment/tank_foundry/steam_billowy_06
-content/fx/particles/environment/tank_foundry/steam_billowy_07
-content/fx/particles/environment/tank_foundry/steam_billowy_09
-content/fx/particles/environment/tank_foundry/steam_billowy_13 
-content/fx/particles/environment/tank_foundry/embers_02
-content/fx/particles/environment/tank_foundry/heat_haze_01
-content/fx/particles/environment/tank_foundry/heat_haze_03
-content/fx/particles/environment/tank_foundry/heat_haze_05
-content/fx/particles/environment/entertainment/chimney_smoke_small_01
-content/fx/particles/environment/entertainment/chimney_smoke_medium_01
-content/fx/particles/environment/entertainment/chimney_smoke_industrial_large_03
-content/fx/particles/environment/fire_blaze_01 & 2
-content/fx/particles/environment/tank_foundry/fast_cooling_smoke_02 
-content/fx/particles/environment/incense_smoke
-content/fx/particles/environment/steam_leak_small
-content/fx/particles/environment/tank_foundry/foundry_weather_01
-content/fx/particles/environment/ice_zone/lightnings_01
-content/fx/particles/environment/ice_zone/snow_01
-content/fx/particles/environment/ice_zone/snow_02
-content/fx/particles/environment/ice_zone/snow_wind_01
-content/fx/particles/environment/ice_zone/snow_wind_03
-content/fx/particles/environment/horde_mode/lightnings_sefoni
-content/fx/particles/environment/horde_mode/sefoni_wisps
-content/fx/particles/interacts/horde_start_mission
-content/levels/training_grounds/fx/shooting_range_portal
-content/fx/particles/interacts/footstep_dust_01
-]]

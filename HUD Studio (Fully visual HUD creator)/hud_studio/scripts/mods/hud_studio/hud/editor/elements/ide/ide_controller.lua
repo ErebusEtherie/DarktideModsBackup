@@ -5,109 +5,306 @@ if mod.hud_studio_ide_controller then
 	return mod.hud_studio_ide_controller
 end
 
-local CodeEditor = mod:core(mod.editor_code_editor, "hud/editor/editors/code_editor/code_editor")
-
-local TextField = mod:core(mod.hud_studio_text_field, "hud/editor/editors/text_field")
-
+local IdeLayout = mod:core(mod.hud_studio_ide_layout_component, "hud/editor/elements/ide/ide_layout")
+local IdePanel = mod:core(mod.hud_studio_ide_panel_component, "hud/editor/elements/ide/ide_panel")
+local FuncDesc = mod:core(mod.hud_studio_ide_func_desc_component, "hud/editor/elements/ide/ide_func_desc")
+local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
+local IdeTabs = mod:core(mod.hud_studio_ide_tabs_component, "hud/editor/elements/ide/ide_tabs")
+local ScriptTabs = mod:core(mod.hud_studio_ide_script_tabs_component, "hud/editor/elements/ide/ide_script_tabs")
+local ScriptTabsController =
+	mod:core(mod.hud_studio_ide_script_tabs_controller, "hud/editor/elements/ide/ide_script_tabs_controller")
+local IdeAutocompletePopup =
+	mod:core(mod.hud_studio_ide_autocomplete_popup_component, "hud/editor/elements/ide/ide_autocomplete_popup")
+local IdeTarget = mod:core(mod.hud_studio_ide_target_component, "hud/editor/elements/ide/ide_target")
+local IdeFunction = mod:core(mod.hud_studio_ide_function_component, "hud/editor/elements/ide/ide_function")
+local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
+local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local Session = mod:core(mod.hud_studio_session, "document/session")
-
-local PanelHeader = mod:core(mod.panel_header_component, "hud/editor/elements/panel/panel_header")
-
-local DocsTree = mod:core(mod.ide_docs_tree_component, "hud/editor/elements/ide/ide_docs_tree")
-
-local Clipboard = mod:core(mod.hud_studio_clipboard, "engine/clipboard")
-local Geometry = mod:core(mod.editor_geometry, "hud/editor/layout/geometry")
-
-local ScriptList = mod:core(mod.ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
-
-local in_rect = Geometry.in_rect
+local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 
 ---@class IdeTarget
----@field block Block?            the block this target is anchored to (stamped by open_target)
----@field node Node?              ...and the node, for a node-scoped target. Both are the OBJECTS,
-
----@field field string?           a value field's code binding (the common case)
----@field style boolean?          the selected node's whole-node style patch
----@field block_visible boolean?  the selected block's own visibility record
----@field block_script boolean?   the selected block's block script
----@field block_scale boolean?    the selected block's own zoom binding
----@field block_shift boolean?    the selected block's own offset-delta binding
----@field block_opacity boolean?  the selected block's own opacity binding
----@field threshold_slot string?  "current" | "max" -- the field's threshold sub-binding
----@field condition_slot string?  "<row>.<slot>" -- one rule operand on the conditions payload
----@field block_conditions boolean? the rule list hangs off block.visible, not a node field
-
----@class IdeHover
----@field close boolean?  the title bar's close (x) button
+---@field block Block?            the anchor block (stamped by open_target)
+---@field node Node?              ...and node, for a node-scoped target
+---@field empty boolean?          open on no script (IdeController.EMPTY)
+---@field field string?           a node value field's binding
+---@field style boolean?          the node's whole-node style patch
+---@field block_visible boolean?  the block's visibility record
+---@field block_script boolean?   the block script
+---@field block_scale boolean?    the block's zoom binding
+---@field block_shift boolean?    the block's offset-delta binding
+---@field block_opacity boolean?  the block's opacity binding
+---@field threshold_slot string?  "current" | "max": a threshold sub-binding
+---@field condition_slot string?  "<row>.<slot>": one rule operand
+---@field block_conditions boolean? the block's rule list (off block.visible)
+---@field block_event integer?    the block's event at this index: its trigger
+---@field block_variable string?  the block's variable with this id: its value binding
+---@field variable_case integer?  ...that variable's case at this index
 
 ---@class IdeCtx
----@field ide IdeTarget?        the open target, nil when the editor is shut
----@field lay table?            this frame's laid-out geometry (see CodeEditor.layout)
+---@field ide IdeTarget?        the open target
+---@field lay IdeLayoutRects?   this frame's geometry
 ---@field panel table           the floating panel box { id, title, x, y, w }
----@field docs_path string[]    breadcrumb into the field-docs tree (empty == root level)
----@field sel_block integer?    the SELECTED block index -- read only when a target is first built
----@field sel_node integer?     ...and the selected node. The open editor reads its block/node off
-
----@field ui_renderer table?    nil on a rendererless layout pass (docs / desc are skipped)
----@field commit fun(recompile: boolean)  persist the edited binding, recompiling when asked
----@field baseline string?      the body as it was when this target was opened ("" == no body)
----@field set_baseline fun(text: string|nil)  re-pin the baseline (open, and after a reset)
----@field on_reset fun()        the Reset Changes button's handler
----@field hover IdeHover        reset by interact each pass, read by draw
----@field cx number?            this frame's cursor, for the docs tree's wheel hit-test
----@field cy number?
----@field begin_drag fun(cx: number, cy: number)  arm a title-bar drag from the press position
----@field press_textbox fun(ctrl: table, box: table, cx: number, cy: number, multiline: boolean)
----@field scripts_view table  { scroll } for the script index's row window
----@field jump fun(bi: integer, ni: integer|nil, target: IdeTarget)  re-point the editor at another block's binding
+---@field sel_block integer?    the selected block index
+---@field sel_node integer?     ...and node index
+---@field ui_renderer table?    nil on a rendererless layout pass
+---@field frame integer?        the editor's frame counter (memoises ScriptList.collect)
+---@field press_textbox fun(ctrl: table, box: table, cx: number, cy: number, is_numeric: boolean)
+---@field close fun()           the header's close button
+---@field scripts_view ScrollView  the script index's row window
+---@field complete IdeCompleteState  the suggestion list under the body's caret
+---@field on_pick_script fun(row: table)  a script-index row was pressed
+---@field on_pin_script fun(row: table)   ...double-clicked
+---@field on_script_tab fun(tab: IdeScriptTab, action: IdeScriptTabAction)
+---@field on_add_function fun(owner: string)       a workspace heading's "+": the Add Function dialog
+---@field on_edit_signature fun(target: IdeTarget)  a function's generated header was pressed
 
 ---@class IdeController
 local IdeController = {}
 
+---@type IdeTarget
+IdeController.EMPTY = { empty = true }
+
+---@param ctx IdeCtx
+---@return Node|nil node, Block|nil block
 local function selected(ctx)
 	local block = ctx.sel_block and Session.block_at(ctx.sel_block)
 	local node = block and ctx.sel_node and block.nodes[ctx.sel_node]
 	return node, block
 end
 
+---@param ide IdeTarget  a function target
+---@param field "setup"|"body"
+---@return table
+local function function_ctrl(ide, field)
+	return Control.text({
+		multiline = true,
+		code = true,
+		token = "ide:function:" .. ide.function_owner .. ":" .. ide.workspace_function .. ":" .. field,
+		owner = false,
+		get = function()
+			local rec = IdeTarget.record(ide)
+			return rec and rec[field] or ""
+		end,
+		set = function(v)
+			local rec = IdeTarget.record(ide)
+			if not rec or v == rec[field] then
+				return
+			end
+			ScriptTabsController.edited(ide)
+			local ok, reason = IdeFunction.write(ide, { [field] = v })
+			if not ok then
+				mod:notify("workspace.%s not saved: %s", ide.workspace_function, tostring(reason))
+			end
+		end,
+	})
+end
+
+---@param ctx IdeCtx
+---@return table|nil
+function IdeController.setup_ctrl(ctx)
+	local ide = ctx.ide
+	if not (ide and ide.workspace_function and IdeTarget.record(ide)) then
+		return nil
+	end
+	return function_ctrl(ide, "setup")
+end
+
 ---@param ctx IdeCtx
 ---@return table|nil
 function IdeController.body_ctrl(ctx)
-	return CodeEditor.body_ctrl(ctx)
+	local ide = ctx.ide
+	local rec = IdeTarget.record(ide)
+	if not rec then
+		return nil
+	end
+	if ide.workspace_function then
+		return function_ctrl(ide, "body")
+	end
+
+	local desc = IdeTarget.describe(ide)
+	local slot = desc.block_level and ("block_" .. desc.carrier) or desc.carrier
+	if ide.block_event then
+		slot = slot .. ide.block_event
+	end
+	if ide.block_variable then
+		slot = slot .. ide.block_variable
+	end
+	if ide.variable_case then
+		slot = slot .. "/case" .. ide.variable_case
+	end
+	if ide.threshold_slot then
+		slot = slot .. "/" .. ide.threshold_slot
+	end
+	if ide.condition_slot then
+		slot = slot .. "/" .. ide.condition_slot
+	end
+	local node, block = IdeTarget.anchor(ide)
+	local block_index = block and Session.index_of(block)
+	local node_index = node and select(2, Session.node_index(block, node))
+	local token = "ide:" .. tostring(block_index) .. ":" .. tostring(node_index) .. ":" .. slot
+	return Control.text({
+		multiline = true,
+		code = true,
+		token = token,
+
+		owner = block,
+		rebinds = true, 
+		get = function()
+			return rec.body or ""
+		end,
+		set = function(v)
+			if v == (rec.body or "") then
+				return
+			end
+			rec.body = (v ~= "" and v) or nil
+
+			ScriptTabsController.edited(ide)
+
+			if ide.style or ide.block_visible or ide.block_scale or ide.block_shift or ide.block_opacity then
+				rec.kind = "code"
+			end
+
+		end,
+	})
 end
 
 ---@param ctx IdeCtx
----@return table|nil
+---@return IdeLayoutRects|nil
 function IdeController.layout(ctx)
-	return CodeEditor.layout(ctx)
+	return IdeLayout.layout(ctx, IdeController.body_ctrl(ctx), IdeController.setup_ctrl(ctx))
 end
 
 ---@param ctx IdeCtx
-function IdeController.snapshot_baseline(ctx)
-	local rec = CodeEditor.record(ctx)
-	ctx.set_baseline((rec and rec.body) or "")
+---@return IdeCompleteModel
+local function complete_model(ctx)
+	local ide, lay = ctx.ide, ctx.lay
+	local node, block = IdeTarget.anchor(ide)
+	local own_record = IdeTarget.record(ide)
+	local block_index = block and Session.index_of(block)
+	local state_peers, block_state_peers = {}, {}
+
+	local rows = block and ScriptList.collect(ctx.frame) or {}
+	for i = 1, #rows do
+		local row = rows[i]
+		if row.kind == "script" and row.bi == block_index then
+
+			local target = { block = block, node = row.ni and block.nodes[row.ni] or nil }
+			for key, value in pairs(row.target) do
+				target[key] = value
+			end
+			local record = IdeTarget.record(target)
+			local body = record and record ~= own_record and record.body
+			if body and row.target.block_script then
+				block_state_peers[#block_state_peers + 1] = { text = body, head = "state" }
+			elseif body then
+				block_state_peers[#block_state_peers + 1] = { text = body, head = "block.state" }
+				if ide.block_script then
+					state_peers[#state_peers + 1] = { text = body, head = "block.state" }
+				elseif node and target.node == node then
+					state_peers[#state_peers + 1] = { text = body, head = "state" }
+				end
+			end
+		end
+	end
+
+	local vars = {}
+	local variables = block and block.variables or {}
+	for i = 1, #variables do
+		vars[i] = { id = variables[i].id, type = variables[i].type, label = variables[i].label }
+	end
+
+	local setup_ctrl = IdeController.setup_ctrl(ctx)
+	local prelude = setup_ctrl and not TextEdit.is_focused(setup_ctrl.token) and own_record.setup or nil
+
+	return {
+		prelude = prelude,
+		scope = lay and lay.scope,
+		rv = lay and lay.rv,
+		node_type = lay and lay.node_type,
+		functions = lay and lay.functions,
+		vars = vars,
+		peers = { state = state_peers, ["block.state"] = block_state_peers },
+	}
 end
 
+---@type IdePanelCtx
+local PANEL_CTX = {}
+---@type IdeTabsCtx
+local TABS_CTX = {}
+
+---@param d Draw
 ---@param ctx IdeCtx
----@return boolean restored
-function IdeController.reset(ctx)
-	local rec = CodeEditor.record(ctx)
-	if not rec or not ctx.baseline then
-		return false
-	end
-	local ctrl = CodeEditor.body_ctrl(ctx)
-	if ctrl and TextField.is_focused(ctrl.token) then
-		TextField.cancel()
+---@param lay IdeLayoutRects|nil
+---@param dragging boolean  lights the title bar
+---@param z number
+function IdeController.draw(d, ctx, lay, dragging, z)
+	if not lay then
+		return
 	end
 
-	rec.body = (ctx.baseline ~= "" and ctx.baseline) or nil
-	ctx.commit(true)
-	return true
+	local ctrl = IdeController.body_ctrl(ctx)
+	local focused = ctrl ~= nil and TextEdit.is_focused(ctrl.token)
+	local setup_ctrl = IdeController.setup_ctrl(ctx)
+	local setup_focused = setup_ctrl ~= nil and TextEdit.is_focused(setup_ctrl.token)
+
+	local panel_ctx = PANEL_CTX
+	panel_ctx.ctrl = ctrl
+	panel_ctx.focused = focused
+	panel_ctx.setup_ctrl = setup_ctrl
+	panel_ctx.setup_focused = setup_focused
+	panel_ctx.on_close_panel = ctx.close
+	local body_pressed, scaffold_pressed, setup_pressed, header_pressed =
+		IdePanel.draw(d, ctx.panel, z, lay, dragging, panel_ctx)
+	if body_pressed then
+
+		if scaffold_pressed then
+			TextEdit.commit()
+		end
+		ctx.press_textbox(ctrl, lay.body, d.cx, d.cy, false)
+	elseif setup_pressed then
+		ctx.press_textbox(setup_ctrl, lay.setup.body, d.cx, d.cy, false)
+	elseif header_pressed then
+		TextEdit.commit()
+		ctx.on_edit_signature(ctx.ide)
+	end
+
+	local picked, picked_twice, add_owner = ScriptList.draw(d, lay.scripts, z + 2)
+	if picked_twice then
+		ctx.on_pin_script(picked)
+	elseif picked then
+		ctx.on_pick_script(picked)
+	elseif add_owner then
+		ctx.on_add_function(add_owner)
+	end
+
+	if lay.empty then
+		return
+	end
+
+	local tab, tab_action = ScriptTabs.draw(d, lay.script_tabs, z + 2)
+	if tab then
+		ctx.on_script_tab(tab, tab_action)
+	end
+
+	local tabs_ctx = TABS_CTX
+	tabs_ctx.on_pick_script = ctx.on_pick_script
+	tabs_ctx.press_textbox = ctx.press_textbox
+	IdeTabs.draw(d, lay.tabs, z + 2, tabs_ctx)
+
+	if lay.desc then
+		FuncDesc.draw(d, lay.desc, z + 2, lay.window)
+	end
+
+	if setup_focused then
+		IdeAutocompletePopup.draw(d, ctx.complete, lay.setup.body, setup_ctrl.token, complete_model, ctx)
+	else
+		IdeAutocompletePopup.draw(d, ctx.complete, lay.body, focused and ctrl.token or nil, complete_model, ctx)
+	end
 end
 
 ---@param ctx IdeCtx
 ---@param ctrl table  the button / menu control that asked for the editor (its ide_* fields)
----@return IdeTarget?
+---@return IdeTarget?  nil on a mod block
 function IdeController.open(ctx, ctrl)
 
 	local _, sel_block = selected(ctx)
@@ -184,6 +381,10 @@ function IdeController.open(ctx, ctrl)
 			condition_slot = ctrl.ide_condition_slot,
 			block_conditions = ctrl.ide_block_conditions,
 			block_opacity = ctrl.ide_block_opacity,
+			block_event = ctrl.ide_block_event,
+
+			block_variable = ctrl.ide_block_variable and ctrl.ide_block_variable() or nil,
+			variable_case = ctrl.ide_variable_case,
 		}
 	end
 
@@ -192,150 +393,51 @@ end
 
 ---@param ctx IdeCtx
 ---@param target IdeTarget
----@return IdeTarget?
+---@return IdeTarget?  nil on a mod block
 function IdeController.open_target(ctx, target)
 
+	if target.workspace_function then
+		ctx.ide = target
+		ScriptTabsController.opened(target)
+		return target
+	end
 	local node, block = selected(ctx)
 
 	if Session.is_mod_block(block) then
 		return nil
 	end
 	target.block = block
+
 	local block_scoped = target.block_visible
 		or target.block_script
 		or target.block_scale
 		or target.block_shift
 		or target.block_opacity
 		or target.block_conditions
+		or target.block_event
+		or target.block_variable
 	target.node = (not block_scoped) and node or nil
 
-	local docs_path = ctx.docs_path
-	for i = #docs_path, 1, -1 do
-		docs_path[i] = nil
-	end
-	ctx.docs_view.scroll = 0
 	ctx.ide = target
-	IdeController.snapshot_baseline(ctx)
+	ScriptTabsController.opened(target)
 	return target
 end
 
 ---@param ctx IdeCtx
----@param cx number
----@param cy number
----@param pressed boolean
----@return boolean consumed
----@return boolean? close_pressed
-function IdeController.interact(ctx, cx, cy, pressed)
+---@param d Draw
+---@return boolean moved
+function IdeController.handle_scroll(ctx, d)
 	local lay = ctx.lay
-	if not lay then
-		return false
-	end
-	ctx.hover.close = nil
-
-	if in_rect(cx, cy, PanelHeader.close_rect(ctx.panel)) then
-		ctx.hover.close = true
-		return true, pressed or nil
-	end
-	if in_rect(cx, cy, lay.title) then
-		if pressed then
-			ctx.begin_drag(cx, cy)
-		end
-		return true
-	end
-
-	if lay.scripts then
-		local row, handled = ScriptList.hit(lay.scripts, cx, cy)
-		if handled then
-			if pressed then
-				TextField.commit()
-				if row then
-					ctx.jump(row.bi, row.ni, row.target)
-				end
-			end
-			return true
-		end
-	end
-
-	if lay.docs then
-		local action, handled = DocsTree.hit(lay.docs, cx, cy)
-		if handled then
-			if pressed then
-				local path = ctx.docs_path
-				if action and action.search then
-
-					DocsTree.focus_search(ctx.docs_view)
-				else
-					TextField.commit()
-				end
-				if action and action.back then
-					path[#path] = nil
-					ctx.docs_view.scroll = 0
-				elseif action and action.descend then
-					if #path >= DocsTree.WALK_CAP then
-						mod:notify(mod:localize("ide_docs_max_depth_notification", DocsTree.WALK_CAP))
-					else
-						path[#path + 1] = action.descend
-
-						ctx.docs_view.scroll = 0
-					end
-				elseif action and action.copy then
-					if Clipboard.copy(action.copy) then
-						mod.dl.log.notify("Copied %s", action.copy)
-					end
-				end
-			end
-			return true
-		end
-	end
-	if in_rect(cx, cy, lay.body) then
-		if pressed then
-			local ctrl = IdeController.body_ctrl(ctx)
-			if ctrl then
-				ctx.press_textbox(ctrl, lay.body, cx, cy, false)
-			end
-		end
-		return true
-	end
-	if in_rect(cx, cy, lay.frame) then
-
-		if pressed then
-			TextField.commit()
-		end
-		return true
-	end
-	return false
-end
-
----@param ctx IdeCtx
----@param view_input table|nil
-function IdeController.handle_scroll(ctx, view_input)
-	local lay = ctx.lay
-
-	local view
-	local docs = lay and lay.docs
 	local scripts = lay and lay.scripts
-	if docs and (docs.max_scroll or 0) > 0 and in_rect(ctx.cx, ctx.cy, docs.rows_rect) then
-		view = ctx.docs_view
-	elseif scripts and (scripts.max_scroll or 0) > 0 and in_rect(ctx.cx, ctx.cy, scripts.rows_rect) then
-		view = ctx.scripts_view
+	local tab_table = lay and lay.tabs and lay.tabs.table
+	local scripts_moved = scripts ~= nil and Scroll.wheel(d, ctx.scripts_view, scripts.max_scroll or 0, 3)
+	local table_moved = tab_table ~= nil and Scroll.wheel(d, tab_table.model.view, tab_table.max_scroll, 3)
+	local code_moved = lay ~= nil and lay.view ~= nil and Scroll.wheel(d, lay.view, lay.max_scroll, 3)
+	if code_moved then
+		ScriptTabsController.scrolled()
+		ctx.complete.result, ctx.complete.hint = nil, nil
 	end
-	if not view then
-		return
-	end
-	local axis = view_input and view_input:get("scroll_axis")
-	local delta = (axis and axis[2] and axis[2] * 3) or 0
-	if delta == 0 then
-		return
-	end
-	view.accum = (view.accum or 0) + delta
-	while view.accum >= 1 do
-		view.scroll = (view.scroll or 0) - 1
-		view.accum = view.accum - 1
-	end
-	while view.accum <= -1 do
-		view.scroll = (view.scroll or 0) + 1
-		view.accum = view.accum + 1
-	end
+	return scripts_moved or table_moved or code_moved
 end
 
 mod.hud_studio_ide_controller = IdeController

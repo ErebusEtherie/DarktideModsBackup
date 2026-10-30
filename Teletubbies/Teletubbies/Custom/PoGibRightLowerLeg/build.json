@@ -1,0 +1,773 @@
+{
+  "schema": 1,
+  "requested_output": "model",
+  "selected_scene": 0,
+  "requested_clip": null,
+  "emitted_clips": [],
+  "applied_approximations": [
+    "material:0:specular_to_metalrough",
+    "material:1:specular_to_metalrough",
+    "material:2:specular_to_metalrough"
+  ],
+  "texture_dimension_normalizations": [
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_bc"
+      },
+      "profile": "substance_basic_bc_static_control_bc1_srgb",
+      "source_width": 256,
+      "source_height": 256,
+      "stored_width": 512,
+      "stored_height": 512
+    }
+  ],
+  "compiler": {
+    "name": "DarktideGLBCompiler",
+    "version": "0.3.0-beta"
+  },
+  "target": {
+    "id": "darktide",
+    "name": "Warhammer 40,000: Darktide",
+    "unit_version": 115,
+    "material_version": 62,
+    "evidence": {
+      "unit": "retail_control",
+      "material": "retail_control"
+    }
+  },
+  "roots": [
+    {
+      "type": "unit",
+      "name": "content/mods/teletubbies_gibs/po/right_lower_leg"
+    }
+  ],
+  "artifacts": [
+    {
+      "resource": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_bones"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_bones.bones",
+      "size": 121
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_bc"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_0_bc.texture",
+      "size": 25029
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_bc"
+      },
+      "role": "stream",
+      "path": "data/am/b35b2e6c4b0eeabf.stream",
+      "size": 234846
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_nm"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_0_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_nm"
+      },
+      "role": "stream",
+      "path": "data/am/828c06c6048946e2.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_orm"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_0_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_orm"
+      },
+      "role": "stream",
+      "path": "data/am/0b501f1486068f08.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_0.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0"
+      },
+      "role": "stream",
+      "path": "data/am/240bac0486b35af4",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_bc"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_1_bc.texture",
+      "size": 308
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_bc"
+      },
+      "role": "stream",
+      "path": "data/am/f6b3b7a29ae066c9.stream",
+      "size": 12
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_nm"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_1_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_nm"
+      },
+      "role": "stream",
+      "path": "data/am/d8677eb494df8404.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_orm"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_1_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_orm"
+      },
+      "role": "stream",
+      "path": "data/am/20334fae296c225e.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_1.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1"
+      },
+      "role": "stream",
+      "path": "data/am/f4304ab8573aefa0",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_bc"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_2_bc.texture",
+      "size": 25029
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_bc"
+      },
+      "role": "stream",
+      "path": "data/am/c2d4c6ac72dbfc3d.stream",
+      "size": 234846
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_nm"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_2_nm.texture",
+      "size": 357
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_nm"
+      },
+      "role": "stream",
+      "path": "data/am/e050c004a8f61b51.stream",
+      "size": 215
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_orm"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_2_orm.texture",
+      "size": 349
+    },
+    {
+      "resource": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_orm"
+      },
+      "role": "stream",
+      "path": "data/am/188240ca77bd3ddf.stream",
+      "size": 86
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2"
+      },
+      "role": "primary",
+      "path": "right_lower_leg_material_2.material",
+      "size": 68
+    },
+    {
+      "resource": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2"
+      },
+      "role": "stream",
+      "path": "data/am/75ad80d8a034d09e",
+      "size": 120
+    },
+    {
+      "resource": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg"
+      },
+      "role": "primary",
+      "path": "right_lower_leg.unit",
+      "size": 10301
+    }
+  ],
+  "resources": [
+    {
+      "key": {
+        "type": "bones",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_bones"
+      },
+      "name_hash": "669873cf330339f4",
+      "file": {
+        "path": "right_lower_leg_bones.bones",
+        "size": 121,
+        "crc32": "07a28db3"
+      },
+      "stream": null,
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_bc"
+      },
+      "name_hash": "ad2178a366fd04e5",
+      "file": {
+        "path": "right_lower_leg_material_0_bc.texture",
+        "size": 25029,
+        "crc32": "e60e97a8"
+      },
+      "stream": {
+        "name": "data/am/b35b2e6c4b0eeabf.stream",
+        "file": {
+          "path": "data/am/b35b2e6c4b0eeabf.stream",
+          "size": 234846,
+          "crc32": "8606c717"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_nm"
+      },
+      "name_hash": "5dcf5503b3c1d17d",
+      "file": {
+        "path": "right_lower_leg_material_0_nm.texture",
+        "size": 357,
+        "crc32": "5b25ac56"
+      },
+      "stream": {
+        "name": "data/am/828c06c6048946e2.stream",
+        "file": {
+          "path": "data/am/828c06c6048946e2.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_orm"
+      },
+      "name_hash": "7d3d5a962e87abd6",
+      "file": {
+        "path": "right_lower_leg_material_0_orm.texture",
+        "size": 349,
+        "crc32": "36c5ae2e"
+      },
+      "stream": {
+        "name": "data/am/0b501f1486068f08.stream",
+        "file": {
+          "path": "data/am/0b501f1486068f08.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0"
+      },
+      "name_hash": "41f8aab4056f2356",
+      "file": {
+        "path": "right_lower_leg_material_0.material",
+        "size": 68,
+        "crc32": "8d3181b5"
+      },
+      "stream": {
+        "name": "data/am/240bac0486b35af4",
+        "file": {
+          "path": "data/am/240bac0486b35af4",
+          "size": 760,
+          "crc32": "8af37e9f"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_bc"
+      },
+      "name_hash": "abea656f146fdcae",
+      "file": {
+        "path": "right_lower_leg_material_1_bc.texture",
+        "size": 308,
+        "crc32": "cc0a0fec"
+      },
+      "stream": {
+        "name": "data/am/f6b3b7a29ae066c9.stream",
+        "file": {
+          "path": "data/am/f6b3b7a29ae066c9.stream",
+          "size": 12,
+          "crc32": "2d2cefbc"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_nm"
+      },
+      "name_hash": "da571911cfea9b38",
+      "file": {
+        "path": "right_lower_leg_material_1_nm.texture",
+        "size": 357,
+        "crc32": "e334923a"
+      },
+      "stream": {
+        "name": "data/am/d8677eb494df8404.stream",
+        "file": {
+          "path": "data/am/d8677eb494df8404.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_orm"
+      },
+      "name_hash": "dc835c0cb8ec98a4",
+      "file": {
+        "path": "right_lower_leg_material_1_orm.texture",
+        "size": 349,
+        "crc32": "da4f99fc"
+      },
+      "stream": {
+        "name": "data/am/20334fae296c225e.stream",
+        "file": {
+          "path": "data/am/20334fae296c225e.stream",
+          "size": 86,
+          "crc32": "606826df"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1"
+      },
+      "name_hash": "d2fdb69c08b211db",
+      "file": {
+        "path": "right_lower_leg_material_1.material",
+        "size": 68,
+        "crc32": "f55c3c80"
+      },
+      "stream": {
+        "name": "data/am/f4304ab8573aefa0",
+        "file": {
+          "path": "data/am/f4304ab8573aefa0",
+          "size": 760,
+          "crc32": "4afc355a"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_bc"
+      },
+      "name_hash": "18ee6f2c67ceff2a",
+      "file": {
+        "path": "right_lower_leg_material_2_bc.texture",
+        "size": 25029,
+        "crc32": "9a87d97c"
+      },
+      "stream": {
+        "name": "data/am/c2d4c6ac72dbfc3d.stream",
+        "file": {
+          "path": "data/am/c2d4c6ac72dbfc3d.stream",
+          "size": 234846,
+          "crc32": "8606c717"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_nm"
+      },
+      "name_hash": "e027e2f461662c3d",
+      "file": {
+        "path": "right_lower_leg_material_2_nm.texture",
+        "size": 357,
+        "crc32": "892f0aa4"
+      },
+      "stream": {
+        "name": "data/am/e050c004a8f61b51.stream",
+        "file": {
+          "path": "data/am/e050c004a8f61b51.stream",
+          "size": 215,
+          "crc32": "765b2340"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_orm"
+      },
+      "name_hash": "be1e3227294ec0fa",
+      "file": {
+        "path": "right_lower_leg_material_2_orm.texture",
+        "size": 349,
+        "crc32": "1b5d54d9"
+      },
+      "stream": {
+        "name": "data/am/188240ca77bd3ddf.stream",
+        "file": {
+          "path": "data/am/188240ca77bd3ddf.stream",
+          "size": 86,
+          "crc32": "cda6fca4"
+        }
+      },
+      "dependencies": []
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2"
+      },
+      "name_hash": "d7af3d9403ebedb2",
+      "file": {
+        "path": "right_lower_leg_material_2.material",
+        "size": 68,
+        "crc32": "31fe998e"
+      },
+      "stream": {
+        "name": "data/am/75ad80d8a034d09e",
+        "file": {
+          "path": "data/am/75ad80d8a034d09e",
+          "size": 760,
+          "crc32": "ae1dc13e"
+        }
+      },
+      "dependencies": [
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_bc"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_nm"
+        },
+        {
+          "type": "texture",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2_orm"
+        },
+        {
+          "type": "material",
+          "name": "#ID[f22b37b546d2d2f4]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[9c33755d58f9a78c]"
+        },
+        {
+          "type": "material",
+          "name": "#ID[6b55b52eefb4ac51]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[94bfb1d2dba31185]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[0400f8c315a60225]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[42b3ba66a1bf8cf8]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[5bf041b96efc30ff]"
+        },
+        {
+          "type": "texture",
+          "name": "#ID[c188c910d429759e]"
+        }
+      ]
+    },
+    {
+      "key": {
+        "type": "unit",
+        "name": "content/mods/teletubbies_gibs/po/right_lower_leg"
+      },
+      "name_hash": "fbefe9bb748d25ac",
+      "file": {
+        "path": "right_lower_leg.unit",
+        "size": 10301,
+        "crc32": "e55de325"
+      },
+      "stream": null,
+      "dependencies": [
+        {
+          "type": "bones",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_bones"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_0"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_1"
+        },
+        {
+          "type": "material",
+          "name": "content/mods/teletubbies_gibs/po/right_lower_leg_material_2"
+        }
+      ]
+    }
+  ],
+  "external_resources": [
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[f22b37b546d2d2f4]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[9c33755d58f9a78c]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "material",
+        "name": "#ID[6b55b52eefb4ac51]"
+      },
+      "package_member": true
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[94bfb1d2dba31185]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[0400f8c315a60225]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[42b3ba66a1bf8cf8]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[5bf041b96efc30ff]"
+      },
+      "package_member": false
+    },
+    {
+      "key": {
+        "type": "texture",
+        "name": "#ID[c188c910d429759e]"
+      },
+      "package_member": false
+    }
+  ]
+}

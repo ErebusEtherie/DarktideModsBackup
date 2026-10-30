@@ -4,16 +4,8 @@ return {
 		ru = "DTLogs",
 	},
 	mod_description = {
-		en = "Records a JSONL timeline of combat events, player profiles, talents, and loadouts. DTLogs can also send compact build/outcome telemetry for aggregate build statistics; this telemetry has its own Mod Options switch and public reports are anonymized.",
-		ru = "Записывает JSONL-лог боевых событий, профилей игроков, талантов и экипировки. DTLogs также может отправлять компактную телеметрию сборки и результата миссии для агрегированной статистики билдов; у этой телеметрии есть отдельный переключатель, а публичные отчёты обезличены.",
-	},
-	build_outcome_telemetry_enabled = {
-		en = "Send aggregate build/outcome telemetry",
-		ru = "Отправлять агрегированную телеметрию билдов и результатов",
-	},
-	build_outcome_telemetry_enabled_tooltip = {
-		en = "Sends a compact mission snapshot to DTLogs.com with mission context, game/addon versions, your combat build, team combat builds when available, and the authoritative mission outcome. Account/character identifiers and display names may be transmitted for private identity matching, but are not shown in public build statistics. Telemetry is independent from full mission-log upload. Turning this off stops new telemetry and removes queued telemetry payloads.",
-		ru = "Отправляет на DTLogs.com компактный снимок миссии: контекст миссии, версии игры/аддона, вашу боевую сборку, сборки команды при наличии и подтверждённый результат миссии. Идентификаторы аккаунта/персонажа и отображаемые имена могут передаваться для внутреннего сопоставления личности, но не публикуются в статистике билдов. Телеметрия не зависит от загрузки полного лога. Отключение останавливает новый сбор и удаляет ожидающие отправки телеметрические пакеты.",
+		en = "Records a JSONL timeline of combat events, player profiles, talents, and loadouts. DTLogs also sends compact build/outcome telemetry for aggregate build statistics; public reports are anonymized.",
+		ru = "Записывает JSONL-лог боевых событий, профилей игроков, талантов и экипировки. DTLogs также отправляет компактную телеметрию сборки и результата миссии для агрегированной статистики билдов; публичные отчёты обезличены.",
 	},
 	auto_upload_completed_missions = {
 		en = "Automatically upload mission logs to DTLogs.com",

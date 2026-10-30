@@ -1,4 +1,4 @@
-# Realms Loadout 0.6.1
+# Realms Loadout 0.7.1
 
 在同一窗口中管理自定义配装、外观、锻造、天赋树及渣滓兴奋剂配方。适用于 SoloPlay 和 Realms；Realms 房间由房主统一制定并校验规则。
 

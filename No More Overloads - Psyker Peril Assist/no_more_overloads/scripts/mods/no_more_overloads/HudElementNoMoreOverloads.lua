@@ -3,7 +3,7 @@ local mod = get_mod("no_more_overloads")
 local UIWorkspaceSettings = require("scripts/settings/ui/ui_workspace_settings")
 local UIWidget = require("scripts/managers/ui/ui_widget")
 
--- Renders the verdict that no_more_overloads.lua writes onto the mod object each frame.
+-- Draws the indicator from the mod._sc_* state.
 local definitions = {
 	scenegraph_definition = {
 		screen = UIWorkspaceSettings.screen,

@@ -50,5 +50,3 @@ mod:hook_safe(CLASS.ViewElementProfilePresets, "cb_on_profile_preset_icon_grid_l
         _nudge_grid_scrollbar(grid, 5)
     end
 end)
-
-
