@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/hooks/ZipIt2_hooks_dialogue.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local DialogueBreedSettings = require("scripts/settings/dialogue/dialogue_breed_settings")
@@ -546,11 +545,15 @@ mod.zipit2_register_dialogue_hooks = mod.zipit2_register_dialogue_hooks or funct
         local voice_profile = self and self._vo_profile_name
         local identifier = _dialogue_identifier_from_event(event)
 
-        if mod.zipit2_should_mute_enemy_dialogue_breed(voice_profile, event, nil, nil) then
+        local muted_breed, uses_npc_setting = mod.zipit2_should_mute_enemy_dialogue_breed(voice_profile, event, nil, nil)
+
+        -- Genuine breed mutes must not signal that a briefing was blocked.
+        if muted_breed and not uses_npc_setting then
             return
         end
 
-        if voice_profile and mod.zipit2_should_mute_voice_profile(voice_profile, identifier) then
+        -- NPC settings can also be resolved through a promoted breed.
+        if muted_breed or (voice_profile and mod.zipit2_should_mute_voice_profile(voice_profile, identifier)) then
             local st = mod._zipit2_state
 
             if st.in_lobby_view or st.in_mission_intro_view or st.in_briefing_state then
@@ -601,7 +604,18 @@ mod.zipit2_register_dialogue_hooks = mod.zipit2_register_dialogue_hooks or funct
             local wwise_route_key = dialogue_template.wwise_route
             local class_name = speaker_context and speaker_context.class_name
 
-            if mod.zipit2_should_mute_enemy_dialogue_breed(speaker_name, nil, optional_query, nil) then
+            local muted_breed, uses_npc_setting = mod.zipit2_should_mute_enemy_dialogue_breed(speaker_name, nil, optional_query, nil)
+
+            if muted_breed then
+                if uses_npc_setting and mod.zipit2_should_mute_voice_profile(speaker_name, dialogue_name) then
+                    -- Let the existing play_event hook mute audio while vanilla
+                    -- retains dialogue bookkeeping and optional subtitles.
+                    return func(self, go_id, is_level_unit, level_name_hash, dialogue_id, dialogue_index,
+                        dialogue_rule_index, optional_query)
+                end
+
+                -- A query-only breed mute cannot necessarily be recovered by
+                -- play_event, so retain the original early return in that case.
                 return
             end
 
@@ -744,7 +758,9 @@ mod.zipit2_register_dialogue_hooks = mod.zipit2_register_dialogue_hooks or funct
             return
         end
 
-        if mod.zipit2_should_mute_enemy_dialogue_breed(speaker_name, nil, nil, dialogue) then
+        local muted_breed, uses_npc_setting = mod.zipit2_should_mute_enemy_dialogue_breed(speaker_name, nil, nil, dialogue)
+
+        if muted_breed and (not uses_npc_setting or not mod._zipit2_settings.subtitles_enabled) then
             return
         end
 

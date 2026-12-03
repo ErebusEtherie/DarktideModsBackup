@@ -17,6 +17,7 @@ local hub = {
 	display = {},
 	font_size = {},
 	offset = {},
+	trait_display_by = {},
 	bless_offset = 0,
 	perk_offset = 0,
 }
@@ -154,6 +155,10 @@ local native_hidden = {}
 local NATIVE_WIDGETS = {"player_name","character_text","character_title","rich_presence"}
 
 local function update_toggle_state()
+	if not hub.display_loadout then
+		show_intel = false
+		return
+	end
 	local held = hub_key_held()
 	if held and not was_key_held then
 		show_intel = not show_intel
@@ -161,18 +166,9 @@ local function update_toggle_state()
 	was_key_held = held
 end
 
-local cached = {}
-
-local function clear_cache()
-	if not table.is_empty(cached) then
-		table.clear(cached)
-	end
-end
-
-
 local function update_hub_content(profile,widget)
 	local content = widget.content
-	local class_mode = hub.display.main_class and mod.display.main_class or "hide"
+	local class_mode = hub.display.main_class and hub.display.main_class_mode or "hide"
 
 	content.loadout_intel_Feats = hub.display.player_feats and mod.get_player_feats(profile) or ""
 	if hub.display.notable_talents then
@@ -203,7 +199,7 @@ local function update_hub_content(profile,widget)
 		content["loadout_intel_"..weapon_type] = value.name
 		
 		for _,trait_type in pairs({"perk","bless"}) do
-			local text = mod.display_pt(value[trait_type],hub.display.pt and mod.trait_display_by[trait_type] or "hide")
+			local text = mod.display_pt(value[trait_type],hub.display.pt and hub.trait_display_by[trait_type] or "hide")
 
 			for i = 1,2 do
 				content[string.format("loadout_intel_%s_%s_%s",weapon_type,trait_type,i)] = text[i]
@@ -213,24 +209,15 @@ local function update_hub_content(profile,widget)
 end
 
 local function update_hub_loadout(self,dt,t,player,ui_renderer)
-	if not player or not player:is_human_controlled() then
-		return
-	end
-
 	local widget = self._widgets_by_name.playerloadout_intel
-	if not widget then
+	if not widget or not player then
 		return
 	end
-
-	local uid = player:unique_id()
-	if not cached[uid] then
-		local profile = player:profile()
-		if not profile then
-			return
-		end
+	local profile = player:profile()
+	if self.loadout_intel_hub_settings ~= hub and profile then		
 		update_hub_content(profile,widget)
 		align_hub_node(self,widget)
-		cached[uid] = true
+		self.loadout_intel_hub_settings = hub
 	end
 
 	local widgets_by_name = self._widgets_by_name
@@ -280,45 +267,64 @@ mod:hook_safe("HudElementPersonalPlayerPanelHub","_update_player_features",funct
 	update_hub_loadout(self,dt,t,player,ui_renderer)
 end)
 mod:hook_safe("HudElementTeamPlayerPanelHub","_update_player_features",update_hub_loadout)
--- profile change
-mod:hook_safe("HudElementPersonalPlayerPanelHub","_on_profile_updated",clear_cache)
-mod:hook_safe("HudElementTeamPlayerPanelHub","_on_profile_updated",clear_cache)
 
--- player left,kill kill
-mod:hook_safe("HudElementTeamPanelHandler","_remove_panel",function(self,unique_id,ui_renderer)
-	cached[unique_id] = nil
-end)
+local function update_new_profile(self,profile)
+	local widget = self._widgets_by_name.playerloadout_intel
+	if not widget then return end
+	update_hub_content(profile,widget)
+end
+-- profile change
+mod:hook_safe("HudElementPersonalPlayerPanelHub","_on_profile_updated",update_new_profile)
+mod:hook_safe("HudElementTeamPlayerPanelHub","_on_profile_updated",update_new_profile)
+
+local function has_visible_part()
+	local d = hub.display
+	return (d.player_name or d.companion_name or d.player_feats or d.notable_talents
+		or (d.main_class and d.main_class_mode ~= "hide")
+		or d.weapon_name) and true or false
+end
 
 mod.register_cb("init",function()
-	hub.display_loadout = mod:get("hub_display_loadout")
-	hub.offset_x = mod:get("hub_offset_x") or 0
-	hub.offset_y = mod:get("hub_offset_y") or 0
+	hub = {
+		display_loadout = mod:get("hub_display_loadout"),
+		offset_x = mod:get("hub_offset_x") or 0,
+		offset_y = mod:get("hub_offset_y") or 0,
 
-	hub.display.player_name = mod:get("hub_display_player_name")
-	hub.display.companion_name = mod:get("hub_display_companion_name")
-	hub.display.player_feats = mod:get("hub_display_player_feats")
-	hub.display.notable_talents = mod:get("hub_display_notable_talents")
-	hub.display.main_class = mod:get("hub_display_main_class")
-	hub.display.weapon_name = mod:get("hub_display_player_weapon")
-	hub.display.pt = mod:get("hub_display_weapon_pt")
-
-	hub.font_size.player_name = mod:get("hub_player_name_font_size")
-	hub.font_size.companion_name = mod:get("hub_companion_name_font_size")
-	hub.font_size.player_feats = mod:get("hub_player_feats_font_size")
-	hub.font_size.main_class = mod:get("hub_player_class_font_size")
-	hub.font_size.weapon_name = mod:get("hub_weapon_name_font_size")
-	hub.font_size.pt = mod:get("hub_pt_font_size")
-
-	hub.offset.player_name = {mod:get("hub_player_name_offset_x"),mod:get("hub_player_name_offset_y")}
-	hub.offset.companion_name = {mod:get("hub_companion_name_offset_x"),mod:get("hub_companion_name_offset_y")}
-	hub.offset.player_feats = {mod:get("hub_player_feats_offset_x"),mod:get("hub_player_feats_offset_y")}
-	hub.offset.main_class = {mod:get("hub_player_class_offset_x"),mod:get("hub_player_class_offset_y")}
-	hub.offset.weapon_name = {mod:get("hub_weapon_offset_x"),mod:get("hub_weapon_offset_y")}
-
-	hub.bless_offset = mod:get("hub_bless_offset") or 0
-	hub.perk_offset = mod:get("hub_perk_offset") or 0
-
-	clear_cache()
+		display = {
+			player_name = mod:get("hub_display_player_name"),
+			companion_name = mod:get("hub_display_companion_name"),
+			player_feats = mod:get("hub_display_player_feats"),
+			notable_talents = mod:get("hub_display_notable_talents"),
+			main_class = mod:get("hub_display_main_class"),
+			main_class_mode = mod:get("display_main_class"),
+			weapon_name = mod:get("hub_display_player_weapon"),
+			pt = mod:get("hub_display_weapon_pt"),
+		},
+		font_size = {
+			player_name = mod:get("hub_player_name_font_size"),
+			companion_name = mod:get("hub_companion_name_font_size"),
+			player_feats = mod:get("hub_player_feats_font_size"),
+			main_class = mod:get("hub_player_class_font_size"),
+			weapon_name = mod:get("hub_weapon_name_font_size"),
+			pt = mod:get("hub_pt_font_size"),
+		},
+		offset = {
+			player_name = {mod:get("hub_player_name_offset_x"),mod:get("hub_player_name_offset_y")},
+			companion_name = {mod:get("hub_companion_name_offset_x"),mod:get("hub_companion_name_offset_y")},
+			player_feats = {mod:get("hub_player_feats_offset_x"),mod:get("hub_player_feats_offset_y")},
+			main_class = {mod:get("hub_player_class_offset_x"),mod:get("hub_player_class_offset_y")},
+			weapon_name = {mod:get("hub_weapon_offset_x"),mod:get("hub_weapon_offset_y")},
+		},
+		trait_display_by = {
+			bless = mod:get("blessing_level_rule"),
+			perk = mod:get("perk_level_rule"),
+		},
+		bless_offset = mod:get("hub_bless_offset") or 0,
+		perk_offset = mod:get("hub_perk_offset") or 0,
+	}
+	if not has_visible_part() then
+		hub.display_loadout = false
+	end
 end)
 
 return true

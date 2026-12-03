@@ -23,17 +23,20 @@ local PanelBody = mod:core(mod.hud_studio_panel_body_component, "hud/editor/elem
 local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/tooltip/tooltip")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local Popups = mod:core(mod.hud_studio_field_popups, "hud/editor/elements/field/popups")
+local SidePanel = mod:core(mod.hud_studio_side_panel_component, "hud/editor/elements/panel/side_panel")
 local ColorPickerController =
 	mod:core(mod.hud_studio_color_picker_controller, "hud/editor/elements/color_picker/color_picker_controller")
 local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
 local ThresholdBar =
 	mod:core(mod.hud_studio_threshold_bar_component, "hud/editor/elements/threshold_designer/threshold_bar")
+local PropertyCard = mod:core(mod.hud_studio_property_card_component, "hud/editor/elements/field/property_card")
 local TimingBlock = mod:core(mod.hud_studio_timing_block_component, "hud/editor/elements/field/timing_block")
 local EventCard = mod:core(mod.hud_studio_event_card_component, "hud/editor/elements/field/event_card")
 local VariableCard = mod:core(mod.hud_studio_variable_card_component, "hud/editor/elements/field/variable_card")
-local VariablesAlert =
-	mod:core(mod.hud_studio_variables_alert_component, "hud/editor/elements/field/variables_alert")
 local Clipboard = mod.dl.clipboard
+local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
+local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+local LegacyLeaves = mod:core(mod.hud_studio_legacy_leaves, "sources/legacy_leaves")
 local History = mod:core(mod.hud_studio_history, "document/history")
 
 ---@alias FieldCtrlAction fun(ctrl: FormControl)
@@ -56,6 +59,8 @@ local History = mod:core(mod.hud_studio_history, "document/history")
 
 ---@field arm_numstep FieldStepArm
 
+---@field wheel_numstep FieldStepArm
+
 ---@field arm_colorpick fun(ctrl: FormControl, region: string, box: Rect): ColorPickDrag
 
 ---@field open_thresholds FieldCtrlAction
@@ -73,6 +78,8 @@ local History = mod:core(mod.hud_studio_history, "document/history")
 ---@field static boolean|nil
 
 ---@field height number|(fun(ctrl: FormControl): number)|nil
+
+---@field partial boolean|nil
 
 ---@field copy FieldKindClipboard|nil
 ---@field paste FieldKindClipboard|nil
@@ -151,6 +158,11 @@ local DICTIONARY_OPTS = {
 	tooltip = { id = "dictionary_open_tooltip" },
 }
 
+local SIDE_PANEL_OPTS = {
+	styles = DICTIONARY_OPTS.styles,
+	tooltip = { id = "side_panel_open_tooltip" },
+}
+
 local GLYPH_IDS = setmetatable({}, { __mode = "k" })
 
 ---@param ctrl FormControl
@@ -168,12 +180,17 @@ end
 ---@param ctrl FormControl
 ---@param glyph Rect
 ---@param z number
+---@param opts table  DICTIONARY_OPTS / SIDE_PANEL_OPTS
+---@return boolean
+local function search_button_pressed(d, ctrl, glyph, z, opts)
+	opts.disabled = ctrl.disabled
+	local _, mousedown = Button.draw(d, glyph_id(ctrl), glyph.x, glyph.y, z, glyph.w, glyph.h, DICTIONARY_FACE, opts)
+	return mousedown and d.left_pressed or false
+end
+
 local function draw_dictionary_button(d, ctrl, glyph, z)
-	local dictionary = ctrl.dictionary
-	DICTIONARY_OPTS.disabled = ctrl.disabled
-	local _, mousedown =
-		Button.draw(d, glyph_id(ctrl), glyph.x, glyph.y, z, glyph.w, glyph.h, DICTIONARY_FACE, DICTIONARY_OPTS)
-	if mousedown and d.left_pressed then
+	if search_button_pressed(d, ctrl, glyph, z, DICTIONARY_OPTS) then
+		local dictionary = ctrl.dictionary
 
 		dictionary.owner = ctrl.owner
 		Popups.toggle_dropdown(dictionary)
@@ -181,13 +198,21 @@ local function draw_dictionary_button(d, ctrl, glyph, z)
 end
 
 local RULE_COLOR = { 255, 108, 108, 108 } 
-local RULE_H = 9
+local RULE_H = 1
 
 local THRESHOLDS_OPTS = { tooltip = { id = "thresholds_open_tooltip" }, styles = FORM_STYLES }
 local CONDITIONS_OPTS = { tooltip = { id = "cb_open_tooltip" }, styles = FORM_STYLES }
 local DISABLED_ALPHA = 0.5
 
 local member_faded = false
+
+local window_top, window_bottom, window_foot = nil, nil, nil
+
+---@param member FormItem
+---@return boolean
+local function member_shown(member)
+	return PropertyCard.shown(member.unit, window_top, window_bottom)
+end
 
 ---@param d Draw
 ---@param ctrl FormControl
@@ -235,7 +260,7 @@ local KINDS = {
 			local dictionary = ctrl and ctrl.dictionary
 			local button_w = nil
 			local has_dictionary = dictionary and #Dropdown.options(dictionary) > 0
-			if has_dictionary then
+			if has_dictionary or (ctrl and ctrl.side_panel and ctrl.side_panel()) then
 				button_w = DICTIONARY_W
 			elseif opts and opts.glyph_picker and ctrl.multiline then
 				parts.glyph = glyph_corner(x, y, w, h)
@@ -254,9 +279,15 @@ local KINDS = {
 			local box = parts.box
 			local focused = TextEdit.is_focused(ctrl.token)
 			local glyph = parts.glyph
+			local side_spec = glyph and ctrl.side_panel and ctrl.side_panel()
 			if glyph and ctrl.dictionary then
 				box = parts.glyph_box
 				draw_dictionary_button(d, ctrl, glyph, z)
+			elseif side_spec then
+				box = parts.glyph_box
+				if search_button_pressed(d, ctrl, glyph, z, SIDE_PANEL_OPTS) then
+					SidePanel.toggle(side_spec)
+				end
 			elseif glyph then
 				local id = glyph_id(ctrl)
 
@@ -308,9 +339,14 @@ local KINDS = {
 		draw = function(d, item, z, ctx)
 			local ctrl = item.ctrl
 			local full_alpha = fade_if_disabled(d, ctrl)
-			local zone, input = Numeric.draw(d, ctrl, item.parts, TextEdit.is_focused(ctrl.token), z)
+			local focused = TextEdit.is_focused(ctrl.token)
+			local zone, input = Numeric.draw(d, ctrl, item.parts, focused, z)
 			if full_alpha then
 				d:set_alpha(full_alpha)
+			end
+			local wheel = focused and Numeric.wheel_steps(d, ctrl) or 0
+			if wheel ~= 0 then
+				ctx.wheel_numstep(ctrl, wheel)
 			end
 			if zone == "minus" then
 				ctx.arm_numstep(ctrl, -1)
@@ -358,7 +394,11 @@ local KINDS = {
 		parts = box_parts,
 		draw = function(d, item, z, ctx)
 			local ctrl = item.ctrl
+			local full_alpha = fade_if_disabled(d, ctrl)
 			local pressed, hovered = Checkbox.draw(d, ctrl, item.parts, z, ctrl.checkbox_opts)
+			if full_alpha then
+				d:set_alpha(full_alpha)
+			end
 			if pressed then
 				ctx.edit(ctrl, not (ctrl.get() and true or false))
 			end
@@ -404,7 +444,11 @@ local KINDS = {
 		parts = Rgba.parts,
 		draw = function(d, item, z, ctx)
 			local ctrl = item.ctrl
-			local zone, channel, input = Rgba.draw(d, ctrl, item.parts, z)
+			local full_alpha = fade_if_disabled(d, ctrl)
+			local zone, channel, input = Rgba.draw(d, ctrl, item.parts, z, full_alpha)
+			if full_alpha then
+				d:set_alpha(full_alpha)
+			end
 
 			if zone == "swatch" and not ctrl.inline_picker then
 				Popups.toggle_colorpicker(ctrl)
@@ -576,6 +620,7 @@ local KINDS = {
 	},
 
 	event_card = {
+		partial = true,
 		parts = function(x, y, w, h, ctrl)
 			return EventCard.parts(x, y, w, h, ctrl, member_parts)
 		end,
@@ -583,7 +628,8 @@ local KINDS = {
 		draw = function(d, item, z, ctx)
 			local parts = item.parts
 			local owner = item.ctrl.owner
-			local member_z, full_alpha = EventCard.draw_frame(d, item.ctrl, parts, z)
+			local member_z, full_alpha =
+				EventCard.draw_frame(d, item.ctrl, parts, z, window_top, window_bottom, window_foot)
 			for i = 1, #parts.members do
 
 				if full_alpha and i == parts.bar_first then
@@ -591,23 +637,26 @@ local KINDS = {
 				end
 				local member = parts.members[i]
 				member.ctrl.owner = owner
+				if member_shown(member) then
 
-				local faded_from = nil
-				if member.ctrl.kind ~= "button" and Field.disabled(member.ctrl) then
-					faded_from = d:alpha()
-					d:set_alpha(faded_from * EventCard.OFF_ALPHA)
-				end
-				member_faded = faded_from ~= nil
-				Kinds.draw(d, member, member_z, ctx)
-				member_faded = false
-				if faded_from then
-					d:set_alpha(faded_from)
+					local faded_from = nil
+					if member.ctrl.kind ~= "button" and Field.disabled(member.ctrl) then
+						faded_from = d:alpha()
+						d:set_alpha(faded_from * EventCard.OFF_ALPHA)
+					end
+					member_faded = faded_from ~= nil
+					Kinds.draw(d, member, member_z, ctx)
+					member_faded = false
+					if faded_from then
+						d:set_alpha(faded_from)
+					end
 				end
 			end
 		end,
 	},
 
 	variable_card = {
+		partial = true,
 		parts = function(x, y, w, h, ctrl)
 			return VariableCard.parts(x, y, w, h, ctrl, member_parts)
 		end,
@@ -617,29 +666,41 @@ local KINDS = {
 			local owner = item.ctrl.owner
 
 			item.ctrl.branch_middles = parts.middles
-			VariableCard.draw_lines(d, item.ctrl, parts, z)
-			VariableCard.draw_chip(d, item.ctrl, parts, z)
-			if parts.duplicate then
-				parts.duplicate.ctrl.owner = owner
-				Kinds.draw(d, parts.duplicate, z, ctx)
+			VariableCard.draw_lines(d, item.ctrl, parts, z, window_top, window_foot)
+			if PropertyCard.shown(parts.head_unit, window_top, window_bottom) then
+				VariableCard.draw_chip(d, item.ctrl, parts, z)
 			end
 			for i = 1, #parts.members do
 				local member = parts.members[i]
 				member.ctrl.owner = owner
-				Kinds.draw(d, member, z, ctx)
+				if member_shown(member) then
+					Kinds.draw(d, member, z, ctx)
+				end
 			end
 		end,
 	},
 
-	variables_alert = {
-		own_tooltip = true,
-		parts = box_parts,
-		height = VariablesAlert.HEIGHT,
+	variable_slot = {
+		parts = function(x, y, w, h, ctrl)
+			return VariableCard.slot_parts(x, y, w, h, ctrl, member_parts)
+		end,
+		height = VariableCard.SLOT_HEIGHT,
 		draw = function(d, item, z, ctx)
-			local pressed = VariablesAlert.draw(d, item.ctrl, item.parts.box, z)
-			if pressed then
-				pressed.owner = item.ctrl.owner
-				ctx.press_button(pressed)
+			local parts = item.parts
+			local slot = item.ctrl
+			local type_item = parts.members[1]
+			local type_ctrl = type_item.ctrl
+
+			CursorState.claim(d, slot, d:in_rect(item.x, item.y, item.w, item.h), z)
+			local row = slot.clipboard
+			if row and d.hot_id == slot and d.hot_id_prev == slot then
+				row.owner = slot.owner
+				d.hot_row = row
+			end
+			VariableCard.draw_slot(d, slot, parts, z)
+			type_ctrl.owner = slot.owner
+			if not (type_ctrl.hidden and type_ctrl.hidden()) then
+				Kinds.draw(d, type_item, z, ctx)
 			end
 		end,
 	},
@@ -725,7 +786,7 @@ function Kinds.draw(d, item, z, ctx)
 		if hint == true then
 			hint = TextInput.count_hint(item.ctrl)
 		end
-		Label.field(d, item.label_rect, item.label, z + 1, hint)
+		Label.field(d, item.label_rect, item.label, z + 1, hint, item.label_right)
 	end
 	local ctrl = item.ctrl
 	local field_kind = KINDS[ctrl.kind]
@@ -791,7 +852,17 @@ function Kinds.copy_row(row)
 
 	local record = type(value) == "table" and value.record
 	if type(record) == "table" and record.kind == "source" and record.source and record.field then
-		Clipboard.copy("sources." .. record.source .. "." .. record.field)
+		local source = Registry.get(record.source)
+		local shape = source and DataTypes.shape_at(source.fields, record.field)
+		local options = DataTypes.is_leaf(shape) and DataTypes.intern_options(shape, record.options)
+		Clipboard.copy(LegacyLeaves.suggestion("sources." .. record.source,
+			{ field = record.field, options = options or nil }))
+
+	elseif row.shape == "variable" and type(value) == "table" and type(value.id) == "string" then
+		Clipboard.copy(value.id)
+
+	elseif row.shape == "variable_script" and type(value) == "string" then
+		Clipboard.copy(value)
 	end
 	mod.hud_studio_row_stash = {
 		shape = row.shape,
@@ -876,10 +947,7 @@ end
 function Kinds.paste_hovered(ctx, ctrl, row)
 
 	local stash = mod.hud_studio_row_stash
-	local copied_since = ctrl
-		and not KINDS[ctrl.kind].can_paste
-		and stash
-		and Clipboard.paste() ~= stash.system_text
+	local copied_since = ctrl and not KINDS[ctrl.kind].can_paste and stash and Clipboard.paste() ~= stash.system_text
 	if row and not copied_since and Kinds.can_paste_row(row) then
 		Kinds.paste_row(ctx, row)
 		return true
@@ -934,15 +1002,18 @@ end
 ---@param on_header fun(key: string)|nil  a section header was pressed (absent: headers are inert)
 ---@param top number|nil
 ---@param bottom number|nil
-function Kinds.draw_form(d, form, z, ctx, on_header, top, bottom)
+---@param foot number|nil  default: `bottom`
+function Kinds.draw_form(d, form, z, ctx, on_header, top, bottom, foot)
 	local items = form.items
 	local scroll_first = top and form.scroll_first or (#items + 1)
+	window_top, window_bottom, window_foot = top, bottom, foot or bottom
 	for i = 1, #items do
 		local item = items[i]
 		if i < scroll_first or Kinds.in_window(item, top, bottom) then
 			draw_item(d, item, z, ctx, on_header)
 		end
 	end
+	window_top, window_bottom, window_foot = nil, nil, nil
 end
 
 ---@param item table
@@ -952,8 +1023,37 @@ end
 function Kinds.in_window(item, top, bottom)
 
 	local box = item.unit or item
+	local field_kind = item.ctrl and KINDS[item.ctrl.kind]
+	if field_kind and field_kind.partial then
+		return box.y < bottom and box.y + box.h > top
+	end
 
 	return box.y >= top and (box.y + box.h <= bottom or (box.h > bottom - top and box.y < bottom))
+end
+
+---@param item table
+---@param top number
+---@param bottom number
+---@return number|nil
+function Kinds.shown_bottom(item, top, bottom)
+	if not Kinds.in_window(item, top, bottom) then
+		return nil
+	end
+	local box = item.unit or item
+	local box_bottom = box.y + box.h
+	local field_kind = item.ctrl and KINDS[item.ctrl.kind]
+	if box_bottom <= bottom or not (field_kind and field_kind.partial) then
+		return box_bottom
+	end
+	local shown = nil
+	local members = item.parts.members
+	for i = 1, #members do
+		local unit = members[i].unit
+		if PropertyCard.shown(unit, top, bottom) and (not shown or unit.y + unit.h > shown) then
+			shown = unit.y + unit.h
+		end
+	end
+	return shown
 end
 
 mod.hud_studio_field_kinds = Kinds

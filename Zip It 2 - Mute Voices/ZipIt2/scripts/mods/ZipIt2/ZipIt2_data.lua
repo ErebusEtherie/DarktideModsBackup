@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/ZipIt2_data.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 mod:io_dofile("ZipIt2/scripts/mods/ZipIt2/core/ZipIt2_utils")

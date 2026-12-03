@@ -6,17 +6,24 @@ if mod.hud_studio_player_equipment_charge then
 end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
-local Player = mod.dl.player
 local ChargeLevel = mod:core(mod.hud_studio_charge_level_fields, "sources/player/fields/equipment/charge_level")
+
+local player_extensions, write = mod.dl.player.extensions, ChargeLevel.write
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		equipment = {
-			charge_percent = DataTypes.field("%", "% charge of the action being held"),
-			charge_max_percent = DataTypes.field("number", "% charge that counts as fully charged"),
-			charge_is_active = DataTypes.field("boolean", "whether an action is charging up right now"),
-			charge_is_full = DataTypes.field("boolean", "whether the charge-up has reached full"),
+			charge_percent = DataTypes.percent({
+				short = "% charge of held action",
+				long = "0 when nothing is charging",
+			}),
+			charge_max_percent = DataTypes.number({
+				short = "% charge counted as fully charged",
+				long = "Usually 100; 100 for teammates and when nothing is charging",
+			}),
+			charge_is_active = DataTypes.boolean({ short = "Is an action charging up?" }),
+			charge_is_full = DataTypes.boolean({ short = "Has the charge-up reached full?" }),
 		},
 	},
 	field_meta = {
@@ -25,17 +32,13 @@ local Field = {
 		["equipment.charge_is_active"] = { section = "charge" },
 		["equipment.charge_is_full"] = { section = "charge" },
 	},
+	write = function(values, player, unit, time_now)
+		local e = values.equipment or {}
+		values.equipment = e
+
+		write(e, unit and player_extensions(unit, "unit_data_system"))
+	end,
 }
-
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local e = values.equipment or {}
-	values.equipment = e
-
-	ChargeLevel.write(e, unit and Player.extensions(unit, "unit_data_system"))
-end
 
 mod.hud_studio_player_equipment_charge = Field
 return Field

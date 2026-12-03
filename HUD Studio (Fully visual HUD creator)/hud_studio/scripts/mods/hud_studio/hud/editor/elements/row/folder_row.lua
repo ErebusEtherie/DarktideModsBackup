@@ -45,7 +45,7 @@ function Folder.label(name)
 	return name
 end
 
-function Folder.draw(d, name, x, row_y, w, z, selected, hovered, on_toggle, collapsed, editing, is_mod)
+function Folder.draw(d, name, x, row_y, w, z, selected, hovered, on_toggle, collapsed, editing, is_mod, on_tag_press)
 
 	local is_trash = Session.is_trash_folder(name)
 
@@ -53,6 +53,14 @@ function Folder.draw(d, name, x, row_y, w, z, selected, hovered, on_toggle, coll
 
 	Row.draw(d, x, row_y, w, z, {
 		label = Folder.label(name),
+		row_color = record and record.row_color,
+
+		tag = record and (record.row_tag or editing) and {
+			text = record.row_tag,
+			key = name,
+			on_press = on_tag_press,
+			folder = name,
+		} or nil,
 
 		caret = not is_trash and { open = not collapsed } or nil,
 		trash_folder = is_trash and { open = not collapsed } or nil,

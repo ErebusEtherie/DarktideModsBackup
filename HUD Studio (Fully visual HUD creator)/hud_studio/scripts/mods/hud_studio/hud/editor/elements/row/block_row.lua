@@ -8,7 +8,6 @@ end
 local Row = mod:core(mod.hud_studio_row_component, "hud/editor/elements/row/row")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local Session = mod:core(mod.hud_studio_session, "document/session")
-local BlockLibrary = mod:core(mod.hud_studio_block_library, "document/block_library")
 
 local Block = {}
 
@@ -30,6 +29,14 @@ function Block.draw(d, block, x, row_y, w, z, state)
 	local indent, trashed = state.indent, state.trashed
 	Row.draw(d, x, row_y, w, z, {
 		label = Block.label(block, state.show_raw),
+		row_color = block.row_color,
+
+		tag = (block.row_tag or state.editing) and {
+			text = block.row_tag,
+			key = block,
+			on_press = not trashed and state.on_tag_press or nil,
+			block_index = state.block_index,
+		} or nil,
 
 		caret = { open = not state.collapsed, disabled = Session.is_mod_block(block) },
 
@@ -38,6 +45,7 @@ function Block.draw(d, block, x, row_y, w, z, state)
 			on_unlock = state.on_unlock,
 			block_index = state.block_index,
 		} or nil,
+
 		selected = state.selected,
 		hovered = state.hovered,
 		editing = state.editing,
@@ -46,7 +54,7 @@ function Block.draw(d, block, x, row_y, w, z, state)
 		tree = (indent and indent > 0) and { last = state.last or false } or nil,
 
 		chips = Block.chips(block, state.hide_hidden and not trashed, state.is_hidden),
-		unsaved = Session.edited_saves(BlockLibrary.workspace_of(block))[block.save_name],
+		unsaved = Session.block_unsaved(block),
 
 		eye = not trashed and {
 			id = block,

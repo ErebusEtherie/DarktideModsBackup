@@ -23,7 +23,7 @@ local TAKEN_TYPE_SIGNAL = {
 }
 
 ---@type table<string, boolean>
-local HEALTH_RESULT = { damaged = true, knock_down = true, died = true }
+local LETHAL_RESULT = { knock_down = true, died = true }
 
 ---@type table<string, boolean>
 local TOUGHNESS_RESULT = { toughness_absorbed = true, toughness_absorbed_melee = true, toughness_broken = true }
@@ -32,39 +32,54 @@ local TOUGHNESS_RESULT = { toughness_absorbed = true, toughness_absorbed_melee =
 local AttackReport = {
 	fields = {
 		hit = {
-			damaged_enemy = DataTypes.field("boolean", "once per update in which a direct hit of yours damaged or killed something"),
-			melee_hit = DataTypes.field("boolean", "once per update in which a melee hit of yours damaged or killed something"),
-			ranged_hit = DataTypes.field("boolean", "once per update in which a ranged hit of yours damaged or killed something"),
-			weakspot_hit = DataTypes.field("boolean", "once per update in which a hit of yours landed on a weakspot"),
-			critical_hit = DataTypes.field("boolean", "once per update in which a hit of yours, of any kind, was a critical strike"),
-			armor_blocked_hit = DataTypes.field("boolean", "once per update in which armour negated a hit of yours"),
-			special_hit = DataTypes.field("boolean", "once per update in which a melee or ranged hit of yours landed with the weapon special active, damage or not"),
-			dot_hit = DataTypes.field("boolean", "once per update in which a damage-over-time effect of yours (bleed, burn) ticked"),
-			explosion_hit = DataTypes.field("boolean", "once per update in which an explosion of yours damaged or killed something"),
-			companion_hit = DataTypes.field("boolean", "once per update in which your companion damaged or killed something"),
+			damaged_enemy = DataTypes.boolean({ short = "Your direct hit damaged or killed?" }),
+			melee_hit = DataTypes.boolean({ short = "Your melee hit damaged or killed?" }),
+			ranged_hit = DataTypes.boolean({ short = "Your ranged hit damaged or killed?" }),
+			weakspot_hit = DataTypes.boolean({ short = "Your hit landed on a weakspot?" }),
+			critical_hit = DataTypes.boolean({
+				short = "Your hit was a critical strike?",
+				long = "Hit of any kind",
+			}),
+			armor_blocked_hit = DataTypes.boolean({ short = "Armor negated your hit?" }),
+			special_hit = DataTypes.boolean({
+				short = "Your hit landed with weapon special active?",
+				long = "Melee or ranged; damage or not",
+			}),
+			dot_hit = DataTypes.boolean({
+				short = "Your damage-over-time effect ticked?",
+				long = "e.g. bleed|burn",
+			}),
+			explosion_hit = DataTypes.boolean({ short = "Your explosion damaged or killed?" }),
+			companion_hit = DataTypes.boolean({ short = "Your companion damaged or killed?" }),
 		},
 		kill = {
-			kill = DataTypes.field("boolean", "once per update in which you killed something, by any means"),
-			melee_kill = DataTypes.field("boolean", "once per update in which a melee hit of yours killed"),
-			ranged_kill = DataTypes.field("boolean", "once per update in which a ranged hit of yours killed"),
-			weakspot_kill = DataTypes.field("boolean", "once per update in which a weakspot hit of yours killed"),
-			elite_kill = DataTypes.field("boolean", "once per update in which you killed an elite"),
-			special_kill = DataTypes.field("boolean", "once per update in which you killed a special"),
-			monster_kill = DataTypes.field("boolean", "once per update in which you killed a monster"),
+			kill = DataTypes.boolean({
+				short = "You killed something?",
+				long = "By any means",
+			}),
+			melee_kill = DataTypes.boolean({ short = "Your melee hit killed?" }),
+			ranged_kill = DataTypes.boolean({ short = "Your ranged hit killed?" }),
+			weakspot_kill = DataTypes.boolean({ short = "Your weakspot hit killed?" }),
+			elite_kill = DataTypes.boolean({ short = "You killed an elite?" }),
+			special_kill = DataTypes.boolean({ short = "You killed a special?" }),
+			monster_kill = DataTypes.boolean({ short = "You killed a monster?" }),
 		},
 		damage_taken = {
-			damage_taken = DataTypes.field("boolean", "once per update in which you took health or toughness damage"),
-			health_damage_taken = DataTypes.field("boolean", "once per update in which you took health damage"),
-			toughness_damage_taken = DataTypes.field("boolean", "once per update in which you took toughness damage"),
-			toughness_broken = DataTypes.field("boolean", "once per update in which a hit broke your toughness"),
-			corruption_taken = DataTypes.field("boolean", "once per update in which a hit corrupted you"),
-			melee_damage_taken = DataTypes.field("boolean", "once per update in which a melee attack damaged you"),
-			ranged_damage_taken = DataTypes.field("boolean", "once per update in which a ranged attack damaged you"),
-			dot_damage_taken = DataTypes.field("boolean", "once per update in which a damage-over-time effect (burn, bleed) damaged you"),
-			explosion_damage_taken = DataTypes.field("boolean", "once per update in which an explosion damaged you"),
+			damage_taken = DataTypes.boolean({ short = "You took health or toughness damage?" }),
+			health_damage_taken = DataTypes.boolean({ short = "You took health damage?" }),
+			toughness_damage_taken = DataTypes.boolean({ short = "You took toughness damage?" }),
+			toughness_broken = DataTypes.boolean({ short = "Hit broke your toughness?" }),
+			corruption_taken = DataTypes.boolean({ short = "Hit corrupted you?" }),
+			melee_damage_taken = DataTypes.boolean({ short = "Melee attack damaged you?" }),
+			ranged_damage_taken = DataTypes.boolean({ short = "Ranged attack damaged you?" }),
+			dot_damage_taken = DataTypes.boolean({
+				short = "Damage-over-time effect damaged you?",
+				long = "e.g. burn|bleed",
+			}),
+			explosion_damage_taken = DataTypes.boolean({ short = "Explosion damaged you?" }),
 		},
 		defence = {
-			blocked_hit = DataTypes.field("boolean", "once per update in which you blocked an attack"),
+			blocked_hit = DataTypes.boolean({ short = "You blocked an attack?" }),
 		},
 	},
 	field_meta = {
@@ -169,14 +184,16 @@ end
 
 ---@param pending table<string, boolean>
 ---@param damage_profile table|nil
+---@param damage number|nil
 ---@param attack_result string
 ---@param attack_type string|nil
-local function bank_taken(pending, damage_profile, attack_result, attack_type)
+local function bank_taken(pending, damage_profile, damage, attack_result, attack_type)
+
 	if attack_result == "blocked" then
 		pending.blocked_hit = true
-		return
 	end
-	local health, toughness = HEALTH_RESULT[attack_result], TOUGHNESS_RESULT[attack_result]
+	local dealt = damage ~= nil and damage > 0
+	local health, toughness = dealt or LETHAL_RESULT[attack_result], TOUGHNESS_RESULT[attack_result]
 	if not health and not toughness then
 		return
 	end
@@ -185,10 +202,11 @@ local function bank_taken(pending, damage_profile, attack_result, attack_type)
 	if health then
 		pending.health_damage_taken = true
 		local permanent_damage_ratio = damage_profile and damage_profile.permanent_damage_ratio
-		if attack_result == "damaged" and permanent_damage_ratio and permanent_damage_ratio > 0 then
+		if dealt and permanent_damage_ratio and permanent_damage_ratio > 0 then
 			pending.corruption_taken = true
 		end
-	else
+	end
+	if toughness then
 		pending.toughness_damage_taken = true
 		if attack_result == "toughness_broken" then
 			pending.toughness_broken = true
@@ -222,7 +240,7 @@ local function on_attack_result(
 	end
 
 	if attacked_unit == unit then
-		bank_taken(slot.pending, damage_profile, attack_result, attack_type)
+		bank_taken(slot.pending, damage_profile, damage, attack_result, attack_type)
 	elseif attacking_unit == unit then
 		bank_dealt(
 			slot.pending,

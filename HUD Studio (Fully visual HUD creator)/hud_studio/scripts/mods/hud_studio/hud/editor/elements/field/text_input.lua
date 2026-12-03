@@ -68,6 +68,7 @@ local PLACEHOLDERS = {
 
 ---@class TextInputOpts
 ---@field styles? TextInputStyles
+---@field shape? "round" | "square"  the box's; Field.CONTROL_SHAPE by default
 ---@field id? any  the hover / press id of a control rebuilt every frame (its focus token)
 ---@field format? TextInputFormat  colours the value via rich-text markup
 ---@field placeholder? TextInputSearchPlaceholder | string | false
@@ -217,7 +218,7 @@ function TextInput.draw_multiline(d, ctrl, box, focused, z, opts)
 
 	local carry
 	if format then
-		for r = 1, first_row - 1 do
+		for r = 1, math.min(first_row - 1, #rows) do
 			local _
 			_, carry = format(rows[r], carry)
 		end
@@ -280,7 +281,7 @@ local function plate_width(ui_renderer, affix, side, text)
 	end
 	if affix[side] ~= text then
 		affix[side] = text
-		affix[side .. "_w"] = math.ceil(TextMetrics.measure(ui_renderer, text)) + AFFIX_PAD * 2
+		affix[side .. "_w"] = TextMetrics.fit_width(ui_renderer, text) + AFFIX_PAD * 2
 	end
 	return affix[side .. "_w"]
 end
@@ -349,7 +350,8 @@ function TextInput.draw(d, ctrl, box, focused, z, opts)
 	local state_name = focused and "active" or (hovered and "hover") or "neutral"
 	local bg = Field.style(styles, DEFAULT_STYLES, "backing", state_name, "color")
 
-	z = Field.box(d, box.x, box.y, z, box.w, box.h, bg, Field.style_part(styles, DEFAULT_STYLES, "outline", state_name))
+	local outline = Field.style_part(styles, DEFAULT_STYLES, "outline", state_name)
+	z = Field.box(d, box.x, box.y, z, box.w, box.h, bg, outline, opts.shape)
 
 	if ctrl.multiline then
 		TextInput.draw_multiline(d, ctrl, box, focused, z, { format = opts.format })

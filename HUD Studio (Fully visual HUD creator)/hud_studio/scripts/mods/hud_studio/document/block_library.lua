@@ -13,6 +13,8 @@ local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local Scaffold = mod:core(mod.hud_studio_mod_scaffold, "document/mod_scaffold")
 local ModInfo = mod:core(mod.hud_studio_mod_info, "document/mod_info")
 local History = mod:core(mod.hud_studio_history, "document/history")
+local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
+local SimpleAudio = mod:core(mod.hud_studio_simple_audio, "blocks/simple_audio")
 local Variables = mod:core(mod.hud_studio_variables, "document/variables")
 
 local prettify, strip_rich_text = mod.dl.str.machine_to_human_text, mod.dl.str.strip_rich_text
@@ -1025,16 +1027,49 @@ local function reregister(workspace, manifest)
 	return state
 end
 
+---@param block Block|BlockData
+---@param mod_name string
+function BlockLibrary.declare_asset_mods(block, mod_name)
+	local image_mods = SimpleAssets.required_mods(block.nodes or {}, block.variables)
+
+	local audio_mods = SimpleAudio.required_mods(block.events)
+	for i = 1, #audio_mods do
+		image_mods[#image_mods + 1] = audio_mods[i]
+	end
+	local declared = {}
+	for i = 1, #(block.requires or {}) do
+		declared[block.requires[i]] = true
+	end
+	for i = 1, #image_mods do
+		local mod_id = image_mods[i]
+		if not declared[mod_id] and mod_id ~= mod_name then
+			block.requires = block.requires or {}
+			block.requires[#block.requires + 1] = mod_id
+		end
+	end
+end
+
 ---@param data BlockData|table
+---@param mod_name string
 ---@return BlockData|table
-local function shippable(data)
+local function shippable(data, mod_name)
 	local shipped = deep_copy(data)
 	local blocks = shipped.kind == "folder" and shipped.blocks or { shipped }
 	for i = 1, #blocks do
 		blocks[i].deleted_nodes = nil
 		blocks[i].export_mod = nil
 		blocks[i].locked = nil
+		blocks[i].row_color, blocks[i].row_tag = nil, nil
+		local nodes = blocks[i].nodes or {}
+		for n = 1, #nodes do
+			nodes[n].row_color, nodes[n].row_tag = nil, nil
+		end
 		Rebind.cleanup(blocks[i])
+		BlockLibrary.declare_asset_mods(blocks[i], mod_name)
+	end
+
+	if shipped.kind == "folder" then
+		shipped.requires = Schema.member_union(blocks, "requires")
 	end
 	return shipped
 end
@@ -1053,7 +1088,7 @@ function BlockLibrary.export_to_mod(data, name, mod_name)
 	if not Schema.is_valid_name(mod_name) then
 		return false, "no mod name"
 	end
-	local shipped = shippable(data)
+	local shipped = shippable(data, mod_name)
 	stamp_authoring({ shipped })
 	local ok, result, manifest = Store.export_to_mod(shipped, slug, mod_name)
 	if not ok then
@@ -1072,7 +1107,7 @@ function BlockLibrary.export_entry(name, workspace)
 	if not data then
 		return false, tostring(reason)
 	end
-	local ok, result, manifest = Store.export_to_mod(shippable(data), name, workspace)
+	local ok, result, manifest = Store.export_to_mod(shippable(data, workspace), name, workspace)
 	if not ok then
 		return false, tostring(result)
 	end
@@ -1100,7 +1135,7 @@ function BlockLibrary.export_all(workspace)
 		local data, reason = Store.load_library(names[i], workspace)
 		local ok, result, written
 		if data then
-			ok, result, written = Store.export_to_mod(shippable(data), names[i], workspace)
+			ok, result, written = Store.export_to_mod(shippable(data, workspace), names[i], workspace)
 		else
 			ok, result = false, reason
 		end

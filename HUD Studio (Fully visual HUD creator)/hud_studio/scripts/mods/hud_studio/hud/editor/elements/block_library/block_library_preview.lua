@@ -8,6 +8,8 @@ end
 local BlockLibrary = mod:core(mod.hud_studio_block_library, "document/block_library")
 local LibraryPreview = mod:core(mod.hud_studio_library_preview, "document/library_preview")
 
+local time_now = mod.dl.time.now
+
 ---@class LibraryCapture
 ---@field label string                         the block's name, for the hint at the cursor
 ---@field path string                          the PNG to write
@@ -31,7 +33,7 @@ function Preview.image(state)
 	if not state.selected then
 		return nil
 	end
-	return LibraryPreview.image(BlockLibrary.get(state.selected), Managers.time:time("main"))
+	return LibraryPreview.image(BlockLibrary.get(state.selected), time_now())
 end
 
 ---@param state BlockLibraryState

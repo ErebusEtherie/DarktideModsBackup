@@ -1,4 +1,3 @@
-
 -- File: uptime/scripts/mods/uptime/view/uptime_view.lua
 local mod = get_mod("uptime"); if not mod then return end
 local DMF = get_mod("DMF")
@@ -26,6 +25,7 @@ local DETAIL_VIEW_MATERIALS = {
     "content/ui/materials/bars/heavy/frame_top",
     "content/ui/materials/icons/buffs/hud/buff_container_with_background",
     "content/ui/materials/frames/talents/talent_icon_container",
+    "content/ui/materials/base/ui_gradient_color_base",
     "content/ui/materials/backgrounds/default_square",
     "content/ui/materials/gradients/gradient_vertical",
     "content/ui/materials/frames/dropshadow_medium",
@@ -103,7 +103,7 @@ function UptimeView:on_enter()
 end
 
 function UptimeView:create_mission_section(mission)
-    local widgets = uptime_mission_overview(self, mission, renderer.get_width())
+    local widgets = uptime_mission_overview(self, mission, renderer.get_width(self))
     for _, widget in pairs(widgets) do
         self._widgets[#self._widgets + 1] = widget
     end
@@ -167,6 +167,9 @@ function UptimeView:for_all_icons(func)
 
     for _, buff in pairs(buffs) do
         func(buff.icon)
+        if buff.tracking_type == "proc" then
+            func(buff.gradient_map)
+        end
     end
 
     local weapons = display_values.weapons or {}
@@ -206,7 +209,7 @@ function UptimeView:_add_row_content_widget(widget, height, extra_widgets)
         return
     end
 
-    local row_width = renderer.get_width()
+    local row_width = renderer.get_width(self)
     widget.content.size = widget.content.size or { row_width, height }
     widget.content.size[1] = row_width
     widget.content.size[2] = height
@@ -233,6 +236,13 @@ function UptimeView:create_rows(buffs, weapons)
         table.insert(sorted_buffs, buff)
     end
     table.sort(sorted_buffs, function(a, b)
+        local a_proc = a.tracking_type == "proc"
+        local b_proc = b.tracking_type == "proc"
+        if a_proc ~= b_proc then return not a_proc end
+        if a_proc then
+            if a.proc_count ~= b.proc_count then return a.proc_count > b.proc_count end
+            return (a.talent_id or "") < (b.talent_id or "")
+        end
         return a.uptime_combat > b.uptime_combat
     end)
 
@@ -274,7 +284,7 @@ function UptimeView:create_rows(buffs, weapons)
     end
 
     local horizontal_margins_for_border = 75
-    local final_width = renderer.get_width() + horizontal_margins_for_border
+    local final_width = renderer.get_width(self) + horizontal_margins_for_border
 
     local vertical_margins_for_border = 250
     local rows_height = index * renderer.row_height
@@ -287,7 +297,7 @@ function UptimeView:create_rows(buffs, weapons)
     local row_grid_scene_graph_id = self._definitions.row_grid_scene_graph_id
 
     self:_set_scenegraph_size("container", final_width, final_height)
-    self:_set_scenegraph_size(row_grid_scene_graph_id, renderer.get_width(), visible_rows_height)
+    self:_set_scenegraph_size(row_grid_scene_graph_id, renderer.get_width(self), visible_rows_height)
     self:_set_scenegraph_size("scrollbar", nil, visible_rows_height)
 
     self:_setup_row_grid()
@@ -590,5 +600,3 @@ function UptimeView:setup_tooltip(tooltip_data, hovered_widget, hotspot_offset)
 end
 
 return UptimeView
-
-

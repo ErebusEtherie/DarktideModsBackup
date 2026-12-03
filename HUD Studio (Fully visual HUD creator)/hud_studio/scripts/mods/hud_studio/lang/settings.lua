@@ -91,6 +91,12 @@ return {
 	editor_keep_panels_open_description = {
 		en = "Panels left open when the editor closes are open again when it returns. The Texture Browser always closes. (Default: On)",
 	},
+	editor_single_click_deselect = {
+		en = "Single-Click Deselect",
+	},
+	editor_single_click_deselect_description = {
+		en = "One click on empty canvas steps back a level: from a node to its block, then from the block to nothing. Off: each step takes two clicks. (Default: On)",
+	},
 	editor_open_library_on_save = {
 		en = "Open Library On Save",
 	},

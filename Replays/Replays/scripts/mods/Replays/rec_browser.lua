@@ -40,6 +40,30 @@ BR.LAYOUT_DEFAULTS = {
 		h = 800,
 		spacing = 12,
 	},
+	filters = {
+		x = 330,
+		y = 76,
+		w = 172,
+		h = 34,
+		gap = 8,
+		menu_w = 320,
+		row_h = 30,
+		rows = 14,
+		world_layer = 150,
+		font_size = 16,
+		background = { 255, 0, 10, 3 },
+		frame = { 255, 40, 165, 75 },
+		frame_hover = { 255, 90, 255, 140 },
+		glow = { 130, 60, 235, 110 },
+		glow_hover = { 255, 60, 235, 110 },
+		glow_size = 16,
+		gradient_alpha = 70,
+		gradient_hover_alpha = 170,
+		row_hover = { 255, 45, 90, 55 },
+		row_selected = { 255, 30, 60, 37 },
+		text_color = BODY,
+		text_hover = HEADER,
+	},
 	card = {
 		height = 116,
 		background = { 170, 0, 0, 0 },
@@ -1052,6 +1076,12 @@ function BR.default_lookups()
 		return a and rawget(a, "archetype_icon_selection_large_unselected") or nil
 	end
 
+	L.archetype_name = function(archetype)
+		local a = archetype and rawget(require("scripts/settings/archetype/archetypes"), archetype)
+
+		return a and L.localize(rawget(a, "archetype_name")) or nil
+	end
+
 	L.archetype_glyph = function(archetype)
 		return archetype and require("scripts/settings/ui/ui_settings").archetype_font_icon[archetype] or ""
 	end
@@ -1120,6 +1150,7 @@ function BR.describe(info, L, layout)
 
 	out.havoc = rank and (string.gsub(M.havoc_full, "{rank}", rank)) or nil
 	out.is_havoc = rank ~= nil
+	out.difficulty_order = (info.challenge or 0) * 10 + (info.resistance or 0)
 
 	if not out.is_havoc then
 		local circumstance = type(info.circumstance_name) == "string" and info.circumstance_name ~= "default" and L.circumstance(info.circumstance_name)
@@ -1216,12 +1247,149 @@ function BR.describe(info, L, layout)
 
 		if p.is_local then
 			out.class_icon = L.archetype_icon and L.archetype_icon(p.archetype) or nil
+			out.class_name = L.archetype_name and L.archetype_name(p.archetype) or nil
 		end
 	end
 
 	out.players = players
 
 	return out
+end
+
+BR.FILTER_KINDS = { "difficulty", "modifier", "result", "class" }
+BR.RESULT_ORDER = { won = 1, lost = 2 }
+BR.filters = {}
+
+function BR.card_filter_values(card, labels)
+	local values = { modifier = {} }
+
+	if card.is_havoc then
+		values.difficulty = labels.havoc
+		values.difficulty_order = 1000
+	elseif card.difficulty and card.difficulty ~= "" then
+		values.difficulty = card.difficulty
+		values.difficulty_order = card.difficulty_order or 0
+	end
+
+	local modifiers = card.modifiers or {}
+
+	for i = 1, #modifiers do
+		values.modifier[i] = modifiers[i]
+	end
+
+	if #modifiers == 0 and card.result_text then
+		values.modifier[1] = labels.none
+	end
+
+	values.result = card.result_text
+	values.result_order = BR.RESULT_ORDER[card.result] or 3
+	values.class = card.class_name
+
+	return values
+end
+
+function BR.filter_options(cards, labels)
+	local options = { difficulty = {}, modifier = {}, result = {}, class = {} }
+	local order = { difficulty = {}, modifier = {}, result = {}, class = {} }
+
+	local function add(kind, text, rank)
+		if type(text) ~= "string" or text == "" then
+			return
+		end
+
+		local held = order[kind][text]
+
+		if held == nil then
+			options[kind][#options[kind] + 1] = text
+		end
+
+		if held == nil or rank < held then
+			order[kind][text] = rank
+		end
+	end
+
+	for i = 1, #cards do
+		local values = BR.card_filter_values(cards[i], labels)
+
+		add("difficulty", values.difficulty, values.difficulty_order or 0)
+		add("result", values.result, values.result_order)
+		add("class", values.class, 0)
+
+		for j = 1, #values.modifier do
+			add("modifier", values.modifier[j], values.modifier[j] == labels.none and -1 or 0)
+		end
+	end
+
+	for kind, list in pairs(options) do
+		local ranks = order[kind]
+
+		table.sort(list, function(a, b)
+			if ranks[a] ~= ranks[b] then
+				return ranks[a] < ranks[b]
+			end
+
+			return a < b
+		end)
+	end
+
+	return options
+end
+
+function BR.card_passes(card, filters, labels)
+	if not filters.difficulty and not filters.modifier and not filters.result and not filters.class then
+		return true
+	end
+
+	local values = BR.card_filter_values(card, labels)
+
+	if filters.difficulty and values.difficulty ~= filters.difficulty then
+		return false
+	end
+
+	if filters.result and values.result ~= filters.result then
+		return false
+	end
+
+	if filters.class and values.class ~= filters.class then
+		return false
+	end
+
+	if filters.modifier then
+		local found = false
+
+		for i = 1, #values.modifier do
+			if values.modifier[i] == filters.modifier then
+				found = true
+			end
+		end
+
+		if not found then
+			return false
+		end
+	end
+
+	return true
+end
+
+function BR.drop_missing_filters(filters, options)
+	for i = 1, #BR.FILTER_KINDS do
+		local kind = BR.FILTER_KINDS[i]
+		local wanted = filters[kind]
+
+		if wanted then
+			local found = false
+
+			for j = 1, #options[kind] do
+				if options[kind][j] == wanted then
+					found = true
+				end
+			end
+
+			if not found then
+				filters[kind] = nil
+			end
+		end
+	end
 end
 
 return BR

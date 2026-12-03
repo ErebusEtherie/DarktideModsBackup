@@ -6,6 +6,7 @@ end
 -- chunkname: @scripts/ui/views/credits_goods_vendor_view/credits_goods_vendor_view.lua
 
 require("scripts/ui/views/item_grid_view_base/item_grid_view_base")
+local init_grid = require("realms_loadout/scripts/mods/realms_loadout/official_ui/private_grid_init")
 
 local Definitions = require("scripts/ui/views/credits_goods_vendor_view/credits_goods_vendor_view_definitions")
 local Items = require("scripts/utilities/items")
@@ -82,12 +83,10 @@ end
 local RealmsWeaponForgeView = class("RealmsWeaponForgeView", "ItemGridViewBase")
 
 function RealmsWeaponForgeView:init(settings, context)
-	self._preview_player = context.player or Managers.player:local_player(1)
-	self._is_own_player = self._preview_player == Managers.player:local_player(1)
 	self._is_readonly = context.is_readonly
 	self._parent = context.parent
 
-	RealmsWeaponForgeView.super.init(self, Definitions, settings, context)
+	init_grid(self, Definitions, settings, context)
 end
 
 function RealmsWeaponForgeView:on_enter()

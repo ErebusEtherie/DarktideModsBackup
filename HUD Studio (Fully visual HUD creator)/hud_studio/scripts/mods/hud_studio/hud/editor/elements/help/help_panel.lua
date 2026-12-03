@@ -14,27 +14,30 @@ local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text
 local IdeRichText = mod:core(mod.hud_studio_ide_rich_text_component, "hud/editor/elements/ide/ide_rich_text")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
+local Link = mod:core(mod.hud_studio_link_component, "hud/editor/elements/link/link")
 
 local plt = mod.dl.component_color.new(C.COLOR.CTRL_BG, C.COLOR.CTRL_TEXT)
 
 local COLOR = {
-	BG = { 255, 52, 52, 52 },
+	BG = { 255, 20, 20, 22 },
 	HR = { 255, 120, 120, 120 },
 	TABLE_RULE = { 255, 78, 78, 78 },
-	HEADER_BG = { 255, 35, 35, 35 },
+	HEADER_BG = { 255, 36, 36, 40 },
 	HEADER_BG_ACTIVE = { 255, 30, 30, 30 },
-	TEXT = plt.text.neutral,
+	TEXT = { 205, 250, 250, 255 },
 	CODE_BG = C.COLOR.IDE_BG,
 	CODE_BG_HOVER = { 255, 50, 55, 64 },
-	ITEM_ACTIVE = { 255, 30, 30, 30 },
+	ITEM_ACTIVE = { 255, 35, 35, 35 },
 	ITEM_ACTIVE_HOVER = { 255, 35, 35, 35 },
 
 	HIT = { 40, 255, 196, 110 },
 	SNIPPET = plt.text:darken(0.2),
+	WHITE = { 255, 255, 255, 255 },
+	CONTENT_SCROLLBAR = { 255, 78, 78, 78 },
 }
 
-local FONT = TextMetrics.FONT
-local FONT_BOLD, FONT_MEDIUM = mod.dl.fonts.fonts("proxima_nova_bold", "proxima_nova_medium")
+local FONT, FONT_BOLD = TextMetrics.FONT, TextMetrics.FONT_BOLD
+local FONT_MEDIUM = mod.dl.fonts.fonts("proxima_nova_medium")
 local TEXT_SIZE = TextMetrics.CONTROL_FONT_SIZE - 1
 
 local HEADING_SIZES = { 22, 16, 14 }
@@ -64,9 +67,9 @@ end
 local TRANSPARENT = { 0, 0, 0, 0 }
 
 local BACKING_STYLE_ACTIVE = {
-	neutral = { color = plt.backing.neutral },
-	hover = { color = plt.backing.neutral },
-	active = { color = plt.backing.neutral },
+	neutral = { color = { 255, 26, 26, 29 } },
+	hover = { color = { 255, 26, 26, 29 } },
+	active = { color = { 255, 26, 26, 29 } },
 }
 local BACKING_STYLE = {
 	neutral = {
@@ -98,8 +101,16 @@ local FOLDER_STYLES = {
 local _ctx
 
 local HEADER_OPTS = { close = {}, color = COLOR.HEADER_BG, color_active = COLOR.HEADER_BG_ACTIVE }
-local SEARCH_OPTS = { placeholder = mod:localize("search_placeholder") }
+
+local SEARCH_FILL = BACKING_STYLE_ACTIVE.neutral
+local SEARCH_BORDER = { color = COLOR.HEADER_BG }
+local SEARCH_BACKING = { neutral = SEARCH_FILL, hover = SEARCH_FILL, active = SEARCH_FILL }
+local SEARCH_OPTS = {
+	placeholder = mod:localize("search_placeholder"),
+	styles = { backing = SEARCH_BACKING, outline = { neutral = false, hover = SEARCH_BORDER, active = SEARCH_BORDER } },
+}
 local SEARCH_CLEAR_OPTS = {
+	styles = { backing = SEARCH_BACKING, outline = { neutral = false, hover = SEARCH_BORDER, active = SEARCH_BORDER } },
 	tooltip = { id = "search_clear_tooltip" },
 	on_mousedown = function()
 		TextEdit.commit_if(_ctx.search_ctrl.token)
@@ -107,12 +118,13 @@ local SEARCH_CLEAR_OPTS = {
 	end,
 }
 
+local RESULT_HOVER = { color = { 255, 36, 36, 41 } }
 ---@type ButtonStyles
 local RESULT_STYLES = {
 	backing = {
 		neutral = { color = TRANSPARENT },
-		hover = { color = plt.backing.hover },
-		active = { color = plt.backing.hover },
+		hover = RESULT_HOVER,
+		active = RESULT_HOVER,
 	},
 }
 
@@ -144,6 +156,9 @@ end
 
 ---@type ButtonStyles
 local CODE_STYLES = {
+	text = {
+		neutral = {},
+	},
 	backing = {
 		neutral = { color = COLOR.CODE_BG },
 		hover = { color = COLOR.CODE_BG_HOVER },
@@ -167,6 +182,7 @@ local function code_button(first)
 			id = "help_code_" .. first,
 			first = first,
 			opts = {
+				shape = "square",
 				styles = CODE_STYLES,
 				tooltip = { id = "help_code_copy_tooltip" },
 				on_mousedown = function()
@@ -207,6 +223,53 @@ local function item_button(index)
 	return button
 end
 
+---@type LinkOpts
+local LINK_OPTS = {}
+local _link_count = 0
+
+---@param d Draw
+---@param spans HelpLinkSpan[]
+---@param text_x number
+---@param y number
+---@param z number
+---@param row_h number
+local function draw_links(d, spans, text_x, y, z, row_h)
+	for index = 1, #spans do
+		local span = spans[index]
+		if not span.id then
+			_link_count = _link_count + 1
+			span.id = "help_link_" .. _link_count
+		end
+		LINK_OPTS.missing = span.missing
+		Link.draw(d, span.id, text_x + span.x - 2, y + 2, z, span.w + 4, row_h - 4, "", span.target, LINK_OPTS)
+	end
+end
+
+---@param d Draw
+---@param runs HelpTextRun[]
+---@param text_x number
+---@param y number
+---@param z number
+---@param w number  from text_x to the box's right edge
+---@param row_h number
+---@param color argb_table
+local function draw_runs(d, runs, text_x, y, z, w, row_h, color)
+	for index = 1, #runs do
+		local run = runs[index]
+		d:text_left(
+			run.text,
+			TEXT_SIZE,
+			text_x + run.x,
+			y,
+			z,
+			w - run.x,
+			row_h,
+			run.bold and COLOR.WHITE or color,
+			run.bold and FONT_BOLD or FONT
+		)
+	end
+end
+
 local HelpPanel = {}
 
 HelpPanel.TEXT_SIZE = TEXT_SIZE
@@ -215,34 +278,20 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 	PanelBody.draw(d, panel, lay.frame.h, z, { color = COLOR.BG })
 
 	_ctx = ctx
+	LINK_OPTS.on_follow = ctx.on_follow
 
 	HEADER_OPTS.close.on_close_panel = ctx.on_close_panel
 	PanelHeader.draw(d, panel, z, dragging, HEADER_OPTS)
 
 	local body_z = z + 1
-	local text_z = z + 2
+
+	local text_z = z + 3
 	local body, body_backing = lay.body, lay.body_backing
 
 	Scroll.claim(d, ctx.scroll_view, lay.frame.x, lay.frame.y, lay.frame.w, lay.frame.h, body_z)
 	if lay.tree_max_scroll > 0 then
 		local tree = lay.tree
 		Scroll.claim(d, ctx.tree_view, tree.x, tree.y, tree.w, tree.h, body_z)
-
-		local sb = lay.tree_scrollbar
-		Scroll.draw_bar(
-			d,
-			sb.x,
-			sb.y,
-			sb.w,
-			sb.h,
-			body_z,
-			text_z,
-			#lay.items,
-			#ctx.entries,
-			lay.tree_scroll,
-			lay.tree_max_scroll,
-			24
-		)
 	end
 
 	local search_box = lay.search
@@ -251,7 +300,17 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 		ctx.on_press_search(search_box)
 	end
 	local clear_box = lay.search_clear
-	Button.draw(d, "help_search_clear", clear_box.x, clear_box.y, body_z, clear_box.w, clear_box.h, "X", SEARCH_CLEAR_OPTS)
+	Button.draw(
+		d,
+		"help_search_clear",
+		clear_box.x,
+		clear_box.y,
+		body_z,
+		clear_box.w,
+		clear_box.h,
+		"X",
+		SEARCH_CLEAR_OPTS
+	)
 
 	local results = ctx.results
 	if results then
@@ -266,8 +325,6 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 
 		local row_h = lay.row_h
 		local result_h = row_h * lay.result_rows
-
-		local result_text_z = text_z + 1
 
 		if #results == 0 then
 			d:text_left(
@@ -288,14 +345,14 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 			local y = body.y + (index - 1) * result_h
 			local button = result_button(index)
 			Button.draw(d, button.id, body_backing.x, y, body_z + 1, body_backing.w, result_h, "", button.opts)
-			d:text_left(result.path, TEXT_SIZE, body.x, y, result_text_z, body.w, row_h, C.COLOR.TITLE_TEXT, FONT_BOLD)
+			d:text_left(result.path, TEXT_SIZE, body.x, y, text_z, body.w, row_h, C.COLOR.TITLE_TEXT, FONT_BOLD)
 			if result.snippet then
 				d:text_left(
 					result.snippet,
 					TEXT_SIZE,
 					body.x,
 					y + row_h - 4,
-					result_text_z,
+					text_z,
 					body.w,
 					row_h,
 					COLOR.SNIPPET,
@@ -318,21 +375,23 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 			ITEM_STYLES_SELECTED.backing.active.color
 		)
 
-		for line = 1, visible_rows do
-			local row = rows[scroll_row + line]
-			if not row then
+		local body_bottom = body.y + visible_rows * row_h
+		local y = body.y
+		for row_index = scroll_row + 1, #rows do
+			local row = rows[row_index]
+			local this_h = row_h * (row.h or 1)
+			if y + this_h > body_bottom then
 				break
 			end
-			local y = body.y + (line - 1) * row_h
 
-			local row_index = scroll_row + line
 			if ctx.hit_first and row_index >= ctx.hit_first and row_index <= ctx.hit_last then
-				d:rect(body_backing.x, y, body_z + 1, body_backing.w, row_h, COLOR.HIT)
+
+				d:rect_rounded(body_backing.x, y, body_z + 1, body_backing.w, this_h, COLOR.HIT)
 			end
 
 			if row.kind == "heading" then
 
-				if line + row.rows - 1 <= visible_rows then
+				if y + row_h * row.rows <= body_bottom then
 					local size = HEADING_SIZES[row.level] or HEADING_SIZES[#HEADING_SIZES]
 					local offset_y = row.level > 1 and -4 or 0
 					d:text_left(
@@ -373,17 +432,24 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 						FONT
 					)
 				end
-				d:text_left(
-					row.content,
-					TEXT_SIZE,
-					body.x + indent,
-					y,
-					text_z,
-					body.w - indent,
-					row_h,
-					COLOR.TEXT,
-					FONT
-				)
+				if row.links then
+					draw_links(d, row.links, body.x + indent, y, body_z + 1, row_h)
+				end
+				if row.runs then
+					draw_runs(d, row.runs, body.x + indent, y, text_z, body.w - indent, row_h, COLOR.TEXT)
+				else
+					d:text_left(
+						row.content,
+						TEXT_SIZE,
+						body.x + indent,
+						y,
+						text_z,
+						body.w - indent,
+						row_h,
+						COLOR.TEXT,
+						FONT
+					)
+				end
 			elseif row.kind == "table" then
 				local columns = row.columns
 				local color = row.header and C.COLOR.TITLE_TEXT or COLOR.TEXT
@@ -394,7 +460,23 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 
 						local x = body.x + column.x
 						local box_w = column.w + TABLE_BOX_SLACK
-						if column.align == "right" then
+						local spans = row.cell_links and row.cell_links[column_index]
+						local runs = row.cell_runs and row.cell_runs[column_index]
+
+						local text_x = x
+						if spans or runs then
+							local text_w = row.cell_widths[column_index]
+							text_x = column.align == "right" and (x - TABLE_BOX_SLACK + box_w - text_w)
+								or column.align == "center" and (x - TABLE_BOX_SLACK / 2 + (box_w - text_w) / 2)
+								or x
+						end
+						if spans then
+							draw_links(d, spans, text_x, y, body_z + 1, row_h)
+						end
+						if runs then
+
+							draw_runs(d, runs, text_x, y, text_z, x + box_w - text_x, row_h, color)
+						elseif column.align == "right" then
 							d:text_right(cell, TEXT_SIZE, x - TABLE_BOX_SLACK, y, text_z, box_w, row_h, color, FONT)
 						elseif column.align == "center" then
 							d:text_center(
@@ -421,19 +503,20 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 				end
 			elseif row.kind == "code" then
 
-				if line == 1 or rows[row_index - 1].kind ~= "code" then
+				if row_index == scroll_row + 1 or rows[row_index - 1].kind ~= "code" then
 					local first = row_index
 					while rows[first - 1] and rows[first - 1].kind == "code" do
 						first = first - 1
 					end
 					local last = row_index
-					while last < scroll_row + visible_rows and rows[last + 1] and rows[last + 1].kind == "code" do
+					while rows[last + 1] and rows[last + 1].kind == "code" do
 						last = last + 1
 					end
 					local button = code_button(first)
 					button.rows = rows
-					local run_h = (last - row_index + 1) * row_h
-					Button.draw(d, button.id, body_backing.x, y, body_z + 1, body_backing.w, run_h, "", button.opts)
+
+					local run_h = math.min((last - row_index + 1) * row_h, body_bottom - y)
+					Button.draw(d, button.id, body_backing.x, y, body_z + 1, body_backing.w - 8, run_h, "", button.opts)
 				end
 
 				local code_w = body.w - CODE_PAD * 2
@@ -451,6 +534,8 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 					FONT
 				)
 			end
+
+			y = y + this_h
 		end
 
 		if lay.max_scroll > 0 then
@@ -461,13 +546,15 @@ function HelpPanel.draw(d, panel, z, lay, dragging, ctx)
 				sb.y,
 				sb.w,
 				sb.h,
-				body_z,
+				body_z + 5,
 				text_z,
 				visible_rows,
 				#rows,
 				scroll_row,
 				lay.max_scroll,
-				24
+				24,
+				COLOR.CONTENT_SCROLLBAR,
+				TRANSPARENT
 			)
 		end
 	end

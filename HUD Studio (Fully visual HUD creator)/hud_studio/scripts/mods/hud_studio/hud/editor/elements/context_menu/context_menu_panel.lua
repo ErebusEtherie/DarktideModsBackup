@@ -183,7 +183,7 @@ function ContextMenu.draw(d, menu, z, ctx)
 			local tools = item.toolbar
 			for t = 1, #tools do
 				local tool = tools[t]
-				local tool_x, tool_w = Band.col(rect.x, rect.w + 1, GEO.TOOL_SLOTS, GEO.TOOL_GAP, tool.slot)
+				local tool_x, tool_w = Band.col(rect.x, rect.w + 1, item.slots or GEO.TOOL_SLOTS, GEO.TOOL_GAP, tool.slot)
 				Button.draw(d, "hud_studio_ctxmenu_tool_" .. tool.id, tool_x, row_y, z, tool_w, GEO.TOOL_H, "", {
 					shape = "round",
 					styles = TOOL_STYLES,

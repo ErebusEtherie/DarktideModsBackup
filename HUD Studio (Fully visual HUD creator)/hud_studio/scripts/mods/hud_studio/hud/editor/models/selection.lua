@@ -17,6 +17,7 @@ local MultiSelect = mod:core(mod.hud_studio_multi_select, "hud/editor/models/mul
 ---@field sel_block integer|nil        index into the session blocks
 ---@field sel_node integer|nil         node within that block; nil = block-level
 ---@field sel_folder EditorFolderSelection|nil  a handle: a rename writes the new name into it
+---@field sel_guides true|nil         the Property panel shows the guides' form
 ---@field edit_block integer|nil       block in node-editing mode
 ---@field multi MultiSelectState       the peers around the block / node selection (the anchor)
 ---@field solo boolean|nil             the selected node acts by itself, not as its group (a shift press)
@@ -39,6 +40,7 @@ end
 function Selection.set(state, bi, ni)
 	state.before_set(bi, ni, state.sel_block ~= bi or state.sel_node ~= ni)
 	state.sel_folder = nil
+	state.sel_guides = nil
 	state.sel_block = bi
 	state.sel_node = ni
 

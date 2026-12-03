@@ -15,7 +15,10 @@ end
 local theme_circumstance = { day = "default", dawn = "exps_dawn", darkness = "exps_dark" }
 
 function Launch.start(campaign_node_id, selected_time_of_day, selected_event_id)
-	if not SoloPlay or not SoloPlay.can_start_game() then
+	local realms = SoloWarrior._realms_integration
+	local queue_transition = realms and type(realms.can_queue_mission_transition) == "function"
+		and realms.can_queue_mission_transition()
+	if not SoloPlay or not SoloPlay.can_start_game() and not queue_transition then
 		mod:echo(mod:localize("cwo_launch_unavailable"))
 		return false
 	end
@@ -57,6 +60,32 @@ function Launch.start(campaign_node_id, selected_time_of_day, selected_event_id)
 	SoloWarrior._solo_warrior_campaign_debug_launch = false
 	SoloWarrior._solo_warrior_launch_pending = true
 	AssetLoader.request()
+	local run_context = {
+		mode = "chaos_wastes_outside",
+		mission_id = mission_id,
+		difficulty = tier,
+		campaign_node_id = campaign_node_id,
+		time_of_day = time_of_day,
+		expedition_event_id = event_id or "none",
+	}
+	if queue_transition then
+		local ok_context, mission_context = pcall(SoloPlay.gen_normal_mission_context)
+		if not ok_context or type(mission_context) ~= "table" then
+			if SoloWarrior._cwo_abort_launch then SoloWarrior._cwo_abort_launch("Realms transition context failed") end
+			mod:error("Could not build Chaos Wastes Outside Realms transition: " .. tostring(mission_context))
+			return false
+		end
+		local queued, reason = realms.queue_mission_transition(mission_context, run_context)
+		if not queued then
+			if SoloWarrior._cwo_abort_launch then SoloWarrior._cwo_abort_launch("Realms rejected transition") end
+			mod:echo(tostring(reason or mod:localize("cwo_launch_unavailable")))
+			return false
+		end
+		return true
+	end
+	if realms and type(realms.set_host_run_context) == "function" then
+		realms.set_host_run_context(run_context)
+	end
 	local ok, result = pcall(SoloPlay.start_game, "normal")
 	if not ok or result == false then
 		if SoloWarrior._cwo_abort_launch then SoloWarrior._cwo_abort_launch("Solo Play launch failed") end

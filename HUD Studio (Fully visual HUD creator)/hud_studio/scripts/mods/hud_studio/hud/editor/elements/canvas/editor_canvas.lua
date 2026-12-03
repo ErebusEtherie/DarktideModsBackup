@@ -15,6 +15,8 @@ local Selection = mod:core(mod.hud_studio_selection, "hud/editor/models/selectio
 local KeyboardNav = mod:core(mod.hud_studio_keyboard_nav, "hud/editor/input/keyboard_nav")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local Popups = mod:core(mod.hud_studio_field_popups, "hud/editor/elements/field/popups")
+local Guides = mod:core(mod.hud_studio_guides, "document/guides")
+local GuidesDraw = mod:core(mod.hud_studio_guides_draw, "hud/editor/elements/guides/guides")
 
 local node_bounds = Geometry.node_bounds
 local node_resizable = Geometry.node_resizable
@@ -31,6 +33,7 @@ local point_in = Geometry.point_in
 ---@field hover_node integer|nil      node (index within the node-edited block) under the cursor
 ---@field deselect_armed boolean|nil  one away-press landed while a node is active; the next acts
 ---@field clear_armed boolean|nil     one empty-canvas press landed; the next drops the selection
+---@field hover_guide CanvasHit|nil   guide whose plate is under the cursor
 
 local EditorCanvas = {}
 
@@ -50,11 +53,12 @@ end
 local to_canvas = EditorCanvas.to_canvas
 
 ---@class CanvasHit
----@field canvas_kind "block"|"scale"|"node"
+---@field canvas_kind "block"|"scale"|"node"|"guide"
 ---@field zone "body"|"rotate"|"resize"|"move"|nil  node hits only
 ---@field bi integer   the block (for a node hit, the block being node-edited when it claimed)
 ---@field ni integer|nil
----@field axis 1|2|nil  a gizmo handle's hit: the axis it drags (1 = x, 2 = y)
+---@field axis 1|2|"h"|"v"|nil  a gizmo handle's hit: the axis it drags (1 = x, 2 = y); a guide's axis
+---@field id integer|nil  a guide hit's guide
 
 local CANVAS_HITS = { block = {}, scale = {}, body = {}, rotate = {}, resize = {} }
 
@@ -100,6 +104,43 @@ local CANVAS_Z_SCALE = CANVAS_Z + 100000
 local CANVAS_Z_NODE = CANVAS_Z + 200000
 
 local CANVAS_Z_GIZMO = CANVAS_Z + 300000
+
+local CANVAS_Z_GUIDE_PLATE = CANVAS_Z_GIZMO + 1
+
+local GUIDE_HITS = { h = {}, v = {} }
+local GUIDE_AXES = { "h", "v" }
+
+---@param axis "h"|"v"
+---@param id integer
+---@return CanvasHit
+local function guide_hit(axis, id)
+	local hit = GUIDE_HITS[axis][id]
+	if not hit then
+		hit = { canvas_kind = "guide", axis = axis, id = id }
+		GUIDE_HITS[axis][id] = hit
+	end
+	return hit
+end
+
+---@param d Draw
+local function claim_guides(d)
+	local screen_w, screen_h = HudScale.screen()
+	screen_w, screen_h = math.floor(screen_w), math.floor(screen_h)
+	local cx, cy = d.cx, d.cy
+	local guides = Guides.get()
+	for a = 1, 2 do
+		local axis = GUIDE_AXES[a]
+		local list = guides[axis]
+		for i = 1, #list do
+			local guide = list[i]
+			local hit = guide_hit(axis, guide.id)
+			for which = 1, 2 do
+				local x, y, w, h = GuidesDraw.plate_box(axis, guide.at, which, screen_w, screen_h)
+				CursorState.claim(d, hit, point_in(cx, cy, x, y, x + w, y + h), CANVAS_Z_GUIDE_PLATE)
+			end
+		end
+	end
+end
 
 local LAYERS = {
 	under = {}, 
@@ -205,6 +246,7 @@ end
 ---@param dcy number
 local function claim(d, ctx, dcx, dcy)
 	CursorState.claim(d, "canvas", true, -math.huge)
+	claim_guides(d)
 
 	local hud_scale = HudScale.pct()
 	local ccx = to_canvas(d.cx, dcx, hud_scale)
@@ -307,7 +349,7 @@ local function claim(d, ctx, dcx, dcy)
 end
 
 ---@param d Draw
----@return "empty"|"block"|"scale"|"node"|nil kind
+---@return "empty"|"block"|"scale"|"node"|"guide"|nil kind
 ---@return CanvasHit|nil hit
 function EditorCanvas.hit(d)
 	local hot = d.hot_id_prev
@@ -344,6 +386,14 @@ function EditorCanvas.interact(d, state, selection)
 		Popups.dismiss()
 	end
 
+	if kind == "guide" then
+		state.hover_guide = hit
+		if not pressed then
+			return nil
+		end
+		return DragController.guide(hit.axis, hit.id, cx, cy)
+	end
+
 	local hit_bi = (kind == "block" or kind == "scale") and Session.block_at(hit.bi) and hit.bi or nil
 
 	if hit_bi and hit.axis then
@@ -374,7 +424,7 @@ function EditorCanvas.interact(d, state, selection)
 					if not Selection.contains(selection, edit_bi, ni) then
 						Selection.set(selection, edit_bi, ni)
 					end
-				elseif Selection.press(selection, edit_bi, ni, KeyboardNav.ctrl_held()) then
+				elseif Selection.press(selection, edit_bi, ni, KeyboardNav.ctrl_held() and not KeyboardNav.shift_held()) then
 					return nil
 				else
 
@@ -395,7 +445,7 @@ function EditorCanvas.interact(d, state, selection)
 
 				local peers = Selection.peers(selection, node)
 				local drag = DragController.node(block, node, edit_bi, ccx, ccy, dcx, dcy, peers)
-				drag.clone = not hit.axis and not drag.peers and KeyboardNav.shift_held() or nil
+				drag.clone = not hit.axis and not drag.peers and KeyboardNav.ctrl_held() and KeyboardNav.shift_held() or nil
 				return DragController.lock_axis(drag, hit.axis, ccx, ccy)
 			end
 
@@ -429,7 +479,7 @@ function EditorCanvas.interact(d, state, selection)
 					)
 				end
 			end
-			local confirmed = not selection.sel_node or state.deselect_armed
+			local confirmed = not selection.sel_node or state.deselect_armed or mod:get("editor_single_click_deselect")
 
 			local exit_on_click = confirmed and not hit_bi
 			if not confirmed then
@@ -461,17 +511,17 @@ function EditorCanvas.interact(d, state, selection)
 			Selection.set(selection, hit_bi, nil)
 			return DragController.block_scale(block, hit_bi, cx)
 		end
-		if Selection.press(selection, hit_bi, nil, KeyboardNav.ctrl_held()) then
+		if Selection.press(selection, hit_bi, nil, KeyboardNav.ctrl_held() and not KeyboardNav.shift_held()) then
 			return nil
 		end
 
 		local drag = DragController.block(hit_bi, block.offset, ccx, ccy, dcx, dcy, Selection.peers(selection, block))
-		drag.clone = not drag.peers and KeyboardNav.shift_held() or nil
+		drag.clone = not drag.peers and KeyboardNav.ctrl_held() and KeyboardNav.shift_held() or nil
 		return drag
 	end
 
 	if pressed and not clicked_off then
-		if state.clear_armed then
+		if state.clear_armed or mod:get("editor_single_click_deselect") then
 			Selection.clear(selection)
 		else
 			state.clear_armed = true
@@ -512,8 +562,22 @@ function EditorCanvas.publish_force_visible(state, selection, tree)
 	force_all(hover_block)
 	force_all(block)
 
+	local peers = nil
+	local extra = block and selection.multi.extra
+	for i = 1, extra and #extra or 0 do
+		local member = extra[i]
+		if member.node then
+			nodes = nodes or {}
+			nodes[member.node] = true
+		elseif not Session.is_trashed(member.block) then
+			peers = peers or {}
+			peers[member.block] = true
+			force_all(member.block)
+		end
+	end
+
 	if not block then
-		Session.set_force_visible(nil, nodes, hover_block)
+		Session.set_force_visible(nil, nodes, hover_block, nil)
 		return
 	end
 
@@ -534,7 +598,7 @@ function EditorCanvas.publish_force_visible(state, selection, tree)
 		force_node(hover_row.ni)
 	end
 
-	Session.set_force_visible(block, nodes, hover_block)
+	Session.set_force_visible(block, nodes, hover_block, peers)
 end
 
 ---@param d Draw

@@ -2,6 +2,33 @@
 
 All notable changes to Lantern Loadout. Versions follow [semantic versioning](https://semver.org/).
 
+## [2.4.2] - 2026-11-13
+
+- **Instant saves:** the window now says to save the page as "Webpage, HTML only". That's one small file, saved at once, while "Webpage, Complete" also downloads every image and can take a minute. Browsers remember the choice.
+- A page still being saved (`.crdownload`, `.part`) is no longer picked up half-written. It loads once the save finishes.
+
+## [2.4.1] - 2026-11-13
+
+- **Save now, load later:** after the mod opened a build in your browser, your Downloads folder is watched for 10 minutes even with the window closed. A notification tells you when the page is in, and it loads when you open the window (nothing changes mid-game).
+- **The block is remembered between game sessions** (for its 30 minutes), so the first import after a restart goes straight to the browser instead of failing first.
+- **No surprise imports:** each game session starts with a fresh look at Downloads, so pages saved while the game was closed don't load when you open the window. Paste their path instead.
+
+## [2.4.0] - 2026-11-13
+
+- **Imports work again while Gameslantern lets only web browsers in.** When a download is blocked, the build opens in your browser. Press Ctrl+S there and it loads in the window by itself: while the window is open, the mod looks in your Downloads folder for a newly saved build page. No paths to copy. Pages already in Downloads are ignored, and files are only read.
+- For 30 minutes after a block, imports, Update all and previews go straight to the browser instead of failing first.
+- **Browse:** while the list is blocked, Refresh becomes **Open website**, which opens your class's builds on Gameslantern. Favourites still work.
+- A link copied from the browser doesn't open a second tab: the window just asks you to press Ctrl+S on the page you have open.
+- Update checks pause while blocked, with a note, instead of reporting every build as unreadable.
+
+## [2.3.0] - 2026-11-13
+
+- **Import a saved build page from the window.** While Gameslantern's bot check blocks downloads: save the build page in your browser (Ctrl+S), select the saved file and press Ctrl+Shift+C (Copy as path), then open the window (a copied path imports by itself, like a copied link) or press Paste. You can also type the path in the link field. The page's own link says which build it is, so History, favorites and update checks work as for a downloaded build. `/ll_file` uses the same import.
+
+## [2.2.2] - 2026-11-13
+
+- **Clear message when Gameslantern's bot check blocks downloads.** Gameslantern now puts a Cloudflare browser check in front of the site. The mod's downloads can't pass it, which showed up as "refused access (403)... private builds". The mod now recognises the check and tells you to save the build page in your browser and import it with `/ll_file <path>`. Browse shows a matching message.
+
 ## [2.2.1] - 2026-10-25
 
 - **Copy anyone's build from a list.** The teammate buttons in My Builds are now one **Copy a player's build** drop-down that lists every other player in your session or the Mourningstar (name and class, sorted by name; with more players than fit, the last row turns the page). Picking one saves their build to My Builds.

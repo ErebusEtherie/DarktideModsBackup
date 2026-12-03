@@ -187,7 +187,7 @@ locr = {
 	},
 	user_weapon_name_lenghth = {
 		en = "Name lenghth thresh",
-		["zh-cn"] = "武器名称长度限制",
+		["zh-cn"] = "名称长度限制",
 	},
 	user_weapon_name_lenghth_tip = {
 		en = "Decrese font size when weapon name is too long",
@@ -589,10 +589,22 @@ local common = {
 	custom_char_Aura = {"Aura","光环"},
 	custom_char_Keystone = {"Keystone","基石"},
 	custom_char_Keystone_dog = {"Dog","狗"},
+	custom_char_sphere_shield = {"Dome Shield abbr","圆盾专属字符"},
 	setting_reset = {"Reset","重置"},
 	id_reset_abb = {"Reset abbreviations","重置指代字符"},
 	display_feat_order = {"Display feats order","显示天赋顺序"},
 	tooltip_display_feat_order = {"Auto-hide when feat slot settings are set to default","天赋槽位均为默认设定时自动隐藏"},
+	toggle_force_intel_active = {"Force intel display","强制显示信息"},
+	toggle_force_intel_active_tooltip = {"Press to show/hide","按键切换显示/隐藏"},
+	setting_intel_mask_group = {"Mask","遮罩"},
+	user_weapon_name_gap = {"Line spacing","行距"},
+	setting_intel_mask_width = {"Width","宽度"},
+	setting_intel_mask_height = {"Height","高度"},
+	setting_alpha = {"Alpha","不透明度"},
+	setting_intel_mask_team_multiplier = {"Team panel scale","队友面板缩放"},
+	left_panel_hide_buffs = {"Hide buffs","隐藏Buff"},
+	left_panel_hide_buffs_tip = {"Hide left panel buffs","隐藏左侧Buff"},
+	
 }
 local def_abb = {
 	--veteran
@@ -632,6 +644,7 @@ local def_abb = {
 	psyker_shout_vent_warp_charge = {"VS","尖啸",},
 	psyker_combat_ability_force_field = {"TS","护盾",},
 	psyker_combat_ability_stance = {"SG","占卜",},
+	psyker_sphere_shield = {"Sph","圆盾"},
 	
 	psyker_brain_burst_improved = {"B","脑爆",},
 	psyker_grenade_chain_lightning = {"S","电手",},
@@ -757,7 +770,7 @@ if lid and type(lid) == "string" then
 		my_lid = mod:io_dofile(my_lid)
 		if my_lid.common then
 			local myl_nt = my_lid.common.player_notable_talents or my_lid.common.setting_player_notable_talents
-			if my_nt then
+			if myl_nt then
 				my_lid.common.mod_description = generate_notable_talents_description(myl_nt)
 			end
 			generate_translation(my_lid.common,nil,nil,lid)			

@@ -85,22 +85,29 @@ local ACTIONS = {
 	wield_device = { pressed = "wield_5", alias = "wield_5" },
 }
 
-local HELD = DataTypes.field("boolean", "down right now")
-local HELD_SECONDS = DataTypes.field("number", "seconds held; 0 while up")
-local SINCE_PRESSED = DataTypes.field(
-	"number",
-	"seconds since the last press; math.huge if never. `< 0.3` flashes on a tap at any update rate"
-)
-local PRESSES = DataTypes.field("integer", "presses since load; diff against block.state for an exact edge")
+local HELD = DataTypes.boolean({ short = "Down right now?" })
+local HELD_SECONDS = DataTypes.number({
+	short = "Seconds held",
+	long = "0 while up",
+})
+local SINCE_PRESSED = DataTypes.number({
+	short = "Seconds since last press",
+	long = "math.huge if never; `< 0.3` flashes on a tap at any update rate",
+})
+local PRESSES = DataTypes.integer({
+	short = "Presses since load",
+	long = "Diff against block.state for an exact edge",
+})
 local KEYBIND = DataTypes.string({
-	short = "the bound key: 1, SPACE, a mouse or gamepad glyph",
-	long = "The same text the vanilla weapon / ability slots draw beside themselves. Follows rebinds "
-		.. "and swaps to gamepad glyphs while a pad is in use (refreshed about once a second).",
+	short = "Bound key as display text",
+	long = "e.g. 1|SPACE|a mouse or gamepad glyph; same text the vanilla weapon/ability slots draw; "
+		.. "follows rebinds; gamepad glyphs while a pad is in use; refreshed about once a second",
 	example = "return actions.ability.keybind",
 })
 local HELD_FIELDS = { held = HELD, held_seconds = HELD_SECONDS, since_pressed = SINCE_PRESSED, presses = PRESSES }
 local PRESS_FIELDS = { since_pressed = SINCE_PRESSED, presses = PRESSES }
-local HELD_BIND_FIELDS = { held = HELD, held_seconds = HELD_SECONDS, since_pressed = SINCE_PRESSED, presses = PRESSES, keybind = KEYBIND }
+local HELD_BIND_FIELDS =
+	{ held = HELD, held_seconds = HELD_SECONDS, since_pressed = SINCE_PRESSED, presses = PRESSES, keybind = KEYBIND }
 local PRESS_BIND_FIELDS = { since_pressed = SINCE_PRESSED, presses = PRESSES, keybind = KEYBIND }
 
 local KEYBIND_REFRESH = 1
@@ -248,6 +255,8 @@ local function register_controls(id, entries, make_state, holdable, field_meta)
 		label = mod:localize("data_source_" .. id),
 		fields = fields,
 		field_meta = field_meta,
+
+		hand_written_docs = true,
 		example = "return " .. id .. "." .. (id == "keys" and "f" or "sprint") .. ".held",
 		resolve = function()
 			return values
@@ -269,10 +278,28 @@ for f = 1, 12 do
 	KEY_ORDER[#KEY_ORDER + 1] = "f" .. f
 end
 for _, key_id in ipairs({
-	"space", "tab", "enter", "backspace", "esc", "caps_lock",
-	"left_shift", "right_shift", "left_ctrl", "right_ctrl", "left_alt", "right_alt",
-	"up", "down", "left", "right",
-	"insert", "delete", "home", "end", "page_up", "page_down",
+	"space",
+	"tab",
+	"enter",
+	"backspace",
+	"esc",
+	"caps_lock",
+	"left_shift",
+	"right_shift",
+	"left_ctrl",
+	"right_ctrl",
+	"left_alt",
+	"right_alt",
+	"up",
+	"down",
+	"left",
+	"right",
+	"insert",
+	"delete",
+	"home",
+	"end",
+	"page_up",
+	"page_down",
 }) do
 	KEY_ORDER[#KEY_ORDER + 1] = key_id
 end
@@ -280,8 +307,14 @@ for digit = 0, 9 do
 	KEY_ORDER[#KEY_ORDER + 1] = "numpad_" .. digit
 end
 for _, key_id in ipairs({
-	"numpad_plus", "numpad_minus", "numpad_enter",
-	"mouse_left", "mouse_right", "mouse_middle", "mouse_extra_1", "mouse_extra_2",
+	"numpad_plus",
+	"numpad_minus",
+	"numpad_enter",
+	"mouse_left",
+	"mouse_right",
+	"mouse_middle",
+	"mouse_extra_1",
+	"mouse_extra_2",
 }) do
 	KEY_ORDER[#KEY_ORDER + 1] = key_id
 end

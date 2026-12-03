@@ -11,7 +11,7 @@ local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/
 local UnsavedIndicatorComponent = {}
 
 local MATERIAL = "content/ui/materials/symbols/new_item_indicator"
-local COLOR = Color.orange(255, true)
+local COLOR = Color.orange(220, true)
 local SIZE = 34
 local OFFSET = math.floor(SIZE / 2)
 local VIS_OFFSET = (OFFSET / 2) + 4

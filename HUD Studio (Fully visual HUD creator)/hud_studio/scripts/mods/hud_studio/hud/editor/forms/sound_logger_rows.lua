@@ -55,6 +55,22 @@ local SoundLoggerRows = {}
 function SoundLoggerRows.append(rows)
 	rows[#rows + 1] = {
 		Control.button({
+			field = "events/sound_logger/clear",
+			width = LOGGER_W,
+			align_left = true,
+			height = Toggles.H,
+			gap = LOGGER_GAP,
+			button_opts = LOGGER_OFF_OPTS,
+			text = function()
+				return mod:localize("event_sound_logger_clear")
+			end,
+			tooltip = { id = "event_sound_logger_clear_tooltip" },
+			hidden = function()
+				return not SimpleAudio.logging()
+			end,
+			on_click = SimpleAudio.clear_logged,
+		}),
+		Control.button({
 			field = "events/sound_logger",
 			width = LOGGER_W,
 			height = Toggles.H,

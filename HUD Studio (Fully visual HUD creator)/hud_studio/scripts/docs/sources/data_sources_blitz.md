@@ -1,94 +1,123 @@
 Sources: `player_1`, `player_2`, `player_3`, `player_4`, `player_spectated`
 
+### Name
+`blitz.name` · `string` · `string | nil`
+
+Localized blitz name
+
+e.g. Frag Bomb
+
 ## Icon
 
 ### Color
-`blitz.color` · rgba · **{ a, r, g, b }**
+`blitz.color` · `argb` · `{ a, r, g, b }`
 
-the vanilla team panel's blitz icon tint: by charges left, full for a blitz with no charges
+Vanilla Blitz icon tint by charges left
+
+Gray for no-charge (Brain Rupture); red at empty; orange at low; else white
 
 ### Icon
-`blitz.icon` · material · **string | nil**
+`blitz.icon` · `material` · `string | nil`
 
-path of material to blitz icon
+Blitz icon
 
-### Icon (Small)
-`blitz.icon_small` · material · **string | nil**
+Variant Simple is the vanilla team panel's icon
 
-path of material to blitz icon (small), as on the vanilla team panel
+```lua
+local variant_options = {
+    "detailed",
+    "simple"
+}
+
+with_options(sources.player_1.blitz, "icon", {
+    variant = variant_options[1]
+})
+```
 
 ## Charges
 
 ### Count
-`blitz.count` · integer · **0 .. n**
+`blitz.count` · `integer` · `0 .. n`
 
-number of currently available blitz charges
+Current Blitz charges
 
 ### Count Max
-`blitz.max_count` · integer · **0 .. n**
+`blitz.max_count` · `integer` · `0 .. n`
 
-maximum number of blitz charges
+Maximum Blitz charges
 
-### Count Percent [%%]
-`blitz.count_percent` · number · **0 .. 100**
+### Count Percent [%]
+`blitz.count_percent` · `number` · `0 .. 100`
 
-percentage of currently available blitz charges
+% of max Blitz charges held
 
 ### Is Ready?
-`blitz.is_ready` · boolean · **true | false**
+`blitz.is_ready` · `boolean` · `true | false`
 
-whether at least one blitz charge is ready
+Any Blitz charges available?
 
-### Progress To Max Charges [%%]
-`blitz.progress_percent_to_max_charges` · number · **0 .. 100**
+### Progress To Max Charges [%]
+`blitz.progress_percent_to_max_charges` · `number` · `0 .. 100`
 
-% progress to all blitz charges
+% progress to all Blitz charges
 
-### Progress To Next Charge [%%]
-`blitz.progress_percent_to_next_charge` · number · **0 .. 100**
+### Progress To Next Charge [%]
+`blitz.progress_percent_to_next_charge` · `number` · `0 .. 100`
 
-% progress to next blitz charge
+% progress to next Blitz charge
 
 ### Refills by itself?
-`blitz.is_refilling` · boolean · **true | false**
+`blitz.is_refilling` · `boolean` · `true | false`
 
-whether the blitz refills by itself; a refill granted by a talent reads for the local player only
+Refills by itself?
+
+Assail refills blades over time; Immolation Grenades do not
 
 ### Seconds To Next Charge
-`blitz.cooldown_seconds_to_next_charge` · number · **0.0 .. n**
+`blitz.cooldown_seconds_to_next_charge` · `number` · `0.0 .. n`
 
-seconds left until the next blitz charge
+Seconds until next Blitz charge
 
 ### Uses Charges?
-`blitz.uses_charges` · boolean · **true | false**
+`blitz.uses_charges` · `boolean` · `true | false`
 
-does the blitz use charges?
+Blitz uses charges?
+
+Brain Rupture does not; grenades do
 
 ## ID
 
 ### ID
-`blitz.id` · string · **string | nil** · id from `ability`
+`blitz.id` · `string` · `string | nil` · id from `ability`
 
-raw ability key, e.g. zealot_throwing_knives
+Internal Blitz ID
+
+e.g. ogryn_grenade_bomb
 
 ## State
 
-### Active Duration Left [%%]
-`blitz.active_progress_percent` · number · **0 .. 100** · **local player only**
+### Active Duration Left [%]
+`blitz.active_progress_percent` · `number` · `0 .. 100` · **local player only**
 
-% of the running blitz's duration left; 0 unless the blitz names a tracking buff
+% of active duration remaining
+
+0 unless the blitz names a tracking buff
 
 ### Active Seconds Left
-`blitz.active_seconds` · number · **0.0 .. n** · **local player only**
+`blitz.active_seconds` · `number` · `0.0 .. n` · **local player only**
 
-seconds left on the running blitz; 0 unless the blitz names a tracking buff
+Seconds remaining on active Blitz
+
+0 unless the blitz names a tracking buff
 
 ### In Hand?
-`blitz.is_equipped` · boolean · **true | false**
+`blitz.is_equipped` · `boolean` · `true | false`
 
-whether the blitz is currently in hand
+Currently in hand?
 
 ### Is Active?
-`blitz.is_active` · boolean · **true | false**
+`blitz.is_active` · `boolean` · `true | false`
 
-blitz is running and holding its cooldown back until it ends (e.g. the servo skull order)?
+Active, holding back its cooldown?
+
+e.g. the Servo Skull Order

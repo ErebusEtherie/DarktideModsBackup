@@ -32,7 +32,7 @@ local FRAME_SIDE = 6
 local FRAME_GAP = 4 
 local PICKER_CLEARANCE = 30 
 local MODE_GAP = 4 
-local HEADING_SHARE = 0.9 
+local HEADING_SHARE = 0.99 
 local NUMERIC_W = 120
 
 local SELECT_PAD = 3

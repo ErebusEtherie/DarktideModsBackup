@@ -28,7 +28,7 @@ local REQUIRED = {
 	timing = { "title", "ease", "members" },
 	event_card = { "title", "folded", "toggle_fold", "dimmed", "enabled", "run_hidden", "remove", "rows" },
 	variable_card = { "head", "buttons", "default", "branches", "winner" },
-	variables_alert = { "note", "copy", "paste" },
+	variable_slot = { "type" },
 }
 Control.REQUIRED = REQUIRED
 
@@ -148,10 +148,10 @@ function Control.variable_card(spec)
 	return declare("variable_card", spec)
 end
 
----@param spec VariablesAlertSpec
+---@param spec VariableSlotSpec
 ---@return FormControl
-function Control.variables_alert(spec)
-	return declare("variables_alert", spec)
+function Control.variable_slot(spec)
+	return declare("variable_slot", spec)
 end
 
 mod.hud_studio_form_control = Control

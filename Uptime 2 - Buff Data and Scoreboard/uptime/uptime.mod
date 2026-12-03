@@ -9,5 +9,5 @@ return {
 		})
 	end,
 	packages = {},
-	version = "2.16",
+	version = "2.18",
 }

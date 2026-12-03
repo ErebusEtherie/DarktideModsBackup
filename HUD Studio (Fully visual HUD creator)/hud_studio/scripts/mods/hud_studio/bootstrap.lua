@@ -16,6 +16,7 @@ mod.dl.register("component_color", "hud_studio/scripts/mods/hud_studio/lib/compo
 load("api/register_blocks")
 
 function Bootstrap.script_phase()
+	mod.dl.fuzzy.set_synonyms(mod:io_dofile("hud_studio/scripts/mods/hud_studio/hud/editor/search_synonyms"))
 
 	load("engine/compiler")
 	load("engine/registry")

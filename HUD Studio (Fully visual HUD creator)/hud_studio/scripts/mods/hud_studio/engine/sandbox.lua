@@ -13,6 +13,15 @@ local Context = mod:core(mod.hud_studio_context, "engine/context")
 local Conditions = mod:core(mod.hud_studio_conditions, "blocks/conditions")
 local Pacing = mod:core(mod.hud_studio_pacing, "blocks/pacing")
 local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
+local type = type
+local pairs = pairs
+local rawget = rawget
+local select = select
+local pcall = pcall
+local tostring = tostring
+local string_format = string.format
+local math_floor = math.floor
+local player_profile, player_account_id = mod.dl.player.profile, mod.dl.player.account_id
 
 ---@class Sandbox
 local Sandbox = {}
@@ -32,7 +41,7 @@ local function hud_studio_log(method, prefix, fmt, ...)
 	end
 	local msg
 	if select("#", ...) > 0 then
-		local ok, formatted = pcall(string.format, tostring(fmt), ...)
+		local ok, formatted = pcall(string_format, tostring(fmt), ...)
 		msg = ok and formatted or tostring(fmt)
 	else
 		msg = tostring(fmt)
@@ -195,7 +204,43 @@ local function unit_from_player_slot(slot)
 	return units and units[player_id]
 end
 
-local MOD_HANDLE_ERROR = "`mod.%s`: the hud_studio mod handle is not available in code bindings -- use echo(...) for logging"
+---@param slot integer
+---@param caller string  the global's name, for the bad-slot error
+---@return DL_PlayerObject?
+local function player_from_slot(slot, caller)
+	local player_id = QUERY_IDS[slot]
+	if player_id == nil then
+		error(("%s: slot must be 0..4, got %s"):format(caller, tostring(slot)), 3)
+	end
+	if Registry.resolve(player_id) == nil then
+		return nil
+	end
+	local players = mod.hud_studio_players
+	return players and players[player_id]
+end
+
+---@param slot integer
+---@return string?
+local function char_id_from_player_slot(slot)
+	local player = player_from_slot(slot, "char_id_from_player_slot")
+
+	local profile = player and player_profile(player)
+	return profile and profile.character_id
+end
+
+---@param slot integer
+---@return string?
+local function account_id_from_player_slot(slot)
+	local player = player_from_slot(slot, "account_id_from_player_slot")
+	if player == nil then
+		return nil
+	end
+	local ok, account_id = pcall(player_account_id, player)
+	return ok and account_id or nil
+end
+
+local MOD_HANDLE_ERROR =
+	"`mod.%s`: the hud_studio mod handle is not available in code bindings -- use echo(...) for logging"
 
 local mod_proxy = setmetatable({}, {
 	__index = function(_, key)
@@ -219,6 +264,8 @@ local SAFE_GLOBALS = {
 	table = table,
 
 	str = mod.dl.str,
+
+	uv = mod.dl.uv,
 	tostring = tostring,
 	tonumber = tonumber,
 	pairs = pairs,
@@ -240,7 +287,12 @@ local SAFE_GLOBALS = {
 
 	query_player = query_player,
 
+	with_options = Registry.with_options,
+
 	unit_from_player_slot = unit_from_player_slot,
+
+	char_id_from_player_slot = char_id_from_player_slot,
+	account_id_from_player_slot = account_id_from_player_slot,
 
 	get_mod = sandbox_get_mod,
 
@@ -255,6 +307,7 @@ local RESERVED = {
 	values = true,
 	style = true,
 	block = true,
+	node = true,
 	state = true,
 	t = true,
 	dt = true,
@@ -290,25 +343,24 @@ local my_proxy = setmetatable({}, {
 })
 
 ---@class NodeView : EditorDoc
----@field get_id fun(): string                     block-local stable id
----@field get_label fun(): string                  the node's display label
----@field get_type fun(): string                   node-type id ("text", "rect", ...)
----@field get_value fun(field: string): any        Get value for fields (Varies by type - see ProgressBarFields, RectFields, TextFields)
----@field get_block fun(): BlockView               the block this node belongs to
----@field ProgressBarFields ProgressBarFields  	   NOT A REAL KEY | reference shape for ProgressBarFields
----@field RectFields RectFields  	   			   NOT A REAL KEY | reference shape for RectFields
----@field TextFields TextFields  	   			   NOT A REAL KEY | reference shape for TextFields
+---@field get_type fun(): string                   type id "text", "rect", "progress_bar"
+---@field get_value fun(field: ProgressBarFields | TextFields | RectFields): any        Get an evaluated node value (See: Types tab)
 
 ---@class BlockView : EditorDoc
----@field get_name fun(): string                   block identity (== filename)
----@field get_label fun(): string                  display label (falls back to the name)
----@field get_folder fun(): string|nil             folder membership; nil == root
----@field get_node_count fun(): integer            how many nodes the block has
+---@field get_id fun(): string                     block identity (== filename)
+---@field get_group fun(): string|nil              the group the block sits in; nil outside one
 ---@field get_node_by_index fun(i: integer): NodeView|nil    retrieve a NodeView by its index within this block
----@field get_value fun(field: string): any     	Get value for: "visible", "opacity", "scale", "offset", "shift", "screen_dir", "name", "label", "folder", "node_count"
+---@field get_value fun(field: BlockFields): any     	Get an evaluated block value
 ---@field get_node_by_id fun(id: string): NodeView|nil       retrieve a NodeView by its id
----@field NodeView NodeView  					   NOT A REAL KEY | reference shape for NodeView
 ---@field state table                              the block script's scratch; the one writable slot
+
+---@class BlockFields
+---@field visible boolean | nil
+---@field opacity number | nil
+---@field scale number | nil
+---@field offset table[] | nil { x, y }
+---@field shift table[] | nil  { x, y }
+---@field screen_dir number, number  Returns xy screen space (-1..1), (-1..1) position, from center
 
 local function deny_write(_, key)
 	error(("block/node views are read-only (tried to set '%s')"):format(tostring(key)), 2)
@@ -323,12 +375,6 @@ local function node_view(block, node)
 		return view
 	end
 	local getters = {
-		get_id = function()
-			return node.id
-		end,
-		get_label = function()
-			return node.label or node.id
-		end,
 		get_type = function()
 			return node.type
 		end,
@@ -366,9 +412,6 @@ local function node_view(block, node)
 			end
 			return nil
 		end,
-		get_block = function()
-			return Sandbox.block_view(block)
-		end,
 	}
 	view = setmetatable({}, {
 		__index = getters,
@@ -377,6 +420,8 @@ local function node_view(block, node)
 	node_views[node] = view
 	return view
 end
+
+Sandbox.node_view = node_view
 
 ---@param block Block
 ---@return BlockView
@@ -432,26 +477,15 @@ function Sandbox.block_view(block)
 			end
 			return screen_dir_x, screen_dir_y
 		end,
-
-		name = function()
-			return block.name
-		end,
-		label = function()
-			return block.label or block.name
-		end,
-		folder = function()
-			return block.folder
-		end,
-		node_count = function()
-			return #block.nodes
-		end,
 	}
 
 	local getters = {
-		get_name = readers.name,
-		get_label = readers.label,
-		get_folder = readers.folder,
-		get_node_count = readers.node_count,
+		get_id = function()
+			return block.name
+		end,
+		get_group = function()
+			return block.folder
+		end,
 		get_node_by_index = function(i)
 			local node = type(i) == "number" and block.nodes[i]
 			return node and node_view(block, node) or nil
@@ -488,7 +522,7 @@ function Sandbox.block_view(block)
 	return view
 end
 
-local STDLIB_NAMES = { "math", "string", "table", "str" }
+local STDLIB_NAMES = { "math", "string", "table", "str", "uv" }
 
 ---@type table<table, { values: table, proxy: table, group_read: (fun(id: string): any)?, group_proxy: table }>
 local env_variables = setmetatable({}, { __mode = "k" })
@@ -532,7 +566,10 @@ local function check_setup_config(config)
 			end
 		elseif key == "update_rate" then
 			if not UPDATE_RATES[value] then
-				error(('setup: update_rate takes "auto", "data", "animation" or "frame", got %s'):format(tostring(value)), 3)
+				error(
+					('setup: update_rate takes "auto", "data", "animation" or "frame", got %s'):format(tostring(value)),
+					3
+				)
 			end
 		else
 			error(("setup: unknown option '%s'"):format(tostring(key)), 3)
@@ -668,7 +705,10 @@ local function load_function(slot, env, name)
 	local load = slot.loads[name]
 	if load then
 		if load.status == "initialising" then
-			error("workspace functions load each other in a loop: " .. table.concat(slot.stack, " -> ") .. " -> " .. name, 0)
+			error(
+				"workspace functions load each other in a loop: " .. table.concat(slot.stack, " -> ") .. " -> " .. name,
+				0
+			)
 		end
 		error(load.err, 0)
 	end
@@ -713,7 +753,12 @@ local function load_function(slot, env, name)
 		if not ok then
 			if type(result) ~= "string" then
 
-				load.status, load.err = "failed", chunk_name .. ": runaway loop in its " .. (slot.home == name and "shared" or "per-block") .. " setup"
+				load.status, load.err =
+					"failed",
+					chunk_name
+						.. ": runaway loop in its "
+						.. (slot.home == name and "shared" or "per-block")
+						.. " setup"
 				error(result, 0)
 			end
 			err = result
@@ -743,7 +788,8 @@ end
 ---@param owner string?                   the owner key (WorkspaceFunctions.owner_of): where its shared functions live
 ---@return FunctionSlot
 function Sandbox.bind_functions(env, functions, reason, scanned, owner)
-	local slot = { functions = functions, reason = reason, scanned = scanned or {}, loads = {}, stack = {}, owner = owner }
+	local slot =
+		{ functions = functions, reason = reason, scanned = scanned or {}, loads = {}, stack = {}, owner = owner }
 	slot.proxy = setmetatable({}, {
 		__index = function(_, name)
 			if type(name) ~= "string" then
@@ -827,7 +873,7 @@ local function shared_stamp(ctx, rate)
 	if hz == Pacing.EVERY_FRAME then
 		return ctx.frame_id
 	end
-	return math.floor(ctx.t * hz)
+	return math_floor(ctx.t * hz)
 end
 
 local function deny_slot(name)
@@ -944,7 +990,13 @@ function Sandbox.shared_wrapper(slot, record)
 	local instance = by_name[name]
 	if instance then
 		if instance.status == "initialising" then
-			error("workspace functions load each other in a loop: " .. table.concat(shared_stack, " -> ") .. " -> " .. name, 0)
+			error(
+				"workspace functions load each other in a loop: "
+					.. table.concat(shared_stack, " -> ")
+					.. " -> "
+					.. name,
+				0
+			)
 		end
 		if instance.status == "failed" then
 			error(instance.err, 0)

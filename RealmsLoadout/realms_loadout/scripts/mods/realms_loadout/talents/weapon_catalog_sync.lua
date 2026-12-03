@@ -14,7 +14,6 @@ if mod._weapon_catalog_sync then return mod._weapon_catalog_sync end
 
 local WeaponCatalog = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
 local AttachmentCatalog = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/attachment_catalog")
-local Storage = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/storage")
 
 local MasterItems = require("scripts/backend/master_items")
 
@@ -55,7 +54,6 @@ local INTEGER_OVERRIDE_KEYS = {
 }
 
 local state = {
-	official_ui_profiles = {},
 	suspended = false,
 }
 
@@ -72,10 +70,6 @@ local function local_peer_id()
 	local player = Managers.player and Managers.player:local_player_safe(1)
 
 	return player and normalize_peer_id(player:peer_id())
-end
-
-local function profile_key(peer_id, local_player_id)
-	return string.format("%s|%s", normalize_peer_id(peer_id) or "local", tostring(local_player_id or 1))
 end
 
 local function player_for_peer(peer_id, local_player_id)
@@ -104,8 +98,8 @@ end
 --------------------------------------------------------------------------------
 
 local function trim_entry(entry, kind, item_data)
-	local source_gear_id = item_data and item_data.source_gear_id or entry and entry.source_gear_id
-	local master_id = item_data and item_data.id or entry and entry.id
+	local source_gear_id = item_data.source_gear_id
+	local master_id = item_data.id
 
 	if type(source_gear_id) ~= "string" or source_gear_id == "" then
 		return nil
@@ -126,7 +120,7 @@ local function trim_entry(entry, kind, item_data)
 		baseItemLevel = entry and entry.baseItemLevel or nil,
 		characterLevel = entry and entry.characterLevel or nil,
 		weapon_template = entry and entry.weapon_template or nil,
-		overrides = item_data and item_data.overrides or entry and entry.overrides or nil,
+		overrides = item_data.overrides,
 	}
 	local overrides = result.overrides
 	local level_keys = { "rarity", "itemLevel", "baseItemLevel", "characterLevel" }
@@ -147,7 +141,7 @@ local function collect_candidates(profile)
 	local result = {}
 	local seen = {}
 
-	local function add(item_data)
+	local function add(slot_name, item_data)
 		if type(item_data) ~= "table" then
 			return
 		end
@@ -171,14 +165,14 @@ local function collect_candidates(profile)
 		end
 
 		seen[source_gear_id] = true
-		result[#result + 1] = { item_data = item_data, kind = kind }
+		result[#result + 1] = { slot_name = slot_name, item_data = item_data, kind = kind }
 	end
 
 	local live = profile and profile.loadout_item_data
 
 	if type(live) == "table" then
-		for _, item_data in pairs(live) do
-			add(item_data)
+		for slot_name, item_data in pairs(live) do
+			add(slot_name, item_data)
 		end
 	end
 
@@ -203,11 +197,8 @@ local function local_catalog(profile_override)
 
 	for i = 1, #candidates do
 		local candidate = candidates[i]
-		local catalog = candidate.kind == KIND_ATTACHMENT and AttachmentCatalog or WeaponCatalog
-		local catalog_data = catalog.ensure_catalog(profile)
-		local source_gear_id = candidate.item_data.source_gear_id
-		local entry = catalog_data and catalog_data.by_source and catalog_data.by_source[source_gear_id]
-		local trimmed = trim_entry(entry or {}, candidate.kind, candidate.item_data)
+		local item = profile.loadout and profile.loadout[candidate.slot_name]
+		local trimmed = trim_entry(item, candidate.kind, candidate.item_data)
 
 		if trimmed then
 			entries[#entries + 1] = trimmed
@@ -504,12 +495,7 @@ end
 
 local function build_instance(entry, slot_name)
 	if entry.kind == KIND_ATTACHMENT then
-		-- The attachment builder writes to its master-item snapshot. Never let
-		-- preparing a transaction mutate the game's shared master-item cache.
-		local isolated = table.clone_instance(entry)
-		isolated.__master_item = table.clone_instance(MasterItems.get_item(entry.id))
-
-		return AttachmentCatalog.make_local_attachment_instance(isolated)
+		return AttachmentCatalog.make_local_attachment_instance(entry)
 	end
 
 	return WeaponCatalog.make_local_weapon_instance(entry, slot_name)
@@ -548,24 +534,6 @@ local function apply_synced_weapons(peer_id, local_player_id, profile)
 		return profile
 	end
 
-	local key = profile_key(peer_id, local_player_id)
-	local marker = profile.tamm_custom_talents
-	local marker_source = marker and marker.source
-
-	-- The equipment transform runs before the talent transform that removes
-	-- these transport markers. Keep the remote client's official profile wholly
-	-- native while its own official inventory is open; otherwise a normal
-	-- official gear id can be mistaken for the source of a Realms-local weapon.
-	if marker_source == "realms_loadout_official_ui" then
-		state.official_ui_profiles[key] = true
-
-		return profile
-	elseif marker_source == "realms_loadout_resume" then
-		state.official_ui_profiles[key] = nil
-	elseif state.official_ui_profiles[key] then
-		return profile
-	end
-
 	local stored = remote_store(peer, local_player_id, profile.character_id)
 
 	if not stored then
@@ -582,8 +550,9 @@ local function apply_synced_weapons(peer_id, local_player_id, profile)
 
 	for slot_name, gear_id in pairs(item_ids) do
 		local entry = match_entry(stored.by_source, slot_name, gear_id)
-
-		if entry then
+		local data = profile.loadout_item_data and profile.loadout_item_data[slot_name]
+		if entry and (gear_id == expected_gear_id(slot_name, entry)
+			or data and (data.local_weapon or data.local_attachment)) then
 			local item = build_instance(entry, slot_name)
 
 			if item then
@@ -819,7 +788,7 @@ local function apply_inspect_preview(view)
 	local readonly = view._is_readonly == true
 		or (type(view._context) == "table" and view._context.is_readonly == true)
 
-	if not readonly then
+	if not readonly or view._is_own_player then
 		return
 	end
 
@@ -841,24 +810,6 @@ local function apply_inspect_preview(view)
 		return
 	end
 
-	if view._is_own_player then
-		-- RL swaps the local profile back to the official snapshot for the
-		-- lifetime of the official view, so read the saved Realms loadout
-		-- instead; this is the same source the Realms equipment view uses.
-		local working = Storage.load_working_profile(profile)
-		local loadout = working and working.loadout
-
-		if type(loadout) == "table" then
-			for slot_name, item in pairs(loadout) do
-				if WeaponCatalog.is_local_weapon(item) or AttachmentCatalog.is_local_attachment(item) then
-					set_preview_item(view, slot_name, item)
-				end
-			end
-		end
-
-		return
-	end
-
 	local peer = normalize_peer_id(player:peer_id())
 	local stored = remote_store(peer, player:local_player_id(), profile.character_id)
 	local item_ids = profile.loadout_item_ids
@@ -869,8 +820,9 @@ local function apply_inspect_preview(view)
 
 	for slot_name, gear_id in pairs(item_ids) do
 		local entry = match_entry(stored.by_source, slot_name, gear_id)
-
-		if entry then
+		local data = profile.loadout_item_data and profile.loadout_item_data[slot_name]
+		if entry and (gear_id == expected_gear_id(slot_name, entry)
+			or data and (data.local_weapon or data.local_attachment)) then
 			local item = build_instance(entry, slot_name)
 
 			if item then
@@ -927,7 +879,6 @@ mod.realms_loadout_commit_catalog_transaction = function (peer, prepared)
 		revision = (previous and previous.revision or 0) + 1,
 		received_at = os.time(),
 	}
-	state.official_ui_profiles[profile_key(peer, local_player_id)] = nil
 
 	return true
 end
@@ -936,17 +887,13 @@ mod.realms_loadout_forget_catalog_transaction = function (peer)
 	peer = normalize_peer_id(peer)
 	if not peer then
 		remote = {}
-		state.official_ui_profiles = {}
 		return
 	end
 
 	remote[peer] = nil
-	for local_player_id = 1, 4 do
-		state.official_ui_profiles[profile_key(peer, local_player_id)] = nil
-	end
+
 end
 
-mod.update_weapon_catalog_sync = function () end
 
 mod.weapon_catalog_sync_pause = function ()
 	state.suspended = true
@@ -959,7 +906,6 @@ end
 mod.weapon_catalog_sync_cleanup = function ()
 	state.suspended = true
 	remote = {}
-	state.official_ui_profiles = {}
 end
 
 mod:command("realms_weapon_sync", "Realms Loadout weapon catalog sync status", function ()
@@ -993,52 +939,6 @@ ProfileHooks.set_transform("weapon_catalog", function (peer_id, local_player_id,
 
 	return apply_synced_weapons(peer_id, local_player_id, profile)
 end, 10)
-
-local function resolve_class(name)
-	local class = rawget(_G, name)
-
-	if class then
-		return class
-	end
-
-	local classes = rawget(_G, "CLASS")
-
-	return classes and rawget(classes, name) or nil
-end
-
--- The official inventory view is required lazily by the game, so it may not
--- exist yet when this module loads. Install through DMF's delayed require path
--- (and immediately when the class is already available) instead of probing once
--- at startup: a missing class is a load-order timing difference, not a failure.
-local hooked_inventory_views = setmetatable({}, { __mode = "k" })
-
-local function install_inventory_view_hook(InventoryBackgroundView)
-	if type(InventoryBackgroundView) ~= "table" or hooked_inventory_views[InventoryBackgroundView] then
-		return
-	end
-	if type(InventoryBackgroundView._setup_inventory) ~= "function" then
-		return
-	end
-
-	hooked_inventory_views[InventoryBackgroundView] = true
-
-	mod:hook(InventoryBackgroundView, "_setup_inventory", function (func, self, ...)
-		local result = func(self, ...)
-		local ok, err = pcall(apply_inspect_preview, self)
-
-		if not ok then
-			mod:warning("realms_loadout weapon sync could not rebuild the inspection preview: %s", tostring(err))
-		end
-
-		return result
-	end)
-end
-
-install_inventory_view_hook(resolve_class("InventoryBackgroundView"))
-
-mod:hook_require("scripts/ui/views/inventory_background_view/inventory_background_view", function (InventoryBackgroundView)
-	install_inventory_view_hook(InventoryBackgroundView)
-end)
 
 mod._weapon_catalog_sync = {
 	state = state,

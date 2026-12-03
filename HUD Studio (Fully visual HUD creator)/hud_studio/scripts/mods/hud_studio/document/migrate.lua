@@ -91,6 +91,30 @@ function Migrate.split_code(body)
 	return segments
 end
 
+---@param body string
+---@param from string  an identifier
+---@param to string    an identifier
+---@return string body
+function Migrate.rename_local(body, from, to)
+	local segments = Migrate.split_code(body)
+	local word = "()%f[%w_]" .. from .. "%f[^%w_]"
+	local parts = {}
+	for i = 1, #segments do
+		local segment = segments[i]
+		local text = segment.text
+		if segment.kind == "code" then
+			text = string.gsub(text, word, function(at)
+				local before = string.match(string.sub(text, 1, at - 1), "([%.:]*)%s*$")
+				if before ~= "." and before ~= ":" then
+					return to
+				end
+			end)
+		end
+		parts[i] = text
+	end
+	return table.concat(parts)
+end
+
 ---@param tree table
 ---@param renames table<string, string>  old field path -> new field path
 function Migrate.rename_fields(tree, renames)
@@ -104,6 +128,152 @@ function Migrate.rename_fields(tree, renames)
 				child = Migrate.rewrite_body(child, old, new)
 			end
 			tree.body = child
+		end
+	end
+end
+
+---@param tree table
+---@param map table<string, LegacyLeaf>  old field path -> { field, options }
+function Migrate.leaf_options(tree, map)
+	local entry = type(tree.field) == "string" and map[tree.field]
+	if entry then
+		tree.field = entry.field
+		local options = nil
+		for id, choice in pairs(type(tree.options) == "table" and tree.options or {}) do
+			options = options or {}
+			options[id] = choice
+		end
+		for id, choice in pairs(entry.options or {}) do
+			options = options or {}
+			options[id] = choice
+		end
+		tree.options = options
+	end
+	for _, child in pairs(tree) do
+		if type(child) == "table" then
+			Migrate.leaf_options(child, map)
+		end
+	end
+end
+
+---@param body string
+---@param from string
+---@param to string
+---@return string body, integer replacements
+function Migrate.rewrite_source_reads(body, from, to)
+	local segments = Migrate.split_code(body)
+	local total = 0
+	local word = "%f[%w_]" .. string.gsub(from, "%p", "%%%0") .. "%f[^%w_]"
+	local declares = {
+		"%f[%w_]local%s+[%w_,%s]-" .. word,
+		"%f[%w_]function[^%(]*%([^%)]-" .. word,
+		"%f[%w_]for%s+[%w_,%s]-" .. word,
+		word .. "%s*=%f[^=]",
+	}
+	for i = 1, #segments do
+		if segments[i].kind == "code" then
+			for d = 1, #declares do
+				if string.find(segments[i].text, declares[d]) then
+					return body, 0
+				end
+			end
+		end
+	end
+	for i = 1, #segments do
+		local segment = segments[i]
+		if segment.kind == "code" then
+			local text = segment.text
+			local parts, at, n = {}, 1, 0
+			while true do
+				local first, last = string.find(text, word, at)
+				if not first then
+					break
+				end
+				local before = string.sub(text, 1, first - 1)
+				local after = string.sub(text, last + 1)
+				local is_read = string.find(after, "^%s*[%.%[]") ~= nil
+					and (string.find(before, "[%.:]%s*$") == nil or string.find(before, "%f[%w_]sources%s*%.%s*$") ~= nil)
+				parts[#parts + 1] = string.sub(text, at, first - 1)
+				parts[#parts + 1] = is_read and to or from
+				if is_read then
+					n = n + 1
+				end
+				at = last + 1
+			end
+			if n > 0 then
+				parts[#parts + 1] = string.sub(text, at)
+				segment.text = table.concat(parts)
+				total = total + n
+			end
+		end
+	end
+	if total == 0 then
+		return body, 0
+	end
+	local parts = {}
+	for i = 1, #segments do
+		parts[i] = segments[i].text
+	end
+	return table.concat(parts), total
+end
+
+---@param tree table
+---@param from string
+---@param to string
+function Migrate.rename_source(tree, from, to)
+	if tree.source == from then
+		tree.source = to
+	end
+	if type(tree.body) == "string" then
+		tree.body = Migrate.rewrite_source_reads(tree.body, from, to)
+	end
+	for _, child in pairs(tree) do
+		if type(child) == "table" then
+			Migrate.rename_source(child, from, to)
+		end
+	end
+end
+
+---@param tree table
+---@param from string   the retired source id ("effects")
+---@param to string     the source it moved under ("player_1")
+---@param prefix string the group path, dot included ("effects.")
+function Migrate.move_source(tree, from, to, prefix)
+	if tree.source == from then
+		tree.source = to
+		if type(tree.field) == "string" then
+			tree.field = prefix .. tree.field
+		end
+	end
+	if type(tree.body) == "string" then
+		tree.body = Migrate.rewrite_source_reads(tree.body, from, to .. "." .. string.sub(prefix, 1, -2))
+	end
+	for _, child in pairs(tree) do
+		if type(child) == "table" then
+			Migrate.move_source(child, from, to, prefix)
+		end
+	end
+end
+
+---@param block BlockData
+---@param node_types table<string, true>  type id -> true
+---@param from string
+---@param to string
+function Migrate.rename_value_field(block, node_types, from, to)
+	local nodes = type(block.nodes) == "table" and block.nodes or {}
+	for i = 1, #nodes do
+		local node = nodes[i]
+		local value = type(node) == "table" and node_types[node.type] and type(node.callbacks) == "table"
+			and node.callbacks.value
+		local record = type(value) == "table" and value[from]
+		if record ~= nil and record ~= false then
+			value[from] = nil
+			if value[to] == nil then
+				value[to] = record
+				if type(record) == "table" then
+					Migrate.rename_fields(record, { [from] = to })
+				end
+			end
 		end
 	end
 end

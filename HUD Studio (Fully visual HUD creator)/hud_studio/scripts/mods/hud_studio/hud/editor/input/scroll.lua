@@ -44,14 +44,23 @@ function Scroll.claim(d, id, x, y, w, h, z)
 	end
 end
 
-function Scroll.wheel(d, view, max_scroll, strength)
+---@return integer
+function Scroll.notches(d, view, strength)
 	if d.wheel == 0 or d.scroll_id_prev ~= view then
-		return false
+		return 0
 	end
-	local before = view.scroll or 0
 	local accum = (view.accum or 0) + d.wheel * strength
 	local steps = accum >= 0 and floor(accum) or ceil(accum)
 	view.accum = accum - steps
+	return steps
+end
+
+function Scroll.wheel(d, view, max_scroll, strength)
+	local steps = Scroll.notches(d, view, strength)
+	if steps == 0 then
+		return false
+	end
+	local before = view.scroll or 0
 	view.scroll = before - steps
 	return Scroll.clamp(view, max_scroll) ~= before
 end

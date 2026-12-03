@@ -536,7 +536,7 @@ local function rank(list, prefix)
 			others[#others + 1] = item
 		end
 	end
-	local hits = Fuzzy.rank(prefix, others, name_of)
+	local hits = Fuzzy.rank(prefix, others, name_of, true)
 	for i = 1, #hits do
 		items[#items + 1] = hits[i]
 	end

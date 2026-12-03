@@ -25,10 +25,9 @@ local COL_GAP = 12
 local ROW_H = 22
 local VISIBLE_ROWS = 30
 local SB_GAP = 6
-local SCROLLBAR_W = 4
+local SCROLLBAR_W = 6
 
 local LIST_H = VISIBLE_ROWS * ROW_H - SEARCH_H - SEARCH_GAP
-local TREE_SB_INSET = 2
 
 local RESULT_ROWS = 2
 
@@ -41,7 +40,6 @@ local RESULT_ROWS = 2
 ---@field items Rect[]    one button per tree row showing: `items[i]` is tree row `tree_scroll + i`
 ---@field tree_scroll integer      tree rows scrolled off the top, clamped
 ---@field tree_max_scroll integer
----@field tree_scrollbar Rect
 ---@field body_backing Rect       the article's text window backing
 ---@field body Rect       the article's text window
 ---@field scrollbar Rect
@@ -65,7 +63,6 @@ local L = {
 	items = {},
 	tree_scroll = 0,
 	tree_max_scroll = 0,
-	tree_scrollbar = rect(),
 	body_backing = rect(),
 	body = rect(),
 	scrollbar = rect(),
@@ -127,7 +124,6 @@ function HelpLayout.layout(x, y, w, tree_rows, has_scrollbar, tree_scroll)
 
 	local list_y = content_y + SEARCH_H + SEARCH_GAP
 	set(L.tree, item_x, list_y, ITEM_COL_W, LIST_H)
-	set(L.tree_scrollbar, x + TREE_SB_INSET, list_y, SCROLLBAR_W, LIST_H)
 
 	local max_scroll = max_tree_scroll(tree_rows, #tree_rows)
 	tree_scroll = math.max(math.min(tree_scroll or 0, max_scroll), 0)
@@ -158,7 +154,7 @@ function HelpLayout.layout(x, y, w, tree_rows, has_scrollbar, tree_scroll)
 
 	set(L.body_backing, body_backing_x, content_y - PAD, body_backing_w, body_h + (PAD * 2))
 	set(L.body, body_x, content_y, body_w, body_h)
-	set(L.scrollbar, body_x + body_w + SB_GAP, content_y, SCROLLBAR_W, body_h)
+	set(L.scrollbar, body_x + body_w + SB_GAP + 8, content_y, SCROLLBAR_W, body_h)
 	set(L.frame, x, y, w, TITLE_H + PAD + body_h + PAD)
 
 	return L

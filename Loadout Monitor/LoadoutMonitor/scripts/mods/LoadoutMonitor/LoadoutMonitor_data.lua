@@ -66,6 +66,12 @@ local function GW(id,setting,subwidget)
 		w.function_name = setting.bn
 		w.button_trigger = setting[1]
 		w.button_hold_duration = setting[2]
+	elseif setting.kb then
+		w.type = "keybind"
+		w.default_value = {}
+		w.keybind_type = "function_call"
+		w.keybind_trigger = "pressed"
+		w.function_name = setting.kb
 	end
 	if subwidget then
 		w.sub_widgets = table.clone(subwidget)
@@ -95,9 +101,13 @@ local function GCC(class,ft,reset)
 	local str = mod:get(string.format("feat_custom_char_%s_%s",class,ft))
 	if reset then str = nil end
 	if not str then
-		for i = 1,#talents_index[class][ft] do
-			local t_name = talents_index[class][ft][i]
-			dv[i] = mod:localize("def_"..t_name) or "?"
+		if ft == "sphere_shield" then
+			dv[1] = mod:localize("def_psyker_sphere_shield") or "?"
+		else
+			for i = 1,#talents_index[class][ft] do
+				local t_name = talents_index[class][ft][i]
+				dv[i] = mod:localize("def_"..t_name) or "?"
+			end
 		end
 		dv = table.concat(dv,",")
 	end
@@ -106,6 +116,7 @@ end
 
 local setting_other = GW("setting_other_group","gp",{
 	GW({"left_panel_lift",nil,"left_panel_lift_tip"},{nm = position_y + 120,position_y - 500, position_y + 500}),
+	GW({"left_panel_hide_buffs",nil,"left_panel_hide_buffs_tip"},{cb = false}),
 	GW({"endview_scoreboard_weapons",nil,"endview_scoreboard"},{cb = true}),
 	GW({"endview_scoreboard_weapons_perk",nil,"endview_scoreboard"},{cb = true}),
 	GW({"endview_scoreboard_weapons_blessing",nil,"endview_scoreboard"},{cb = true}),
@@ -113,22 +124,25 @@ local setting_other = GW("setting_other_group","gp",{
 	GW({"endview_scoreboard_blank",nil,"endview_scoreboard"},{cb = false}),
 	GW({"endview_scoreboard_length",nil,"endview_scoreboard"},{nm = 30,10,50}),	
 })
-
-local next_other_index = #setting_other.sub_widgets + 1
+local next_other_index = function()
+	return #setting_other.sub_widgets + 1
+end
 for i = 1,#class_index do
 	local str = "feat_custom_char_"..class_index[i]
-	setting_other.sub_widgets[next_other_index] = GW({str.."_drop","game_class_name_"..class_index[i],"tooltip_expandcollapseswitch"},{cb = true},{
+	local index = next_other_index()
+	setting_other.sub_widgets[index] = GW({str.."_drop","game_class_name_"..class_index[i],"tooltip_expandcollapseswitch"},{cb = true},{
 		GW({str.."_Ability","custom_char_Ability"},{txt = GCC(class_index[i],"Ability")}),
 		GW({str.."_Blitz","custom_char_Blitz"},{txt = GCC(class_index[i],"Blitz")}),
 		GW({str.."_Aura","custom_char_Aura"},{txt = GCC(class_index[i],"Aura")}),
 		GW({str.."_Keystone","custom_char_Keystone"},{txt = GCC(class_index[i],"Keystone")}),
 	})
 	if class_index[i] == "adamant" then
-		setting_other.sub_widgets[next_other_index].sub_widgets[5] = GW({str.."_Keystone_dog","custom_char_Keystone_dog"},{txt = GCC(class_index[i],"Keystone_dog")})
+		setting_other.sub_widgets[index].sub_widgets[5] = GW({str.."_Keystone_dog","custom_char_Keystone_dog"},{txt = GCC(class_index[i],"Keystone_dog")})
+	elseif class_index[i] == "psyker" then
+		setting_other.sub_widgets[index].sub_widgets[5] = GW({"feat_custom_char_psyker_sphere_shield","custom_char_sphere_shield"},{txt = GCC(class_index[i],"sphere_shield")})	
 	end
-	next_other_index = next_other_index + 1
 end
-setting_other.sub_widgets[next_other_index] = GW({"id_reset_abb","setting_reset"},{bn = "reset_all_abbreviations"})
+setting_other.sub_widgets[next_other_index()] = GW({"id_reset_abb","setting_reset"},{bn = "reset_all_abbreviations"})
 mod.reset_all_abbreviations = function()
 	for i = 1,#class_index do
 		for o = 1,#feats_index do
@@ -136,6 +150,8 @@ mod.reset_all_abbreviations = function()
 		end
 		if class_index[i] == "adamant" then
 			mod:set(string.format("feat_custom_char_%s_%s",class_index[i],"Keystone_dog"),GCC(class_index[i],"Keystone_dog",true))
+		elseif class_index[i] == "psyker" then
+			mod:set("feat_custom_char_psyker_sphere_shield",GCC("psyker","sphere_shield",true))
 		end
 	end
 end
@@ -237,6 +253,7 @@ return {
 				}),
 			}),
 			GW("in_game_group","gp",{
+				GW({"toggle_force_intel_active","toggle_force_intel_active","toggle_force_intel_active_tooltip"},{kb = "toggle_force_intel_active"}),
 				GW("setting_player_name_group","gp",{
 					GW("display_player_name",{cb = false},{
 						GW({"player_name_font_size","setting_font_size"},{nm = 18,1,50}),
@@ -273,7 +290,9 @@ return {
 				}),
 				GW("setting_weapon_name_group","gp",{
 					GW({"display_player_weapon","setting_display"},{cb = true},{
-						GW({"user_weapon_name_size",nil,"user_weapon_name_lenghth_tip"},{nm = 20,10,30}),
+						GW({"user_weapon_name_y","setting_offset_y"},{nm = 29.5,0,50,1}),
+						GW({"user_weapon_name_gap"},{nm = 30,0,50,1}),
+						GW({"user_weapon_name_size"},{nm = 20,10,30}),
 						GW({"user_weapon_name_lenghth",nil,"user_weapon_name_lenghth_tip"},{nm = weapon_name_lenghth_lid[lid] or 30,20,50}),
 						GW("user_weapon_name_multiplier",{nm = weapon_name_size_multiplier_lid[lid] or 85,1,100}),
 					}),
@@ -284,6 +303,14 @@ return {
 					GW({"user_bless_perk_font_size","setting_font_size"},{nm = 14,1,50}),
 					GW("user_bless_offset",{nm = 0,0,200}),
 					GW("user_perk_offset",{nm = perk_offset_lid[lid] or 0,0,200}),
+				}),
+				GW("setting_intel_mask_group","gp",{
+					GW("setting_intel_mask_width",{nm = 450,0,600}),
+					GW("setting_intel_mask_height",{nm = 80,0,200}),
+					GW({"setting_intel_mask_x","setting_offset_x"},{nm = 0,-100,100}),
+					GW({"setting_intel_mask_y","setting_offset_y"},{nm = 10,-100,100}),
+					GW({"setting_intel_mask_alpha","setting_alpha"},{nm = 200,0,255}),
+					GW("setting_intel_mask_team_multiplier",{nm = 0.8,0,1,2}),
 				}),
 			}),			
 			setting_other

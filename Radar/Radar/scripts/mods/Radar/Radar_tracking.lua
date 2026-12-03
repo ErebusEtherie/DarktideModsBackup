@@ -2,11 +2,12 @@
 -- Owns what the radar knows about the world and when it looks. It keeps the registry of
 -- tracked units and positions, schedules the scans in three rates, dispatches interactees
 -- to the feature classifiers, filters tracked entries into radar targets (enablement,
--- range, floor, tags, marker limit) and publishes the snapshot the HUD element draws. It
+-- range, floor, tags, marker limit) around the Radar player from the runtime helpers, starts
+-- over when that source changes, and publishes the snapshot the HUD element draws. It
 -- also owns overview mode, radar zoom and position, the input capture for zoom keys, the
--- settings getters the HUD reads, the mission reset, the hooks and DMF callbacks, and
--- registers the HUD element. Feature modules decide what a unit is; this module decides
--- whether and where it is shown.
+-- settings getters the HUD reads, the mission reset, the hooks and DMF callbacks and the
+-- opt-in performance profiler, and registers the HUD element. Feature modules decide what a
+-- unit is; this module decides whether and where it is shown.
 --
 -- Installer module, installed third into Radar's shared runtime environment (see
 -- `Radar.lua`). Contributes `_track_unit`, `_clear_tracked_unit_from_source`, `_track_point`,
@@ -67,6 +68,19 @@ return function(env)
         high = 0.05,
     }
     local DROPPABLE_SCAN_INTERVAL = SCAN_INTERVAL
+    --- Seconds between two reads of which drawn enemies target the Radar player, at every scan rate.
+    -- The game's perception picks a minion's target again about once a second, so this keeps a
+    -- change prompt without reading every enemy every frame.
+    local ENEMY_THREAT_REFRESH_INTERVAL = 0.15
+    --- The enemy threat awareness checkboxes; toggling one reads the threat states again at once.
+    local ENEMY_THREAT_SETTING_IDS = {
+        show_enemy_boss_threat = true,
+        show_enemy_horde_threat = true,
+        show_enemy_common_threat = true,
+        show_enemy_shooter_threat = true,
+        show_enemy_elite_threat = true,
+        show_enemy_special_threat = true,
+    }
     --- Overview mode and normal radar zoom limits in metres, transition timing and marker limit.
     -- Overview zoom moves in steps of `OVERVIEW_MIN_ZOOM_RANGE`. A zoom modifier press stays
     -- active for `NORMAL_RADAR_ZOOM_MODIFIER_GRACE` seconds, and the zoom factor indicator is
@@ -150,13 +164,15 @@ return function(env)
     -- `last_seen_t`) and `_tracked_points` an id to a position-only entry. `_radar_targets` are
     -- the targets to draw after clustering, sorting and the marker limit;
     -- `_unclustered_radar_targets` and `_highlight_source_radar_targets` keep the list before
-    -- clustering for highlights. `_radar_snapshot` is what the HUD element reads each frame.
+    -- clustering for highlights. `_radar_snapshot` is what the HUD element reads each frame, and
+    -- `_radar_player_revision` the Radar player revision the tracked units were found for.
     mod._next_scan_t = 0
     mod._tracked_units = {}
     mod._tracked_points = {}
     mod._logged_units = {}
     mod._radar_targets = {}
     mod._radar_snapshot = nil
+    mod._radar_player_revision = nil
     mod._gameplay_run = false
     mod._last_update_t = nil
     mod._last_scan_signature = nil
@@ -173,7 +189,19 @@ return function(env)
     local _scratch_render_layer_cache = {}
     local _scratch_selection_priority_cache = {}
     local _scratch_priority_target_cache = {}
+    local _scratch_facing_kind_cache = {}
+    local _scratch_elevation_fade_cache = {}
+    local _scratch_threat_kind_cache = {}
     local _scratch_seen_interactees = {}
+
+    --- Threat state of every drawn enemy whose category shows threat awareness, by unit, the game
+    -- object id of the Radar player's unit it was read against, and whether any category shows
+    -- threat awareness (nil until read again after a change). The states are rebuilt by every
+    -- threat pass from the drawn targets alone, and emptied whenever the Radar player changes or
+    -- the radar stops.
+    local _enemy_threat_state_by_unit = {}
+    local _enemy_threat_source_id = nil
+    local _enemy_threat_enabled = nil
 
     -- ----------------------------------------------------------------------------
     -- Generic helpers
@@ -191,7 +219,7 @@ return function(env)
         return {}
     end
 
-    --- Clears the published outputs (points, targets, highlights, outlines, snapshot) while tracked units are kept.
+    --- Clears the published outputs (points, targets, threat states, highlights, outlines, snapshot) while tracked units are kept.
     local function _reset_runtime_output_tables()
         mod._tracked_points = _reuse_or_new_table(mod._tracked_points)
         mod._radar_targets = _reuse_or_new_table(mod._radar_targets)
@@ -199,6 +227,7 @@ return function(env)
         mod._unclustered_radar_targets = _reuse_or_new_table(mod._unclustered_radar_targets)
         mod._highlight_source_radar_targets = _reuse_or_new_table(mod._highlight_source_radar_targets)
         mod._radar_snapshot = nil
+        table_clear(_enemy_threat_state_by_unit)
         _clear_highlight_outlines()
     end
 
@@ -217,6 +246,9 @@ return function(env)
         table_clear(_scratch_render_layer_cache)
         table_clear(_scratch_selection_priority_cache)
         table_clear(_scratch_priority_target_cache)
+        table_clear(_scratch_facing_kind_cache)
+        table_clear(_scratch_elevation_fade_cache)
+        table_clear(_scratch_threat_kind_cache)
     end
 
     --- Grows the pool of reusable radar target tables to at least the given size.
@@ -395,7 +427,8 @@ return function(env)
     end
 
     --- Returns whether a kind is shown at any distance and on any floor.
-    -- True for dropped Tech-Remnants, and for teammates and bosses when their range setting is `infinite`.
+    -- True for dropped Tech-Remnants, and for teammates, player companions and bosses when their
+    -- range setting is `infinite`.
     -- treturn: bool
     function _has_infinite_radar_range_for_kind(kind)
         if kind == "material_expeditions_loot_player_drop" then
@@ -403,6 +436,11 @@ return function(env)
         end
 
         if kind == "player_teammate" and mod:get_player_marker_range_mode() == "infinite" then
+            return true
+        end
+
+        if (kind == "player_companion_dog" or kind == "player_companion_servo_skull")
+            and mod:get_companion_marker_range_mode() == "infinite" then
             return true
         end
 
@@ -934,18 +972,18 @@ return function(env)
     -- ----------------------------------------------------------------------------
 
     --- Scans the interactee system and tracks the interactables and pickups the radar shows.
-    -- Reads each interactee's active, used and prompt state, feeds the mission objective
-    -- lifecycle, classifies usable interactees through the feature modules and drops units that
-    -- stopped being interactees. Hidden objective and Martyr's Skull riddle interactables are
-    -- classified even before the game shows their prompt. Finishes with the mission objective
-    -- target scan.
+    -- Reads each interactee's active, used and prompt state, the prompt as the Radar player
+    -- would get it, feeds the mission objective lifecycle, classifies usable interactees
+    -- through the feature modules and drops units that stopped being interactees. Hidden
+    -- objective and Martyr's Skull riddle interactables are classified even before the game
+    -- shows their prompt. Finishes with the mission objective target scan.
     local function _scan_interactees()
         local interactee_map = _safe_unit_to_extension_map("interactee_system")
         if not interactee_map then
             return
         end
 
-        local player_unit = _player_unit()
+        local player_unit = _radar_player().unit
         local tracked_units = mod._tracked_units
         local seen_interactees = _scratch_seen_interactees
         local martyr_skull_riddle_fallback_mission_name = _martyr_skull_riddle_fallback_mission_name()
@@ -1175,10 +1213,75 @@ return function(env)
         return meta ~= nil and meta.marked_by_player_slot ~= nil
     end
 
-    --- Returns whether an enemy is outlined by a supported ability of the local player.
+    --- Returns whether an enemy is outlined by a supported ability in the Radar player's context.
     -- treturn: bool
     local function _target_has_ability_outline_mark(meta)
         return meta ~= nil and meta.ability_marked == true
+    end
+
+    --- Returns whether a kind's facing direction setting shows the chevron that points where it looks.
+    -- Teammates and the Cyber Mastiff have a setting each, on unless switched off; enemies have one
+    -- per category, off unless switched on.
+    -- treturn: bool
+    local function _kind_shows_facing(kind)
+        if kind == "player_teammate" then
+            return mod:get("show_player_facing") ~= false
+        end
+
+        if kind == "player_companion_dog" then
+            return mod:get("show_cyber_mastiff_facing") ~= false
+        end
+
+        if not _is_enemy_kind(kind) then
+            return false
+        end
+
+        local show_enemy_facing = mod.show_enemy_facing
+
+        return show_enemy_facing ~= nil and show_enemy_facing(mod, kind) == true
+    end
+
+    --- Returns whether a kind's category shows threat awareness; enemies have one setting per category, off unless switched on.
+    -- treturn: bool
+    local function _kind_shows_threat(kind)
+        if not _is_enemy_kind(kind) then
+            return false
+        end
+
+        local show_enemy_threat = mod.show_enemy_threat
+
+        return show_enemy_threat ~= nil and show_enemy_threat(mod, kind) == true
+    end
+
+    --- Returns whether a kind's category fades its markers with their height difference from the player.
+    -- Every category's toggle is on unless switched off; kinds outside every category never fade.
+    -- treturn: bool
+    local function _kind_fades_with_elevation(kind)
+        local get_elevation_fade_setting = mod.get_elevation_fade_setting
+        local setting_id = get_elevation_fade_setting ~= nil and get_elevation_fade_setting(mod, kind) or nil
+
+        return setting_id ~= nil and mod:get(setting_id) ~= false
+    end
+
+    --- Returns the share of a marker's opacity kept at a height difference from the player.
+    -- Full opacity up to `fade_start`, then a straight line down to `min_alpha` at `fade_end` and
+    -- beyond. A `fade_end` at or below `fade_start` makes the fade a step at `fade_start`, so the
+    -- line's division only runs while `fade_end` is above `fade_start`.
+    -- number: height absolute height difference in metres
+    -- number: fade_start height kept at full opacity
+    -- number: fade_end height from which the minimum applies
+    -- number: min_alpha share kept from `fade_end` on, 0 to 1
+    -- treturn: ?number share below 1, nil for full opacity
+    local function _elevation_fade_alpha(height, fade_start, fade_end, min_alpha)
+        if height <= fade_start or min_alpha >= 1 then
+            return nil
+        end
+
+        if height >= fade_end then
+            return min_alpha
+        end
+
+        return 1 - (height - fade_start) / (fade_end - fade_start) * (1 - min_alpha)
     end
 
     --- Applies the "only tagged enemies" and "only tagged items" options to a target.
@@ -1221,6 +1324,630 @@ return function(env)
     end
 
     -- ----------------------------------------------------------------------------
+    -- Performance profiling
+    -- ----------------------------------------------------------------------------
+
+    --- Opt-in profiler behind the `debug_profiling` setting.
+    -- Times the input hook, the tracking update with its scan tiers and, through the
+    -- `radar_profiler_*` methods, the HUD draw, and writes one summary to the log every
+    -- `PROFILE_REPORT_INTERVAL` seconds of frame time. A timing keeps its count, total and
+    -- maximum exactly, and its last `PROFILE_SAMPLE_CAPACITY` samples for the 95th percentile.
+    -- Every timing starts from a mark of its own, a fresh engine counter handle read within the
+    -- frame it was taken in, the way the game uses them; no handle is kept across frames. While
+    -- profiling is off, the hot paths only test `_profiling_enabled`.
+    local PROFILE_REPORT_INTERVAL = 5
+    local PROFILE_SAMPLE_CAPACITY = 1024
+    local PROFILE_TIMER_CALIBRATION_READS = 1000
+    --- Timings and values the profiler records, and the events it counts.
+    local PROFILE_METRIC_NAMES = {
+        "input_other",
+        "input_candidate",
+        "update_runtime",
+        "update_scan",
+        "update_threat",
+        "scan_moving",
+        "scan_droppable",
+        "scan_static",
+        "scan_collect",
+        "scan_targets",
+        "scan_active",
+        "scan_highlights",
+        "scan_tracked",
+        "draw_total",
+        "draw_gate",
+        "draw_setup",
+        "draw_cache",
+        "draw_layout",
+        "draw_frame",
+        "draw_geometry",
+        "draw_markers",
+        "draw_marker_project",
+        "draw_marker_visual",
+        "draw_marker_brackets",
+        "draw_marker_widget",
+        "draw_marker_widget_draw",
+        "draw_marker_text",
+        "draw_overlays",
+        "draw_highlights",
+        "draw_finish",
+        "draw_markers_drawn",
+        "draw_geometry_selected",
+        "draw_geometry_in_shape",
+        "draw_geometry_triangles",
+    }
+    --- Timings the HUD adds up over several stretches of one draw and records once per draw.
+    -- The radar frame is drawn before and after the map geometry, and each marker step runs
+    -- once per marker.
+    local PROFILE_ACCUMULATED_NAMES = {
+        "draw_frame",
+        "draw_geometry",
+        "draw_marker_project",
+        "draw_marker_visual",
+        "draw_marker_brackets",
+        "draw_marker_widget",
+        "draw_marker_widget_draw",
+        "draw_marker_text",
+    }
+    local PROFILE_COUNTER_NAMES = {
+        "input_calls",
+        "input_suppressed",
+        "update_duplicate",
+        "update_blocked",
+        "update_disabled",
+        "draw_cache_refreshes",
+    }
+
+    --- Profiler state. The records are built on the first start and reset in place after that.
+    -- `_profile_phase_ms` adds up the time of each scan tier within one scan, since the tiers
+    -- take turns in the scan order. `_profile_accumulated` holds the sums of the current draw
+    -- for each name in `PROFILE_ACCUMULATED_NAMES`. `_profile_mark` returns a new mark and
+    -- `_profile_elapsed_ms` the milliseconds since one; both are picked when profiling starts.
+    local _profiling_enabled = false
+    local _profile_metrics = {}
+    local _profile_counters = {}
+    local _profile_accumulated = {}
+    local _profile_phase_ms = {
+        moving = 0,
+        droppable = 0,
+        static = 0,
+    }
+    local _profile_sort_scratch = {}
+    local _profile_mark = nil
+    local _profile_elapsed_ms = nil
+    local _profile_state = {
+        timer_name = "none",
+        timer_resolution_us = 0,
+        timer_overhead_us = 0,
+        window_frames = 0,
+        window_frame_dt = 0,
+    }
+
+    --- Returns the milliseconds since an `os.clock` mark; the profiler clock when the engine counter is missing.
+    -- number: mark `os.clock` value
+    -- treturn: number
+    local function _os_clock_elapsed_ms(mark)
+        return (os_clock() - mark) * 1000
+    end
+
+    --- Builds an empty timing record with its sample ring.
+    -- treturn: tab
+    local function _new_profile_record()
+        local script = Script
+        local new_array = script and script.new_array
+
+        return {
+            count = 0,
+            total = 0,
+            max = 0,
+            sample_count = 0,
+            next_sample = 1,
+            samples = new_array and new_array(PROFILE_SAMPLE_CAPACITY) or {},
+        }
+    end
+
+    --- Adds one sample to a record, overwriting the oldest once the ring is full.
+    -- tab: record timing record
+    -- number: value sample
+    local function _profile_record(record, value)
+        local next_sample = record.next_sample
+        local sample_count = record.sample_count
+
+        record.count = record.count + 1
+        record.total = record.total + value
+
+        if value > record.max then
+            record.max = value
+        end
+
+        record.samples[next_sample] = value
+        record.next_sample = next_sample < PROFILE_SAMPLE_CAPACITY and next_sample + 1 or 1
+
+        if sample_count < PROFILE_SAMPLE_CAPACITY then
+            record.sample_count = sample_count + 1
+        end
+    end
+
+    --- Records the time since a mark under a metric and returns a new mark.
+    -- Unknown metric names are ignored. The bookkeeping falls between the two marks, so it
+    -- counts towards the totals but not towards any single step.
+    -- string: name metric name
+    -- param: since mark taken earlier in the same frame
+    -- return: new mark
+    local function _profile_lap(name, since)
+        local elapsed = _profile_elapsed_ms(since)
+        local record = _profile_metrics[name]
+
+        if record then
+            _profile_record(record, elapsed)
+        end
+
+        return _profile_mark()
+    end
+
+    --- Adds one to an event counter.
+    -- string: name counter name
+    local function _profile_count(name)
+        _profile_counters[name] = _profile_counters[name] + 1
+    end
+
+    --- Adds the time since a mark to a scan tier of the running scan and returns a new mark.
+    -- string: phase `moving`, `droppable` or `static`
+    -- param: since mark taken earlier in the same frame
+    -- return: new mark
+    local function _profile_phase(phase, since)
+        _profile_phase_ms[phase] = _profile_phase_ms[phase] + _profile_elapsed_ms(since)
+
+        return _profile_mark()
+    end
+
+    --- Records a finished scan; its total, the time of each tier that ran, the collection
+    -- after the scans, and how many targets and highlights it produced.
+    -- param: scan_start mark taken when the update started
+    -- param: collect_start mark taken when the collection after the scans started
+    -- bool: droppable_scan_due whether the droppable tier ran
+    -- bool: static_scan_due whether the static tier ran
+    local function _profile_finish_scan(scan_start, collect_start, droppable_scan_due, static_scan_due)
+        local metrics = _profile_metrics
+        local phase_ms = _profile_phase_ms
+        local highlights = mod._screen_highlight_targets
+        local collect_ms = _profile_elapsed_ms(collect_start)
+        local scan_ms = _profile_elapsed_ms(scan_start)
+
+        _profile_record(metrics.update_scan, scan_ms)
+        _profile_record(metrics.scan_collect, collect_ms)
+        _profile_record(metrics.scan_moving, phase_ms.moving)
+
+        if droppable_scan_due then
+            _profile_record(metrics.scan_droppable, phase_ms.droppable)
+        end
+
+        if static_scan_due then
+            _profile_record(metrics.scan_static, phase_ms.static)
+        end
+
+        phase_ms.moving = 0
+        phase_ms.droppable = 0
+        phase_ms.static = 0
+
+        _profile_record(metrics.scan_targets, tonumber(mod._last_radar_unclustered_marker_count) or 0)
+        _profile_record(metrics.scan_active, tonumber(mod._last_radar_active_marker_count) or 0)
+        _profile_record(metrics.scan_highlights, highlights and #highlights or 0)
+        _profile_record(metrics.scan_tracked, _table_size(mod._tracked_units))
+    end
+
+    --- Records one read of the input hook.
+    -- The time of the capture check counts as `input_candidate` for an action a zoom key may
+    -- swallow, and as `input_other` for every other action.
+    -- param: start mark taken before the capture check
+    -- ?string: action_name input action that was read
+    -- bool: captured whether the value was swallowed
+    local function _profile_input_action(start, action_name, captured)
+        local elapsed = _profile_elapsed_ms(start)
+        local counters = _profile_counters
+        local capture_actions = mod._overview_capture_actions
+        local candidate = capture_actions ~= nil and capture_actions[action_name] == true
+
+        counters.input_calls = counters.input_calls + 1
+
+        if captured then
+            counters.input_suppressed = counters.input_suppressed + 1
+        end
+
+        _profile_record(candidate and _profile_metrics.input_candidate or _profile_metrics.input_other, elapsed)
+    end
+
+    --- Empties every record, counter and tier sum and starts a new report window.
+    local function _reset_profile_window()
+        for _, record in pairs(_profile_metrics) do
+            record.count = 0
+            record.total = 0
+            record.max = 0
+            record.sample_count = 0
+            record.next_sample = 1
+        end
+
+        for name in pairs(_profile_counters) do
+            _profile_counters[name] = 0
+        end
+
+        for _, accumulated in pairs(_profile_accumulated) do
+            accumulated.ms = 0
+            accumulated.active = false
+        end
+
+        _profile_phase_ms.moving = 0
+        _profile_phase_ms.droppable = 0
+        _profile_phase_ms.static = 0
+
+        _profile_state.window_frames = 0
+        _profile_state.window_frame_dt = 0
+    end
+
+    --- Measures what one clock read costs and the smallest step the clock reports.
+    -- All reads are against one mark, all within this call.
+    local function _calibrate_profile_timer()
+        local start = _profile_mark()
+        local previous = 0
+        local resolution = math_huge
+
+        for _ = 1, PROFILE_TIMER_CALIBRATION_READS do
+            local elapsed = _profile_elapsed_ms(start)
+            local step = elapsed - previous
+
+            if step > 0 and step < resolution then
+                resolution = step
+            end
+
+            previous = elapsed
+        end
+
+        _profile_state.timer_overhead_us = previous * 1000 / PROFILE_TIMER_CALIBRATION_READS
+        _profile_state.timer_resolution_us = resolution < math_huge and resolution * 1000 or 0
+    end
+
+    --- Starts or stops profiling, and says so in the log.
+    -- A start picks the engine's performance counter, or `os.clock` when it is missing, measures
+    -- the clock once and opens a new report window.
+    -- bool: enabled whether to profile
+    local function _set_profiling_enabled(enabled)
+        if enabled ~= true then
+            if _profiling_enabled then
+                _profiling_enabled = false
+                mod:info("[Radar] profile | stopped")
+            end
+
+            return
+        end
+
+        local application = Application
+        local query_performance_counter = application and application.query_performance_counter
+        local time_since_query = application and application.time_since_query
+
+        if query_performance_counter and time_since_query then
+            _profile_mark = query_performance_counter
+            _profile_elapsed_ms = time_since_query
+            _profile_state.timer_name = "performance_counter"
+        elseif os_clock then
+            _profile_mark = os_clock
+            _profile_elapsed_ms = _os_clock_elapsed_ms
+            _profile_state.timer_name = "os_clock"
+        else
+            _profiling_enabled = false
+            mod:info("[Radar] profile | no clock available, profiling stays off")
+            return
+        end
+
+        for i = 1, #PROFILE_METRIC_NAMES do
+            local name = PROFILE_METRIC_NAMES[i]
+
+            _profile_metrics[name] = _profile_metrics[name] or _new_profile_record()
+        end
+
+        for i = 1, #PROFILE_COUNTER_NAMES do
+            _profile_counters[PROFILE_COUNTER_NAMES[i]] = 0
+        end
+
+        for i = 1, #PROFILE_ACCUMULATED_NAMES do
+            local name = PROFILE_ACCUMULATED_NAMES[i]
+
+            _profile_accumulated[name] = _profile_accumulated[name] or {
+                ms = 0,
+                active = false,
+            }
+        end
+
+        _calibrate_profile_timer()
+        _reset_profile_window()
+        _profiling_enabled = true
+
+        mod:info(string_format(
+            "[Radar] profile | started timer=%s resolution_us=%.3f overhead_us=%.3f interval_s=%d",
+            _profile_state.timer_name,
+            _profile_state.timer_resolution_us,
+            _profile_state.timer_overhead_us,
+            PROFILE_REPORT_INTERVAL
+        ))
+    end
+
+    --- Formats a timing as `avg/p95/max`, or `-` without samples.
+    -- tab: record timing record
+    -- number: scale unit factor, 1 for milliseconds and 1000 for microseconds
+    -- treturn: string
+    local function _profile_timing_text(record, scale)
+        local count = record.count
+
+        if count == 0 then
+            return "-"
+        end
+
+        local sample_count = record.sample_count
+        local samples = record.samples
+        local sorted = _profile_sort_scratch
+
+        table_clear(sorted)
+
+        for i = 1, sample_count do
+            sorted[i] = samples[i]
+        end
+
+        table_sort(sorted)
+
+        return string_format(
+            "%.3f/%.3f/%.3f",
+            record.total / count * scale,
+            sorted[math_floor((sample_count - 1) * 0.95) + 1] * scale,
+            record.max * scale
+        )
+    end
+
+    --- Formats a recorded value as `avg/max`, or `-` without samples.
+    -- tab: record value record
+    -- treturn: string
+    local function _profile_value_text(record)
+        local count = record.count
+
+        if count == 0 then
+            return "-"
+        end
+
+        return string_format("%.1f/%.0f", record.total / count, record.max)
+    end
+
+    --- Formats a timing's total as microseconds per drawn marker, or `-` without samples or markers.
+    -- tab: record timing record
+    -- number: drawn markers drawn in the window
+    -- treturn: string
+    local function _profile_per_marker_text(record, drawn)
+        if record.count == 0 or drawn <= 0 then
+            return "-"
+        end
+
+        return string_format("%.2f", record.total / drawn * 1000)
+    end
+
+    --- Writes the summary of the current window to the log and starts the next window.
+    -- The window length is the frame time `mod.update` added up. A window without input reads,
+    -- updates or draws is dropped silently.
+    local function _report_profile_window()
+        local metrics = _profile_metrics
+        local counters = _profile_counters
+        local state = _profile_state
+        local window_s = state.window_frame_dt
+
+        if window_s <= 0
+            or (counters.input_calls == 0
+                and counters.update_duplicate == 0
+                and counters.update_blocked == 0
+                and counters.update_disabled == 0
+                and metrics.update_runtime.count == 0
+                and metrics.draw_total.count == 0) then
+            _reset_profile_window()
+            return
+        end
+
+        local frames = state.window_frames
+
+        mod:info(string_format(
+            "[Radar] profile | window_s=%.2f timer=%s resolution_us=%.3f overhead_us=%.3f fps=%.1f frame_ms=%.2f radar=%s overview=%s scan_rate=%s geometry=%s highlights=%s max_markers=%s",
+            window_s,
+            state.timer_name,
+            state.timer_resolution_us,
+            state.timer_overhead_us,
+            frames / window_s,
+            frames > 0 and window_s / frames * 1000 or 0,
+            tostring(mod:get("enable_radar") ~= false),
+            tostring(mod:is_overview_mode_active()),
+            tostring(mod:get("radar_scan_rate")),
+            tostring(mod:get("map_geometry_source")),
+            tostring(mod.has_any_nearby_highlight_enabled and mod:has_any_nearby_highlight_enabled()),
+            tostring(mod.get_max_radar_markers and mod:get_max_radar_markers())
+        ))
+        mod:info(string_format(
+            "[Radar] profile input | calls/s=%.0f candidates/s=%.1f suppressed/s=%.1f other_us=%s candidate_us=%s",
+            counters.input_calls / window_s,
+            metrics.input_candidate.count / window_s,
+            counters.input_suppressed / window_s,
+            _profile_timing_text(metrics.input_other, 1000),
+            _profile_timing_text(metrics.input_candidate, 1000)
+        ))
+        mod:info(string_format(
+            "[Radar] profile update | updates/s=%.1f duplicates/s=%.1f blocked/s=%.1f disabled/s=%.1f runtime_ms=%s scan_ms=%s scans/s=%.2f droppable/s=%.2f static/s=%.2f threat_ms=%s threats/s=%.2f",
+            metrics.update_runtime.count / window_s,
+            counters.update_duplicate / window_s,
+            counters.update_blocked / window_s,
+            counters.update_disabled / window_s,
+            _profile_timing_text(metrics.update_runtime, 1),
+            _profile_timing_text(metrics.update_scan, 1),
+            metrics.update_scan.count / window_s,
+            metrics.scan_droppable.count / window_s,
+            metrics.scan_static.count / window_s,
+            _profile_timing_text(metrics.update_threat, 1),
+            metrics.update_threat.count / window_s
+        ))
+        mod:info(string_format(
+            "[Radar] profile scan | moving_ms=%s droppable_ms=%s static_ms=%s collect_ms=%s targets=%s active=%s highlights=%s tracked=%s",
+            _profile_timing_text(metrics.scan_moving, 1),
+            _profile_timing_text(metrics.scan_droppable, 1),
+            _profile_timing_text(metrics.scan_static, 1),
+            _profile_timing_text(metrics.scan_collect, 1),
+            _profile_value_text(metrics.scan_targets),
+            _profile_value_text(metrics.scan_active),
+            _profile_value_text(metrics.scan_highlights),
+            _profile_value_text(metrics.scan_tracked)
+        ))
+        mod:info(string_format(
+            "[Radar] profile draw | draws/s=%.1f total_ms=%s gate_ms=%s setup_ms=%s cache_ms=%s cache_refreshes/s=%.2f layout_ms=%s frame_ms=%s geometry_ms=%s markers_ms=%s overlays_ms=%s highlights_ms=%s finish_ms=%s drawn=%s geometry_selected=%s geometry_in_shape=%s geometry_triangles=%s",
+            metrics.draw_total.count / window_s,
+            _profile_timing_text(metrics.draw_total, 1),
+            _profile_timing_text(metrics.draw_gate, 1),
+            _profile_timing_text(metrics.draw_setup, 1),
+            _profile_timing_text(metrics.draw_cache, 1),
+            counters.draw_cache_refreshes / window_s,
+            _profile_timing_text(metrics.draw_layout, 1),
+            _profile_timing_text(metrics.draw_frame, 1),
+            _profile_timing_text(metrics.draw_geometry, 1),
+            _profile_timing_text(metrics.draw_markers, 1),
+            _profile_timing_text(metrics.draw_overlays, 1),
+            _profile_timing_text(metrics.draw_highlights, 1),
+            _profile_timing_text(metrics.draw_finish, 1),
+            _profile_value_text(metrics.draw_markers_drawn),
+            _profile_value_text(metrics.draw_geometry_selected),
+            _profile_value_text(metrics.draw_geometry_in_shape),
+            _profile_value_text(metrics.draw_geometry_triangles)
+        ))
+
+        local drawn = metrics.draw_markers_drawn.total
+
+        mod:info(string_format(
+            "[Radar] profile markers | project_ms=%s visual_ms=%s brackets_ms=%s widget_ms=%s widget_draw_ms=%s text_ms=%s per_marker_us=%s/%s/%s/%s/%s/%s",
+            _profile_timing_text(metrics.draw_marker_project, 1),
+            _profile_timing_text(metrics.draw_marker_visual, 1),
+            _profile_timing_text(metrics.draw_marker_brackets, 1),
+            _profile_timing_text(metrics.draw_marker_widget, 1),
+            _profile_timing_text(metrics.draw_marker_widget_draw, 1),
+            _profile_timing_text(metrics.draw_marker_text, 1),
+            _profile_per_marker_text(metrics.draw_marker_project, drawn),
+            _profile_per_marker_text(metrics.draw_marker_visual, drawn),
+            _profile_per_marker_text(metrics.draw_marker_brackets, drawn),
+            _profile_per_marker_text(metrics.draw_marker_widget, drawn),
+            _profile_per_marker_text(metrics.draw_marker_widget_draw, drawn),
+            _profile_per_marker_text(metrics.draw_marker_text, drawn)
+        ))
+
+        _reset_profile_window()
+    end
+
+    --- Counts a frame and its time, and writes the summary once the report interval has passed.
+    -- ?number: dt frame delta time in seconds
+    local function _profile_update(dt)
+        local state = _profile_state
+        local window_frame_dt = state.window_frame_dt + (tonumber(dt) or 0)
+
+        state.window_frames = state.window_frames + 1
+        state.window_frame_dt = window_frame_dt
+
+        if window_frame_dt >= PROFILE_REPORT_INTERVAL then
+            _report_profile_window()
+        end
+    end
+
+    --- Returns a profiler mark while profiling is enabled.
+    -- The HUD element marks its draw phases with it and `radar_profiler_lap`. A mark is only
+    -- read within the frame it was taken in.
+    -- return: mark, or nil while profiling is off
+    function mod:radar_profiler_mark()
+        if not _profiling_enabled then
+            return nil
+        end
+
+        return _profile_mark()
+    end
+
+    --- Returns the milliseconds since a profiler mark, for a timing logged on its own.
+    -- param: since mark from `radar_profiler_mark` taken in the same frame
+    -- treturn: ?number milliseconds, or nil while profiling is off or without a mark
+    function mod:radar_profiler_elapsed_ms(since)
+        if not _profiling_enabled or since == nil then
+            return nil
+        end
+
+        return _profile_elapsed_ms(since)
+    end
+
+    --- Records the time since a mark under a profiler metric and returns a new mark.
+    -- Unknown metric names are ignored.
+    -- string: name metric name, such as `draw_markers`
+    -- param: since mark from `radar_profiler_mark` or an earlier lap in the same frame
+    -- return: new mark, or nil while profiling is off or without a mark
+    function mod:radar_profiler_lap(name, since)
+        if not _profiling_enabled or since == nil then
+            return nil
+        end
+
+        return _profile_lap(name, since)
+    end
+
+    --- Adds the time since a mark to a profiler sum of the current draw and returns a new mark.
+    -- For timings that run in several stretches of one draw, listed in `PROFILE_ACCUMULATED_NAMES`;
+    -- `radar_profiler_commit` records each sum once. Unknown names are ignored.
+    -- string: name metric name, such as `draw_marker_widget`
+    -- param: since mark from `radar_profiler_mark` or an earlier lap in the same frame
+    -- return: new mark, or nil while profiling is off or without a mark
+    function mod:radar_profiler_accumulate(name, since)
+        if not _profiling_enabled or since == nil then
+            return nil
+        end
+
+        local accumulated = _profile_accumulated[name]
+        local elapsed = _profile_elapsed_ms(since)
+
+        if accumulated then
+            accumulated.ms = accumulated.ms + elapsed
+            accumulated.active = true
+        end
+
+        return _profile_mark()
+    end
+
+    --- Records every sum added up since the last commit as one sample and empties it.
+    -- The HUD element commits once per draw, so a sum that ran in several stretches counts as one draw.
+    function mod:radar_profiler_commit()
+        if not _profiling_enabled then
+            return
+        end
+
+        for name, accumulated in pairs(_profile_accumulated) do
+            if accumulated.active then
+                _profile_record(_profile_metrics[name], accumulated.ms)
+                accumulated.ms = 0
+                accumulated.active = false
+            end
+        end
+    end
+
+    --- Records a value, such as a marker count, under a profiler metric; unknown names are ignored.
+    -- string: name metric name
+    -- number: value value to record
+    function mod:radar_profiler_value(name, value)
+        local record = _profiling_enabled and _profile_metrics[name]
+
+        if record then
+            _profile_record(record, tonumber(value) or 0)
+        end
+    end
+
+    --- Adds to a profiler event counter; unknown names are ignored.
+    -- string: name counter name
+    -- ?number: amount amount to add, 1 when nil
+    function mod:radar_profiler_count(name, amount)
+        local count = _profiling_enabled and _profile_counters[name]
+
+        if count then
+            _profile_counters[name] = count + (tonumber(amount) or 1)
+        end
+    end
+
+    -- ----------------------------------------------------------------------------
     -- Radar target collection and update
     -- ----------------------------------------------------------------------------
 
@@ -1244,24 +1971,123 @@ return function(env)
         return tostring(a.kind) < tostring(b.kind)
     end
 
+    --- Returns whether any enemy category shows threat awareness.
+    -- treturn: bool
+    local function _any_enemy_threat_setting_on()
+        for setting_id in pairs(ENEMY_THREAT_SETTING_IDS) do
+            if mod:get(setting_id) == true then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    --- Returns the game object id of the Radar player's unit, which enemy targets are compared with.
+    -- treturn: ?number nil without a usable Radar player or without a game object
+    local function _enemy_threat_source_game_object_id()
+        local radar_player = _radar_player()
+
+        return radar_player.usable and _safe_unit_game_object_id(radar_player.unit) or nil
+    end
+
+    --- Returns an enemy's threat state against the Radar player whose game object id was looked up last.
+    -- param: unit enemy unit
+    -- param: game_session game session from `_safe_game_object_access`
+    -- ?tab: unit_spawner_manager unit spawner manager from the same call
+    -- treturn: string `not_targeting_source` for another target or none, `targeting_source`, or
+    --   `unknown` while the enemy's target or the Radar player's game object id cannot be read
+    local function _read_enemy_threat_state(unit, game_session, unit_spawner_manager)
+        local targets_source = _safe_minion_targets_game_object_id(unit, _enemy_threat_source_id, game_session,
+            unit_spawner_manager)
+
+        if targets_source == false then
+            return "not_targeting_source"
+        elseif targets_source == true then
+            return "targeting_source"
+        end
+
+        return "unknown"
+    end
+
+    --- Reads again, for every drawn enemy whose category shows threat awareness, whether it targets the Radar player.
+    -- Runs every `ENEMY_THREAT_REFRESH_INTERVAL` seconds, between scans too, over the published
+    -- radar targets alone, and stops at once while no category shows threat awareness. The game
+    -- session and the Radar player's game object id are looked up once per pass, an enemy of an
+    -- enabled category then costs one read of its replicated target, and a category that is off
+    -- costs none. Each state is written into its target and into `_enemy_threat_state_by_unit`,
+    -- which every pass rebuilds from the drawn targets, so an enemy that left the radar or died is
+    -- forgotten by the next pass.
+    local function _refresh_enemy_threat_states()
+        local states = _enemy_threat_state_by_unit
+
+        table_clear(states)
+
+        if _enemy_threat_enabled == nil then
+            _enemy_threat_enabled = _any_enemy_threat_setting_on()
+        end
+
+        if not _enemy_threat_enabled then
+            return
+        end
+
+        local shows_threat_cache = _scratch_threat_kind_cache
+        local targets = mod._radar_targets
+        local target_count = targets and mod._last_radar_active_marker_count or 0
+        local game_session, unit_spawner_manager = _safe_game_object_access()
+
+        _enemy_threat_source_id = _enemy_threat_source_game_object_id()
+        table_clear(shows_threat_cache)
+
+        for i = 1, target_count do
+            local target = targets[i]
+
+            if target == nil then
+                break
+            end
+
+            local kind = target.kind
+            local shows_threat = shows_threat_cache[kind]
+
+            if shows_threat == nil then
+                shows_threat = _kind_shows_threat(kind)
+                shows_threat_cache[kind] = shows_threat
+            end
+
+            if shows_threat then
+                local unit = target.unit
+                local threat_state = _read_enemy_threat_state(unit, game_session, unit_spawner_manager)
+
+                states[unit] = threat_state
+                target.threat_state = threat_state
+            end
+        end
+    end
+
     --- Builds the list of radar targets to draw from the tracked units and points.
     -- Every entry passes kind enablement, the companion and tag filters, the container filter,
-    -- the range rules (with the exemptions for tags, ability marks, objectives the game points
-    -- at and sockets while carrying a luggable) and the floor rules, and is written into a
-    -- pooled target table with its distances, vertical arrow state, render layer and selection
-    -- priority. The unclustered list is kept for highlights; Tech-Remnants are then clustered,
-    -- the list sorted and cut to the marker limit.
+    -- the range rules (with the exemptions for tags, ability marks, a Cyber Mastiff on its target,
+    -- objectives the game points at and sockets while the Radar player carries a luggable) and the
+    -- floor rules, and is written into a pooled target table with its distances and height
+    -- difference from the Radar player, vertical arrow state, render layer and selection
+    -- priority. A target whose facing setting is on also takes its heading, unless it is an enemy
+    -- a Cyber Mastiff pins or the mastiff pinning it. An enemy whose category shows threat
+    -- awareness also takes its `threat_state` from the last threat pass. The unclustered list is
+    -- kept for highlights; Tech-Remnants are then clustered, the list sorted and cut to the marker
+    -- limit. Last, each target left gets the share of its opacity its category's elevation fade
+    -- keeps, `elevation_alpha`, nil for all of it, and an enemy the threat pass has not seen yet
+    -- reads its threat state at once, so a new enemy shows its frame right away and one the marker
+    -- limit cuts is never read. Without a usable Radar player the list is empty.
     -- treturn: tab radar targets
     local function _collect_radar_targets()
-        local player_unit = _player_unit()
-        if not _safe_unit_alive(player_unit) then
+        local radar_player = _radar_player()
+
+        if not radar_player.usable then
             return _reuse_or_new_table(mod._radar_targets)
         end
 
-        local player_pos = _safe_unit_position(player_unit)
-        if not player_pos then
-            return _reuse_or_new_table(mod._radar_targets)
-        end
+        local player_unit = radar_player.unit
+        local player_pos = radar_player.position
 
         local max_range = mod:get_radar_collection_range()
         local max_range_sq = max_range * max_range
@@ -1269,6 +2095,7 @@ return function(env)
         local item_vertical_arrow_threshold = mod:get_item_vertical_arrow_threshold()
         local item_vertical_hide_threshold = mod:get_item_vertical_hide_threshold()
         local item_vertical_arrow_threshold_sq = item_vertical_arrow_threshold * item_vertical_arrow_threshold
+        local elevation_fade_start, elevation_fade_end, elevation_fade_min_alpha = mod:get_elevation_fade_curve()
         local only_tagged_enemies = mod:get_show_only_tagged_enemies()
         local only_tagged_items = mod:get_show_only_tagged_items()
         local show_ability_marked_enemies = mod:get_show_ability_marked_enemies()
@@ -1290,6 +2117,10 @@ return function(env)
         local render_layer_cache = _scratch_render_layer_cache
         local selection_priority_cache = _scratch_selection_priority_cache
         local priority_target_cache = _scratch_priority_target_cache
+        local facing_kind_cache = _scratch_facing_kind_cache
+        local elevation_fade_cache = _scratch_elevation_fade_cache
+        local threat_kind_cache = _scratch_threat_kind_cache
+        local enemy_threat_state_by_unit = _enemy_threat_state_by_unit
         local get_target_render_layer = mod.get_target_render_layer
         local get_target_selection_priority = mod.get_target_selection_priority
         local is_event_marker_kind = mod.is_event_marker_kind
@@ -1386,7 +2217,45 @@ return function(env)
             return selection_priority
         end
 
+        local function _cached_shows_facing(kind)
+            local shows_facing = facing_kind_cache[kind]
+
+            if shows_facing == nil then
+                shows_facing = _kind_shows_facing(kind)
+                facing_kind_cache[kind] = shows_facing
+            end
+
+            return shows_facing
+        end
+
+        local function _cached_fades_with_elevation(kind)
+            local fades = elevation_fade_cache[kind]
+
+            if fades == nil then
+                fades = _kind_fades_with_elevation(kind)
+                elevation_fade_cache[kind] = fades
+            end
+
+            return fades
+        end
+
+        local function _cached_shows_threat(kind)
+            local shows_threat = threat_kind_cache[kind]
+
+            if shows_threat == nil then
+                shows_threat = _kind_shows_threat(kind)
+                threat_kind_cache[kind] = shows_threat
+            end
+
+            return shows_threat
+        end
+
         --- Filters one tracked unit or point and appends it as a radar target.
+        -- A target whose facing direction setting is on also takes the direction its unit looks or
+        -- faces, except a teammate who is dead, waiting for rescue or captured, and a Cyber Mastiff
+        -- pinning an enemy and the enemy it pins; every other target, reusing a pooled table, has
+        -- its heading cleared. Likewise an enemy whose category shows threat awareness takes the
+        -- threat state the last pass read for it, if any, and every other target none.
         -- param: unit unit handle, or the point id
         -- tab: data tracked entry
         local function append_target(unit, data)
@@ -1445,6 +2314,13 @@ return function(env)
                 ignore_range = true
             end
 
+            -- A mastiff on its target stays on the radar however far away, so the enemy it pins,
+            -- often one an attack order tagged and so kept at the edge, never shows the marker it
+            -- cleared for the mastiff without the mastiff drawn over it.
+            if companion_action_active and kind == "player_companion_dog" then
+                ignore_range = true
+            end
+
             if only_tagged_enemies and _is_enemy_kind(kind) and explicitly_tagged_target then
                 ignore_range = true
             end
@@ -1490,12 +2366,10 @@ return function(env)
                 return
             end
 
-            local vertical_delta = nil
+            local vertical_delta = get_vertical_delta(player_pos, position)
             local vertical_state = nil
 
             if _cached_supports_vertical_marker(kind) then
-                vertical_delta = get_vertical_delta(player_pos, position)
-
                 if vertical_delta ~= nil then
                     local abs_vertical_delta = math_abs(vertical_delta)
 
@@ -1528,6 +2402,24 @@ return function(env)
                 selection_priority = _cached_selection_priority(kind)
             end
 
+            local heading_x = nil
+            local heading_y = nil
+            local player_radar_state = meta and meta.player_radar_state or nil
+            local disabled_by_mastiff = mastiff_disabled_enemy_units[unit] == true and _is_enemy_kind(kind)
+
+            if _cached_shows_facing(kind)
+                and not disabled_by_mastiff
+                and not (companion_action_active and mastiff_disabled_enemy_units[meta.companion_action_target])
+                and (player_radar_state == nil or player_radar_state == "luggable") then
+                heading_x, heading_y = _safe_target_heading_xy(unit, kind)
+            end
+
+            local threat_state = nil
+
+            if _cached_shows_threat(kind) then
+                threat_state = enemy_threat_state_by_unit[unit]
+            end
+
             target_count = target_count + 1
             local target = target_pool[target_count] or {}
             target_pool[target_count] = target
@@ -1544,8 +2436,10 @@ return function(env)
             target.ignore_radar_range = ignore_range
             target.render_layer = render_layer
             target.selection_priority = selection_priority
-            target.disabled_by_mastiff = mastiff_disabled_enemy_units[unit] == true
-                and _is_enemy_kind(kind)
+            target.disabled_by_mastiff = disabled_by_mastiff
+            target.heading_x = heading_x
+            target.heading_y = heading_y
+            target.threat_state = threat_state
 
             targets[target_count] = target
         end
@@ -1584,6 +2478,37 @@ return function(env)
             end
         end
 
+        local threat_access_read = false
+        local threat_game_session = nil
+        local threat_unit_spawner_manager = nil
+
+        for i = 1, was_capped and max_markers or target_total do
+            local target = targets[i]
+            local vertical_delta = target.vertical_delta
+            local elevation_alpha = nil
+
+            if vertical_delta ~= nil and _cached_fades_with_elevation(target.kind) then
+                elevation_alpha = _elevation_fade_alpha(math_abs(vertical_delta), elevation_fade_start,
+                    elevation_fade_end, elevation_fade_min_alpha)
+            end
+
+            target.elevation_alpha = elevation_alpha
+
+            if target.threat_state == nil and _cached_shows_threat(target.kind) then
+                if not threat_access_read then
+                    threat_access_read = true
+                    threat_game_session, threat_unit_spawner_manager = _safe_game_object_access()
+                    _enemy_threat_source_id = _enemy_threat_source_id or _enemy_threat_source_game_object_id()
+                end
+
+                local unit = target.unit
+                local threat_state = _read_enemy_threat_state(unit, threat_game_session, threat_unit_spawner_manager)
+
+                enemy_threat_state_by_unit[unit] = threat_state
+                target.threat_state = threat_state
+            end
+        end
+
         mod._last_radar_unclustered_marker_count = unclustered_total
         mod._last_radar_candidate_marker_count = target_total
         mod._last_radar_active_marker_count = #targets
@@ -1592,44 +2517,35 @@ return function(env)
         return targets
     end
 
-    --- Refreshes the reused radar snapshot with the player's state and the current targets.
+    --- Refreshes the reused radar snapshot with the Radar player and the current targets.
+    -- The player fields are the Radar player's, the camera basis as `player_rotation`, and
+    -- `player_revision` tells the HUD when the source changed.
     -- treturn: tab snapshot (`player_unit`, `player_position`, `player_rotation`, `player_slot`,
-    --   `targets`, `screen_highlights`)
-    local function _write_radar_snapshot(player_unit, player_pos)
-        local local_player = _local_player()
+    --   `player_revision`, `targets`, `screen_highlights`)
+    local function _write_radar_snapshot()
+        local radar_player = _radar_player()
         local snapshot = mod._radar_snapshot or {}
 
-        snapshot.player_unit = player_unit
-        snapshot.player_position = player_pos
-        snapshot.player_rotation = _safe_player_rotation(player_unit)
-        snapshot.player_slot = _safe_player_slot(local_player)
+        snapshot.player_unit = radar_player.unit
+        snapshot.player_position = radar_player.position
+        snapshot.player_rotation = radar_player.view_rotation
+        snapshot.player_slot = radar_player.slot
+        snapshot.player_revision = radar_player.revision
         snapshot.targets = mod._radar_targets
         snapshot.screen_highlights = mod._screen_highlight_targets
 
         return snapshot
     end
 
-    --- Returns a refreshed snapshot, or nil without a live, positioned local player.
-    local function _collect_radar_snapshot()
-        local player_unit = _player_unit()
-        if not _safe_unit_alive(player_unit) then
-            return nil
-        end
-
-        local player_pos = _safe_unit_position(player_unit)
-        if not player_pos then
-            return nil
-        end
-
-        return _write_radar_snapshot(player_unit, player_pos)
-    end
-
     --- Logs tracked counts, scan cost and runtime context in debug mode whenever they change.
+    -- The context includes the Radar player's mode and slot, so a switch to spectating or to
+    -- another spectated teammate shows up.
     local function _debug_log_scan()
         if mod:get("debug_mode") ~= true then
             return
         end
 
+        local radar_player = _radar_player()
         local counts = {
             enemies = 0,
             players = 0,
@@ -1675,6 +2591,8 @@ return function(env)
             tostring(_safe_presence_activity()),
             tostring(_safe_mechanism_name()),
             tostring(_safe_player_character_state_name(_player_unit())),
+            tostring(radar_player.mode),
+            tostring(radar_player.slot),
         }, "|")
 
         if signature == mod._last_scan_signature then
@@ -1684,7 +2602,7 @@ return function(env)
         mod._last_scan_signature = signature
 
         mod:info(string_format(
-            "Radar scan | enemies=%d players=%d ammo=%d crates=%d pocketables=%d materials=%d generic=%d tracked=%d radar_targets=%d scan_ms=%.2f mission=%s activity=%s mechanism=%s player_state=%s",
+            "Radar scan | enemies=%d players=%d ammo=%d crates=%d pocketables=%d materials=%d generic=%d tracked=%d radar_targets=%d scan_ms=%.2f mission=%s activity=%s mechanism=%s player_state=%s source=%s source_slot=%s",
             counts.enemies,
             counts.players,
             counts.ammo,
@@ -1698,7 +2616,9 @@ return function(env)
             tostring(_safe_mission_name()),
             tostring(_safe_presence_activity()),
             tostring(_safe_mechanism_name()),
-            tostring(_safe_player_character_state_name(_player_unit()))
+            tostring(_safe_player_character_state_name(_player_unit())),
+            tostring(radar_player.mode),
+            tostring(radar_player.slot)
         ))
     end
 
@@ -1754,33 +2674,46 @@ return function(env)
 
     --- Runs one radar update; the entry point of every scan.
     -- Called from the `StateGameplay.update` hook and from `mod.update`, and runs at most once
-    -- per gameplay time. With the radar disabled (and overview off) or the runtime not allowed
-    -- it clears the outputs and returns; tracked units are also dropped while the local player
-    -- has no unit, is dead, captured or spectating. Otherwise the snapshot is refreshed every frame, and
-    -- when the scan is due the scans run in a fixed order for their tier, followed by pruning,
-    -- target collection, highlight collection, the outline sync and the final snapshot.
+    -- per gameplay time. With the radar disabled (and overview off) it clears the outputs and
+    -- returns. While the runtime is not allowed, which includes having no usable Radar player,
+    -- it also drops the tracked units and closes overview. When the Radar player's source
+    -- changes (another player, unit or mode) the tracked units and the enemy threat states are
+    -- dropped and every scan tier runs in this update, so nothing found around the previous source
+    -- is kept, and the collection reads every drawn enemy's threat against the new source; overview
+    -- stays open. Otherwise the snapshot is refreshed every frame, the drawn enemies' threat states
+    -- are read again when that pass is due, and when the scan is due the scans run in a fixed order
+    -- for their tier, followed by pruning, target collection, highlight collection, the outline
+    -- sync and the final snapshot.
+    -- While profiling, the update, the threat pass and each scan tier are timed without changing
+    -- the scan order.
     -- ?number: t time passed by the caller, used when no gameplay time is available
     local function _update_internal(t)
+        local profile_start = _profiling_enabled and _profile_mark() or nil
+
         if mod:get("enable_radar") == false and not mod:is_overview_mode_active() then
             _reset_runtime_output_tables()
+
+            if profile_start then
+                _profile_count("update_disabled")
+            end
+
             return
         end
 
-        local allowed, reason, gameplay_t, mission_name, activity, mechanism_name, player_unit, player_pos = _get_runtime_state()
+        local allowed, reason, gameplay_t, mission_name, activity, mechanism_name = _get_runtime_state()
         local scan_clock = gameplay_t or t or 0
 
         if mod._last_update_t and scan_clock and scan_clock == mod._last_update_t then
+            if profile_start then
+                _profile_count("update_duplicate")
+            end
+
             return
         end
         mod._last_update_t = scan_clock
 
         if not allowed then
-            if reason == "player_not_alive"
-                or reason == "player_captured"
-                or reason == "no_player_unit"
-                or reason == "spectating_teammate" then
-                _reset_tracked_units_table()
-            end
+            _reset_tracked_units_table()
 
             if mod:is_overview_mode_active() then
                 mod:set_overview_mode_active(false)
@@ -1788,11 +2721,40 @@ return function(env)
 
             _reset_runtime_output_tables()
             _debug_log_block(reason, gameplay_t, mission_name, activity, mechanism_name)
+
+            if profile_start then
+                _profile_count("update_blocked")
+            end
+
             return
         end
 
+        local radar_player_revision = _radar_player().revision
+
+        if radar_player_revision ~= mod._radar_player_revision then
+            mod._radar_player_revision = radar_player_revision
+            _reset_tracked_units_table()
+            table_clear(_enemy_threat_state_by_unit)
+            _enemy_threat_source_id = nil
+            mod._next_scan_t = 0
+            mod._next_droppable_scan_t = 0
+            mod._next_static_scan_t = 0
+            mod._next_enemy_threat_t = scan_clock + ENEMY_THREAT_REFRESH_INTERVAL
+        end
+
         mod._last_block_signature = nil
-        mod._radar_snapshot = _write_radar_snapshot(player_unit, player_pos)
+        mod._radar_snapshot = _write_radar_snapshot()
+
+        local profile_mark = profile_start and _profile_lap("update_runtime", profile_start)
+
+        if scan_clock >= (mod._next_enemy_threat_t or 0) then
+            mod._next_enemy_threat_t = scan_clock + ENEMY_THREAT_REFRESH_INTERVAL
+            _refresh_enemy_threat_states()
+
+            if profile_mark then
+                profile_mark = _profile_lap("update_threat", profile_mark)
+            end
+        end
 
         if scan_clock < (mod._next_scan_t or 0) then
             return
@@ -1826,15 +2788,31 @@ return function(env)
             _scan_interactees()
         end
 
+        if profile_mark then
+            profile_mark = _profile_phase("droppable", profile_mark)
+        end
+
         if static_scan_due then
             _scan_chests()
         end
 
+        if profile_mark then
+            profile_mark = _profile_phase("static", profile_mark)
+        end
+
         _scan_minions()
+
+        if profile_mark then
+            profile_mark = _profile_phase("moving", profile_mark)
+        end
 
         if static_scan_due then
             _scan_destructibles()
             _scan_hazard_props()
+        end
+
+        if profile_mark then
+            profile_mark = _profile_phase("static", profile_mark)
         end
 
         if droppable_scan_due then
@@ -1843,7 +2821,15 @@ return function(env)
             _debug_log_martyr_skull_door_candidates()
         end
 
+        if profile_mark then
+            profile_mark = _profile_phase("droppable", profile_mark)
+        end
+
         _refresh_player_units()
+
+        if profile_mark then
+            profile_mark = _profile_phase("moving", profile_mark)
+        end
 
         if droppable_scan_due then
             mod._tracked_points = {}
@@ -1854,15 +2840,23 @@ return function(env)
             _scan_safe_route_markers()
         end
 
+        if profile_mark then
+            profile_mark = _profile_phase("droppable", profile_mark)
+        end
+
         _prune_units(droppable_scan_due)
 
         mod._radar_targets = _collect_radar_targets()
         mod._screen_highlight_targets = _collect_screen_highlight_targets()
         _sync_highlight_outlines()
-        mod._radar_snapshot = _collect_radar_snapshot()
+        mod._radar_snapshot = _write_radar_snapshot()
 
         if scan_start_time then
             mod._last_scan_cost_ms = (os_clock() - scan_start_time) * 1000
+        end
+
+        if profile_mark then
+            _profile_finish_scan(profile_start, profile_mark, droppable_scan_due, static_scan_due)
         end
 
         _debug_log_scan()
@@ -1873,7 +2867,8 @@ return function(env)
     -- ----------------------------------------------------------------------------
 
     --- Resets all tracking, scan scheduling, overview and feature module state for a new mission.
-    -- Also resets the Strikemap integration and rebuilds the input capture.
+    -- Also clears the Radar player, resets the Strikemap integration and rebuilds the input
+    -- capture.
     local function _reset_runtime_state()
         mod._screen_highlight_targets = {}
         mod._unclustered_radar_targets = {}
@@ -1881,8 +2876,14 @@ return function(env)
         mod._next_scan_t = 0
         mod._next_droppable_scan_t = 0
         mod._next_static_scan_t = 0
+        mod._next_enemy_threat_t = 0
         mod._last_scan_cost_ms = nil
         _invalidate_runtime_state_cache()
+        _reset_radar_player()
+        mod._radar_player_revision = nil
+        table_clear(_enemy_threat_state_by_unit)
+        _enemy_threat_source_id = nil
+        _enemy_threat_enabled = nil
         mod._tracked_units = {}
         mod._tracked_points = {}
         mod._logged_units = {}
@@ -1929,9 +2930,9 @@ return function(env)
     end
 
     --- DMF callback for game state changes.
-    -- Entering `GameplayStateRun` starts the radar with an immediate scan and a warm target
-    -- pool. Leaving it, or entering a loading, menu, title or gameplay init state, resets all
-    -- runtime state so nothing carries into the next mission.
+    -- Entering `GameplayStateRun` starts the radar with an immediate scan, a warm target pool
+    -- and, while profiling, a new profile window. Leaving it, or entering a loading, menu, title
+    -- or gameplay init state, resets all runtime state so nothing carries into the next mission.
     -- string: status `enter` or `exit`
     -- string: state_name game state class name
     mod.on_game_state_changed = function(status, state_name)
@@ -1941,8 +2942,14 @@ return function(env)
             mod._next_scan_t = 0
             mod._next_droppable_scan_t = 0
             mod._next_static_scan_t = 0
+            mod._next_enemy_threat_t = 0
             mod._last_update_t = nil
             _invalidate_runtime_state_cache()
+
+            if _profiling_enabled then
+                _reset_profile_window()
+            end
+
             return
         end
 
@@ -2010,29 +3017,33 @@ return function(env)
     end
 
     --- Returns whether the zoom modifier is held (or was pressed within the grace period) for the normal radar.
+    -- The key is checked before whether radar keybinds may act, which reads the game mode; the
+    -- input hook asks this for every scroll read, and the key is rarely held.
     -- treturn: bool
     function mod:is_normal_radar_zoom_modifier_active()
         if self:is_overview_mode_active() then
             return false
         end
 
+        if not _radar_zoom_modifier_binding_held() then
+            local last_t = self._normal_radar_zoom_modifier_t
+
+            if not last_t then
+                return false
+            end
+
+            local now = _safe_gameplay_time() or 0
+
+            if now - last_t > NORMAL_RADAR_ZOOM_MODIFIER_GRACE then
+                return false
+            end
+        end
+
         if not _is_radar_keybind_runtime_allowed() then
             return false
         end
 
-        if _radar_zoom_modifier_binding_held() then
-            return true
-        end
-
-        local last_t = self._normal_radar_zoom_modifier_t
-
-        if not last_t then
-            return false
-        end
-
-        local now = _safe_gameplay_time() or 0
-
-        return now - last_t <= NORMAL_RADAR_ZOOM_MODIFIER_GRACE
+        return true
     end
 
     --- Saves a normal radar range, shows the zoom factor indicator and requests an immediate scan.
@@ -2225,17 +3236,11 @@ return function(env)
     end
 
     --- Returns whether the HUD element should draw the radar this frame.
+    -- Only the radar's own switch and the runtime state decide; the runtime state includes
+    -- whether the Radar player is usable, so a usable spectated teammate is drawn too.
     -- treturn: bool
     function mod:should_draw_radar()
         if self:get("enable_radar") == false and not self:is_overview_mode_active() then
-            return false
-        end
-
-        if not _is_local_player_alive() then
-            return false
-        end
-
-        if _is_local_player_captured() then
             return false
         end
 
@@ -2483,6 +3488,39 @@ return function(env)
         end
 
         return value
+    end
+
+    --- Returns the shared elevation fade curve.
+    -- Heights are metres of height difference, clamped to 0 to 50, and the minimum opacity is a
+    -- percentage clamped to 0 to 100; a missing or non-finite value takes its default (2 m, 8 m,
+    -- 35 %). A fade end at or below the fade start is kept as it is, which makes the fade a step.
+    -- treturn: number fade start, the height up to which markers keep their opacity
+    -- treturn: number fade end, the height from which the minimum applies
+    -- treturn: number minimum share of the opacity, 0 to 1
+    function mod:get_elevation_fade_curve()
+        local fade_start = tonumber(self:get("elevation_fade_start"))
+        local fade_end = tonumber(self:get("elevation_fade_end"))
+        local min_opacity = tonumber(self:get("elevation_fade_min_percent"))
+
+        if not _is_finite_number(fade_start) then
+            fade_start = 2
+        else
+            fade_start = math_max(0, math_min(50, fade_start))
+        end
+
+        if not _is_finite_number(fade_end) then
+            fade_end = 8
+        else
+            fade_end = math_max(0, math_min(50, fade_end))
+        end
+
+        if not _is_finite_number(min_opacity) then
+            min_opacity = 35
+        else
+            min_opacity = math_max(0, math_min(100, min_opacity))
+        end
+
+        return fade_start, fade_end, min_opacity / 100
     end
 
     --- Returns the radar style.
@@ -2965,18 +4003,29 @@ return function(env)
         return x, y, z, radius
     end
 
+    --- Returns the horizontal direction a radar aligned to a rotation faces, for `project_target_to_radar`.
+    -- It is the same for every marker of a draw, so the HUD reads it once per draw.
+    -- param: player_rot rotation the radar is aligned to
+    -- treturn: ?number x, nil when the rotation gives no direction (the radar is then north-up)
+    -- treturn: ?number y
+    function mod:radar_projection_forward(player_rot)
+        return _safe_forward_xy(player_rot)
+    end
+
     --- Projects a world position onto the radar, relative to the player and aligned to the view.
     -- Targets outside the range are dropped unless they ignore the range or overview mode is
     -- open, in which case they are pinned to the radar edge (circle or square).
     -- tab: player_pos player position
-    -- param: player_rot rotation the radar is aligned to; north-up when unavailable
+    -- ?number: forward_x x of the direction from `radar_projection_forward`; north-up when nil
+    -- ?number: forward_y y of that direction
     -- tab: target_pos target position
     -- number: max_radius radar radius in UI pixels
     -- number: range radar range in metres
     -- ?bool: ignore_radar_range pin out-of-range targets to the edge instead of dropping them
     -- treturn: ?number x offset from the radar centre
     -- treturn: ?number y offset from the radar centre
-    function mod:project_target_to_radar(player_pos, player_rot, target_pos, max_radius, range, ignore_radar_range)
+    function mod:project_target_to_radar(player_pos, forward_x, forward_y, target_pos, max_radius, range,
+                                         ignore_radar_range)
         if not player_pos or not target_pos then
             return nil, nil
         end
@@ -3005,8 +4054,6 @@ return function(env)
 
         local local_x = dx
         local local_y = dy
-
-        local forward_x, forward_y = _safe_forward_xy(player_rot)
 
         if forward_x and forward_y then
             local right_x = forward_y
@@ -3046,6 +4093,27 @@ return function(env)
         return px, py
     end
 
+    --- Turns a target's horizontal heading into a direction on the radar.
+    -- Uses the same view-aligned basis as `project_target_to_radar`, so a target moving along
+    -- its heading moves on the radar along the returned direction; screen y grows downward.
+    -- ?number: forward_x x of the direction from `radar_projection_forward`; north-up when nil
+    -- ?number: forward_y y of that direction
+    -- ?number: heading_x x of the target's normalised world heading
+    -- ?number: heading_y y of that heading
+    -- treturn: ?number x of the unit direction on the radar, nil without a heading
+    -- treturn: ?number y of that direction
+    function mod:project_heading_to_radar(forward_x, forward_y, heading_x, heading_y)
+        if not _is_finite_number(heading_x) or not _is_finite_number(heading_y) then
+            return nil, nil
+        end
+
+        if forward_x and forward_y then
+            return heading_x * forward_y - heading_y * forward_x, -(heading_x * forward_x + heading_y * forward_y)
+        end
+
+        return heading_x, -heading_y
+    end
+
     -- ----------------------------------------------------------------------------
     -- Hooks
     -- ----------------------------------------------------------------------------
@@ -3071,6 +4139,9 @@ return function(env)
 
     --- Hook on `InputService` action reads that swallows scroll actions used by the zoom keys.
     -- Without it, scrolling to zoom would also switch weapons or scroll the tactical overlay.
+    -- The game reads dozens of actions a frame through it, so an action outside the capture map
+    -- returns before the capture check. Until the map is built, every read takes the check,
+    -- which builds it. While profiling, every read is counted and each capture check timed.
     -- func: func original method
     -- tab: self input service
     -- string: action_name input action being read
@@ -3078,8 +4149,24 @@ return function(env)
     -- return: the original value, or its neutral value when the action is captured
     local function _overview_input_action_hook(func, self, action_name, ...)
         local value = func(self, action_name, ...)
+        local capture_actions = mod._overview_capture_actions
 
-        if not mod:should_capture_overview_input_action(action_name) then
+        if capture_actions ~= nil and capture_actions[action_name] ~= true then
+            if _profiling_enabled then
+                _profile_count("input_calls")
+            end
+
+            return value
+        end
+
+        local profile_start = _profiling_enabled and _profile_mark() or nil
+        local captured = mod:should_capture_overview_input_action(action_name)
+
+        if profile_start then
+            _profile_input_action(profile_start, action_name, captured)
+        end
+
+        if not captured then
             return value
         end
 
@@ -3102,7 +4189,13 @@ return function(env)
     -- ----------------------------------------------------------------------------
 
     --- DMF update callback; runs the radar update while gameplay is running (at most once per gameplay time).
-    mod.update = function()
+    -- While profiling, it also counts the frame and writes the profile summary when it is due.
+    -- ?number: dt frame delta time in seconds
+    mod.update = function(dt)
+        if _profiling_enabled then
+            _profile_update(dt)
+        end
+
         if not mod._gameplay_run then
             return
         end
@@ -3113,11 +4206,14 @@ return function(env)
     local previous_on_setting_changed = mod.on_setting_changed
 
     --- DMF callback, chained after any previously installed handler.
-    -- Rebuilds the input capture when a zoom key changes and rescans when player state icons
-    -- are toggled. DMF saves a menu value as it is, so the radar position, anchor and size
-    -- settings are resolved here the way the menu used to; a new anchor keeps the radar where it
-    -- is on screen, offsets are clamped to the screen and a new size re-clamps them. A chosen
-    -- teammate marker style is also kept as the player marker style.
+    -- Rebuilds the input capture when a zoom key changes, rescans when player state icons, the
+    -- coherency annotation, mastiff coherency or an enemy category's threat awareness are toggled
+    -- (threat awareness also reads the threat states again at once) and starts or stops the
+    -- profiler. DMF saves a menu value
+    -- as it is, so the radar position, anchor and size settings are resolved here the way the
+    -- menu used to; a new anchor keeps the radar where it is on screen, offsets are clamped to
+    -- the screen and a new size re-clamps them. A chosen teammate marker style is also kept as
+    -- the player marker style.
     -- string: setting_id changed setting
     -- param: ... further DMF arguments, forwarded to the previous handler
     mod.on_setting_changed = function(setting_id, ...)
@@ -3127,8 +4223,15 @@ return function(env)
 
         if setting_id == "overview_zoom_in_key" or setting_id == "overview_zoom_out_key" then
             _refresh_overview_input_capture()
-        elseif setting_id == "show_player_state_icons" then
+        elseif setting_id == "show_player_state_icons" or setting_id == "show_player_coherency_annotation"
+            or setting_id == "show_cyber_mastiff_coherency" then
             mod._next_scan_t = 0
+        elseif ENEMY_THREAT_SETTING_IDS[setting_id] then
+            _enemy_threat_enabled = nil
+            mod._next_scan_t = 0
+            mod._next_enemy_threat_t = 0
+        elseif setting_id == "debug_profiling" then
+            _set_profiling_enabled(mod:get("debug_profiling") == true)
         elseif setting_id == "radar_anchor" then
             local anchor = mod:get("radar_anchor")
             local previous_anchor = mod._radar_settings_anchor
@@ -3153,6 +4256,8 @@ return function(env)
 
     -- The saved anchor as the radar last applied it, raw; `set_radar_anchor` normalises it.
     mod._radar_settings_anchor = mod:get("radar_anchor")
+
+    _set_profiling_enabled(mod:get("debug_profiling") == true)
 
     local previous_on_settings_reset = mod.on_settings_reset
 

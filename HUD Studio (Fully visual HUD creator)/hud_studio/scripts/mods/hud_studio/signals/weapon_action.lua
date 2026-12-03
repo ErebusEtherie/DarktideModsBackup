@@ -39,16 +39,28 @@ local RANGED_SLOT_ONLY = {
 local WeaponAction = {
 	fields = {
 		attack = {
-			ranged_attack = DataTypes.field("boolean", "once per shot that leaves the ranged weapon"),
-			melee_attack = DataTypes.field("boolean", "once per melee swing as it starts, hit or miss"),
-			heavy_attack = DataTypes.field("boolean", "once per heavy melee swing as it starts, hit or miss"),
-			push = DataTypes.field("boolean", "once per push as it starts"),
-			weapon_special = DataTypes.field("boolean", "once per weapon special action as it starts"),
-			reload_started = DataTypes.field("boolean", "once per reload as it starts"),
-			reload_finished = DataTypes.field("boolean", "once per reload that put ammo in; a cancelled reload does not count"),
-			round_loaded = DataTypes.field("boolean", "once per round loaded by a weapon that reloads one round at a time"),
-			peril_vented = DataTypes.field("boolean", "once per peril vent as it starts"),
-			overheat_vented = DataTypes.field("boolean", "once per heat vent as it starts"),
+			ranged_attack = DataTypes.boolean({ short = "Shot left ranged weapon?" }),
+			melee_attack = DataTypes.boolean({
+				short = "Melee swing started?",
+				long = "Hit or miss",
+			}),
+			heavy_attack = DataTypes.boolean({
+				short = "Heavy melee swing started?",
+				long = "Hit or miss",
+			}),
+			push = DataTypes.boolean({ short = "Push started?" }),
+			weapon_special = DataTypes.boolean({ short = "Weapon special action started?" }),
+			reload_started = DataTypes.boolean({ short = "Reload started?" }),
+			reload_finished = DataTypes.boolean({
+				short = "Reload put ammo in?",
+				long = "A cancelled reload doesn't count",
+			}),
+			round_loaded = DataTypes.boolean({
+				short = "Round loaded?",
+				long = "Weapons that reload one round at a time",
+			}),
+			peril_vented = DataTypes.boolean({ short = "Peril vent started?" }),
+			overheat_vented = DataTypes.boolean({ short = "Heat vent started?" }),
 		},
 	},
 	field_meta = {

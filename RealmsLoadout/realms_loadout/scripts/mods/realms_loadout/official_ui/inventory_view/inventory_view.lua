@@ -23,23 +23,23 @@ local ViewElementWeaponStats = require("scripts/ui/view_elements/view_element_we
 local Vo = require("scripts/utilities/vo")
 local WalletSettings = require("scripts/settings/wallet_settings")
 local VIEW_BY_SLOT = {
-	slot_animation_emote_1 = "inventory_cosmetics_view",
-	slot_animation_emote_2 = "inventory_cosmetics_view",
-	slot_animation_emote_3 = "inventory_cosmetics_view",
-	slot_animation_emote_4 = "inventory_cosmetics_view",
-	slot_animation_emote_5 = "inventory_cosmetics_view",
-	slot_animation_end_of_round = "inventory_cosmetics_view",
+	slot_animation_emote_1 = "realms_inventory_cosmetics_view",
+	slot_animation_emote_2 = "realms_inventory_cosmetics_view",
+	slot_animation_emote_3 = "realms_inventory_cosmetics_view",
+	slot_animation_emote_4 = "realms_inventory_cosmetics_view",
+	slot_animation_emote_5 = "realms_inventory_cosmetics_view",
+	slot_animation_end_of_round = "realms_inventory_cosmetics_view",
 	slot_attachment_1 = "realms_inventory_weapons_view",
 	slot_attachment_2 = "realms_inventory_weapons_view",
 	slot_attachment_3 = "realms_inventory_weapons_view",
-	slot_character_title = "inventory_cosmetics_view",
-	slot_companion_gear_full = "inventory_cosmetics_view",
-	slot_gear_extra_cosmetic = "inventory_cosmetics_view",
-	slot_gear_head = "inventory_cosmetics_view",
-	slot_gear_lowerbody = "inventory_cosmetics_view",
-	slot_gear_upperbody = "inventory_cosmetics_view",
-	slot_insignia = "inventory_cosmetics_view",
-	slot_portrait_frame = "inventory_cosmetics_view",
+	slot_character_title = "realms_inventory_cosmetics_view",
+	slot_companion_gear_full = "realms_inventory_cosmetics_view",
+	slot_gear_extra_cosmetic = "realms_inventory_cosmetics_view",
+	slot_gear_head = "realms_inventory_cosmetics_view",
+	slot_gear_lowerbody = "realms_inventory_cosmetics_view",
+	slot_gear_upperbody = "realms_inventory_cosmetics_view",
+	slot_insignia = "realms_inventory_cosmetics_view",
+	slot_portrait_frame = "realms_inventory_cosmetics_view",
 	slot_primary = "realms_inventory_weapons_view",
 	slot_secondary = "realms_inventory_weapons_view"
 }
@@ -54,10 +54,11 @@ local RealmsInventoryView = class("RealmsInventoryView", "BaseView")
 function RealmsInventoryView:init(settings, context)
 	self._context = context
 	self._parent = context and context.parent
+	self._rl_preset_id = self._parent._rl_preset_id
 	self._preview_player = context.debug and Managers.player:local_player(1) or context.player
-	self._presentation_profile = table.clone_instance(self._preview_player:profile())
+	self._presentation_profile = table.clone_instance(self._parent._presentation_profile)
 	self._preview_profile_equipped_items = context.preview_profile_equipped_items or {}
-	self._current_profile_equipped_items = context.current_profile_equipped_items or table.clone(self._preview_profile_equipped_items)
+	self._current_profile_equipped_items = context.current_profile_equipped_items or table.clone_instance(self._preview_profile_equipped_items)
 	self._is_own_player = self._preview_player == Managers.player:local_player(1)
 	self._is_readonly = context and context.is_readonly
 	self._loaded_item_icons_info = {}
@@ -76,9 +77,7 @@ function RealmsInventoryView:on_enter()
 	RealmsInventoryView.super.on_enter(self)
 
 	self._item_definitions = MasterItems.get_cached()
-	self._inventory_items = {}
-
-	self:_fetch_inventory_items()
+	self._inventory_items = self._parent._inventory_items
 	self:_setup_offscreen_gui()
 
 	local tab_menu_back_button_widget = self._widgets_by_name.tab_menu_back_button
@@ -318,6 +317,11 @@ function RealmsInventoryView:on_exit()
 		Managers.ui:close_view("realms_inventory_weapons_view")
 	end
 
+	local cosmetics = Managers.ui:view_instance("realms_inventory_cosmetics_view")
+	if cosmetics and cosmetics._context.inventory_page == self then
+		Managers.ui:close_view("realms_inventory_cosmetics_view", true)
+	end
+
 	self:_destroy_offscreen_gui()
 	RealmsInventoryView.super.on_exit(self)
 end
@@ -358,27 +362,9 @@ function RealmsInventoryView:_destroy_offscreen_gui()
 	end
 end
 
-function RealmsInventoryView:_fetch_inventory_items()
-	local local_player_id = 1
-	local player = Managers.player:local_player(local_player_id)
-	local character_id = player:character_id()
-
-	Managers.data_service.gear:fetch_inventory(character_id):next(function(items)
-		if self._destroyed then
-			return
-		end
-
-		if self._destroyed then
-			return
-		end
-
-		self._inventory_items = items
-	end)
-end
 
 function RealmsInventoryView:_item_valid_by_current_profile(item)
-	local player = self:_player()
-	local profile = player:profile()
+	local profile = self._presentation_profile
 	local archetype = profile.archetype
 	local archetype_name = archetype.name
 	local breed_name = archetype.breed
@@ -507,10 +493,10 @@ function RealmsInventoryView:cb_on_grid_entry_pressed(widget, element)
 					animation_event_name_suffix = animation_event_name_suffix,
 					animation_event_variable_data = animation_event_variable_data,
 					item_type = item_type,
-					parent = self._parent,
-					new_items_gear_ids = self._parent and self._parent._new_items_gear_ids
+					parent = self._parent
 				}
 
+				if view_name == "realms_inventory_cosmetics_view" then context.inventory_page = self end
 				Managers.ui:open_view(view_name, nil, nil, nil, nil, context)
 			else
 				local layout = self:_get_items_layout_by_slot(slot)
@@ -525,15 +511,15 @@ function RealmsInventoryView:cb_on_grid_entry_pressed(widget, element)
 				preview_profile_equipped_items = self._preview_profile_equipped_items,
 				selected_slot = slot,
 				initial_rotation = initial_rotation,
-				parent = self._parent,
-				new_items_gear_ids = self._parent and self._parent._new_items_gear_ids
+				parent = self._parent
 			}
 
 			Managers.ui:open_view(view_name, nil, nil, nil, nil, context)
 		else
 			local item = element.item
 
-			Managers.event:trigger("event_inventory_view_equip_item", slot_name, item)
+			if self._parent._destroyed or self._rl_preset_id ~= self._parent._rl_preset_id then return end
+			self._parent:event_inventory_view_equip_item(slot_name, item)
 			self:_play_voice_preview(slot_name, item)
 		end
 	elseif slots and element.loadout_slot and view_name then
@@ -541,8 +527,7 @@ function RealmsInventoryView:cb_on_grid_entry_pressed(widget, element)
 			player = self._preview_player,
 			preview_profile_equipped_items = self._preview_profile_equipped_items,
 			selected_slots = slots,
-			parent = self._parent,
-			new_items_gear_ids = self._parent and self._parent._new_items_gear_ids
+			parent = self._parent
 		}
 
 		Managers.ui:open_view(view_name, nil, nil, nil, nil, context)
@@ -554,8 +539,7 @@ function RealmsInventoryView:_play_voice_preview(slot_name, item)
 		return
 	end
 
-	local player = self._preview_player
-	local profile = player:profile()
+	local profile = self._presentation_profile
 	local profile_lore = profile and profile.lore
 	local voice_fx_preset = item.voice_fx_preset
 
@@ -1431,11 +1415,7 @@ function RealmsInventoryView:_update_wallets_presentation(wallets_data, hide_pre
 end
 
 function RealmsInventoryView:profile_level()
-	local preview_player = self._preview_player
-	local profile = preview_player:profile()
-	local current_level = profile.current_level
-
-	return current_level
+	return self._presentation_profile.current_level
 end
 
 function RealmsInventoryView:on_item_stats_toggled(force_value, do_save)

@@ -14,11 +14,21 @@ local Player = mod.dl.player
 local LINE_COUNT = 2
 
 local LINE_FIELDS = {
-	active = DataTypes.field("boolean", "a line is playing in this slot"),
-	text = DataTypes.field("string", 'the localized line; "" while nothing plays'),
-	speaker = DataTypes.field("string", 'speaker display name (player name or character); "" if speakerless'),
-	speaker_slot = DataTypes.field("integer", "[1..4] the speaking player's slot (bots too); 0 for an NPC"),
-	speaker_is_player = DataTypes.field("boolean", "the speaker is a human player"),
+	active = DataTypes.boolean({ short = "Line playing in this slot?" }),
+	text = DataTypes.string({
+		short = "Localized line",
+		long = '"" while nothing plays',
+	}),
+	speaker = DataTypes.string({
+		short = "Speaker display name",
+		long = 'Player name or character; "" if speakerless',
+	}),
+	speaker_slot = DataTypes.integer({
+		short = "Speaking player's party slot",
+		long = "Bots too; 0 for an NPC",
+		range = "0 .. 4",
+	}),
+	speaker_is_player = DataTypes.boolean({ short = "Speaker is a human player?" }),
 }
 
 ---@class SubtitleLine
@@ -29,7 +39,12 @@ local LINE_FIELDS = {
 ---@field speaker_is_player boolean
 
 local values = { count = 0 }
-local fields = { count = DataTypes.field("integer", "audible subtitled lines playing; may exceed the 2 exposed") }
+local fields = {
+	count = DataTypes.integer({
+		short = "Audible subtitled lines playing",
+		long = "May exceed the 2 exposed",
+	}),
+}
 
 ---@type SubtitleLine[]
 local lines = {}

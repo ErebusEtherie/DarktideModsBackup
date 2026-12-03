@@ -7,12 +7,15 @@ end
 
 local Icons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
 local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
+local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 
 ---@class ContextMenuItem
 ---@field id string|nil
 ---@field label string|nil
 ---@field icon_draw function|nil
----@field slot integer|nil               a toolbar tool's fixed position (1..6)
+---@field slot integer|nil               a toolbar tool's fixed position (1..slots)
+---@field slots integer|nil              a toolbar item's slot count; nil == the panel's default
 ---@field toolbar ContextMenuItem[]|nil  a strip of icon tools (each with a `slot`), drawn in place
 ---@field children ContextMenuItem[]|nil hovering the row opens these beside the card
 ---@field checked boolean|nil            a child row that is the current choice
@@ -23,7 +26,11 @@ local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/edito
 ---@class ContextMenuGrouping
 ---@field first integer|nil  the selected nodes are adjacent: they span first..last
 ---@field last integer|nil
----@field grouped boolean    the right-clicked node is in a group
+---@field run_first integer|nil  the right-clicked node's group spans run_first..run_last; nil = not in one
+---@field run_last integer|nil
+---@field whole boolean|nil  every member of that group is selected
+---@field edge boolean|nil   selected alone, at the group's first or last slot: it can leave
+---@field in_tree boolean    opened on a Blocks tree row (Duplicate Group / Remove From Group show only there)
 ---@field indices integer[]  the selected nodes
 ---@field unlock boolean     every one of them is locked: the Lock row unlocks
 
@@ -38,11 +45,13 @@ local ContextMenuRegistry = {}
 
 local HEADING = {
 	actions = { heading = mod:localize("cm_actions") },
+	grouped_nodes = { heading = mod:localize("cm_grouped_nodes") },
 	insert = { heading = mod:localize("cm_insert") },
 	folder = { heading = mod:localize("cm_folder_heading") },
 	block = { heading = mod:localize("cm_block_heading") },
 	node = { heading = mod:localize("cm_node_heading") },
 	library = { heading = mod:localize("cm_library") },
+	tags = { heading = mod:localize("cm_tags") },
 	field = { heading = mod:localize("cm_field") },
 }
 
@@ -101,6 +110,67 @@ local Z_ORDER_TOOLBAR = {
 	},
 }
 
+local ROW_COLOR_SLOTS = 5
+local SWATCH_INSET = 4
+
+local function swatch_icon(color)
+	return function(d, x, y, z, w, h)
+		local size = h - SWATCH_INSET * 2
+		d:rect_rounded(x + math.floor((w - size) / 2), y + SWATCH_INSET, z + 1, size, size, color)
+	end
+end
+
+local function no_color_icon(d, x, y, z, w, h, color)
+	local size = h - SWATCH_INSET * 2
+	local box_x, box_y = x + math.floor((w - size) / 2), y + SWATCH_INSET
+	d:outline(box_x, box_y, z + 1, size, size, color)
+end
+
+local ROW_COLOR_MENU
+do
+	local swatches = {}
+	for i, entry in ipairs(C.ROW_COLORS) do
+		swatches[i] = {
+			id = "row_color_" .. entry.id,
+			label = mod:localize("cm_row_color_" .. entry.id),
+			icon_draw = swatch_icon(entry.color),
+		}
+	end
+	swatches[#swatches + 1] =
+		{ id = "row_color_none", label = mod:localize("cm_row_color_none"), icon_draw = no_color_icon }
+	local strips = {}
+	for i, swatch in ipairs(swatches) do
+		local strip_index = math.ceil(i / ROW_COLOR_SLOTS)
+		local strip = strips[strip_index] or { toolbar = {}, slots = ROW_COLOR_SLOTS }
+		strips[strip_index] = strip
+		swatch.slot = (i - 1) % ROW_COLOR_SLOTS + 1
+		strip.toolbar[#strip.toolbar + 1] = swatch
+	end
+	ROW_COLOR_MENU = {
+		id = "row_color_menu",
+		label = mod:localize("cm_row_color"),
+		icon_draw = swatch_icon(C.ROW_COLORS[1].color),
+		children = strips,
+	}
+end
+
+local ROW_TAG_MENU = {
+	id = "row_tag_menu",
+	label = mod:localize("cm_row_tag"),
+	icon_draw = Icons.draw_glyph_board_icon,
+	children = {
+		{ id = "row_tag_pick", label = mod:localize("cm_row_tag_pick"), icon_draw = Icons.draw_glyph_board_icon },
+		{ id = "row_tag_none", label = mod:localize("cm_row_tag_none"), icon_draw = no_color_icon },
+	},
+}
+
+local function with_tags(items)
+	items[#items + 1] = HEADING.tags
+	items[#items + 1] = ROW_COLOR_MENU
+	items[#items + 1] = ROW_TAG_MENU
+	return items
+end
+
 local RESET_BLOCK = { id = "reset_mod", label = mod:localize("cm_reset_block"), icon_draw = Icons.draw_restore_icon }
 local RESET_GROUP = { id = "reset_mod", label = mod:localize("cm_reset_group"), icon_draw = Icons.draw_restore_icon }
 
@@ -133,7 +203,7 @@ function ContextMenuRegistry.scripts_item(block, bi)
 		end
 		children[#children + 1] = {
 			id = "scripts_node_" .. group.ni,
-			label = ScriptList.node_label(group.node),
+			label = NodeRow.label(group.node),
 			icon_draw = ScriptList.icon({ kind = "node", node_type = group.node.type }),
 			children = rows,
 		}
@@ -254,6 +324,15 @@ local function canvas_items()
 	return {
 		HEADING.insert,
 		INSERT_BLOCK,
+		{ id = "add_guide_h", label = mod:localize("cm_add_guide_h"), icon_draw = Icons.draw_grid_icon },
+		{ id = "add_guide_v", label = mod:localize("cm_add_guide_v"), icon_draw = Icons.draw_grid_icon },
+	}
+end
+
+local function guide_items()
+	return {
+		HEADING.actions,
+		{ id = "remove_guide", label = mod:localize("cm_remove_guide"), icon_draw = Icons.draw_trash_icon },
 	}
 end
 
@@ -394,26 +473,48 @@ end
 local function node_items(vis_mode, vis_dynamic, eye, grouping, multi, scripts, locked)
 	local items = {}
 
-	append(items, {
-		HEADING.actions,
-		{ id = "duplicate", label = mod:localize("cm_duplicate_node"), icon_draw = Icons.draw_copy_icon },
-		{
-			id = "delete",
-			label = mod:localize(multi and "cm_delete_nodes" or "cm_delete_node"),
-			icon_draw = Icons.draw_trash_icon,
-		},
-	})
+	local grouped = {}
+
+	local in_tree = grouping and grouping.in_tree
+	if multi and not (in_tree and grouping.whole) then
+		grouped[#grouped + 1] =
+			{ id = "duplicate_nodes", label = mod:localize("cm_duplicate_nodes"), icon_draw = Icons.draw_copy_icon }
+	elseif in_tree and grouping.whole then
+		grouped[#grouped + 1] =
+			{ id = "duplicate_group", label = mod:localize("cm_duplicate_group"), icon_draw = Icons.draw_copy_icon }
+	end
+	if grouping and grouping.whole then
+		grouped[#grouped + 1] = {
+			id = "ungroup_nodes",
+			label = mod:localize("cm_ungroup_nodes"),
+			icon_draw = Icons.draw_node_group_icon_larger,
+		}
+	elseif in_tree and grouping.edge then
+		grouped[#grouped + 1] = {
+			id = "leave_group",
+			label = mod:localize("cm_leave_group"),
+			icon_draw = Icons.draw_node_group_icon_larger,
+		}
+	end
+	if #grouped > 0 then
+		items[1] = HEADING.grouped_nodes
+		append(items, grouped)
+	end
+
+	items[#items + 1] = HEADING.actions
+	if not multi then
+		items[#items + 1] =
+			{ id = "duplicate", label = mod:localize("cm_duplicate_node"), icon_draw = Icons.draw_copy_icon }
+	end
+	items[#items + 1] = {
+		id = "delete",
+		label = mod:localize(multi and "cm_delete_nodes" or "cm_delete_node"),
+		icon_draw = Icons.draw_trash_icon,
+	}
 	if grouping and grouping.first then
 		items[#items + 1] = {
 			id = "group_nodes",
 			label = mod:localize("cm_group_nodes"),
-			icon_draw = Icons.draw_node_group_icon_larger,
-		}
-	end
-	if grouping and grouping.grouped then
-		items[#items + 1] = {
-			id = "ungroup_nodes",
-			label = mod:localize("cm_ungroup_nodes"),
 			icon_draw = Icons.draw_node_group_icon_larger,
 		}
 	end
@@ -472,6 +573,13 @@ function ContextMenuRegistry.field_items(target)
 				icon_draw = Icons.draw_paste_icon,
 			}
 		end
+		if copy_label and target.row.code then
+			items[#items + 1] = {
+				id = "row_copy_code",
+				label = mod:localize("cb_copy_code"),
+				icon_draw = Icons.draw_copy_icon,
+			}
+		end
 	end
 	if target.ctrl then
 		items[#items + 1] = HEADING.field
@@ -481,6 +589,39 @@ function ContextMenuRegistry.field_items(target)
 				{ id = "field_paste", label = mod:localize("cm_paste"), icon_draw = Icons.draw_paste_icon }
 		end
 	end
+	return items
+end
+
+ContextMenuRegistry.PROFILE_PICK_PREFIX = "profile_pick_"
+
+---@param profiles ProfileEntry[]
+---@param active string?            the active profile's id, nil for Default
+---@param class_text table<string, string>  archetype id -> its emblem and name
+---@return ContextMenuItem[] items
+function ContextMenuRegistry.profile_items(profiles, active, class_text)
+	local prefix = ContextMenuRegistry.PROFILE_PICK_PREFIX
+	local items = {
+		{ heading = mod:localize("cm_profiles") },
+		{ id = prefix, label = mod:localize("profile_default_label"), checked = active == nil },
+	}
+	local active_label
+	for i = 1, #profiles do
+		local profile = profiles[i]
+		local class = profile.archetype and class_text[profile.archetype]
+		items[#items + 1] = {
+			id = prefix .. profile.id,
+			label = class and (profile.label .. "  " .. class) or profile.label,
+			checked = profile.id == active,
+		}
+		if profile.id == active then
+			active_label = profile.label
+		end
+	end
+	items[#items + 1] = { sep = true }
+	if active_label then
+		items[#items + 1] = { id = "profile_edit", label = mod:localize("cm_profile_edit", active_label) }
+	end
+	items[#items + 1] = { id = "profile_new", label = mod:localize("cm_profile_new") }
 	return items
 end
 
@@ -515,6 +656,8 @@ function ContextMenuRegistry.items(
 )
 	if scope == "canvas" then
 		return canvas_items()
+	elseif scope == "guide" then
+		return guide_items()
 	elseif scope == "trash" then
 		return trash_items()
 	elseif scope == "delnode" then
@@ -522,16 +665,17 @@ function ContextMenuRegistry.items(
 	elseif scope == "bin" then
 		return node_bin_items()
 	elseif scope == "folder" then
-		return folder_items(vis_on, locked, resettable)
+		return with_tags(folder_items(vis_on, locked, resettable))
 	elseif scope == "block" then
 		if trashed then
 			return trashed_block_items()
 		end
-		return block_items(vis_mode, vis_dynamic, eye, locked, grouped, padlocked, resettable, scripts)
+		return with_tags(block_items(vis_mode, vis_dynamic, eye, locked, grouped, padlocked, resettable, scripts))
 	elseif scope == "blocks" then
-		return blocks_items(vis_dynamic, eye, multi)
+		local items = blocks_items(vis_dynamic, eye, multi)
+		return multi.live and with_tags(items) or items
 	end
-	return node_items(vis_mode, vis_dynamic, eye, grouping, multi, scripts, locked)
+	return with_tags(node_items(vis_mode, vis_dynamic, eye, grouping, multi, scripts, locked))
 end
 
 mod.hud_studio_context_menu_registry = ContextMenuRegistry

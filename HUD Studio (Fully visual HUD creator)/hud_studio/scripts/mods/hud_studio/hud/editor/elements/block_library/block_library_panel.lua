@@ -39,7 +39,7 @@ local DROPDOWN_STYLES = Styles.DROPDOWN_STYLES
 ---@class BlockLibraryPanel
 local BlockLibraryPanel = {}
 
-local POPUP_Z_OFFSET = 20 
+local POPUP_Z_OFFSET = 5 
 local SIDEBAR_Z = 12
 
 ---@param d Draw

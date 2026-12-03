@@ -10,6 +10,8 @@ local BuffTemplates = mod:original_require("scripts/settings/buff/buff_templates
 local WeaponTraitTemplates = mod:original_require("scripts/settings/equipment/weapon_traits/weapon_trait_templates")
 local MasterItems = mod:original_require("scripts/backend/master_items")
 local TalentSettings = mod:original_require("scripts/settings/talent/talent_settings")
+local WeaponTemplate = mod:original_require("scripts/utilities/weapon/weapon_template")
+local ConditionalFunctions = mod:original_require("scripts/settings/buff/helper_functions/conditional_functions")
 
 --[[
     Buff Event Tracking Data Model
@@ -45,6 +47,92 @@ local TalentSettings = mod:original_require("scripts/settings/talent/talent_sett
 ]]
 
 local tracked_buffs = {}
+local currently_active_buffs = {}
+-- Buff instances are recreated when equipment is replaced or the unit respawns.
+-- Weak keys avoid retaining obsolete instances; false caches non-matches.
+local innate_traits_by_instance = setmetatable({}, { __mode = "k" })
+
+local function get_innate_trait(buff_instance, template)
+    local cached = innate_traits_by_instance[buff_instance]
+    if cached ~= nil then
+        return cached or nil
+    end
+
+    -- Do not promote hidden proc controllers or child stacks to displayed traits.
+    -- Only innate buffs with a native icon and localised display title are candidates.
+    if not template or type(template.hud_icon) ~= "string" or template.hud_icon == ""
+        or template.hide_icon_in_hud or type(template.display_title) ~= "string"
+        or template.display_title == "" then
+        return nil
+    end
+
+    local context = buff_instance._template_context
+    local slot = context and context.item_slot_name
+    if slot ~= "slot_primary" and slot ~= "slot_secondary" then
+        return nil
+    end
+
+    -- source_item can be a network item name, not an item table.
+    local item = context.source_item
+    if type(item) ~= "table" or not item_lib.is_weapon(item.item_type) then
+        item = context.item
+    end
+    if type(item) ~= "table" or not item_lib.is_weapon(item.item_type) then
+        local player = context.player
+        local profile = player and player:profile()
+        item = profile and profile.loadout and profile.loadout[slot]
+    end
+    if type(item) ~= "table" or not item_lib.is_weapon(item.item_type) then
+        return nil
+    end
+
+    -- Inspect the original weapon template, not Weapon.buffs (which also contains blessings).
+    local weapon_template = WeaponTemplate.weapon_template_from_item(item)
+    local on_equip = weapon_template and weapon_template.buffs and weapon_template.buffs.on_equip
+    if not on_equip or not table.array_contains(on_equip, template.name) then
+        innate_traits_by_instance[buff_instance] = false
+        return nil
+    end
+
+    local weapon_name = item_lib.get_name(item)
+    if type(weapon_name) ~= "string" or weapon_name == "" then
+        return nil
+    end
+
+    local title_key = template.display_title
+    local description_key = template.display_description or (title_key .. "_mouseover")
+    local keywords = weapon_template.displayed_keywords
+    if keywords then
+        for i = 1, #keywords do
+            local keyword = keywords[i]
+            if keyword.display_name == title_key then
+                description_key = keyword.description or description_key
+                break
+            end
+        end
+    end
+
+    local localization = Managers.localization
+    local title = Localize(title_key)
+    local description = localization:exists(description_key) and Localize(description_key)
+        or template.description or ""
+    local special_tweak_data = weapon_template.weapon_special_tweak_data
+    local info = {
+        -- Keep distinct effects and weapons separate even when their localised titles coincide.
+        key = template.name .. ":" .. slot .. ":" .. weapon_name,
+        max_special_charges = special_tweak_data and special_tweak_data.max_num_charges,
+        related_item = {
+            name = weapon_name,
+            innate_trait = {
+                name = title,
+                description = description,
+            },
+        },
+    }
+    innate_traits_by_instance[buff_instance] = info
+
+    return info
+end
 
 local displayed_buff_categories = {
     talents = true,
@@ -68,6 +156,8 @@ local finalize_buff_tracking
 
 function mod:start_buff_tracking()
     tracked_buffs = {}
+    table.clear(currently_active_buffs)
+    table.clear(innate_traits_by_instance)
 end
 
 function mod:end_buff_tracking(end_time)
@@ -113,17 +203,19 @@ get_buff_instances_from_hud_element = function(hud_element)
 end
 
 update_active_buffs = function(tracked_buffs, buff_instances, now)
-    local currently_active_buffs = {}
+    table.clear(currently_active_buffs)
 
     for i = 1, #buff_instances do
         local buff_instance = buff_instances[i]
+        local template = buff_instance and buff_instance.template and buff_instance:template()
+        local innate_trait = template and get_innate_trait(buff_instance, template)
 
-        if buff_instance and not ignore_buff(buff_instance) then
-            local buff_title = buff_instance:title()
+        if template and not ignore_buff(buff_instance, template, innate_trait) then
+            local buff_key = innate_trait and innate_trait.key or buff_instance:title()
 
-            if buff_title then
-                update_buff(tracked_buffs, buff_instance, now)
-                currently_active_buffs[buff_title] = true
+            if buff_key then
+                update_buff(tracked_buffs, buff_instance, now, buff_key, innate_trait)
+                currently_active_buffs[buff_key] = true
             end
         end
     end
@@ -148,13 +240,12 @@ update_removed_buffs = function(tracked_buffs, currently_active_buffs, now)
     end
 end
 
-ignore_buff = function(buff_instance)
-    if not buff_instance then
+ignore_buff = function(buff_instance, buff_template, innate_trait)
+    if not innate_trait and mod.should_ignore_proc_buff(buff_instance) then
         return true
     end
 
     local hud_data = buff_instance.get_hud_data and buff_instance:get_hud_data()
-    local buff_template = buff_instance.template and buff_instance:template()
 
     if not hud_data or not buff_template then
         return true
@@ -162,11 +253,18 @@ ignore_buff = function(buff_instance)
 
     local buff_icon = get_buff_hud_icon(buff_instance, buff_template, hud_data)
     local buff_category = buff_template.buff_category
-    local wrong_category = not displayed_buff_categories[buff_category]
+    local wrong_category = not innate_trait and not displayed_buff_categories[buff_category]
     local no_icon = not buff_icon
     local no_stacks = buff_instance.visual_stack_count and buff_instance:visual_stack_count() == 0
     local is_debuff = buff_instance.is_negative and buff_instance:is_negative()
     local not_active = not get_buff_activity_state(buff_instance, hud_data, buff_template)
+
+    -- Vanilla checks wield state in _show_in_hud(), not always in _is_hud_active().
+    -- Respect that gameplay condition without using the filterable HUD show flag.
+    if innate_trait and buff_template.show_in_hud_if_slot_is_wielded
+        and not ConditionalFunctions.is_item_slot_wielded(buff_instance._template_data, buff_instance._template_context) then
+        return true
+    end
 
     -- Do not check hud_data.show or HUD-list buff_data.show here.
     -- Those are presentation/filtering state and can be changed by SBF.
@@ -253,13 +351,12 @@ get_buff_activity_state = function(buff_instance, hud_data, buff_template)
     return true
 end
 
-update_buff = function(buffs, buff_instance, now)
-    local buff_title = buff_instance:title()
+update_buff = function(buffs, buff_instance, now, buff_title, innate_trait)
     local stack_count = buff_instance:visual_stack_count()
 
     -- Initialize buff data if it doesn't exist
     if not buffs[buff_title] then
-        buffs[buff_title] = init_buff(buff_instance, stack_count)
+        buffs[buff_title] = init_buff(buff_instance, stack_count, innate_trait)
 
         -- Record an add event
         table.insert(buffs[buff_title].events, {
@@ -294,12 +391,12 @@ update_buff = function(buffs, buff_instance, now)
     return true
 end
 
-init_buff = function(buff_instance, stack_count)
+init_buff = function(buff_instance, stack_count, innate_trait)
     local template = buff_instance:template()
-    local max_stacks = get_actual_max(buff_instance)
+    local max_stacks = get_actual_max(buff_instance, innate_trait)
 
     return {
-        name = buff_instance:title(),
+        name = innate_trait and innate_trait.related_item.innate_trait.name or buff_instance:title(),
         template_name = template.name,
         icon = get_buff_hud_icon(buff_instance, template),
         gradient_map = template.hud_icon_gradient_map,
@@ -308,14 +405,35 @@ init_buff = function(buff_instance, stack_count)
         events = {},
         is_active = true,
         current_stack_count = stack_count,
-        category = template.buff_category,
+        category = innate_trait and "weapon_traits" or template.buff_category,
         related_talents = template.related_talents,
-        related_item = get_optional_item_info(buff_instance),
+        related_item = innate_trait and innate_trait.related_item or get_optional_item_info(buff_instance),
     }
 end
 
-get_actual_max = function(buff_instance)
+get_actual_max = function(buff_instance, innate_trait)
     local template = buff_instance:template()
+
+    -- Power Overwhelming reports weapon charges rather than ordinary buff stacks.
+    if innate_trait and template.name == "melee_power_bonus_scaled_on_special_charges" then
+        local template_data = buff_instance._template_data
+        local slot_component = template_data and template_data.slot_inventory_component
+        local max_charges = slot_component and slot_component.max_num_special_charges
+        if max_charges and max_charges > 0 then
+            return max_charges
+        end
+        return innate_trait.max_special_charges or 1
+    end
+
+    -- These keystones have a permanent base stack (stack_offset = -1).
+    -- Use the runtime cap, which excludes it and includes Flensing's talent bonus.
+    if template.name == "cryptic_dissector_stack" then
+        return buff_instance:max_stacks_cap()
+    elseif template.name == "cryptic_overload_keystone_stack" then
+        -- Overload triggers at the cap instead of adding the triggering stack.
+        -- Track the highest attainable visual stack count.
+        return buff_instance:max_stacks_cap() - 1
+    end
 
     local unique_max_stack = unique_max_stacks[buff_instance:title()]
     if unique_max_stack then

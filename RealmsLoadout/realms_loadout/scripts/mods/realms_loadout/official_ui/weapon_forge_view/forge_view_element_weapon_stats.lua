@@ -10,6 +10,7 @@ require("scripts/ui/view_elements/view_element_grid/view_element_grid")
 local Items = require("scripts/utilities/items")
 local MasterItems = require("scripts/backend/master_items")
 local WeaponTemplate = require("scripts/utilities/weapon/weapon_template")
+local AttachmentCatalog = require("realms_loadout/scripts/mods/realms_loadout/attachment_catalog")
 local _create_definitions_function = require("realms_loadout/scripts/mods/realms_loadout/official_ui/weapon_forge_view/forge_view_element_weapon_stats_definitions")
 local ForgeViewElementWeaponStats = class("RealmsForgeViewElementWeaponStats", "ViewElementGrid")
 
@@ -160,6 +161,8 @@ local function _add_presentation_traits(item, layout, grid_size)
 			layout[#layout + 1] = {
 				add_background = true,
 				widget_type = widget_type,
+				item = item,
+				editable = is_gadget and ii == 1 and item.__forge_stat_cap ~= nil and AttachmentCatalog.is_forge_adjustable_trait(trait_id),
 				trait_item = trait_item,
 				trait_value = trait_value,
 				trait_rarity = trait_rarity,
@@ -215,6 +218,14 @@ function ForgeViewElementWeaponStats:_verify_weapon(item)
 	end
 
 	return true
+end
+
+function ForgeViewElementWeaponStats:update_weapon_power(item)
+	self._widgets_by_name.grid_divider_top_weapon.content.rating_value = Items.expertise_level(item)
+end
+
+function ForgeViewElementWeaponStats:update_gadget_display_name(item)
+	self._widgets_by_name.grid_divider_top_weapon.content.weapon_display_name = Items.display_name(item)
 end
 
 function ForgeViewElementWeaponStats:present_item(item, context, on_present_callback)
@@ -698,9 +709,7 @@ function ForgeViewElementWeaponStats:present_item(item, context, on_present_call
 	grid_divider_bottom_weapon.visible = is_weapon or is_gadget
 
 	if is_weapon then
-		local rating_value, has_rating = Items.expertise_level(item)
-
-		grid_divider_top_weapon.content.rating_value = has_rating and rating_value or ""
+		self:update_weapon_power(item)
 
 		local display_name = Items.weapon_card_display_name(item)
 
@@ -712,9 +721,7 @@ function ForgeViewElementWeaponStats:present_item(item, context, on_present_call
 
 		grid_divider_top_weapon.content.rating_value = has_rating and rating_value or ""
 
-		local display_name = Items.display_name(item)
-
-		grid_divider_top_weapon.content.weapon_display_name = display_name
+		self:update_gadget_display_name(item)
 	end
 
 	self._item = item

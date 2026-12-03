@@ -12,6 +12,7 @@ local math_min = math.min
 local math_floor = math.floor
 local math_clamp = math.clamp
 local math_huge = math.huge
+local type, pairs, pcall = type, pairs, pcall
 
 local gameplay_now = mod.dl.time.gameplay
 

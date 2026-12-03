@@ -16,17 +16,6 @@ local Storage = require("realms_loadout/scripts/mods/realms_loadout/storage")
 local RealmsViewElementProfilePresets = mod._realms_loadoutnames_presets_class
 local RealmsInventoryBackgroundView = mod._realms_loadoutnames_background_class
 
--- Make sure the LoadoutNames widget/scenegraph definitions are present. They
--- normally arrive through LoadoutNames' own hook_require; re-run its
--- definitions file if some load-order edge case skipped it.
-do
-  local Definitions = require("scripts/ui/view_elements/view_element_profile_presets/view_element_profile_presets_definitions")
-
-  if not (Definitions.widget_definitions and Definitions.widget_definitions.loadout_name_tbox) then
-    loadout_names:io_dofile("LoadoutNames/scripts/mods/LoadoutNames/ViewDefinitions")
-  end
-end
-
 -- DMF writes setting ids straight into mods_settings: a non-string id makes
 -- the whole settings table unserializable for the rest of the session.
 local function valid_loadout_id(value)
@@ -96,7 +85,17 @@ local function set_is_typing(is_typing)
     if view._settings then
       view._settings.close_on_hotkey_pressed = not is_typing
     end
+    for _, entry in ipairs(view._input_legend_element and view._input_legend_element._entries or {}) do
+      if entry.input_action == "back" then
+        entry.extra_input_actions = is_typing and { keyboard = { "send_chat_message" }, gamepad = { "send_chat_message" } } or nil
+        break
+      end
+    end
   end
+
+  local shell = Managers.ui and Managers.ui:view_instance(mod._workspace_window_name)
+  local panel = shell and shell._top_panel or view and view._top_panel
+  if panel then panel:set_is_handling_navigation_input(not is_typing) end
 
   local tbox = mod._ln_tbox_widget
   local tbox_content = tbox and tbox.content
@@ -126,7 +125,26 @@ local function end_typing()
   set_is_typing(false)
 end
 
-local function save_loadout_name(background_view, deletion)
+-- Native input passes set these flags when typing or hover actually changes.
+local function on_flag_changed(content, key, changed)
+  local current = content[key]
+  content[key] = nil
+  setmetatable(content, {
+    __index = function(_, field) if field == key then return current end end,
+    __newindex = function(t, field, value)
+      if field ~= key then rawset(t, field, value); return end
+      if current == value then return end
+      current = value
+      changed(value)
+    end,
+  })
+end
+
+local function save_loadout_name(background_view, deleted_id)
+  if valid_loadout_id(deleted_id) then
+    loadout_names:set_loadout_name(deleted_id, nil)
+    if active_loadout_id(background_view) == deleted_id then return end
+  end
   local tbox = mod._ln_tbox_widget
   local tbox_content = tbox and tbox.content
 
@@ -146,12 +164,6 @@ local function save_loadout_name(background_view, deletion)
     return
   end
 
-  if deletion then
-    loadout_names:set_loadout_name(name_key, nil)
-
-    return
-  end
-
   -- Only persist names the user actually typed. Programmatically shown
   -- fallback names must not overwrite existing LoadoutNames entries.
   if not mod._ln_has_typed then
@@ -164,6 +176,16 @@ local function save_loadout_name(background_view, deletion)
     loadout_names:set_loadout_name(name_key, raw_name)
   else
     loadout_names:set_loadout_name(name_key, nil)
+  end
+  local element = background_view._profile_presets_element
+  local button = element and element:_get_widget_by_preset_id(loadout_id)
+  if button then
+    local content = button.content
+    content.loadout_display_name = loadout_display_name(loadout_id, name_key, content.loadout_fallback_name)
+    local tooltip = element._widgets_by_name.loadout_name_tooltip
+    if tooltip and tooltip._hovered_button == content then
+      tooltip.content.text, tooltip.visible = content.loadout_display_name, content.loadout_display_name ~= ""
+    end
   end
 end
 
@@ -178,10 +200,6 @@ local function display_loadout_name(background_view)
     mod._ln_tbox_widget = tbox
   end
 
-  if tooltip then
-    mod._ln_tooltip_widget = tooltip
-  end
-
   local tbox_content = tbox and tbox.content
 
   if tbox_content then
@@ -191,12 +209,11 @@ local function display_loadout_name(background_view)
     tbox_content.visible = loadout_id ~= nil and loadout_id ~= "" or false
     tbox_content.input_text = shown_name
     tbox_content.placeholder_text = shown_name
-    mod._ln_active_display_name = shown_name
   end
 
   local tooltip_content = tooltip and tooltip.content
 
-  if tooltip_content then
+  if tooltip_content and not tooltip._hovered_button then
     tooltip_content.text = ""
     tooltip.visible = false
   end
@@ -214,6 +231,8 @@ if RealmsViewElementProfilePresets then
         orig_setup_preset_buttons(self, ...)
 
         local buttons = self._profile_buttons_widgets
+        local tooltip = self._widgets_by_name and self._widgets_by_name.loadout_name_tooltip
+        if tooltip then tooltip._hovered_button, tooltip.visible = nil, false end
 
         for i = 1, #(buttons or {}) do
           local content = buttons[i] and buttons[i].content
@@ -223,6 +242,15 @@ if RealmsViewElementProfilePresets then
 
             content.loadout_name_key = content.profile_preset_id
             content.loadout_fallback_name = preset and preset.name or ""
+            if tooltip and content.hotspot then
+              content.loadout_display_name = loadout_display_name(content.profile_preset_id, content.loadout_name_key, content.loadout_fallback_name)
+              on_flag_changed(content.hotspot, "is_hover", function(hovered)
+                if hovered then tooltip._hovered_button = content
+                elseif tooltip._hovered_button == content then tooltip._hovered_button = nil end
+                local shown = tooltip._hovered_button and tooltip._hovered_button.loadout_display_name or ""
+                tooltip.content.text, tooltip.visible = shown, shown ~= ""
+              end)
+            end
           end
         end
 
@@ -232,7 +260,10 @@ if RealmsViewElementProfilePresets then
 
         if tbox and tbox.content then
           mod._ln_tbox_widget = tbox
-          mod._ln_active_display_name = active_name
+          if not tbox._rl_observing_input then
+            on_flag_changed(tbox.content, "is_writing", set_is_typing)
+            tbox._rl_observing_input = true
+          end
           tbox.content.placeholder_text = active_name
 
           if not tbox.content.is_writing then
@@ -245,70 +276,6 @@ if RealmsViewElementProfilePresets then
   end
   mod._refresh_loadoutnames_preset_setup()
 
-  local orig_update = RealmsViewElementProfilePresets.update
-
-  if orig_update then
-    function RealmsViewElementProfilePresets:update(dt, t, input_service)
-      orig_update(self, dt, t, input_service)
-
-      local tbox = mod._ln_tbox_widget
-
-      if not tbox then
-        tbox = self._widgets_by_name and self._widgets_by_name.loadout_name_tbox
-        mod._ln_tbox_widget = tbox
-      end
-
-      if tbox and tbox.content then
-        set_is_typing(tbox.content.is_writing or false)
-
-        local current_name = mod._ln_active_display_name
-        local current_id = mod._ln_active_loadout_id or self._active_profile_preset_id
-
-        if (not current_name or current_name == "") and current_id then
-          current_name = loadout_display_name(current_id)
-        end
-
-        if current_name and current_name ~= "" then
-          mod._ln_active_display_name = current_name
-          tbox.content.placeholder_text = current_name
-        end
-      end
-
-      local tooltip = mod._ln_tooltip_widget
-
-      if not tooltip then
-        tooltip = self._widgets_by_name and self._widgets_by_name.loadout_name_tooltip
-        mod._ln_tooltip_widget = tooltip
-      end
-
-      if tooltip and tooltip.content.text ~= nil and self._profile_buttons_widgets then
-        local hovered_id
-        local hovered_name_key
-        local hovered_fallback_name
-
-        for i = 1, #self._profile_buttons_widgets do
-          local content = self._profile_buttons_widgets[i].content
-
-          if content and content.hotspot and content.hotspot.is_hover and content.profile_preset_id then
-            hovered_id = content.profile_preset_id
-            hovered_name_key = content.loadout_name_key
-            hovered_fallback_name = content.loadout_fallback_name
-
-            break
-          end
-        end
-
-        local shown_name = ""
-
-        if hovered_id then
-          shown_name = loadout_display_name(hovered_id, hovered_name_key, hovered_fallback_name)
-        end
-
-        tooltip.content.text = shown_name
-        tooltip.visible = shown_name ~= ""
-      end
-    end
-  end
 end
 
 if RealmsInventoryBackgroundView then
@@ -331,11 +298,12 @@ if RealmsInventoryBackgroundView then
       save_loadout_name(self, on_preset_deleted)
       end_typing()
 
-      orig_event_on_profile_preset_changed(self, profile_preset, on_preset_deleted)
+      local resolved = orig_event_on_profile_preset_changed(self, profile_preset, on_preset_deleted)
 
       mod._ln_has_typed = false
       mod._ln_active_loadout_id = element_loadout_id(self)
       display_loadout_name(self)
+      return resolved
     end
   end
 
@@ -347,9 +315,7 @@ if RealmsInventoryBackgroundView then
   local function clear_preset_name_state(self)
     mod._ln_has_typed = false
     mod._ln_active_loadout_id = nil
-    mod._ln_active_display_name = nil
     mod._ln_tbox_widget = nil
-    mod._ln_tooltip_widget = nil
   end
 
   local orig_remove_profile_presets = RealmsInventoryBackgroundView._remove_profile_presets
@@ -372,15 +338,11 @@ if RealmsInventoryBackgroundView then
     end
   end
 
-  local orig_handle_input = RealmsInventoryBackgroundView._handle_input
-
-  if orig_handle_input then
-    function RealmsInventoryBackgroundView:_handle_input(input_service, dt, t)
-      if mod._ln_is_typing and input_service and (input_service:get("send_chat_message") or input_service:get("back")) then
-        end_typing()
-      end
-
-      orig_handle_input(self, input_service, dt, t)
+  local close = RealmsInventoryBackgroundView.cb_on_close_pressed
+  if close then
+    function RealmsInventoryBackgroundView:cb_on_close_pressed(...)
+      if mod._ln_is_typing then end_typing(); return end
+      return close(self, ...)
     end
   end
 
@@ -403,20 +365,6 @@ if RealmsInventoryBackgroundView then
       end
     end
   end
-end
-
--- LoadoutNames also blocks tab switching while typing. Its official hook only
--- checks the official textbox state, so add a Realms-aware hook to the shared
--- ViewElementMenuPanel class. The preset and background integrations share
--- this one hook.
-if not mod._realms_loadoutnames_menu_hooked then
-  mod:hook("ViewElementMenuPanel", "_select_next_tab", function (func, self, ...)
-    if not mod._ln_is_typing then
-      return func(self, ...)
-    end
-  end)
-
-  mod._realms_loadoutnames_menu_hooked = true
 end
 
 return true

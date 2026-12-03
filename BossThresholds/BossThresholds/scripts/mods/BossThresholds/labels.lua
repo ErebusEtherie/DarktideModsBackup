@@ -118,7 +118,10 @@ end
 
 local function color_for(kind)
 	local r, g, b = modules.Settings.rgba(kind)
-	return { 255, math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5) }
+	-- The layer's colour sets the text colour; the label's own opacity setting sets its alpha (the layer's
+	-- alpha channel is the bars' opacity).
+	local alpha = math.floor(255 * modules.Settings.label_opacity() + 0.5)
+	return { alpha, math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5) }
 end
 
 local MainPathQueries = nil

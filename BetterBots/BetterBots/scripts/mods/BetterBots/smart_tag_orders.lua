@@ -15,6 +15,7 @@ local function _hook_require_now(path, callback)
 end
 
 local _debug_log
+local _unit_label
 local _debug_enabled
 local _fixed_time
 local _bot_slot_for_unit
@@ -185,7 +186,7 @@ local function _record_pickup_tag(target_unit, pickup_name)
 
 	local fixed_t = _fixed_time and _fixed_time() or 0
 	_pickup_tagged_until[target_unit] = fixed_t + PICKUP_TAG_VALID_S
-	_log("pickup_tag:" .. tostring(target_unit), "pickup smart-tag recorded for bot use: " .. tostring(pickup_name))
+	_log("pickup_tag:" .. _unit_label(target_unit), "pickup smart-tag recorded for bot use: " .. tostring(pickup_name))
 end
 
 local function _record_tag_permission(tagger_unit, target_unit)
@@ -204,7 +205,7 @@ local function _record_tag_permission(tagger_unit, target_unit)
 		if _record_health_station_tag then
 			_record_health_station_tag(target_unit)
 		end
-		_log("health_station_tag:" .. tostring(target_unit), "health station smart-tag recorded for bot use")
+		_log("health_station_tag:" .. _unit_label(target_unit), "health station smart-tag recorded for bot use")
 		return true, "health_station"
 	end
 
@@ -387,7 +388,7 @@ local function _eligible_bot_detail(bot_unit, reason)
 	end
 
 	local bot_slot = _bot_slot_for_unit and _bot_slot_for_unit(bot_unit) or nil
-	local bot_label = bot_slot and ("bot=" .. tostring(bot_slot)) or tostring(bot_unit)
+	local bot_label = bot_slot and ("bot=" .. tostring(bot_slot)) or _unit_label(bot_unit)
 
 	return bot_label .. ":" .. tostring(reason)
 end
@@ -462,7 +463,7 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 		if not bot_unit then
 			local detail_suffix = select_detail and ", detail=" .. tostring(select_detail) or ""
 			_log(
-				"smart_tag_order_reject:" .. tostring(target_unit),
+				"smart_tag_order_reject:" .. _unit_label(target_unit),
 				"smart-tag pickup ignored for health_station (reason="
 					.. tostring(select_reason)
 					.. detail_suffix
@@ -474,7 +475,7 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 		local reserved, reserve_reason = _reserve_health_station(bot_unit, target_unit)
 		if not reserved then
 			_log(
-				"smart_tag_order_reject:" .. tostring(target_unit),
+				"smart_tag_order_reject:" .. _unit_label(target_unit),
 				"smart-tag pickup ignored for health_station (reason="
 					.. tostring(reserve_reason or "health_station_reservation_failed")
 					.. ")"
@@ -483,9 +484,9 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 		end
 
 		_log(
-			"smart_tag_order_accept:" .. tostring(target_unit),
+			"smart_tag_order_accept:" .. _unit_label(target_unit),
 			"smart-tag pickup routed health_station to bot "
-				.. tostring(_bot_slot_for_unit and _bot_slot_for_unit(bot_unit) or bot_unit)
+				.. tostring(_bot_slot_for_unit and _bot_slot_for_unit(bot_unit) or _unit_label(bot_unit))
 				.. " (family=health_station)"
 		)
 
@@ -506,7 +507,7 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 		local blocked, block_reason = _should_block_pickup_order(target_unit)
 		if blocked then
 			_log(
-				"smart_tag_order_reject:" .. tostring(target_unit),
+				"smart_tag_order_reject:" .. _unit_label(target_unit),
 				"smart-tag pickup ignored for "
 					.. tostring(descriptor.pickup_name)
 					.. " (reason="
@@ -522,7 +523,7 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 	if not bot_unit then
 		local detail_suffix = select_detail and ", detail=" .. tostring(select_detail) or ""
 		_log(
-			"smart_tag_order_reject:" .. tostring(target_unit),
+			"smart_tag_order_reject:" .. _unit_label(target_unit),
 			"smart-tag pickup ignored for "
 				.. tostring(descriptor.pickup_name)
 				.. " (reason="
@@ -540,7 +541,7 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 		end
 		if not reserved then
 			_log(
-				"smart_tag_order_reject:" .. tostring(target_unit),
+				"smart_tag_order_reject:" .. _unit_label(target_unit),
 				"smart-tag pickup ignored for "
 					.. tostring(descriptor.pickup_name)
 					.. " (reason="
@@ -554,11 +555,11 @@ function M.try_dispatch(interactor_unit, target_unit, optional_alternate)
 	end
 
 	_log(
-		"smart_tag_order_accept:" .. tostring(target_unit),
+		"smart_tag_order_accept:" .. _unit_label(target_unit),
 		"smart-tag pickup routed "
 			.. tostring(descriptor.pickup_name)
 			.. " to bot "
-			.. tostring(_bot_slot_for_unit and _bot_slot_for_unit(bot_unit) or bot_unit)
+			.. tostring(_bot_slot_for_unit and _bot_slot_for_unit(bot_unit) or _unit_label(bot_unit))
 			.. " (family="
 			.. tostring(descriptor.family)
 			.. ")"
@@ -582,9 +583,28 @@ local function _target_unit_by_tag_id(smart_tag_system, tag_id)
 	return target_ok and target_unit or nil
 end
 
+-- After trigger_tag_interaction the target keeps a tag owned by the interactor
+-- only when they placed or replaced it; their own cancelable tag is removed
+-- (smart_tag_system.lua:366-369) and someone else's tag only gets a reply.
+local function _target_tagged_by(smart_tag_system, target_unit, tagger_unit)
+	if not (smart_tag_system and target_unit and smart_tag_system.unit_tag) then
+		return false
+	end
+
+	local ok, tag = pcall(smart_tag_system.unit_tag, smart_tag_system, target_unit)
+	if not ok or not tag or not tag.tagger_unit then
+		return false
+	end
+
+	local tagger_ok, current_tagger_unit = pcall(tag.tagger_unit, tag)
+
+	return tagger_ok and current_tagger_unit ~= nil and current_tagger_unit == tagger_unit
+end
+
 function M.init(deps)
 	_mod = deps.mod
 	_debug_log = deps.debug_log
+	_unit_label = deps.unit_label
 	_debug_enabled = deps.debug_enabled
 	_fixed_time = deps.fixed_time
 	_bot_slot_for_unit = deps.bot_slot_for_unit
@@ -650,7 +670,7 @@ local function _log_hook_skip(hook_source, interactor_unit, target_unit, optiona
 		.. ":"
 		.. tostring(reason)
 		.. ":"
-		.. tostring(target_unit)
+		.. _unit_label(target_unit)
 
 	_log(
 		key,
@@ -662,7 +682,7 @@ local function _log_hook_skip(hook_source, interactor_unit, target_unit, optiona
 			.. ", template="
 			.. tostring(template_name)
 			.. ", target="
-			.. tostring(target_unit)
+			.. _unit_label(target_unit)
 			.. ", pickup="
 			.. tostring(pickup_name)
 			.. ", smart_tag_target="
@@ -749,6 +769,19 @@ function M.register_hooks()
 					local result = _call_with_set_tag_dispatch_suppressed(function()
 						return func(self, tag_id, interactor_unit, target_unit, optional_alternate)
 					end)
+
+					if not _target_tagged_by(self, dispatch_target_unit, interactor_unit) then
+						_log_hook_skip(
+							"trigger_tag_interaction",
+							interactor_unit,
+							dispatch_target_unit,
+							optional_alternate,
+							"tag_not_owned_by_interactor",
+							nil
+						)
+
+						return result
+					end
 
 					_dispatch_from_hook(
 						interactor_unit,

@@ -8,7 +8,7 @@ end
 ---@class Variables
 local Variables = {}
 
-Variables.MAX = 12
+Variables.MAX = 20
 
 ---@type VariableType[]
 Variables.TYPES = { "number", "text", "bool", "color", "material", "enum" }
@@ -18,14 +18,14 @@ Variables.PRIMITIVE = {
 	number = "number",
 	text = "string",
 	bool = "boolean",
-	color = "rgba",
+	color = "argb",
 	material = "material",
 	enum = "string",
 }
 
 Variables.MODES = { "fixed", "code", "cases" }
 
-Variables.MAX_CASES = 8
+Variables.MAX_CASES = 12
 
 Variables.RESULT = "value"
 
@@ -159,14 +159,19 @@ end
 
 ---@param color any
 ---@param alpha number?
+---@param lightness number?
 ---@param out number[]  the reader's own scratch
 ---@return any
-function Variables.fade(color, alpha, out)
-	if alpha == nil or alpha == 100 or type(color) ~= "table" then
+function Variables.fade(color, alpha, lightness, out)
+	if (alpha == nil or alpha == 100) and (lightness == nil or lightness == 100) or type(color) ~= "table" then
 		return color
 	end
-	out[1] = math.floor((tonumber(color[1]) or 255) * alpha / 100 + 0.5)
-	out[2], out[3], out[4] = color[2], color[3], color[4]
+	local scale = (lightness or 100) / 100
+	local red, green, blue = (color[2] or 0) * scale, (color[3] or 0) * scale, (color[4] or 0) * scale
+	out[1] = math.floor((tonumber(color[1]) or 255) * (alpha or 100) / 100 + 0.5)
+	out[2] = red < 255 and math.floor(red + 0.5) or 255
+	out[3] = green < 255 and math.floor(green + 0.5) or 255
+	out[4] = blue < 255 and math.floor(blue + 0.5) or 255
 	return out
 end
 
@@ -250,9 +255,10 @@ function Variables.copy_name(variables, record)
 end
 
 ---@param variables VariableData[]?
+---@param variable_type VariableType?
 ---@return VariableData
-function Variables.new(variables)
-	local variable_type = Variables.TYPES[1]
+function Variables.new(variables, variable_type)
+	variable_type = variable_type or Variables.TYPES[1]
 	return {
 		id = Variables.unique_id(variables, FALLBACK_ID .. "_" .. (#(variables or {}) + 1)),
 		type = variable_type,

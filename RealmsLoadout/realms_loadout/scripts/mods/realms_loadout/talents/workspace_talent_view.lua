@@ -1,6 +1,6 @@
 local mod = get_mod("realms_loadout")
 if mod._talent_workspace_class then return mod._talent_workspace_class end
-require("scripts/ui/views/talent_builder_view/talent_builder_view")
+local Native = require("scripts/ui/views/talent_builder_view/talent_builder_view")
 local NodeBase = require("scripts/ui/views/node_builder_view_base/node_builder_view_base")
 local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 -- Take one private template snapshot. NodeBase.init deep-merges this into a
@@ -8,6 +8,7 @@ local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 local definitions = table.clone_instance(require("scripts/ui/views/talent_builder_view/talent_builder_view_definitions"))
 local View = class("RealmsLoadoutTalentView", "TalentBuilderView")
 mod._talent_workspace_class = View
+View._workspace_definitions = definitions
 
 function View:init(settings, context)
   context.player_mode = true
@@ -20,7 +21,7 @@ function View:init(settings, context)
   self._local_player_id = context.player:local_player_id()
   self._is_own_player = context.player == self:_player()
   -- Native algorithms/materials, private definitions and hook target.
-  NodeBase.init(self, definitions, settings, context)
+  NodeBase.init(self, self._workspace_definitions, settings, context)
   self._save_talent_changes = false
   local x = RESOLUTION_LOOKUP.width * 0.5
   local y = 200 * RESOLUTION_LOOKUP.scale
@@ -41,6 +42,25 @@ function View:on_exit()
   -- 1.13 Native.on_exit validates and publishes to the official preset editor.
   -- RL already saved its private draft above; only release the base UI here.
   return NodeBase.on_exit(self)
+end
+
+-- The native summaries calculate fresh talent records for this private draft.
+local function present_draft(self, present)
+  local player = self._preview_player
+  local profile = { character_id = player:character_id(), archetype = player:profile().archetype,
+    selected_nodes = self._node_widget_tiers, _rl_talent_view = View }
+  -- The summary grid must keep the actual view as its element parent.
+  local renderer = { _preview_player = { profile = function() return profile end },
+    _add_element = function(_, ...) return self:_add_element(...) end }
+  return present(setmetatable(renderer, { __index = self, __newindex = self }))
+end
+
+function View:_update_base_talent_loadout_presentation()
+  present_draft(self, Native._update_base_talent_loadout_presentation)
+end
+
+function View:_setup_talents_summary_grid()
+  present_draft(self, Native._setup_talents_summary_grid)
 end
 
 -- Native presentation with private selection events and no official preset writes.
@@ -66,8 +86,6 @@ View.on_enter = function (self)
 	end
 
 	local nodes = active_layout.nodes
-	local player = self._preview_player
-	local profile = player:profile()
 	-- The workspace owns its saved build. Never read or repair an official preset.
 	self._node_widget_tiers = table.clone_instance(self._context.current_profile_equipped_talents or {})
 
@@ -99,18 +117,9 @@ View.on_enter = function (self)
 	self._draw_instant_lines = true
 
 	self:_refresh_all_nodes()
-	self:_update_base_talent_loadout_presentation()
+	if self._update_base_talent_loadout_presentation then self:_update_base_talent_loadout_presentation() end
 
-	local save_manager = Managers.save
-	local save_data = save_manager:account_data()
-	local show_tutorial_popup = not save_data or not save_data.talent_tutorial_popup_shown
-
-	if show_tutorial_popup and not self._is_readonly and self._is_own_player then
-		self:_setup_tutorial_grid()
-		self:_present_tutorial_popup_page(1)
-	else
-		self:_close_tutorial_window()
-	end
+	self:_close_tutorial_window()
 
 	if self._player_mode and active_layout and active_layout.base_offset_x then
 		self:_set_scenegraph_position("layout_background", active_layout.base_offset_x, nil, nil, nil, nil)
@@ -141,7 +150,7 @@ function View:replace_selected_nodes(nodes)
   self._draw_instant_lines = true
   self:_set_selected_node(nil)
   self:_refresh_all_nodes()
-  self:_update_base_talent_loadout_presentation()
+  if self._update_base_talent_loadout_presentation then self:_update_base_talent_loadout_presentation() end
   self._tamm_loading_saved_build = nil
 end
 
@@ -183,7 +192,7 @@ View._add_node_point_on_widget = function (self, widget, amount_to_add, optional
 
 		-- Native 1.13 ability choices share target slots. Keep the native choice
 		-- rule, but never broadcast its official-editor selection event.
-		if self:_target_slot_by_widget(widget) then
+		if self._target_slot_by_widget and self:_target_slot_by_widget(widget) then
 			for other_name in pairs(self._node_widget_tiers) do
 				local other = self._widgets_by_name[other_name]
 				if other_name ~= widget.name and self:_has_conflicting_abilities(widget, other) then
@@ -192,8 +201,7 @@ View._add_node_point_on_widget = function (self, widget, amount_to_add, optional
 			end
 		end
 
-		self:_update_base_talent_loadout_presentation()
-		Managers.event:trigger("tpm_workspace_nodes_updated", self._node_widget_tiers)
+		if self._update_base_talent_loadout_presentation then self:_update_base_talent_loadout_presentation() end
 	end
 
 	return success
@@ -201,8 +209,7 @@ end
 
 View._remove_node_point_on_widget = function (self, widget, skip_tooltip_update)
 	NodeBase._remove_node_point_on_widget(self, widget, skip_tooltip_update)
-	self:_update_base_talent_loadout_presentation()
-	Managers.event:trigger("tpm_workspace_nodes_updated", self._node_widget_tiers)
+	if self._update_base_talent_loadout_presentation then self:_update_base_talent_loadout_presentation() end
 
 	self._save_talent_changes = true
 end
@@ -221,9 +228,8 @@ View.clear_node_points = function (self)
 		end
 	end
 
-	self:_update_base_talent_loadout_presentation()
+	if self._update_base_talent_loadout_presentation then self:_update_base_talent_loadout_presentation() end
 
-	Managers.event:trigger("tpm_workspace_nodes_updated", self._node_widget_tiers)
 
 	self._save_talent_changes = true
 end

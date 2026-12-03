@@ -1,4 +1,4 @@
-local MOD_VERSION = "3.7.4"
+local MOD_VERSION = "3.8.0"
 local mod = get_mod("BetterInventory")
 local DEFAULT_OPERATIVE_SLOT_CAPACITY = 10
 local MAX_REASONABLE_OPERATIVE_SLOT_CAPACITY = 64
@@ -1247,6 +1247,12 @@ return {
 							0,
 							10000000,
 						},
+					},
+					{
+						setting_id = "auto_crafter_docket_cap_includes_mastery",
+						tooltip = "auto_crafter_docket_cap_includes_mastery_tooltip",
+						type = "checkbox",
+						default_value = false,
 					},
 					{
 						setting_id = "auto_crafter_cap_by_max_purchases",

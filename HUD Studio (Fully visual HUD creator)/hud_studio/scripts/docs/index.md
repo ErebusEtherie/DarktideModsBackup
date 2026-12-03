@@ -1,15 +1,16 @@
 # HUD Studio Help
 
 - [Overview](intro.md)
-- [FAQ](faq.md)
+- [FAQ - For Mod Users](faq-mods.md)
+- [FAQ - General](faq-general.md)
 - Concepts
+  - [Canvas](concepts/canvas.md)
   - [Blocks](concepts/blocks.md)
   - [Nodes](concepts/nodes.md)
   - [Groups](concepts/groups.md)
-  - [Blocks Tree](concepts/blocks_tree.md)
-  - [Properties Panel](concepts/properties_panel.md)
   - [Fields](concepts/fields.md)
   - [Variables](concepts/variables_concepts.md)
+  - [Rates](concepts/rates.md)
   - [Block Library](concepts/block_library.md)
   - [Mod Blocks](concepts/mod_blocks.md)
 - Nodes
@@ -17,7 +18,6 @@
   - [Rectangles](nodes/rectangles.md)
   - [Text](nodes/text.md)
 - Tutorials
-  - [Overview](tutorials/index.md)
   - [Stamina Bar](tutorials/stamina_bar.md)
   - [Player Name](tutorials/player_name.md)
   - [Melee Weapon Icon](tutorials/melee_weapon_icon.md)
@@ -26,18 +26,21 @@
 - [Sources](sources.md)
 - Data Sources
   - [Intro](sources/data_sources_intro.md)
+  - [Talents](sources/data_sources_talents.md)
   - [Ability](sources/data_sources_ability.md)
+  - [Active Effects](sources/data_sources_active_effects.md)
   - [Blitz](sources/data_sources_blitz.md)
+  - [Buffs](sources/data_sources_buffs.md)
   - [Combo](sources/data_sources_combo.md)
   - [Equipment](sources/data_sources_equipment.md)
   - [Identity](sources/data_sources_identity.md)
+  - [Materials](sources/data_sources_materials.md)
   - [Objective Device](sources/data_sources_objective_device.md)
   - [Pocketables](sources/data_sources_pocketables.md)
   - [Profile](sources/data_sources_profile.md)
   - [State](sources/data_sources_state.md)
   - [Status](sources/data_sources_status.md)
   - [Stimms](sources/data_sources_stimms.md)
-  - [Effects (You)](sources/data_sources_effects_you.md)
   - [Subtitles](sources/data_sources_subtitles.md)
 - Signals
   - [Intro](sources/signals_intro.md)
@@ -61,6 +64,8 @@
   - [Size](reference/size.md)
   - [Scale](reference/scale.md)
 - UI
+  - [Blocks Tree](ui/blocks_tree.md)
+  - [Properties Panel](ui/properties_panel.md)
   - [Block Library](ui/block_library.md)
   - [Code Editor](ui/code_editor.md)
   - [Condition Builder](ui/condition_builder.md)
@@ -68,7 +73,7 @@
   - [Threshold Designer](ui/threshold_designer.md)
   - [Vanilla Elements](ui/vanilla_elements.md)
   - [Variables](ui/variables_ui.md)
-- [For Modders & Coders](sources/in_depth.md)
+- [For Modders & Coders](scripting/index.md)
 - Script & Animate
   - [Workspace Functions](scripting/workspace_functions.md)
   - [Block Scripts](scripting/block_script.md)
@@ -83,6 +88,5 @@
   - [Workspaces](mod_making/workspaces.md)
   - [Details & Tagging](mod_making/details_and_tagging.md)
   - [Dependencies](mod_making/dependencies.md)
-  - [Versioning](mod_making/versioning.md)
   - [Exporting](mod_making/exporting.md)
   - [API Registration](mod_making/api_registration.md)

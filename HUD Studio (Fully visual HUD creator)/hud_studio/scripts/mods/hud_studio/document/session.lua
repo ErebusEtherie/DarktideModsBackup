@@ -12,6 +12,7 @@ local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
 local Variables = mod:core(mod.hud_studio_variables, "document/variables")
 local WorkspaceFunctions = mod:core(mod.hud_studio_workspace_functions, "document/workspace_functions")
+local Guides = mod:core(mod.hud_studio_guides, "document/guides")
 
 local History
 local function history()
@@ -61,13 +62,18 @@ Session.force_hover_block = nil
 ---@type table<table, boolean>?
 Session.force_nodes = nil
 
+---@type table<table, boolean>?
+Session.force_peers = nil
+
 ---@param block Block?
 ---@param nodes table<table, boolean>?
 ---@param hover_block Block?
-function Session.set_force_visible(block, nodes, hover_block)
+---@param peers table<table, boolean>?
+function Session.set_force_visible(block, nodes, hover_block, peers)
 	Session.force_block = block
 	Session.force_nodes = nodes
 	Session.force_hover_block = hover_block
+	Session.force_peers = peers
 end
 
 ---@type table<table, boolean>
@@ -438,9 +444,13 @@ local function instantiate(data)
 	return Block.new(data)
 end
 
+local revision = 0
+
 function Session.reload()
 
 	history().reset()
+
+	revision = revision + 1
 	clear(datas)
 	clear(blocks)
 
@@ -480,8 +490,10 @@ function Session.reload()
 
 	local loaded_canvas = Store.load_canvas()
 	canvas.version = Schema.CURRENT_VERSION
-	canvas.grid_rows = (loaded_canvas and loaded_canvas.grid_rows) or 0
-	canvas.grid_cols = (loaded_canvas and loaded_canvas.grid_cols) or 0
+
+	if loaded_canvas then
+		Guides.adopt_grid(loaded_canvas.grid_rows, loaded_canvas.grid_cols)
+	end
 
 	canvas.vanilla = (loaded_canvas and loaded_canvas.vanilla) or {}
 
@@ -515,6 +527,40 @@ function Session.reload()
 	if VanillaHud then
 		VanillaHud.sync()
 	end
+end
+
+---@param id string?
+---@return boolean ok
+---@return integer|string updated_or_reason  blocks Keep Updated wrote, or why the switch failed
+function Session.switch_profile(id)
+	if id == Store.active_profile() and loaded then
+		return true, 0
+	end
+	local ok, reason = Store.set_profile(id)
+	if not ok then
+		return false, tostring(reason)
+	end
+	Session.reload()
+
+	return true, mod:core(mod.hud_studio_library_insert, "document/library_insert").keep_updated()
+end
+
+---@type string?
+local last_archetype
+
+---@param archetype string?  darklib archetype id of the local player
+function Session.reload_for_archetype(archetype)
+	if archetype and archetype ~= last_archetype then
+		last_archetype = archetype
+		local id = Store.profile_for_archetype(archetype)
+		if id ~= Store.active_profile() then
+			local ok = Session.switch_profile(id)
+			if ok then
+				return
+			end
+		end
+	end
+	Session.reload()
 end
 
 ---@return integer changed
@@ -870,8 +916,6 @@ function Session.node_id_for(block, node, label, keep)
 	return id
 end
 
-local revision = 0
-
 ---@return integer
 function Session.revision()
 	return revision
@@ -911,6 +955,17 @@ function Session.edited_saves(workspace)
 		edited_memo = { revision = revision, count = count, by_workspace = by_workspace }
 	end
 	return edited_memo.by_workspace[workspace or ""] or EMPTY_SET
+end
+
+---@param block Block
+---@return boolean
+function Session.block_unsaved(block)
+	local name = block.save_name
+	if not name then
+		return false
+	end
+	local workspace = Store.workspace_id(block.export_mod)
+	return Session.edited_saves(workspace)[name] == true and Store.library_block_exists(name, workspace)
 end
 
 ---@return boolean ok
@@ -1091,8 +1146,19 @@ function Session.insert_block(data, at_index, block)
 	return new_i
 end
 
-local PLACEMENT_KEYS =
-	{ "name", "offset", "scale", "folder", "trashed_from", "rate_cap", "locked", "variable_values", "follow" }
+local PLACEMENT_KEYS = {
+	"name",
+	"offset",
+	"scale",
+	"folder",
+	"trashed_from",
+	"rate_cap",
+	"locked",
+	"variable_values",
+	"follow",
+	"row_color",
+	"row_tag",
+}
 
 ---@param bi integer
 ---@param data BlockData
@@ -1390,6 +1456,22 @@ function Session.duplicate_node(bi, ni)
 	return ni + 1
 end
 
+---@param bi integer
+---@param indices integer[]
+---@return Node[]
+function Session.node_copies(bi, indices)
+	local nodes = blocks[bi].nodes
+	local nudge = not mod:get("editor_duplicate_in_place") and NODE_COPY_NUDGE or 0
+	local copies = {}
+	for i = 1, #indices do
+		local copy = history().copy(nodes[indices[i]])
+		local offset = copy.offset or { 0, 0 }
+		copy.offset = { (offset[1] or 0) + nudge, (offset[2] or 0) + nudge }
+		copies[i] = copy
+	end
+	return copies
+end
+
 ---@param i integer
 ---@return boolean ok
 ---@return string? reason
@@ -1623,6 +1705,24 @@ function Session.set_folder_variables(name, variables)
 		history().call("set_folder_variables", name, before),
 		history().call("set_folder_variables", name, copy(record.variables))
 	)
+	return Session.save_canvas()
+end
+
+---@param name string
+---@param key "row_color"|"row_tag"
+---@param value string|nil
+---@return boolean ok
+---@return string? reason
+function Session.set_folder_row_mark(name, key, value)
+	local record = Session.folder_record(name)
+	if not record then
+		return false, "no group called '" .. tostring(name) .. "'"
+	end
+	history().record(
+		history().call("set_folder_row_mark", name, key, record[key]),
+		history().call("set_folder_row_mark", name, key, value)
+	)
+	record[key] = value
 	return Session.save_canvas()
 end
 

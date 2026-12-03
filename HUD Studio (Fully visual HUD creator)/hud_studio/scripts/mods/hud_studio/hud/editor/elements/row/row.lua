@@ -13,11 +13,14 @@ local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/
 local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
 local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
+local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
 
 local ROW_FONT_SIZE = 13 
 local CHIP_FONT_SIZE = 12
 local CHIP_STACK_FONT_SIZE = 11 
 local LABEL_FONT = mod.dl.fonts.validated("arial")
+
+local STRIPE_UVS = mod.dl.uv.flip_x()
 
 local GEO = {
 	ROW_H = 30,
@@ -37,6 +40,10 @@ local GEO = {
 	GROUP_BAR_INSET = 8, 
 	GROUP_BAR_W = 2,
 	GROUP_BADGE = 12,
+	TAG_W = 3, 
+	GLYPH_W = 16, 
+	GLYPH_GAP = 2, 
+	GLYPH_SIZE = 14,
 }
 
 local COLOR = {
@@ -56,6 +63,7 @@ local COLOR = {
 	OUTLINE = { 255, 66, 66, 66 },
 
 	TRASH_FOLDER = { 255, 200, 200, 200 },
+	GLYPH_PLACEHOLDER = { 120, 255, 255, 255 },
 }
 
 local UNGROUP_TOOLTIP = "Ungroup"
@@ -110,7 +118,37 @@ local function draw_padlock(d, lock, x, y, w, h, z)
 	end
 end
 
+local glyph_ids = setmetatable({}, { __mode = "k" })
+
+local GLYPH_PLACEHOLDER = mod.dl.icons.icons.happy_face
+
+local function draw_glyph_tag(d, tag, x, y, z)
+	local w, h = GEO.GLYPH_W, GEO.ROW_H
+	local hovered, pressed = false, false
+	if tag.on_press then
+		local id = glyph_ids[tag.key]
+		if not id then
+			id = { glyph_tag = true }
+			glyph_ids[tag.key] = id
+		end
+
+		local _clicked, _released
+		hovered, _clicked, _released, pressed = CursorState.test(d, id, x, y, w, h, z)
+	end
+	local color = hovered and COLOR.GROUP_HOVER or tag.text and COLOR.TEXT or COLOR.GLYPH_PLACEHOLDER
+	d:text_center(tag.text or GLYPH_PLACEHOLDER, GEO.GLYPH_SIZE, x, y, z + 1, w, h, color, TextMetrics.FONT)
+	if pressed then
+		tag.on_press(tag, { x = x, y = y, w = w, h = h })
+	end
+end
+
 local Row = {}
+
+---@param id any
+---@return boolean
+function Row.is_glyph_id(id)
+	return type(id) == "table" and id.glyph_tag == true
+end
 
 ---@param opts table  Row.draw's
 ---@return boolean
@@ -174,9 +212,12 @@ end
 ---@param has_eye? boolean   the row reserves the eye slice
 ---@param has_chip? boolean  the row reserves the chip slice left of the eye
 ---@param has_icon? boolean  the row draws an icon before its label
+---@param has_tag? boolean   the row draws a glyph tag before its label
 ---@return table rect
-function Row.label_rect(x, row_y, w, indent, has_eye, has_chip, has_icon)
-	local label_x = after_swatch_x(x, indent) + (has_icon and (GEO.ICON_W + GEO.ICON_GAP) or 0)
+function Row.label_rect(x, row_y, w, indent, has_eye, has_chip, has_icon, has_tag)
+	local label_x = after_swatch_x(x, indent)
+		+ (has_icon and (GEO.ICON_W + GEO.ICON_GAP) or 0)
+		+ (has_tag and (GEO.GLYPH_W + GEO.GLYPH_GAP) or 0)
 	local eye_reserve = has_eye and (EyeToggle.SIZE + EyeToggle.RIGHT_PAD + GEO.SWATCH_PAD) or 0
 	local chip_reserve = has_chip and (GEO.CHIP_W + GEO.CHIP_GAP) or 0
 	return {
@@ -222,6 +263,11 @@ function Row.draw(d, x, row_y, w, z, opts)
 	local fill_x = x + indent + ox
 	d:rect_rounded(fill_x, row_y, z, w - indent - (ox * 2), GEO.ROW_H, fill)
 
+	local stripe_color = opts.row_color and C.ROW_COLOR[opts.row_color]
+	if stripe_color then
+		d:rect_rounded(fill_x, row_y, z + 1, GEO.TAG_W, GEO.ROW_H, stripe_color, STRIPE_UVS)
+	end
+
 	if opts.is_ghost_row then
 		d:text_center("empty", 12, fill_x, row_y, z + 1, w - indent - (ox * 2), GEO.ROW_H, Color.white(150, true))
 	end
@@ -255,11 +301,23 @@ function Row.draw(d, x, row_y, w, z, opts)
 	end
 
 	local icon = opts.icon
+	local has_icon = icon ~= nil or Row.lock_is_icon(opts)
 	if icon then
 		icon.draw(d, after_swatch_x(x, indent), row_y, z + 2, GEO.ICON_W, GEO.ROW_H, icon.color, fill)
 	elseif Row.lock_is_icon(opts) then
 
 		draw_padlock(d, opts.lock, after_swatch_x(x, indent), row_y, GEO.ICON_W, GEO.ROW_H, z + 6)
+	end
+
+	local tag = opts.tag
+	if tag then
+		draw_glyph_tag(
+			d,
+			tag,
+			after_swatch_x(x - 2, indent) + (has_icon and (GEO.ICON_W + GEO.ICON_GAP) or 0),
+			row_y,
+			z + 6
+		)
 	end
 
 	if opts.tree then
@@ -325,7 +383,8 @@ function Row.draw(d, x, row_y, w, z, opts)
 			indent,
 			opts.eye ~= nil,
 			opts.chip ~= nil or opts.chips ~= nil,
-			opts.icon ~= nil or Row.lock_is_icon(opts)
+			has_icon,
+			tag ~= nil
 		)
 		d:text_left_fit(opts.label, ROW_FONT_SIZE, lr.x, lr.y, z + 2, lr.w, lr.h, COLOR.TEXT, LABEL_FONT)
 	end
@@ -366,7 +425,7 @@ function Row.draw(d, x, row_y, w, z, opts)
 	end
 
 	if opts.unsaved then
-		UnsavedIndicator.draw(d, x, row_y, z + 15, w, { draw_tooltip = true })
+		UnsavedIndicator.draw(d, x - 1, row_y + 1, z + 5, w, { draw_tooltip = true })
 	end
 
 	if opts.eye then

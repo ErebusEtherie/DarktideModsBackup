@@ -3,77 +3,77 @@
 ---@class DarkLib
 ---@field player DL_Player
 
+---@alias Unit userdata  Boxed engine unit handle.
+
+---@class DL_PlayerProfileArchetype
+---@field name string   Internal class name, e.g. "veteran", "ogryn".
+---@field breed string  Breed name, e.g. "human", "ogryn".
+
+---@class DL_PlayerProfile
+---@field archetype DL_PlayerProfileArchetype|nil
+---@field character_id string?
+
+---@class DL_PlayerObject
+---@field player_unit Unit|nil                 Controlled unit; may be absent/dead.
+---@field profile fun(self:DL_PlayerObject):DL_PlayerProfile|nil
+---@field name fun(self:DL_PlayerObject):string
+---@field account_id fun(self: DL_PlayerObject) : string
+---@field is_human_controlled fun(self: DL_PlayerObject) : boolean
+---@field camera_handler { camera_follow_unit: fun(self: any): Unit|nil }|nil  Local player only, and only while a gameplay state is running.
+
+---@alias DL_PlayerOrUnit DL_PlayerObject|Unit  A player object (table) or a unit (userdata).
+
+---@class DL_CharacterStateComponent
+---@field state_name string  e.g. "dead", "knocked_down", "sprinting".
+
+---@class DL_HealthExtension
+---@field current_health fun(self:DL_HealthExtension):number
+---@field max_health fun(self:DL_HealthExtension):number
+---@field current_health_percent fun(self:DL_HealthExtension):number
+---@field permanent_damage_taken fun(self:DL_HealthExtension):number
+---@field permanent_damage_taken_percent fun(self:DL_HealthExtension):number
+---@field num_wounds fun(self:DL_HealthExtension):integer
+---@field max_wounds fun(self:DL_HealthExtension):integer
+
+---@class DL_ToughnessExtension
+---@field remaining_toughness fun(self:DL_ToughnessExtension):number
+---@field max_toughness_visual fun(self:DL_ToughnessExtension):number
+---@field max_toughness fun(self:DL_ToughnessExtension):number
+---@field current_toughness_percent fun(self:DL_ToughnessExtension):number
+
+---@alias DL_NamedExtension "health_system" | "toughness_system" | "buff_system" | "unit_data_system" | "visual_loadout_system" | "weapon_system"
+
+local PlayerUnitStatus = require("scripts/utilities/attack/player_unit_status")
+---@type function, function, function, function, function, function, function, function, function, function, function, function, function
+local is_disabled, is_knocked_down, is_hogtied, is_ledge_hanging, is_dead, is_pounced, is_netted, is_grabbed, is_mutant_charged, is_consumed, is_vortex_grabbed, is_warp_grabbed, is_in_critical_health =
+	PlayerUnitStatus.is_disabled,
+	PlayerUnitStatus.is_knocked_down,
+	PlayerUnitStatus.is_hogtied,
+	PlayerUnitStatus.is_ledge_hanging,
+	PlayerUnitStatus.is_dead,
+	PlayerUnitStatus.is_pounced,
+	PlayerUnitStatus.is_netted,
+	PlayerUnitStatus.is_grabbed,
+	PlayerUnitStatus.is_mutant_charged,
+	PlayerUnitStatus.is_consumed,
+	PlayerUnitStatus.is_vortex_grabbed,
+	PlayerUnitStatus.is_warp_grabbed,
+	PlayerUnitStatus.is_in_critical_health
+local unit_alive
+local has_extension
+local player_manager
+
 ---@param mod mod
 return function(mod)
-	local FS_Unit = Unit
-	local FS_Managers = Managers
-	local FS_ScriptUnit = ScriptUnit
-	local PlayerUnitStatus = require("scripts/utilities/attack/player_unit_status")
-
-	---@alias Unit userdata  Boxed engine unit handle.
-
-	---@class DL_PlayerProfileArchetype
-	---@field name string   Internal class name, e.g. "veteran", "ogryn".
-	---@field breed string  Breed name, e.g. "human", "ogryn".
-
-	---@class DL_PlayerProfile
-	---@field archetype DL_PlayerProfileArchetype|nil
-	---@field character_id string?
-
-	---@class DL_PlayerObject
-	---@field player_unit Unit|nil                 Controlled unit; may be absent/dead.
-	---@field profile fun(self:DL_PlayerObject):DL_PlayerProfile|nil
-	---@field name fun(self:DL_PlayerObject):string
-	---@field account_id fun(self: DL_PlayerObject) : string
-	---@field is_human_controlled fun(self: DL_PlayerObject) : boolean
-	---@field camera_handler { camera_follow_unit: fun(self: any): Unit|nil }|nil  Local player only, and only while a gameplay state is running.
-
-	---@alias DL_PlayerOrUnit DL_PlayerObject|Unit  A player object (table) or a unit (userdata).
-
-	---@class DL_CharacterStateComponent
-	---@field state_name string  e.g. "dead", "knocked_down", "sprinting".
-
-	---@class DL_HealthExtension
-	---@field current_health fun(self:DL_HealthExtension):number
-	---@field max_health fun(self:DL_HealthExtension):number
-	---@field current_health_percent fun(self:DL_HealthExtension):number
-	---@field permanent_damage_taken fun(self:DL_HealthExtension):number
-	---@field permanent_damage_taken_percent fun(self:DL_HealthExtension):number
-	---@field num_wounds fun(self:DL_HealthExtension):integer
-	---@field max_wounds fun(self:DL_HealthExtension):integer
-
-	---@class DL_ToughnessExtension
-	---@field remaining_toughness fun(self:DL_ToughnessExtension):number
-	---@field max_toughness_visual fun(self:DL_ToughnessExtension):number
-	---@field max_toughness fun(self:DL_ToughnessExtension):number
-	---@field current_toughness_percent fun(self:DL_ToughnessExtension):number
-
-	---@alias DL_NamedExtension "health_system" | "toughness_system" | "buff_system" | "unit_data_system" | "visual_loadout_system" | "weapon_system"
-
-	local function ensure_managers()
-		FS_Managers = FS_Managers or _G.Managers
-		return FS_Managers
-	end
-
-	local function ensure_unit()
-		FS_Unit = FS_Unit or _G.Unit
-		return FS_Unit
-	end
-
-	local function ensure_script_unit()
-		FS_ScriptUnit = FS_ScriptUnit or _G.ScriptUnit
-		return FS_ScriptUnit
-	end
-
-	local function player_manager()
-		return ensure_managers() and FS_Managers.player or nil
-	end
+	unit_alive = Unit.alive
+	player_manager = Managers.player
+	has_extension = ScriptUnit.has_extension
 
 	---@class DL_Player
 	local Player = {}
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
-	---@return Unit | nil
+	---@return Unit | nil | DL_PlayerObject
 	local function resolve_unit(player_or_unit)
 		if player_or_unit == nil then
 			return Player.local_player_unit()
@@ -83,7 +83,7 @@ return function(mod)
 			return Player.unit(player_or_unit)
 		end
 
-		if ensure_unit() and FS_Unit.alive(player_or_unit) then
+		if unit_alive(player_or_unit) then
 			return player_or_unit
 		end
 
@@ -104,21 +104,14 @@ return function(mod)
 		return Player.from_unit(player_or_unit)
 	end
 
-	---@param ... DL_NamedExtension
-	---@return any | nil ...
-	function Player.local_player_extensions(...)
-		return Player.extensions(Player.local_player_unit(), ...)
-	end
-
 	---@param unit Unit | nil
 	---@param ... DL_NamedExtension
 	---@return any | nil ...
-	function Player.extensions(unit, ...)
-		if not unit or not ensure_script_unit() then
+	local function extensions(unit, ...)
+		if not unit then
 			return
 		end
 
-		local has_extension = FS_ScriptUnit.has_extension
 		local count = select("#", ...)
 
 		if count == 1 then
@@ -147,30 +140,36 @@ return function(mod)
 		return unpack(results)
 	end
 
+	---@param ... DL_NamedExtension
+	---@return any | nil ...
+	function Player.local_player_extensions(...)
+		return extensions(Player.local_player_unit(), ...)
+	end
+
+	Player.extensions = extensions
+
 	---@param unit Unit | nil
 	---@param name string
 	---@return any | nil
 	local function read_component(unit, name)
-		local unit_data = Player.extensions(unit, "unit_data_system")
+		local unit_data = extensions(unit, "unit_data_system")
 		return unit_data and unit_data:read_component(name) or nil
 	end
 
+	Player.component = read_component
+
 	---@return DL_PlayerObject | nil
 	function Player.local_player()
-		local pm = player_manager()
-		return pm and pm:local_player_safe(1) or nil
+		return player_manager and player_manager:local_player_safe(1) or nil
 	end
 
 	---@param player DL_PlayerObject | nil
 	---@return Unit | nil
 	function Player.unit(player)
-		if not ensure_unit() then
-			return nil
-		end
 		player = player or Player.local_player()
 		local unit = player and player.player_unit
 
-		if unit and FS_Unit.alive(unit) then
+		if unit and unit_alive(unit) then
 			return unit
 		end
 
@@ -185,8 +184,7 @@ return function(mod)
 	---@param unit Unit | nil
 	---@return DL_PlayerObject | nil
 	function Player.from_unit(unit)
-		local pm = unit and player_manager()
-		return pm and pm:player_by_unit(unit) or nil
+		return unit and player_manager and player_manager:player_by_unit(unit) or nil
 	end
 
 	---@param unit Unit | nil
@@ -207,20 +205,17 @@ return function(mod)
 
 	---@return table<string, DL_PlayerObject>
 	function Player.players()
-		local pm = player_manager()
-		return pm and pm:players() or {}
+		return player_manager and player_manager:players() or {}
 	end
 
 	---@return table<string, DL_PlayerObject>
 	function Player.human_players()
-		local pm = player_manager()
-		return pm and pm:human_players() or {}
+		return player_manager and player_manager:human_players() or {}
 	end
 
 	---@return table<string, DL_PlayerObject>
 	function Player.bot_players()
-		local pm = player_manager()
-		return pm and pm:bot_players() or {}
+		return player_manager and player_manager:bot_players() or {}
 	end
 
 	---@param include_self boolean | nil
@@ -318,8 +313,7 @@ return function(mod)
 	---@return boolean
 	function Player.is_in_game(player_or_unit)
 		local player = resolve_player(player_or_unit)
-		local pm = player and player_manager()
-		if not pm then
+		if not (player and player_manager) then
 			return false
 		end
 
@@ -328,7 +322,7 @@ return function(mod)
 			return false
 		end
 
-		return pm:player_from_unique_id(unique_id) == player
+		return player_manager:player_from_unique_id(unique_id) == player
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -346,7 +340,7 @@ return function(mod)
 		if not component then
 			return false, false
 		end
-		local disabled, requires_help = PlayerUnitStatus.is_disabled(component)
+		local disabled, requires_help = is_disabled(component)
 		return disabled or false, requires_help or false
 	end
 
@@ -354,28 +348,28 @@ return function(mod)
 	---@return boolean
 	function Player.is_knocked_down(player_or_unit)
 		local component = read_component(resolve_unit(player_or_unit), "character_state")
-		return component ~= nil and PlayerUnitStatus.is_knocked_down(component)
+		return component ~= nil and is_knocked_down(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
 	---@return boolean
 	function Player.is_hogtied(player_or_unit)
 		local component = read_component(resolve_unit(player_or_unit), "character_state")
-		return component ~= nil and PlayerUnitStatus.is_hogtied(component)
+		return component ~= nil and is_hogtied(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
 	---@return boolean
 	function Player.is_ledge_hanging(player_or_unit)
 		local component = read_component(resolve_unit(player_or_unit), "character_state")
-		return component ~= nil and PlayerUnitStatus.is_ledge_hanging(component)
+		return component ~= nil and is_ledge_hanging(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
 	---@return boolean
 	function Player.is_dead(player_or_unit)
 		local component = read_component(resolve_unit(player_or_unit), "character_state")
-		return component ~= nil and PlayerUnitStatus.is_dead(component)
+		return component ~= nil and is_dead(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -385,7 +379,7 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_pounced(component)
+		return is_pounced(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -395,7 +389,7 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_netted(component)
+		return is_netted(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -405,7 +399,7 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_grabbed(component)
+		return is_grabbed(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -415,7 +409,7 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_mutant_charged(component)
+		return is_mutant_charged(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -425,7 +419,7 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_consumed(component)
+		return is_consumed(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -435,7 +429,7 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_vortex_grabbed(component)
+		return is_vortex_grabbed(component)
 	end
 
 	---@return DL_PlayerObject | nil
@@ -462,19 +456,19 @@ return function(mod)
 		if not component then
 			return false, nil
 		end
-		return PlayerUnitStatus.is_warp_grabbed(component)
+		return is_warp_grabbed(component)
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
 	---@return DL_HealthExtension | nil
 	local function health_extension(player_or_unit)
-		return Player.extensions(resolve_unit(player_or_unit), "health_system")
+		return extensions(resolve_unit(player_or_unit), "health_system")
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
 	---@return DL_ToughnessExtension | nil
 	local function toughness_extension(player_or_unit)
-		return Player.extensions(resolve_unit(player_or_unit), "toughness_system")
+		return extensions(resolve_unit(player_or_unit), "toughness_system")
 	end
 
 	---@param player_or_unit DL_PlayerObject | Unit | nil
@@ -581,11 +575,11 @@ return function(mod)
 	---@return boolean critical, number status
 	function Player.is_in_critical_health(player_or_unit)
 		local unit = resolve_unit(player_or_unit)
-		local health, toughness = Player.extensions(unit, "health_system", "toughness_system")
+		local health, toughness = extensions(unit, "health_system", "toughness_system")
 		if not health or not toughness then
 			return false, 0
 		end
-		return PlayerUnitStatus.is_in_critical_health(health, toughness)
+		return is_in_critical_health(health, toughness)
 	end
 
 	return Player

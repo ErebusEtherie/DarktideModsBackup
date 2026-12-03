@@ -128,13 +128,15 @@ end
 
 ---@param text string
 ---@param match_start integer
+---@param lead integer?  bytes ahead of the match; SNIPPET_LEAD by default
 ---@return string
-local function snippet_around(text, match_start)
-	if match_start <= SNIPPET_LEAD then
+local function snippet_around(text, match_start, lead)
+	lead = lead or SNIPPET_LEAD
+	if match_start <= lead then
 		return text
 	end
 
-	local word_start = text:find("%s%S", match_start - SNIPPET_LEAD)
+	local word_start = text:find("%s%S", match_start - lead)
 	local from = word_start and word_start < match_start and word_start + 1 or match_start
 	return ELLIPSIS .. text:sub(from)
 end
@@ -167,8 +169,8 @@ local function near_words_in(lowered, words, near_caches)
 		for at, text_word in lowered:gmatch("()([%w_]+)") do
 			local near = near_cache[text_word]
 			if near == nil then
-				local score = Fuzzy.score(word, text_word)
-				near = score ~= nil and score / #word >= MIN_QUALITY
+				local score = text_word:byte(1) == word:byte(1) and Fuzzy.score(word, text_word)
+				near = score and score / #word >= MIN_QUALITY or false
 				near_cache[text_word] = near
 			end
 			if near then
@@ -203,6 +205,12 @@ local function good_matches(query, letters, items, text_of)
 	end
 	return hits
 end
+
+HelpSearch.MIN_QUALITY = MIN_QUALITY
+HelpSearch.snippet_around = snippet_around
+HelpSearch.all_words_in = all_words_in
+HelpSearch.near_words_in = near_words_in
+HelpSearch.good_matches = good_matches
 
 ---@param index HelpSearchIndex
 ---@param query string

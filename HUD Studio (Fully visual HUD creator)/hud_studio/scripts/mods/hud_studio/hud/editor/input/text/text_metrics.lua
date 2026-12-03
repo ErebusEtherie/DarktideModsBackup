@@ -13,6 +13,8 @@ local RESOLUTION_LOOKUP = rawget(_G, "RESOLUTION_LOOKUP")
 local Utf8 = mod.dl.utf8
 
 local FONT = mod.dl.fonts.validated("proxima_nova_medium")
+
+local FONT_BOLD = mod.dl.fonts.validated("proxima_nova_bold")
 local CONTROL_FONT_SIZE = 14
 
 local CODE_FONT_REF = "sa:ide/FiraCode-Retina.slug"
@@ -39,6 +41,7 @@ local _advance_font_size = nil
 local _advance_fn = nil
 
 TextMetrics.FONT = FONT
+TextMetrics.FONT_BOLD = FONT_BOLD
 TextMetrics.CONTROL_FONT_SIZE = CONTROL_FONT_SIZE
 
 local MEASURE_SENTINEL = "|"
@@ -160,6 +163,37 @@ function TextMetrics.measure(ui_renderer, text, want_height, font_size, font)
 		return width, measure_height(ui_renderer, text, scale, inv, font_size, font)
 	end
 	return width
+end
+
+---@param ui_renderer UIRenderer
+---@param text string
+---@param font_size number?
+---@param font string?  default FONT
+---@return number width
+function TextMetrics.fit_width(ui_renderer, text, font_size, font)
+	text = tostring(text)
+	if text == "" then
+		return 0
+	end
+	font_size = font_size or CONTROL_FONT_SIZE
+	font = font or FONT
+	local advance_w = math.ceil(TextMetrics.measure(ui_renderer, text, false, font_size, font))
+	local scale = ui_scale(ui_renderer)
+	local size = font_size * scale
+	local ok, ink_w = pcall(UIRenderer.text_size, ui_renderer, text, font, size)
+	if not ok or type(ink_w) ~= "number" then
+		return advance_w
+	end
+	for w = math.ceil(ink_w * inverse_scale(ui_renderer, scale)), advance_w - 1 do
+		local wrapped, rows = pcall(UIRenderer.word_wrap, ui_renderer, text, font, size, w)
+		if not wrapped or type(rows) ~= "table" then
+			return advance_w
+		end
+		if #rows <= 1 then
+			return w
+		end
+	end
+	return advance_w
 end
 
 ---@param ui_renderer UIRenderer

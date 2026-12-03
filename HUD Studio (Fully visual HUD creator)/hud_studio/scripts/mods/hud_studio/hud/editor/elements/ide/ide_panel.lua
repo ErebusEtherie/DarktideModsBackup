@@ -16,7 +16,7 @@ local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
 
 local SIG_FONT_SIZE = 14 
-local SCROLLBAR_W = 5
+local SCROLLBAR_W = 10
 
 local COLOR = {
 	FLUFF_TEXT = { 100, 255, 255, 255 },
@@ -25,10 +25,11 @@ local COLOR = {
 	LINE_ACTIVE = { 70, 120, 140, 180 }, 
 	ERROR_TEXT = { 255, 235, 70, 60 }, 
 	ERROR_LINE = { 70, 235, 70, 60 }, 
-	WARNING_TEXT = { 255, 235, 180, 70 },
-
+	WARNING_TEXT = { 255, 235, 180, 70 }, 
+	SCROLL_THUMB = { 255, 55, 60, 71 },
 	PANEL_HEADER = { 255, 36, 40, 48 },
 	BLANK_ICON = { 69, 0, 0, 0 },
+	TRANSPARENT = { 0, 0, 0, 0 },
 }
 
 local HEADER_CLOSE = {}
@@ -120,7 +121,8 @@ local function error_wash(d, box, error_rows, window, z)
 		return
 	end
 	local row_h = C.PANEL.MULTILINE_LINE_H
-	local wash_y, wash_h = cut(window, box.y + C.PANEL.MULTILINE_PAD + (error_rows.first - 1) * row_h, error_rows.count * row_h)
+	local wash_y, wash_h =
+		cut(window, box.y + C.PANEL.MULTILINE_PAD + (error_rows.first - 1) * row_h, error_rows.count * row_h)
 	if wash_h > 0 then
 		d:rect(box.x, wash_y, z, box.w, wash_h, COLOR.ERROR_LINE)
 	end
@@ -179,7 +181,10 @@ function IdePanel.draw(d, panel, z, lay, dragging, ctx)
 			lay.line_count - lay.max_scroll,
 			lay.line_count,
 			lay.scroll,
-			lay.max_scroll
+			lay.max_scroll,
+			nil,
+			COLOR.SCROLL_THUMB,
+			COLOR.TRANSPARENT
 		)
 	end
 
@@ -203,14 +208,16 @@ function IdePanel.draw(d, panel, z, lay, dragging, ctx)
 			local setup_opts = BODY_OPTS
 			setup_opts.id = ctx.setup_ctrl.token
 			setup_opts.window = window
-			setup_pressed = TextInput.draw_multiline(d, ctx.setup_ctrl, setup.body, ctx.setup_focused, body_z, setup_opts)
+			setup_pressed =
+				TextInput.draw_multiline(d, ctx.setup_ctrl, setup.body, ctx.setup_focused, body_z, setup_opts)
 		end
 		line_numbers(d, setup.line_rows, setup.body, setup.gutter, setup.error_rows, window, text_z)
 		error_wash(d, setup.body, setup.error_rows, window, body_z + 3)
 		local header = setup.header
 		local header_y, header_h = cut(window, header.y, header.h)
 		if header_h > 0 then
-			local hovered, _, _, pressed = CursorState.test(d, HEADER_ID, header.x, header_y, header.w, header_h, body_z + 1)
+			local hovered, _, _, pressed =
+				CursorState.test(d, HEADER_ID, header.x, header_y, header.w, header_h, body_z + 1)
 			if hovered then
 				d:rect(header.x, header_y, body_z, header.w, header_h, COLOR.LINE_HOVER)
 			end

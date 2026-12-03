@@ -1,5 +1,3 @@
-local mod = get_mod("Replays")
-
 local lua_io = Mods and Mods.lua and Mods.lua.io
 local lua_os = Mods and Mods.lua and Mods.lua.os
 local ffi = Mods and Mods.lua and Mods.lua.ffi
@@ -11,33 +9,28 @@ FS.available = (lua_io ~= nil and lua_os ~= nil)
 local native = nil
 
 if ffi then
-	local cdefs = mod:persistent_table("replays_cdef")
-
-	if not cdefs.fs then
-		ffi.cdef([[
-			typedef struct {
-				uint32_t dwFileAttributes;
-				uint32_t ftCreationLow;
-				uint32_t ftCreationHigh;
-				uint32_t ftAccessLow;
-				uint32_t ftAccessHigh;
-				uint32_t ftWriteLow;
-				uint32_t ftWriteHigh;
-				uint32_t nFileSizeHigh;
-				uint32_t nFileSizeLow;
-				uint32_t dwReserved0;
-				uint32_t dwReserved1;
-				char cFileName[260];
-				char cAlternateFileName[14];
-			} RECOLL_FIND_DATA;
-			void* FindFirstFileA(const char* lpFileName, RECOLL_FIND_DATA* lpFindFileData);
-			int FindNextFileA(void* hFindFile, RECOLL_FIND_DATA* lpFindFileData);
-			int FindClose(void* hFindFile);
-			int CreateDirectoryA(const char* lpPathName, void* lpSecurityAttributes);
-			uint32_t GetFileAttributesA(const char* lpFileName);
-		]])
-		cdefs.fs = true
-	end
+	ffi.cdef([[
+		typedef struct {
+			uint32_t dwFileAttributes;
+			uint32_t ftCreationLow;
+			uint32_t ftCreationHigh;
+			uint32_t ftAccessLow;
+			uint32_t ftAccessHigh;
+			uint32_t ftWriteLow;
+			uint32_t ftWriteHigh;
+			uint32_t nFileSizeHigh;
+			uint32_t nFileSizeLow;
+			uint32_t dwReserved0;
+			uint32_t dwReserved1;
+			char cFileName[260];
+			char cAlternateFileName[14];
+		} RECOLL_FIND_DATA;
+		void* replays_find_first(const char* lpFileName, RECOLL_FIND_DATA* lpFindFileData) __asm__("FindFirstFileA");
+		int replays_find_next(void* hFindFile, RECOLL_FIND_DATA* lpFindFileData) __asm__("FindNextFileA");
+		int replays_find_close(void* hFindFile) __asm__("FindClose");
+		int replays_create_directory(const char* lpPathName, void* lpSecurityAttributes) __asm__("CreateDirectoryA");
+		uint32_t replays_file_attributes(const char* lpFileName) __asm__("GetFileAttributesA");
+	]])
 
 	native = ffi
 end
@@ -65,7 +58,7 @@ end
 
 function FS.exists(path)
 	if native then
-		return tonumber(native.C.GetFileAttributesA(path)) ~= INVALID_ATTRS
+		return tonumber(native.C.replays_file_attributes(path)) ~= INVALID_ATTRS
 	end
 
 	if not lua_io then
@@ -85,7 +78,7 @@ end
 
 function FS.is_dir(path)
 	if native then
-		local attrs = tonumber(native.C.GetFileAttributesA(path))
+		local attrs = tonumber(native.C.replays_file_attributes(path))
 
 		if attrs == INVALID_ATTRS then
 			return false
@@ -113,7 +106,7 @@ function FS.make_dir(path)
 	end
 
 	if native then
-		native.C.CreateDirectoryA(path, nil)
+		native.C.replays_create_directory(path, nil)
 
 		if FS.is_dir(path) then
 			return true
@@ -159,7 +152,7 @@ function FS.list(dir, extension)
 	if native then
 		local data = native.new("RECOLL_FIND_DATA[1]")
 		local pattern = string.gsub(dir, "/", "\\") .. "\\*." .. extension
-		local handle = native.C.FindFirstFileA(pattern, data)
+		local handle = native.C.replays_find_first(pattern, data)
 
 		if native.cast("intptr_t", handle) ~= INVALID_HANDLE then
 			repeat
@@ -173,9 +166,9 @@ function FS.list(dir, extension)
 						write_low = data[0].ftWriteLow,
 					}
 				end
-			until native.C.FindNextFileA(handle, data) == 0
+			until native.C.replays_find_next(handle, data) == 0
 
-			native.C.FindClose(handle)
+			native.C.replays_find_close(handle)
 		end
 
 		return out

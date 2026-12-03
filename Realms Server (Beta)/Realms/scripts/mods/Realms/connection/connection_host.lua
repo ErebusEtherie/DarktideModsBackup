@@ -144,27 +144,49 @@ ConnectionHost.validate_session_ticket = function (self, ticket)
 	return SessionTicket.validate(payload, self._peer_id, self._password)
 end
 
-ConnectionHost.can_accept_peer = function (self, peer_id)
+ConnectionHost.password_required = function (self)
+	return self._password ~= ""
+end
+
+ConnectionHost.can_accept_peer = function (self, peer_id, invite_code, authorize)
 	if self._relay_failed then
 		return false, DisconnectReason.SERVER_ERROR
 	end
 	if not self._accept_new_connections then
-		return false, DisconnectReason.SERVER_PRIVATE
+		return false, DisconnectReason.SERVER_LOCKED
+	end
+	if authorize then
+		local origin, origin_error = Native.peer_origin(peer_id)
+
+		if not origin then
+			mod:warning("Cannot determine joining peer transport peer=%s: %s", peer_id, origin_error)
+
+			return false, DisconnectReason.CLIENT_DATA_REJECTED
+		end
+
+		local allowed, reason = mod._admission.authorize(origin, invite_code)
+
+		if not allowed then
+			return false, reason
+		end
 	end
 	if peer_id == self._peer_id then
 		return false, DisconnectReason.CLIENT_DATA_REJECTED
 	end
-	if self:num_connections() > self._max_members - 1 then
+	local remote = remote_for_peer(self, peer_id)
+
+	if not remote then
+		return false, DisconnectReason.CLIENT_DATA_REJECTED
+	end
+
+	local allocated, capacity = self:allocation_state()
+	local required = remote:has_player_slot() and 0 or 1
+
+	if allocated + required > capacity then
 		return false, DisconnectReason.SERVER_FULL
 	end
 
-	for _, remote in pairs(self._remote_connections) do
-		if remote:peer_id() == peer_id then
-			return true
-		end
-	end
-
-	return false, DisconnectReason.CLIENT_DATA_REJECTED
+	return true
 end
 
 ConnectionHost.approve_channel = function (self, channel_id, peer_id, lobby_id, message)
@@ -607,7 +629,21 @@ ConnectionHost.unregister_profile_synchronizer = function (self)
 end
 
 ConnectionHost.allocation_state = function (self)
-	return self:num_connections() + 1, self._max_members
+	local allocated = 1
+
+	for _, remote in pairs(self._remote_connections) do
+		if remote:has_player_slot() then
+			allocated = allocated + 1
+		end
+	end
+
+	return allocated, self._max_members
+end
+
+ConnectionHost.accepting_connections = function (self)
+	local allocated, capacity = self:allocation_state()
+
+	return self._accept_new_connections and allocated < capacity
 end
 
 ConnectionHost.num_connections = function (self)
@@ -706,8 +742,13 @@ ConnectionHost.status_lines = function (self)
 
 	table.sort(channel_ids)
 
+	-- Connected remotes already appear in the player list, so only unfinished ones are listed.
 	for i = 1, #channel_ids do
-		lines[#lines + 1] = self._remote_connections[channel_ids[i]]:status_line()
+		local remote = self._remote_connections[channel_ids[i]]
+
+		if not remote:is_connected() then
+			lines[#lines + 1] = remote:status_line()
+		end
 	end
 
 	return lines

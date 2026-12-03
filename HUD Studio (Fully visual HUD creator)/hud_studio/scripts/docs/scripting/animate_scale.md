@@ -1,16 +1,16 @@
-A block's Scale grows or shrinks everything inside it: node positions, sizes, text and bars, all by one factor. In `Code` mode it assigns `scale`, and with `anim` it pulses, pops and breathes.
+A block's Scale grows or shrinks everything inside it: node positions, sizes, text and bars, all by one factor. In `Code` mode it assigns `scale`, which `anim` can animate.
 
 Scale is a block field. To resize one node, animate its Size instead.
 
 ## How it works
 
-| Field | Assign  | Type   | Notes                                                    |
-| ----- | ------- | ------ | -------------------------------------------------------- |
-| Scale | `scale` | number | 1 is normal size; clamped to 0.05 .. 20                  |
+| Field | Assign  | Type   | Notes                                   |
+| ----- | ------- | ------ | --------------------------------------- |
+| Scale | `scale` | number | 1 is normal size; clamped to 0.05 .. 20 |
 
 - Leave it nil, or let the script error, and the block uses its _Factor_.
 - Never saved. The Factor stays what you set in the form.
-- It multiplies the player's HUD scale slider, it never replaces it.
+- It multiplies the player's HUD scale slider.
 
 ```
 node on screen = block on screen + (node position + node shift) × HUD scale × Scale
@@ -22,11 +22,11 @@ Scale works on what is **inside** the block. The block itself does not move: the
 
 The Anchor is the one point that holds still while the block scales.
 
-| Anchor            | Grows from                                       |
-| ----------------- | ------------------------------------------------ |
-| Origin            | the block's own origin (the default)             |
-| Center            | the middle of the block's content                |
-| Top-left … Bottom-right | that edge or corner of the content         |
+| Anchor                  | Grows from                           |
+| ----------------------- | ------------------------------------ |
+| Origin                  | the block's own origin (the default) |
+| Center                  | the middle of the block's content    |
+| Top-left … Bottom-right | that edge or corner of the content   |
 
 The content is the box around every node at their saved positions and sizes. Node shifts do not move it, so the Anchor stays put while nodes animate.
 
@@ -40,11 +40,11 @@ Every block tick, at the _Animation_ rate (or the _Data_ rate if _Max Update Rat
 
 ## Scale and Position together
 
-| Moves         | Grows with Scale? |
-| ------------- | ----------------- |
-| block `shift` | no               |
-| node `shift`  | yes              |
-| Follow Camera / Follow Motion | no |
+| Moves                         | Grows with Scale? |
+| ----------------------------- | ----------------- |
+| block `shift`                 | no                |
+| node `shift`                  | yes               |
+| Follow Camera / Follow Motion | no                |
 
 A block that slides 20px and scales to 2 still slides 20px. A node inside it that shifts 10px moves 20px.
 
@@ -148,4 +148,4 @@ end
 - Text and sizes grow with it too, and every edge snaps to whole pixels.
 - Very small changes (1 to 1.01) step a pixel at a time on small blocks. Prefer a bigger, shorter move.
 - A Scale that ends up a long way from 1 is better as a new Factor: set it in the form, and animate around it.
-- See _anim_ for every easing and timing helper, and _Animate Position_ for `shift` and Follow.
+- See [anim](anim.md) for every easing and timing helper, and [Animate Position](animate_position.md) for `shift` and Follow.

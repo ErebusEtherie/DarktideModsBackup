@@ -249,10 +249,10 @@ function PropertyForm.layout(state, panel, ui_renderer, max_body_h, frame)
 		for i = form.scroll_first, #items do
 			local item = items[i]
 			local box = item.unit or item
-			local item_bottom = box.y + box.h
-			content_bottom = math.max(content_bottom, item_bottom)
-			if Kinds.in_window(item, cull_top, cull_bottom) then
-				shown_bottom = math.max(shown_bottom, item_bottom)
+			content_bottom = math.max(content_bottom, box.y + box.h)
+			local item_shown = Kinds.shown_bottom(item, cull_top, cull_bottom)
+			if item_shown then
+				shown_bottom = math.max(shown_bottom, item_shown)
 			end
 		end
 		local snapped_h = math.max(PANEL.MIN_H, shown_bottom + form.height - view.scroll - content_bottom)
@@ -319,14 +319,14 @@ function PropertyForm.draw(d, state, z, ctx)
 	if Scroll.wheel(d, view, max_scroll, WHEEL_STEP) then
 		dismiss()
 	end
-	Kinds.draw_form(d, form, z, ctx, state.on_header, window.y, state.cull_bottom)
+	Kinds.draw_form(d, form, z, ctx, state.on_header, window.y, state.cull_bottom, window.y + window.h)
 
 	Scroll.draw_bar(
 		d,
-		window.x + window.w - SCROLLBAR_W - 1,
-		window.y,
+		window.x + window.w - SCROLLBAR_W,
+		window.y - 6,
 		SCROLLBAR_W,
-		window.h,
+		window.h + 6,
 		z + 7,
 		z + 8,
 		form.height - max_scroll,

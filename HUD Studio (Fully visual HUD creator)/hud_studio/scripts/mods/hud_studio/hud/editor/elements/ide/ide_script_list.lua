@@ -9,7 +9,8 @@ local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local Session = mod:core(mod.hud_studio_session, "document/session")
 local Store = mod:core(mod.hud_studio_store, "document/store")
 local ModInfo = mod:core(mod.hud_studio_mod_info, "document/mod_info")
-local Geometry = mod:core(mod.hud_studio_editor_geometry, "hud/editor/geometry")
+local BlockRow = mod:core(mod.hud_studio_block_row_component, "hud/editor/elements/row/block_row")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
 local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
 local IdeTarget = mod:core(mod.hud_studio_ide_target_component, "hud/editor/elements/ide/ide_target")
@@ -24,38 +25,38 @@ local ScriptList = {}
 
 local WIDTH = 240
 
-local HEADER_H = 26 
-local HEADER_TEXT_X = 8
-local HEADER_LABEL = mod:localize("ide_explorer_header")
-local HEAD_FONT_SIZE = 10
+local HEADER_H = 26
 
 local MINE_LABEL = mod:localize("ide_workspace_mine")
 local NO_SCRIPTS_LABEL = mod:localize("ide_workspace_no_scripts")
 local MINE_KEY = "" 
-local COLLAPSED_SETTING = "ide_scripts_collapsed" 
+local OPEN_SETTING = "ide_scripts_open" 
 local ROW_H = 19 
 local FONT_SIZE = 11
 local PAD = 6
+local CARET_W = 14 
 local ICON_W = 16 
 local ICON_GAP = 3 
 local BLOCK_INDENT = 6
-local CHILD_INDENT = 28 
-local FIELD_INDENT = CHILD_INDENT + ICON_W + ICON_GAP
+local CHILD_INDENT = BLOCK_INDENT + CARET_W 
+local HEADING_W = CARET_W + ICON_W + ICON_GAP
 
-local INDENT = { [0] = BLOCK_INDENT, CHILD_INDENT, FIELD_INDENT }
+local INDENT = { [0] = BLOCK_INDENT, CHILD_INDENT }
 
-local SPINE_X = { BLOCK_INDENT + ICON_W / 2, CHILD_INDENT + ICON_W / 2 }
-local TICK_GAP = 3 
+local NAME_INDENT = { [0] = BLOCK_INDENT + HEADING_W, CHILD_INDENT + HEADING_W }
+local WORKSPACE_TEXT_INDENT = BLOCK_INDENT + CARET_W + ICON_GAP
+
+local SPINE_X = { BLOCK_INDENT + CARET_W / 2, CHILD_INDENT + CARET_W / 2 }
 local SCROLLBAR_W = 5
 
 ScriptList.WIDTH = WIDTH
 ScriptList.HEADER_H = HEADER_H
 
 local COLOR = {
-	BLOCK = { 255, 171, 178, 191 },
+	BLOCK = { 255, 185, 185, 195 },
 	BG = { 255, 33, 37, 43 },
-	NODE = { 255, 171, 178, 191 },
-	SCRIPT = { 200, 255, 255, 255 },
+	NODE = { 255, 185, 185, 195 },
+	SCRIPT = { 255, 185, 185, 195 },
 	ACTIVE_BG = { 255, 50, 56, 66 },
 	HOVER_BG = { 255, 44, 49, 58 },
 	SCROLL_THUMB = { 150, 59, 65, 74 },
@@ -74,10 +75,29 @@ local NODE_ICONS = {
 	progress_bar = EditorIcons.draw_add_progress_bar_node_icon_simple,
 }
 
+local SLIM_NODE_ICONS = {
+	rect = EditorIcons.draw_rect_node_icon_slim,
+	text = EditorIcons.draw_text_node_icon_slim,
+	progress_bar = EditorIcons.draw_progress_bar_node_icon_slim,
+}
+
 ---@param row table  a ScriptList.collect() row
 ---@return function|nil
 function ScriptList.icon(row)
-	return (row.kind == "block" and BLOCK_ICON) or (row.kind == "node" and NODE_ICONS[row.node_type]) or nil
+	return (row.kind == "block" and BLOCK_ICON)
+		or (row.kind == "node" and NODE_ICONS[row.node_type])
+		or (row.workspace_function and EditorIcons.draw_workspace_icon)
+		or nil
+end
+
+---@param row table  a ScriptList.collect() script row
+---@return function
+function ScriptList.owner_icon(row)
+	if row.workspace_function then
+		return EditorIcons.draw_workspace_icon
+	end
+	local node_icon = row.ni and row.parent and SLIM_NODE_ICONS[row.parent.node_type]
+	return node_icon or EditorIcons.draw_block_icon_slim
 end
 
 local function deepen(target, key, value)
@@ -96,8 +116,15 @@ local function emit(out, rec, target, bi, ni, cond_target)
 	if rec.kind == "code" then
 
 		local desc = IdeTarget.describe(target)
-		out[#out + 1] =
-			{ kind = "script", label = desc.path, error_key = desc.error_key, target = target, bi = bi, ni = ni, rec = rec }
+		out[#out + 1] = {
+			kind = "script",
+			label = desc.path,
+			error_key = desc.error_key,
+			target = target,
+			bi = bi,
+			ni = ni,
+			rec = rec,
+		}
 	elseif rec.kind == "thresholds" and rec.thresholds then
 		for _, slot in ipairs({ "current", "max" }) do
 			emit(out, rec.thresholds[slot], deepen(target, "threshold_slot", slot), bi, ni)
@@ -209,12 +236,6 @@ function ScriptList.block_scripts(block, bi)
 	return block_scripts, node_groups
 end
 
----@param node NodeData
----@return string
-function ScriptList.node_label(node)
-	return Geometry.node_label(node)
-end
-
 local _rows_frame = nil
 local _rows_cache = nil
 
@@ -240,6 +261,7 @@ local function new_bucket(key, workspace)
 		head = {
 			kind = "workspace",
 			key = key,
+			level = 0,
 			label = workspace and (ModInfo.read(workspace).name or workspace) or MINE_LABEL,
 		},
 		scripts = 0,
@@ -251,7 +273,8 @@ function ScriptList._walk()
 
 	local buckets, by_key = {}, {}
 	local blocks = Session.blocks()
-	for bi = 1, #blocks do
+
+	for bi = #blocks, 1, -1 do
 		local block = blocks[bi]
 
 		if Session.is_trashed(block) then
@@ -279,36 +302,45 @@ function ScriptList._walk()
 				rows.scripts = rows.scripts + #node_groups[g].scripts
 			end
 
-			local block_head = { kind = "block", label = block.name or "?", bi = bi }
+			local block_head = {
+				kind = "block",
+				label = BlockRow.label(block),
+				name = block.name,
+				key = "block/" .. tostring(block.name),
+				level = 1,
+				bi = bi,
+			}
 			rows[#rows + 1] = block_head
 			block_head.error = mark_errors(block, block_scripts)
 
-			local last_child
 			for i = 1, #block_scripts do
-				rows[#rows + 1] = block_scripts[i]
-				last_child = block_scripts[i]
+				local script = block_scripts[i]
+				script.parent, script.level = block_head, 2
+				rows[#rows + 1] = script
 			end
 			for g = 1, #node_groups do
 				local group = node_groups[g]
 				local node_error = mark_errors(block, group.scripts)
 				block_head.error = block_head.error or node_error
-				last_child = {
+				local node_head = {
 					kind = "node",
-					label = ScriptList.node_label(group.node),
+					label = NodeRow.label(group.node),
 					node_type = group.node.type,
+					key = "node/" .. tostring(block.name) .. "/" .. tostring(group.node.id),
+					level = 2,
+					parent = block_head,
 					bi = bi,
 					ni = group.ni,
 					error = node_error,
 				}
-				rows[#rows + 1] = last_child
+				rows[#rows + 1] = node_head
 				for i = 1, #group.scripts do
 					local script = group.scripts[i]
-					script.last = i == #group.scripts
+					script.parent, script.level = node_head, 3
 					script.spine = g < #node_groups
 					rows[#rows + 1] = script
 				end
 			end
-			last_child.last = true
 		end
 
 		::continue::
@@ -333,10 +365,13 @@ function ScriptList._walk()
 		for m = #functions, 1, -1 do
 			local record = functions[m]
 			local target = { workspace_function = record.name, function_owner = key }
+
 			table.insert(bucket, 1, {
 				kind = "script",
 				workspace_function = true,
-				label = "workspace." .. record.name,
+				level = 1,
+				label = record.name,
+				name = "workspace." .. record.name,
 				target = target,
 				error = (IdeFunction.problem(target, record)),
 			})
@@ -360,11 +395,11 @@ function ScriptList._walk()
 		local head = bucket.head
 		rows[#rows + 1] = head
 		if #bucket == 0 then
-			rows[#rows + 1] = { kind = "no_scripts", label = NO_SCRIPTS_LABEL, head = head }
+			rows[#rows + 1] = { kind = "no_scripts", label = NO_SCRIPTS_LABEL, parent = head, level = 1 }
 		end
 		for i = 1, #bucket do
 			local row = bucket[i]
-			row.head = head
+			row.parent = row.parent or head
 			head.error = head.error or row.error
 			rows[#rows + 1] = row
 		end
@@ -372,9 +407,22 @@ function ScriptList._walk()
 	return rows
 end
 
-local _collapsed = mod:get(COLLAPSED_SETTING) or {}
+local _open = mod:get(OPEN_SETTING) or {}
 
 local _shown_from, _shown = nil, nil
+
+---@param row table
+---@return boolean
+local function folded_away(row)
+	local parent = row.parent
+	while parent do
+		if not _open[parent.key] then
+			return true
+		end
+		parent = parent.parent
+	end
+	return false
+end
 
 ---@param all table[]  a ScriptList.collect() result
 ---@return table[]
@@ -385,19 +433,34 @@ local function shown(all)
 	local out = {}
 	for i = 1, #all do
 		local row = all[i]
-		if row.kind == "workspace" or not _collapsed[row.head.key] then
+		if not folded_away(row) then
 			out[#out + 1] = row
+			row.index = #out
 		end
 	end
 	_shown_from, _shown = all, out
 	return out
 end
 
----@param key string  a workspace heading's `key`
-local function toggle_workspace(key)
-	_collapsed[key] = not _collapsed[key] or nil
+---@param key string  a heading's `key`
+local function toggle_fold(key)
+	_open[key] = not _open[key] or nil
 	_shown_from = nil
-	mod:set(COLLAPSED_SETTING, _collapsed)
+	mod:set(OPEN_SETTING, _open)
+end
+
+---@param row table
+local function unfold_to(row)
+	local parent, changed = row.parent, false
+	while parent do
+		changed = changed or not _open[parent.key]
+		_open[parent.key] = true
+		parent = parent.parent
+	end
+	if changed then
+		_shown_from = nil
+		mod:set(OPEN_SETTING, _open)
+	end
 end
 
 ---@param rows table[]   a ScriptList.collect() result
@@ -441,6 +504,43 @@ local function is_active(row, ide)
 	return true
 end
 
+---@param all table[]  the shown rows
+---@param scroll integer
+---@param visible integer
+---@return table[]
+local function pinned_headings(all, scroll, visible)
+	local pinned = {}
+	while #pinned < visible - 1 do
+		local row = all[scroll + #pinned + 1]
+		local heading = row
+		while heading and heading.level > #pinned do
+			heading = heading.parent
+		end
+		if not heading or heading == row or heading.parent ~= pinned[#pinned] then
+			break
+		end
+		pinned[#pinned + 1] = heading
+	end
+	return pinned
+end
+
+---@param view table  the editor's scripts view
+function ScriptList.reveal_open(view)
+	view.reveal_open = true
+end
+
+---@param rows table[]  a ScriptList.collect() result
+---@param ide IdeTarget|nil
+---@return table|nil
+local function open_row(rows, ide)
+	for i = 1, #rows do
+		if is_active(rows[i], ide) then
+			return rows[i]
+		end
+	end
+	return nil
+end
+
 ---@param model table  { rows, view, ide }
 ---@param x number
 ---@param y number
@@ -448,6 +548,14 @@ end
 ---@param h number      the column's height (the panel frame below the title bar)
 ---@return table
 function ScriptList.prepare(model, x, y, w, h)
+	local view = model.view or {}
+
+	local reveal_row = view.reveal_open and open_row(model.rows, model.ide)
+	if reveal_row then
+		view.reveal_open = nil
+		unfold_to(reveal_row)
+	end
+
 	local all = shown(model.rows)
 	local rows_top = y + HEADER_H
 	local room = h - (rows_top - y) - PAD
@@ -456,22 +564,12 @@ function ScriptList.prepare(model, x, y, w, h)
 		visible = 1
 	end
 
-	local view = model.view or {}
 	local max_scroll = Scroll.max(#all, visible)
 
-	if model.ide ~= view.shown_ide then
-		view.shown_ide = model.ide
-		local active_index
-		for i = 1, #all do
-			if is_active(all[i], model.ide) then
-				active_index = i
-				break
-			end
-		end
-		if active_index then
+	if reveal_row then
 
-			Scroll.reveal(view, active_index - 2, active_index, visible, max_scroll)
-		end
+		local first = reveal_row.index - 1 - reveal_row.level
+		Scroll.reveal(view, first, reveal_row.index, visible, max_scroll)
 	end
 
 	local scroll = Scroll.clamp(view, max_scroll)
@@ -481,30 +579,34 @@ function ScriptList.prepare(model, x, y, w, h)
 		last = scroll + visible
 	end
 
+	local pinned = pinned_headings(all, scroll, visible)
+
 	local rows = {}
 	local cursor_y = rows_top
 	for i = scroll + 1, last do
-		local row = all[i]
+		local slot = i - scroll
+		local row = pinned[slot] or all[i]
 
-		if i == scroll + 1 and row.kind ~= "workspace" then
-			row = row.head
-		end
-
-		local depth = ((row.kind == "block" or row.kind == "workspace" or row.kind == "no_scripts" or row.workspace_function) and 0)
+		local depth = ((row.kind == "block" or row.kind == "workspace" or row.kind == "no_scripts") and 0)
 			or ((row.kind == "node" or not row.ni) and 1)
 			or 2
-		local text_indent = INDENT[depth] + ((row.kind ~= "script" or row.workspace_function) and ICON_W + ICON_GAP or 0)
-
+		local text_indent = (row.kind == "workspace" or row.kind == "no_scripts") and WORKSPACE_TEXT_INDENT
+			or NAME_INDENT[(row.kind == "script" and depth > 0) and depth - 1 or depth]
 		rows[#rows + 1] = {
 			row = row,
 			rect = { x = x, y = cursor_y, w = w, h = ROW_H },
 			depth = depth,
-			indent_x = x + INDENT[depth],
+			indent_x = x + (INDENT[depth] or 0),
 			text_x = x + text_indent,
 
-			text_w = w - text_indent - PAD - (max_scroll > 0 and SCROLLBAR_W + 1 or 0)
+			text_w = w
+				- text_indent
+				- PAD
+				- (max_scroll > 0 and SCROLLBAR_W + 1 or 0)
 				- (row.kind == "workspace" and ICON_W or 0),
 			active = is_active(row, model.ide),
+			pinned = pinned[slot] ~= nil,
+			last_pinned = slot == #pinned,
 		}
 		cursor_y = cursor_y + ROW_H
 	end
@@ -567,15 +669,10 @@ local function tree_lines(d, entry, z)
 		return
 	end
 	local row, r = entry.row, entry.rect
-	local mid = r.y + math.floor(r.h / 2)
 	if depth == 2 and row.spine then
 		d:rect(r.x + SPINE_X[1], r.y, z, 1, r.h, COLOR.TREE_LINE)
 	end
-	local spine_x = r.x + SPINE_X[depth]
-	d:rect(spine_x, r.y, z, 1, row.last and (mid - r.y) or r.h, COLOR.TREE_LINE)
-
-	local tick_x = spine_x + (row.last and 0 or 1)
-	d:rect(tick_x, mid, z, entry.indent_x - TICK_GAP - tick_x, 1, COLOR.TREE_LINE)
+	d:rect(r.x + SPINE_X[depth], r.y, z, 1, r.h, COLOR.TREE_LINE)
 end
 
 local DOUBLE_CLICK_S = 0.35
@@ -597,17 +694,6 @@ function ScriptList.draw(d, lay, z)
 	Scroll.claim(d, lay.view, rr.x, rr.y, rr.w, rr.h, z)
 
 	d:rect(lay.x, lay.y, z, lay.w, lay.h, COLOR.BG)
-	d:text_left(
-		HEADER_LABEL,
-		HEAD_FONT_SIZE,
-		lay.x + HEADER_TEXT_X,
-		lay.y,
-		z + 1,
-		lay.w - HEADER_TEXT_X,
-		HEADER_H,
-		COLOR.BLOCK,
-		"proxima_nova_light"
-	)
 
 	if lay.empty then
 		return nil, false, nil
@@ -635,10 +721,14 @@ function ScriptList.draw(d, lay, z)
 					and last.label == row.label
 				_last_row, _last_t = row, now
 				pressed_row = row
-			elseif is_workspace and which == "left" then
-				toggle_workspace(row.key)
+			elseif row.key and which == "left" then
+				toggle_fold(row.key)
+
+				if entry.pinned then
+					lay.view.scroll = row.index - 1 - row.level
+				end
 			elseif which == "right" then
-				Clipboard.copy(row.label, "value")
+				Clipboard.copy(row.name or row.label, "value")
 			end
 		end
 		if is_workspace then
@@ -652,10 +742,19 @@ function ScriptList.draw(d, lay, z)
 			if add_hovered then
 				Tooltip.draw(d, ADD_TOOLTIP)
 			end
-			d:text_center("+", FONT_SIZE + 3, add_x, r.y, z + 1, ICON_W, r.h, add_hovered and COLOR.SCRIPT or COLOR.BLOCK)
+			d:text_center(
+				"+",
+				FONT_SIZE + 3,
+				add_x,
+				r.y,
+				z + 1,
+				ICON_W,
+				r.h,
+				add_hovered and COLOR.SCRIPT or COLOR.BLOCK
+			)
 		elseif entry.active then
 			d:rect(r.x, r.y, z, r.w, r.h, COLOR.ACTIVE_BG)
-		elseif hovered and is_script then
+		elseif hovered and row.kind ~= "no_scripts" then
 			d:rect(r.x, r.y, z, r.w, r.h, COLOR.HOVER_BG)
 		end
 		local color = (row.kind == "block" and COLOR.BLOCK)
@@ -667,14 +766,17 @@ function ScriptList.draw(d, lay, z)
 			color = COLOR.ERROR
 		end
 		tree_lines(d, entry, z + 1)
-		local icon_draw = ScriptList.icon(row)
-			or (
-				is_workspace
-				and (_collapsed[row.key] and EditorIcons.draw_fold_closed_icon or EditorIcons.draw_fold_open_icon)
-			)
+		if row.key then
+			local caret = _open[row.key] and EditorIcons.draw_fold_open_icon or EditorIcons.draw_fold_closed_icon
+
+			caret(d, entry.indent_x, r.y, z - 2, CARET_W, r.h, color)
+		end
+		local icon_draw = (row.kind == "block" and EditorIcons.draw_block_icon_slim)
+			or (row.kind == "node" and SLIM_NODE_ICONS[row.node_type])
+			or ScriptList.icon(row)
 		if icon_draw then
 
-			icon_draw(d, entry.indent_x, r.y, z - 2, ICON_W, r.h, color)
+			icon_draw(d, entry.indent_x + (row.key and CARET_W or 0), r.y, z - 2, ICON_W, r.h, color)
 		end
 
 		local size = FONT_SIZE 
@@ -683,6 +785,9 @@ function ScriptList.draw(d, lay, z)
 			Tooltip.draw(d, row.label)
 		end
 		d:text_left(label, size, entry.text_x, r.y, z + 1, entry.text_w, ROW_H, color, TextMetrics.FONT)
+		if entry.last_pinned then
+			d:rect(r.x, r.y + r.h - 1, z + 1, r.w, 1, COLOR.TREE_LINE)
+		end
 	end
 
 	if lay.max_scroll > 0 then

@@ -7,6 +7,7 @@ mod:io_dofile("uptime/scripts/mods/uptime/tracking/uptime_buff_tracking")
 mod:io_dofile("uptime/scripts/mods/uptime/tracking/uptime_mission_tracking")
 mod:io_dofile("uptime/scripts/mods/uptime/tracking/uptime_weapon_tracking")
 mod:io_dofile("uptime/scripts/mods/uptime/tracking/uptime_loadout_tracking")
+mod:io_dofile("uptime/scripts/mods/uptime/tracking/uptime_proc_tracking")
 mod:io_dofile("uptime/scripts/mods/uptime/tracking/uptime_override_hud_logic")
 
 mod.mission_params = nil
@@ -130,6 +131,31 @@ local function get_mission_modifier(params)
     return mechanism_data and mechanism_data.circumstance_name
 end
 
+-- Available during the briefing, before StateGameplay starts Uptime tracking.
+-- Reuse the same mission metadata logic used by saved Uptime entries.
+function mod.get_loading_mission_details()
+    local player_manager = Managers.player
+    local context = player_manager and player_manager:game_state_context()
+    local mechanism = Managers.mechanism
+    local mechanism_data = mechanism and mechanism:mechanism_data()
+    local mission_name = (context and context.mission_name) or
+        (mechanism_data and mechanism_data.mission_name)
+
+    local params = {
+        mission_name = mission_name,
+        mechanism_data = mechanism_data,
+    }
+    local difficulty = get_mission_difficulty(params)
+    local modifier = get_mission_modifier(params) or (context and context.circumstance_name)
+    local mission_lib = mod.lib and mod.lib.missions
+
+    return {
+        name = mission_lib and mission_lib.localize_name(mission_name) or mission_name,
+        difficulty = mission_lib and mission_lib.localize_difficulty(difficulty) or difficulty,
+        circumstances = mission_lib and mission_lib.localize_modifier(modifier) or modifier,
+    }
+end
+
 function mod:try_start_tracking(params)
     if mod:tracking_in_progress() then
         return false
@@ -137,6 +163,7 @@ function mod:try_start_tracking(params)
 
     mod:start_mission_tracking()
     mod:start_buff_tracking()
+    mod:start_proc_tracking()
     mod:start_weapon_tracking()
 
     if scoreboard_tracking_enabled() and type(mod.start_damage_tracking) == "function" then
@@ -155,6 +182,7 @@ function mod:try_end_tracking()
 
     local mission = mod:end_mission_tracking()
     local buffs = mod:end_buff_tracking(mission.end_time)
+    mod:end_proc_tracking(buffs)
     local weapon_tracking = mod:end_weapon_tracking(mission.end_time)
     local damage_tracking = nil
     local loadout_tracking = nil

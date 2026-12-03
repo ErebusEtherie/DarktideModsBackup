@@ -1,5 +1,8 @@
 local mod = get_mod("Alfs_DMF_Extensions")
 
+local hold_packages = mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/utils/package_hold")
+hold_packages()
+
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local UIScenegraph = require("scripts/managers/ui/ui_scenegraph")
 
@@ -16,13 +19,21 @@ mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/step
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/save_scroll_position")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/per_mod_tabs_toggle")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/mod_tabs")
+mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/profile_manager")
+mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/settings_profile_importer")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/rgb_widget")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/dropdown_icons")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/font_type_support")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/scrollable_dropdown")
 mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/mod_reload_keybind")
-mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/keybindings_fix")
-mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/modules/icon_package_loader")
+
+if mod._install_character_hooks then
+	mod._install_character_hooks()
+end
+
+if mod._sync_auto_profiles_with_current_player then
+	mod._sync_auto_profiles_with_current_player()
+end
 
 mod.get_time = function()
 	local tm = Managers and Managers.time
@@ -41,55 +52,138 @@ mod.get_time = function()
 	return fallback
 end
 
--- debug mode toggle!!! Leave false for normal play.
-mod.DEBUG = false
-if mod.DEBUG then
-	dbg_mod = mod
+local auto_profile_time = 0
 
-	local MemProfile = mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/utils/mem_profile")
-	mod.mem_profile = MemProfile
+mod.update = function(dt)
+	auto_profile_time = auto_profile_time + (dt or 0)
 
-	local function track(name, value)
-		if mod.mem_profile then
-			mod.mem_profile.track(name, value)
-		end
-	end
-
-	local function untrack(name)
-		if mod.mem_profile then
-			mod.mem_profile.untrack(name)
-		end
-	end
-
-	mod._mem_track = track
-	mod._mem_untrack = untrack
-
-	mod.update = function(dt)
-		mod.mem_profile.tick(dt)
-		mod.mem_profile.render_gui()
+	if mod._update_auto_profiles then
+		mod._update_auto_profiles(auto_profile_time)
 	end
 end
-
--- NOTE: Slider text input has been removed. The new DMF (dmf_test_patch) includes
--- NumericInput natively in its value_slider blueprint, providing click-to-type on
--- slider values. Our previous custom implementation conflicted with it.
 
 mod.last_category = nil
 mod.current_category = nil
 
+local storage_keys = {}
+
 local function get_mod_storage_key(category)
-	return string.format("%s_%s", tostring(category), tostring(category or "unknown_category"))
+	local key = storage_keys[category]
+
+	if not key then
+		key = string.format("%s_%s", tostring(category), tostring(category or "unknown_category"))
+		storage_keys[category] = key
+	end
+
+	return key
 end
 
 mod.get_mod_storage_key_for_tab = get_mod_storage_key
 
 local function has_multiple_tabs(self)
-	local category = self._selected_category
-	if not category then
-		return false
+	return (self and self._mod_tab_widget_count or 0) > 1
+end
+
+local option_values = {}
+local reset_tab_localization_added = false
+
+mod.on_setting_changed = function(setting_id)
+	option_values[setting_id] = nil
+
+	local Core = mod._profile_core
+
+	if Core and type(Core.invalidate_setting) == "function" then
+		Core.invalidate_setting(setting_id)
 	end
-	local tabs = mod.get_tabs and mod.get_tabs(self, category)
-	return tabs and #tabs > 1
+end
+
+local function cached_option(setting_id)
+	if option_values[setting_id] == nil then
+		option_values[setting_id] = mod:get(setting_id)
+	end
+
+	return option_values[setting_id]
+end
+
+mod.cached_option = cached_option
+
+local cached_group_widgets
+local cached_group_widgets_for
+local cached_group_count = 0
+
+local function group_header_widgets(self)
+	local widgets = self._settings_content_widgets
+
+	if not widgets then
+		return nil, 0
+	end
+
+	if widgets == cached_group_widgets_for and cached_group_widgets then
+		return cached_group_widgets, cached_group_count
+	end
+
+	local headers = {}
+	local count = 0
+
+	for index = 1, #widgets do
+		local widget = widgets[index]
+		local entry = widget and widget.content and widget.content.entry
+
+		if entry and entry.widget_type == "group_header" then
+			count = count + 1
+			headers[count] = widget
+		end
+	end
+
+	cached_group_widgets_for = widgets
+	cached_group_widgets = headers
+	cached_group_count = count
+
+	return headers, count
+end
+
+local function hovered_group_tooltip(self)
+	local headers, count = group_header_widgets(self)
+	local category = self._selected_category
+	local category_mod = category and mod._category_mod_map and mod._category_mod_map[category] or nil
+
+	if not headers or not category_mod then
+		return nil, nil
+	end
+
+	local lookup = mod._group_tooltip_lookup
+
+	for index = 1, count do
+		local widget = headers[index]
+		local content = widget and widget.content
+		local hotspot = content and content.hotspot
+		local entry = content and content.entry
+
+		if hotspot and hotspot.is_hover and entry and not entry.tooltip_text then
+			local tooltip = nil
+
+			if entry._alfs_tooltip_for ~= category_mod then
+				entry._alfs_tooltip_for = category_mod
+				entry._alfs_tooltip_display_key = entry.display_name and (category_mod .. "|" .. entry.display_name)
+					or nil
+				entry._alfs_tooltip_setting_key = entry.setting_id and (category_mod .. "|" .. entry.setting_id) or nil
+			end
+
+			if entry.display_name then
+				tooltip = lookup and lookup[entry._alfs_tooltip_display_key]
+			end
+
+			if not tooltip and entry.setting_id then
+				tooltip = lookup and lookup[entry._alfs_tooltip_setting_key]
+			end
+
+			if tooltip then
+				return tooltip, content
+			end
+		end
+	end
+
+	return nil, nil
 end
 
 local function reset_tab_settings(self)
@@ -148,14 +242,15 @@ local orig_settings_grid_mask = nil
 local orig_settings_grid_interaction = nil
 local orig_settings_header = nil
 
-mod:hook(CLASS.BaseView, "init", function(func, self, definitions, settings, context, dynamic_package_name)
-	func(self, definitions, settings, context, dynamic_package_name)
+mod:hook_safe(CLASS.BaseView, "init", function(self, definitions, settings, context, dynamic_package_name)
+	mod._install_character_hooks()
 
 	if self.view_name ~= "dmf_options_view" then
 		return
 	end
 
-	mod._ensure_icon_packages_loaded()
+	mod._prepare_global_profile_cog(definitions, settings)
+	mod._install_profile_cog_hooks()
 
 	local defs = self._definitions
 	defs.scenegraph_definition = defs.scenegraph_definition or {}
@@ -210,33 +305,63 @@ mod:hook(CLASS.BaseView, "init", function(func, self, definitions, settings, con
 		orig_settings_header = defs.scenegraph_definition.settings_header
 	end
 
-	defs.scenegraph_definition.settings_header.position[2] = orig_settings_header.position[2] - 40
+	local scenegraph_definition = defs.scenegraph_definition
+	local header = scenegraph_definition.settings_header
+	local grid_background = scenegraph_definition.settings_grid_background
+	local scrollbar = scenegraph_definition.settings_scrollbar
+	local grid_interaction = scenegraph_definition.settings_grid_interaction
+	local grid_mask = scenegraph_definition.settings_grid_mask
 
-	defs.scenegraph_definition.settings_grid_background.size[1] = orig_settings_grid_background.size[1] + 80
-	defs.scenegraph_definition.settings_grid_background.size[2] = 1012
-	defs.scenegraph_definition.settings_grid_background.position[1] = orig_settings_grid_background.position[1] + 80
-	defs.scenegraph_definition.settings_grid_background.position[2] = 16
+	if header and header.position and orig_settings_header and orig_settings_header.position then
+		header.position[2] = orig_settings_header.position[2] - 40
+	end
 
-	defs.scenegraph_definition.settings_scrollbar.size[2] = 1012
+	if
+		grid_background
+		and grid_background.size
+		and grid_background.position
+		and orig_settings_grid_background
+		and orig_settings_grid_background.size
+		and orig_settings_grid_background.position
+	then
+		grid_background.size[1] = orig_settings_grid_background.size[1] + 80
+		grid_background.size[2] = 1012
+		grid_background.position[1] = orig_settings_grid_background.position[1] + 80
+		grid_background.position[2] = 16
+	end
 
-	defs.scenegraph_definition.settings_grid_interaction.size[2] = 1012
+	if scrollbar and scrollbar.size then
+		scrollbar.size[2] = 1012
+	end
 
-	defs.scenegraph_definition.settings_grid_mask.size[1] = defs.scenegraph_definition.settings_grid_interaction.size[1]
-		+ 20
-	defs.scenegraph_definition.settings_grid_mask.size[2] = defs.scenegraph_definition.settings_grid_interaction.size[2]
-		+ 20
-	defs.scenegraph_definition.settings_grid_mask.position[1] = defs.scenegraph_definition.settings_grid_interaction.position[1]
-		- 20
-	defs.scenegraph_definition.settings_grid_mask.position[2] =
-		defs.scenegraph_definition.settings_grid_interaction.position[2]
+	if grid_interaction and grid_interaction.size then
+		grid_interaction.size[2] = 1012
+	end
 
-	self._ui_scenegraph = UIScenegraph.init_scenegraph(defs.scenegraph_definition)
+	if
+		grid_mask
+		and grid_mask.size
+		and grid_mask.position
+		and grid_interaction
+		and grid_interaction.size
+		and grid_interaction.position
+	then
+		grid_mask.size[1] = grid_interaction.size[1] + 20
+		grid_mask.size[2] = grid_interaction.size[2] + 20
+		grid_mask.position[1] = grid_interaction.position[1] - 20
+		grid_mask.position[2] = grid_interaction.position[2]
+	end
+
+	if self._ui_scenegraph then
+		self._ui_scenegraph = UIScenegraph.init_scenegraph(defs.scenegraph_definition, self._render_scale)
+	end
 
 	if mod:get("enable_tab_reset") then
 		local reset_tab_title = mod:localize("reset_tab_to_default")
 		local reset_tab_text = mod:localize("reset_tab_to_default_description")
 
-		if Managers.localization then
+		if Managers.localization and not reset_tab_localization_added then
+			reset_tab_localization_added = true
 			Managers.localization:append_backend_localizations({
 				["loc_alf_dmf_ext_reset_tab"] = reset_tab_title,
 				["loc_alf_dmf_ext_reset_tab_desc"] = reset_tab_text,
@@ -280,46 +405,49 @@ mod:hook(CLASS.BaseView, "init", function(func, self, definitions, settings, con
 		end
 
 		defs.legend_inputs = defs.legend_inputs or {}
-		table.insert(defs.legend_inputs, {
-			input_action = mod:get("keybind_reset_tab"),
-			display_name = "loc_alf_dmf_ext_reset_tab",
-			on_pressed_callback = "cb_reset_tab_to_default",
-			visibility_function = function(parent)
-				if not mod:get("enable_tab_reset") then
-					return false
-				end
-				if not mod:get("enable_mod_tabs") then
-					return false
-				end
-				if self.is_text_input_focused then
-					return false
-				end
-				return has_multiple_tabs(parent)
-			end,
-		})
+
+		if not defs._alfs_reset_legend_added then
+			defs._alfs_reset_legend_added = true
+			table.insert(defs.legend_inputs, {
+				input_action = mod:get("keybind_reset_tab"),
+				display_name = "loc_alf_dmf_ext_reset_tab",
+				on_pressed_callback = "cb_reset_tab_to_default",
+				visibility_function = function(parent)
+					if not mod.cached_option("enable_tab_reset") then
+						return false
+					end
+					if not mod.cached_option("enable_mod_tabs") then
+						return false
+					end
+					if self.is_text_input_focused then
+						return false
+					end
+					return has_multiple_tabs(parent)
+				end,
+			})
+		end
 	end
 end)
 
 mod:hook_safe(CLASS.BaseView, "on_exit", function(self)
 	mod.last_category = nil
 
+	if mod._dismiss_profile_popup_for_view then
+		mod._dismiss_profile_popup_for_view(self)
+	end
+
 	if self.view_name == "dmf_options_view" then
+		cached_group_widgets = nil
+		cached_group_widgets_for = nil
+		cached_group_count = 0
 		mod._gen_tabs_toggle_widgets = {}
 		mod._tab_inject_state = {}
+		mod._profile_manager_widgets = {}
+		mod._rgb_original_widgets = {}
 		mod._grid_ref = nil
 		mod._rgb_last_category = nil
 		mod._color_widget_last_category = nil
-
-		if mod._mem_untrack then
-			mod._mem_untrack("view._widgets_by_name")
-			mod._mem_untrack("view._settings_content_widgets")
-			mod._mem_untrack("view._settings_content_grid")
-			mod._mem_untrack("view._category_widgets")
-			mod._mem_untrack("view._mod_tab_widgets")
-			mod._mem_untrack("view._mod_tab_grid")
-			mod._mem_untrack("view._filter_widgets")
-			mod._mem_untrack("view._filter_grid")
-		end
+		mod._rgb_active_mode = nil
 	end
 
 	orig_settings_grid_background = nil
@@ -329,10 +457,20 @@ mod:hook_safe(CLASS.BaseView, "on_exit", function(self)
 end)
 
 mod:hook_safe(CLASS.BaseView, "on_enter", function(self)
+	mod._install_character_hooks()
+
+	if mod._install_profile_popup_hooks then
+		mod._install_profile_popup_hooks()
+	end
+
+	mod._sync_auto_profiles_with_current_player()
+	mod._try_show_pending_profile_prompts()
+
 	if self.view_name == "dmf_options_view" then
+		mod._rgb_original_widgets = {}
 		mod._rgb_last_category = nil
 		mod._color_widget_last_category = nil
-		mod._ensure_icon_packages_loaded()
+		mod._rgb_active_mode = mod.current_rgb_mode and mod.current_rgb_mode() or cached_option("enable_RGB_widget")
 	end
 end)
 
@@ -341,99 +479,41 @@ mod:hook_safe(CLASS.BaseView, "update", function(self, dt, t, input_service)
 		return
 	end
 
+	mod._handle_global_profile_cog(self)
+
 	mod.current_category = self._selected_category
 
-	if mod._mem_track then
-		-- Persistent mod-level tables that must NOT grow across menu open/close cycles.
-		mod._mem_track("mod.selected_tabs", mod.selected_tabs)
-		mod._mem_track("mod.tab_scroll_index", mod.tab_scroll_index)
-		mod._mem_track("mod._tab_inject_state", mod._tab_inject_state)
-		mod._mem_track("mod._gen_tabs_toggle_widgets", mod._gen_tabs_toggle_widgets)
-		mod._mem_track("mod._required_icon_packages", mod._required_icon_packages)
-		mod._mem_track("mod._group_tooltip_lookup", mod._group_tooltip_lookup)
-		mod._mem_track("mod.custom_step_sizes", mod.custom_step_sizes)
-		mod._mem_track("mod.custom_tab_data", mod.custom_tab_data)
-		mod._mem_track("mod._grid_ref", mod._grid_ref)
-		-- View-scoped tables (resample every frame while open).
-		mod._mem_track("view._widgets_by_name", self._widgets_by_name)
-		mod._mem_track("view._widgets", self._widgets)
-		mod._mem_track("view._options_templates", self._options_templates)
-		mod._mem_track("view._validation_mapping", self._validation_mapping)
-		mod._mem_track("view._settings_content_widgets", self._settings_content_widgets)
-		mod._mem_track("view._settings_content_grid", self._settings_content_grid)
-		mod._mem_track("view._category_widgets", self._settings_category_widgets and self._settings_category_widgets[mod.current_category])
-		mod._mem_track("view._mod_tab_widgets", self._mod_tab_widgets)
-		mod._mem_track("view._mod_tab_grid", self._mod_tab_grid)
-		-- enemies_improved settings state (persists across menu sessions, rebuilt on setting changes)
-		local ei = get_mod("enemies_improved")
-		if ei then
-			mod._mem_track("ei.localisation", ei.localisation)
-			mod._mem_track("ei.BREED_COLOURS", ei.BREED_COLOURS)
-			mod._mem_track("ei.BREED_COLOURS_DEFAULT", ei.BREED_COLOURS_DEFAULT)
-			mod._mem_track("ei.BREED_COLOURS_OVERRIDE", ei.BREED_COLOURS_OVERRIDE)
-			mod._mem_track("ei.OUTLINE_COLOURS_OVERRIDE", ei.OUTLINE_COLOURS_OVERRIDE)
-			mod._mem_track("ei.ICON_SETTINGS", ei.ICON_SETTINGS)
-			mod._mem_track("ei.ICON_COLOURS", ei.ICON_COLOURS)
-			mod._mem_track("ei.frame_settings", ei.frame_settings)
-			mod._mem_track("ei.debuffs", ei.debuffs)
-		end
+	local tooltip, tooltip_content = hovered_group_tooltip(self)
+
+	if tooltip and tooltip_content and tooltip_content.entry then
+		tooltip_content.entry.tooltip_text = tooltip
+		tooltip_content.tooltip_text = tooltip
 	end
 
-	-- Inject tooltip_text on hovered group_header entries BEFORE DMF's draw
-	-- checks them. DMF's update() clears tooltips, then our hook_safe runs,
-	-- then DMF's draw() reads entry.tooltip_text in _draw_grid.
-	for _, w in ipairs(self._settings_content_widgets or {}) do
-		if w and w.content then
-			local wh = w.content.hotspot
-			local entry = w.content.entry
-			if wh and wh.is_hover and entry and entry.widget_type == "group_header" and not entry.tooltip_text then
-				if mod.current_category then
-					local cat_mod = mod._category_mod_map and mod._category_mod_map[mod.current_category]
-					if cat_mod then
-						local tooltip = nil
-						if entry.display_name then
-							tooltip = mod._group_tooltip_lookup
-								and mod._group_tooltip_lookup[cat_mod .. "|" .. entry.display_name]
-						end
-						if not tooltip and entry.setting_id then
-							tooltip = mod._group_tooltip_lookup
-								and mod._group_tooltip_lookup[cat_mod .. "|" .. entry.setting_id]
-						end
-						if tooltip then
-							entry.tooltip_text = tooltip
-							w.content.tooltip_text = tooltip
-						end
-					end
-				end
-			end
-		end
+	if mod.sync_rgb_mode then
+		mod.sync_rgb_mode(self)
 	end
-
-	--if mod:get("enable_scroll_position_saving") then
-		--mod._saveScrollPosition(self)
-	--end
 
 	mod._addModTabs(self, dt, t, input_service)
 
-	if mod:get("enable_RGB_widget") == "argb_sliders" then
+	local rgb_mode = mod._rgb_active_mode
+		or (mod.current_rgb_mode and mod.current_rgb_mode() or cached_option("enable_RGB_widget"))
+
+	if rgb_mode == "argb_sliders" then
 		mod._addRgbSliders(self)
-	elseif mod:get("enable_RGB_widget") == "color_widget" then
+	elseif rgb_mode == "color_widget" then
 		mod._addColorWidgetReplacements(self)
 	end
 
-	if mod:get("enable_RGB_widget") ~= "disabled" then
+	if rgb_mode ~= "disabled" then
 		mod._updateRGBSliders(self, input_service, dt, t)
 	end
 
-	--if mod:get("enable_dropdown_icons") then
-	--	mod._addDropdownIcons(self, dt, t, input_service)
-	--end
-
-	if mod:get("enable_font_support") then
+	if cached_option("enable_font_support") then
 		mod._addFontSupport(self, dt, t, input_service)
 	end
 
-	if mod:get("enable_scrollable_dropdown") then
+	if cached_option("enable_scrollable_dropdown") then
 		mod._addScrollableDropdown(self, dt, t, input_service)
 	end
 

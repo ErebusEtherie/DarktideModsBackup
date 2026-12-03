@@ -59,7 +59,7 @@ end
 local function channel_ctrl(ctrl, slot)
 	return Control.numeric({
 
-		prefix = not ctrl.bare_channels and CHANNEL_PREFIXES[slot] or nil,
+		prefix = ctrl.bare_channels and " " or CHANNEL_PREFIXES[slot],
 
 		token = (ctrl.token or tostring(ctrl)) .. "/channel." .. slot,
 		min = 0,
@@ -81,10 +81,12 @@ local function channel_ctrl(ctrl, slot)
 	})
 end
 
-function Rgba.draw(d, ctrl, parts, z)
+function Rgba.draw(d, ctrl, parts, z, full_alpha)
 	---@type RgbaZone | nil
 	local pressed_zone = nil
 	local pressed_channel, pressed_input = nil, nil
+	local disabled = Field.disabled(ctrl)
+	local tooltip = nil
 
 	local sw = parts.swatch
 	local color = ctrl.get()
@@ -93,7 +95,7 @@ function Rgba.draw(d, ctrl, parts, z)
 		pressed_zone = "swatch"
 	end
 	if swatch_hovered then
-		Tooltip.draw(d, ctrl.tooltip or Tooltip.loc("color_picker_open_tooltip"))
+		tooltip = ctrl.tooltip or Tooltip.loc("color_picker_open_tooltip")
 	end
 	ColorSwatch.draw(d, sw, color, z)
 
@@ -128,11 +130,19 @@ function Rgba.draw(d, ctrl, parts, z)
 		local pressed, hovered, typed =
 			TextInput.draw(d, channel, input, TextEdit.is_focused(channel.token), z, INPUT_OPTS)
 		if hovered then
-			Tooltip.draw(d, CHANNEL_TOOLTIPS[slot])
+
+			tooltip = disabled and ctrl.tooltip or CHANNEL_TOOLTIPS[slot]
 		end
 		if pressed then
 			pressed_zone, pressed_channel, pressed_input = "channel", channel, typed
 		end
+	end
+
+	if tooltip then
+		local faded_alpha = d:alpha()
+		d:set_alpha(full_alpha or faded_alpha)
+		Tooltip.draw(d, tooltip, disabled)
+		d:set_alpha(faded_alpha)
 	end
 
 	return pressed_zone, pressed_channel, pressed_input

@@ -1,5 +1,10 @@
 # Changelog
 
+0.8.0 - Realms loadout cosmetics
+
+* Select character cosmetics, weapon skins and trinkets in `/rl`. The cross-career setting refreshes the character cosmetic list immediately.
+* Keep weapon appearance edits local in both catalog modes. Changing skins preserves base attachments, and restoring a weapon from a preset leaves its shared item definition intact.
+
 0.6.3 - Forge modifier transaction validation
 
 * Share the 99-slot modifier limit between the uncapped forge editor and loadout transaction validation, replacing the conflicting 15-perk/10-trait limits that could block equipment and talent submissions.

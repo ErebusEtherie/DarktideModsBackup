@@ -62,7 +62,11 @@ function FunctionForm.parse_param(text)
 		return nil, mod:localize("function_form_param_invalid", name)
 	end
 	local param_type, description = take_type(rest)
-	return { name = name, type = param_type ~= "" and param_type or "any", description = description ~= "" and description or nil }
+	return {
+		name = name,
+		type = param_type ~= "" and param_type or "any",
+		description = description ~= "" and description or nil,
+	}
 end
 
 ---@param text string?
@@ -135,7 +139,11 @@ function FunctionForm.create_modal(owner, on_done)
 
 					return mod:localize(key), key ~= "function_form_name_help"
 				end
-				return mod:localize("function_form_name_ok", typed(), IdeTarget.function_owner_label({ function_owner = owner }))
+				return mod:localize(
+					"function_form_name_ok",
+					typed(),
+					IdeTarget.function_owner_label({ function_owner = owner })
+				)
 			end),
 		},
 		commit_text = mod:localize("function_form_create_button"),
@@ -173,7 +181,10 @@ function FunctionForm.signature_modal(target, on_done, on_delete)
 		params = {},
 		returns = {},
 		shared = record.shared == true,
-		rate_mode = not record.shared and "data" or type(stored_rate) == "number" and "custom" or stored_rate or "frame",
+		rate_mode = not record.shared and "data"
+			or type(stored_rate) == "number" and "custom"
+			or stored_rate
+			or "frame",
 		hz = type(stored_rate) == "number" and stored_rate or DEFAULT_CUSTOM_HZ,
 	}
 	for i = 1, #record.params do
@@ -283,7 +294,8 @@ function FunctionForm.signature_modal(target, on_done, on_delete)
 		Control.rule(),
 	}
 	for i = 1, MAX_PARAMS do
-		rows[#rows + 1] = box(draft.params, i, param_token(i), "field_label_function_param", "unit Unit?  the player's unit")
+		rows[#rows + 1] =
+			box(draft.params, i, param_token(i), "field_label_function_param", "unit Unit?  the player's unit")
 	end
 	rows[#rows + 1] = help_row(function()
 		local _, _, problem = read()
@@ -294,7 +306,7 @@ function FunctionForm.signature_modal(target, on_done, on_delete)
 	end)
 	rows[#rows + 1] = Control.rule()
 	for i = 1, MAX_RETURNS do
-		rows[#rows + 1] = box(draft.returns, i, return_token(i), "field_label_function_return", "string  the colour")
+		rows[#rows + 1] = box(draft.returns, i, return_token(i), "field_label_function_return", "string  the color")
 	end
 	rows[#rows + 1] = help_row(function()
 		return mod:localize("function_form_return_help")
@@ -331,7 +343,9 @@ function FunctionForm.signature_modal(target, on_done, on_delete)
 			for i = 1, #RATE_OPTIONS do
 				local option = RATE_OPTIONS[i]
 				local band = option.value ~= "custom" and option.value
-				option.text = band and band ~= "frame" and mod:localize("function_form_rate_" .. band, Rows.rate_hz_text(band))
+				option.text = band
+						and band ~= "frame"
+						and mod:localize("function_form_rate_" .. band, Rows.rate_hz_text(band))
 					or mod:localize("function_form_rate_" .. option.value)
 			end
 			return RATE_OPTIONS
@@ -376,7 +390,8 @@ function FunctionForm.signature_modal(target, on_done, on_delete)
 		on_click = on_delete,
 	}))
 	rows[#rows + 1] = help_row(function()
-		return reader and mod:localize("function_form_delete_refused", reader) or mod:localize("function_form_delete_help")
+		return reader and mod:localize("function_form_delete_refused", reader)
+			or mod:localize("function_form_delete_help")
 	end)
 
 	return {

@@ -1065,6 +1065,39 @@ function H.arm()
 				return o_light_filter(...)
 			end)
 		end
+
+		local o_falloff_start = Light.set_falloff_start
+		local o_falloff_end = Light.set_falloff_end
+
+		if o_falloff_start and Light.falloff_end then
+			swap(Light, "set_falloff_start", function(...)
+				if REC.active then
+					local light, value = ...
+					local owner = REC.entity_lights[light]
+
+					if owner and type(value) == "number" then
+						REC.on_entity_light(owner, C.LIGHT_KIND.FALLOFF, value, Light.falloff_end(light), 0)
+					end
+				end
+
+				return o_falloff_start(...)
+			end)
+		end
+
+		if o_falloff_end and Light.falloff_start then
+			swap(Light, "set_falloff_end", function(...)
+				if REC.active then
+					local light, value = ...
+					local owner = REC.entity_lights[light]
+
+					if owner and type(value) == "number" then
+						REC.on_entity_light(owner, C.LIGHT_KIND.FALLOFF, Light.falloff_start(light), value, 0)
+					end
+				end
+
+				return o_falloff_end(...)
+			end)
+		end
 	end
 
 	swap(World, "destroy_particles", function(...)
@@ -1675,8 +1708,9 @@ function H.install_dmf_hooks()
 	end
 
 	mod:hook_safe(CLASS.UnitSpawnerManager, "_add_network_unit", function(self, unit, game_object_id, is_husk)
-		if REC and REC.active then
+		if REC and REC.active and not CAP.by_unit[unit] then
 			CAP.note_spawn(unit, game_object_id)
+			REC.note_entity_lights(unit, nil)
 		end
 	end)
 
@@ -1943,31 +1977,6 @@ function H.install_dmf_hooks()
 		end
 
 		ScriptUnit.remove_unit(unit)
-	end)
-
-	mod:hook_safe(CLASS.PlayerHuskBuffExtension, "rpc_add_buff", function(self, channel_id, game_object_id,
-		buff_template_id, server_index)
-		if REC and REC.active and REC.on_husk_buff_added then
-			REC.on_husk_buff_added(rawget(self, "_unit"), buff_template_id, server_index)
-		end
-	end)
-
-	mod:hook_safe(CLASS.PlayerHuskBuffExtension, "rpc_remove_buff", function(self, channel_id, game_object_id,
-		server_index)
-		if REC and REC.active and REC.on_husk_buff_removed then
-			REC.on_husk_buff_removed(rawget(self, "_unit"), server_index)
-		end
-	end)
-
-	mod:hook_safe(CLASS.PlayerHuskBuffExtension, "rpc_remove_buff_stacks", function(self, channel_id,
-		game_object_id, server_index_array)
-		if REC and REC.active and REC.on_husk_buff_removed and type(server_index_array) == "table" then
-			local unit = rawget(self, "_unit")
-
-			for i = 1, #server_index_array do
-				REC.on_husk_buff_removed(unit, server_index_array[i])
-			end
-		end
 	end)
 
 	mod:hook(CLASS.PlayerUnitFxExtension, "sound_source", function(func, self, ...)

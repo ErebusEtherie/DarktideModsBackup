@@ -1,3 +1,11 @@
+** 1.6.4 Changes **
+[Fixed] Muting Captain Wolfer also mutes the shout at the start of Dark Communion mid-event (reported by jasonjayalap)
+[Fixed] Possible fix for endless loading screen with specific mission givers (logs from roumor)
+
+** 1.6.3 Changes **
+[Better] NPC voices with multiple category assignments now use Major NPC > Minor NPC > Breed priority, regardless of discovery order (reported by CobaltNinja)
+[Fixed] All Brunt/Armourer and Shipmistress letter variants and past\_ profiles share their highest-ranked NPC settings (reported by CobaltNinja)
+
 ** 1.6.2 Changes **
 [Fixed] All three Shipmistress Brahms voices now share one major NPC entry; the minor NPC entry is retired.
 

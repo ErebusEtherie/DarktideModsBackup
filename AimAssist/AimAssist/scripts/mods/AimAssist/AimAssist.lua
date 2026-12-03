@@ -19,11 +19,14 @@ local CONE_ANGLES = {
 	narrow = 4,
 	wide = 10,
 	very_wide = 18,
+	extra_wide = 45,
+	absolutely_huge = 360,
 }
 local RANGE_VALUES = {
 	short = 30,
 	medium = 45,
 	long = 70,
+	very_long = 100,
 }
 local HIGH_PRIORITY_THREAT_BREEDS = {
 	chaos_armored_hound = true,

@@ -7,5301 +7,6 @@ return {
 				2560,
 				1440,
 			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-				mourningstar = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Player 2 (showcase)",
-			localizations = {},
-			member_id = "player_2_showcase",
-			name = "player_2_showcase",
-			nodes = {
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.health_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							fill_shadow_color = {
-								kind = "fixed",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								field = "status.wounds_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1_copy",
-					label = "Health bar",
-					offset = {
-						-76,
-						188.25,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						fill_shadow_color = {
-							139,
-							217,
-							255,
-							213,
-						},
-						segment_gap = 4,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									243,
-									87,
-									87,
-								},
-								pct = 0,
-							},
-							{
-								color = {
-									255,
-									245,
-									245,
-									245,
-								},
-								pct = 25,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.corruption_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								field = "status.wounds_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1_copy_copy",
-					label = "Corruption bar",
-					offset = {
-						-76,
-						188,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							174,
-							81,
-							220,
-						},
-						orientation = "right_left",
-						segment_gap = 5,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									177,
-									120,
-									255,
-								},
-								pct = 0,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 68,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									list = {
-										{
-											color = {
-												255,
-												120,
-												220,
-												255,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												245,
-												222,
-												41,
-											},
-											pct = 101,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									scale = "percent",
-								},
-							},
-							current = {
-								field = "status.toughness_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1",
-					label = "Toughness Bar",
-					offset = {
-						-76,
-						179,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							125,
-							225,
-							234,
-						},
-						fill_fit = "reveal",
-						size = {
-							207,
-							6,
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.health_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "downed_health_bar",
-					label = "Downed health bar",
-					offset = {
-						-76,
-						188.25,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							185,
-							13,
-							13,
-						},
-						segment_gap = 0,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									243,
-									87,
-									87,
-								},
-								pct = 0,
-							},
-							{
-								color = {
-									255,
-									245,
-									245,
-									245,
-								},
-								pct = 25,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							text = {
-								field = "identity.text_icon",
-								kind = "source",
-								source = "player_1",
-							},
-							text2 = {
-								kind = "fixed",
-							},
-							text3 = {
-								kind = "fixed",
-							},
-							text5 = {
-								field = "profile.level",
-								kind = "source",
-								source = "player_1",
-							},
-							text7 = {
-								field = "profile.extra_levels",
-								kind = "source",
-								source = "player_1",
-							},
-						},
-					},
-					id = "class_icon__name__lvl",
-					label = "Class Icon + Name + Lvl",
-					offset = {
-						-77,
-						159,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 15,
-						font_type = "proxima_nova_bold",
-						shadow = true,
-						size = {
-							400,
-							18,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						mode2 = "fixed",
-						mode3 = "fixed",
-						mode5 = "fixed",
-						mode7 = "fixed",
-						text = "Text",
-						text2 = "RimPunk",
-						text4 = " - ",
-						text6 = " (+",
-						text8 = ")",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "pocketables.color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "pocketables.icon_small",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy_2_copy",
-					label = "Pocketable Icon",
-					offset = {
-						-55,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							34,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/pocketables/hud/small/party_ammo_crate",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "stimms.held_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "stimms.icon_small",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy_2_copy_copy",
-					label = "Stimm Icon",
-					offset = {
-						-38,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							34,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/pocketables/hud/small/party_syringe_ability",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									current = {
-										field = "blitz.count",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												243,
-												93,
-												93,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												245,
-												186,
-												61,
-											},
-											pct = 1,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 50,
-										},
-									},
-									max = {
-										field = "blitz.max_count",
-										kind = "source",
-										source = "player_1",
-										value = 100,
-									},
-									scale = "percent",
-								},
-							},
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.is_refilling",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.max_count",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "<",
-											rhs = {
-												kind = "fixed",
-												value = 12,
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.uses_charges",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy",
-					label = "Blitz Icon",
-					offset = {
-						61,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/icons/party_throwable",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									current = {
-										field = "equipment.ammo_rounds_remaining_percent",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												243,
-												93,
-												93,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												228,
-												182,
-												84,
-											},
-											pct = 25,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 50,
-										},
-									},
-									max = {
-										kind = "fixed",
-										value = 100,
-									},
-									scale = "percent",
-								},
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "equipment.ranged_uses_ammo",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2",
-					label = "Ammo Icon",
-					offset = {
-						76,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/icons/party_ammo",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							text = {
-								field = "equipment.ammo_rounds_remaining_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "equipment.ranged_uses_ammo",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ammo_percent",
-					label = "Ammo Percent",
-					offset = {
-						86,
-						202,
-					},
-					style = {
-						align = "center_right",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 17,
-						font_type = "machine_medium",
-						shadow = true,
-						size = {
-							45,
-							15,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						text = "Text",
-						text2 = "%",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							text = {
-								kind = "fixed",
-							},
-							text2 = {
-								field = "state.seconds_until_rescuable",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "text_4_copy",
-					label = "Rescue In...",
-					offset = {
-						-129,
-						221,
-					},
-					players = {
-						player_1 = {
-							dead = true,
-						},
-					},
-					style = {
-						align = "right",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 18,
-						font_type = "mono_tide_bold",
-						size = {
-							260,
-							16,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						mode2 = "fixed",
-						text = "Rescue: ",
-						text3 = " sec",
-						value_mode = "chain",
-					},
-				},
-				{
-					id = "corner_lines_copy_copy",
-					label = "Corner Lines",
-					offset = {
-						-82,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							227,
-							68,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_01",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "inner_glow_copy_copy",
-					label = "Inner Glow",
-					offset = {
-						-81,
-						157,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							226,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "outer_glow_copy_copy_copy",
-					label = "Outer Glow",
-					offset = {
-						-89,
-						149,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							241,
-							81,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								field = "profile.portrait_unframed",
-								kind = "source",
-								source = "player_1",
-							},
-							material_fallback = {
-								kind = "fixed",
-							},
-						},
-					},
-					id = "portrait",
-					label = "Portrait",
-					offset = {
-						-171,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							85,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 91,
-						clip_amount_y = 92,
-						clip_mode = "clip_center",
-						color_fallback = {
-							255,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/items/empty",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.requires_help",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "or",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "need_help_background",
-					label = "Need Help Background",
-					offset = {
-						-168,
-						159,
-					},
-					style = {
-						color = {
-							191,
-							0,
-							0,
-							0,
-						},
-						size = {
-							78,
-							59,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "state.status_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "state.status_icon",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.requires_help",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "need_help_icon",
-					label = "Need Help Icon",
-					offset = {
-						-177,
-						140,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							97,
-							97,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					id = "corner_lines_copy",
-					label = "Corner Lines",
-					offset = {
-						-172,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							87,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_01",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "inner_glow_copy",
-					label = "Inner Glow",
-					offset = {
-						-171,
-						155,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							85,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "outer_glow_copy_copy",
-					label = "Outer Glow",
-					offset = {
-						-179,
-						148,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							101,
-							81,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							material = {
-								field = "ability.icon",
-								kind = "source",
-								source = "player_1",
-							},
-							material_fallback = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_1_copy",
-					label = "Ability Icon",
-					offset = {
-						-104,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							41,
-							36,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							255,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/talents/veteran_2/veteran_2_combat",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame_copy_2_copy",
-					label = "Ability Frame",
-					offset = {
-						-110,
-						197,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							54,
-							49,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/hex_frame_glow",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame",
-					label = "Ability Frame",
-					offset = {
-						-112,
-						193,
-					},
-					style = {
-						color = {
-							255,
-							85,
-							194,
-							89,
-						},
-						size = {
-							58,
-							57,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/talents/hud/combat_frame_inner",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame_copy_2",
-					label = "Ability Frame",
-					offset = {
-						-105,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							44,
-							39,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/talents/menu/frame_combat_highlight",
-					},
-				},
-			},
-			offset = {
-				-731,
-				115,
-			},
-			rate_cap = "data",
-			screen_anchor = "bottom_left",
-			version = 5,
-			visible = {
-				field = "state.exists",
-				kind = "source",
-				on = false,
-				source = "player_1",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-				mourningstar = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Player 3 (showcase)",
-			localizations = {},
-			member_id = "player_3_showcase",
-			name = "player_3_showcase",
-			nodes = {
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.health_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							fill_shadow_color = {
-								kind = "fixed",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								field = "status.wounds_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1_copy",
-					label = "Health bar",
-					offset = {
-						-76,
-						188.25,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						fill_shadow_color = {
-							139,
-							217,
-							255,
-							213,
-						},
-						segment_gap = 4,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									243,
-									87,
-									87,
-								},
-								pct = 0,
-							},
-							{
-								color = {
-									255,
-									245,
-									245,
-									245,
-								},
-								pct = 25,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.corruption_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								field = "status.wounds_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1_copy_copy",
-					label = "Corruption bar",
-					offset = {
-						-76,
-						188,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							174,
-							81,
-							220,
-						},
-						orientation = "right_left",
-						segment_gap = 5,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									177,
-									120,
-									255,
-								},
-								pct = 0,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 68,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									list = {
-										{
-											color = {
-												255,
-												120,
-												220,
-												255,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												245,
-												222,
-												41,
-											},
-											pct = 101,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									scale = "percent",
-								},
-							},
-							current = {
-								field = "status.toughness_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1",
-					label = "Toughness Bar",
-					offset = {
-						-76,
-						179,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							125,
-							225,
-							234,
-						},
-						fill_fit = "reveal",
-						size = {
-							207,
-							6,
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.health_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "downed_health_bar",
-					label = "Downed health bar",
-					offset = {
-						-76,
-						188.25,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							185,
-							13,
-							13,
-						},
-						segment_gap = 0,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									243,
-									87,
-									87,
-								},
-								pct = 0,
-							},
-							{
-								color = {
-									255,
-									245,
-									245,
-									245,
-								},
-								pct = 25,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							text = {
-								field = "identity.text_icon",
-								kind = "source",
-								source = "player_1",
-							},
-							text2 = {
-								kind = "fixed",
-							},
-							text3 = {
-								kind = "fixed",
-							},
-							text5 = {
-								field = "profile.level",
-								kind = "source",
-								source = "player_1",
-							},
-							text7 = {
-								field = "profile.extra_levels",
-								kind = "source",
-								source = "player_1",
-							},
-						},
-					},
-					id = "class_icon__name__lvl",
-					label = "Class Icon + Name + Lvl",
-					offset = {
-						-77,
-						159,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 15,
-						font_type = "proxima_nova_bold",
-						shadow = true,
-						size = {
-							400,
-							18,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						mode2 = "fixed",
-						mode3 = "fixed",
-						mode5 = "fixed",
-						mode7 = "fixed",
-						text = "Text",
-						text2 = " StimPunk",
-						text4 = " - ",
-						text6 = " (+",
-						text8 = ")",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "pocketables.color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "pocketables.icon_small",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy_2_copy",
-					label = "Pocketable Icon",
-					offset = {
-						-55,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							34,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/pocketables/hud/small/party_ammo_crate",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "stimms.held_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "stimms.icon_small",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy_2_copy_copy",
-					label = "Stimm Icon",
-					offset = {
-						-38,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							34,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/pocketables/hud/small/party_syringe_ability",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									current = {
-										field = "blitz.count",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												243,
-												93,
-												93,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												245,
-												186,
-												61,
-											},
-											pct = 1,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 50,
-										},
-									},
-									max = {
-										field = "blitz.max_count",
-										kind = "source",
-										source = "player_1",
-										value = 100,
-									},
-									scale = "percent",
-								},
-							},
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.is_refilling",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.max_count",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "<",
-											rhs = {
-												kind = "fixed",
-												value = 12,
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.uses_charges",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy",
-					label = "Blitz Icon",
-					offset = {
-						61,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/icons/party_throwable",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									current = {
-										field = "equipment.ammo_rounds_remaining_percent",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												243,
-												93,
-												93,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												228,
-												182,
-												84,
-											},
-											pct = 25,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 50,
-										},
-									},
-									max = {
-										kind = "fixed",
-										value = 100,
-									},
-									scale = "percent",
-								},
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "equipment.ranged_uses_ammo",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2",
-					label = "Ammo Icon",
-					offset = {
-						76,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/icons/party_ammo",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							text = {
-								field = "equipment.ammo_rounds_remaining_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "equipment.ranged_uses_ammo",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ammo_percent",
-					label = "Ammo Percent",
-					offset = {
-						86,
-						202,
-					},
-					style = {
-						align = "center_right",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 17,
-						font_type = "machine_medium",
-						shadow = true,
-						size = {
-							45,
-							15,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						text = "Text",
-						text2 = "%",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							text = {
-								kind = "fixed",
-							},
-							text2 = {
-								field = "state.seconds_until_rescuable",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "text_4_copy",
-					label = "Rescue In...",
-					offset = {
-						-129,
-						221,
-					},
-					players = {
-						player_1 = {
-							dead = true,
-						},
-					},
-					style = {
-						align = "right",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 18,
-						font_type = "mono_tide_bold",
-						size = {
-							260,
-							16,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						mode2 = "fixed",
-						text = "Rescue: ",
-						text3 = " sec",
-						value_mode = "chain",
-					},
-				},
-				{
-					id = "corner_lines_copy_copy",
-					label = "Corner Lines",
-					offset = {
-						-82,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							227,
-							68,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_01",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "inner_glow_copy_copy",
-					label = "Inner Glow",
-					offset = {
-						-81,
-						157,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							226,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "outer_glow_copy_copy_copy",
-					label = "Outer Glow",
-					offset = {
-						-89,
-						149,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							241,
-							81,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								field = "profile.portrait_unframed",
-								kind = "source",
-								source = "player_1",
-							},
-							material_fallback = {
-								kind = "fixed",
-							},
-						},
-					},
-					id = "portrait",
-					label = "Portrait",
-					offset = {
-						-171,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							85,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 91,
-						clip_amount_y = 92,
-						clip_mode = "clip_center",
-						color_fallback = {
-							255,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/items/empty",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.requires_help",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "or",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "need_help_background",
-					label = "Need Help Background",
-					offset = {
-						-168,
-						159,
-					},
-					style = {
-						color = {
-							191,
-							0,
-							0,
-							0,
-						},
-						size = {
-							78,
-							59,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "state.status_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "state.status_icon",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.requires_help",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "need_help_icon",
-					label = "Need Help Icon",
-					offset = {
-						-177,
-						140,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							97,
-							97,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					id = "corner_lines_copy",
-					label = "Corner Lines",
-					offset = {
-						-172,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							87,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_01",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "inner_glow_copy",
-					label = "Inner Glow",
-					offset = {
-						-171,
-						155,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							85,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "outer_glow_copy_copy",
-					label = "Outer Glow",
-					offset = {
-						-179,
-						148,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							101,
-							81,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							material = {
-								field = "ability.icon",
-								kind = "source",
-								source = "player_1",
-							},
-							material_fallback = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_1_copy",
-					label = "Ability Icon",
-					offset = {
-						-104,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							41,
-							36,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							255,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/talents/veteran_2/veteran_2_combat",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame_copy_2_copy",
-					label = "Ability Frame",
-					offset = {
-						-110,
-						197,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							54,
-							49,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/hex_frame_glow",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame",
-					label = "Ability Frame",
-					offset = {
-						-112,
-						193,
-					},
-					style = {
-						color = {
-							255,
-							85,
-							194,
-							89,
-						},
-						size = {
-							58,
-							57,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/talents/hud/combat_frame_inner",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame_copy_2",
-					label = "Ability Frame",
-					offset = {
-						-105,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							44,
-							39,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/talents/menu/frame_combat_highlight",
-					},
-				},
-			},
-			offset = {
-				-731,
-				21,
-			},
-			rate_cap = "data",
-			screen_anchor = "bottom_left",
-			version = 5,
-			visible = {
-				field = "state.exists",
-				kind = "source",
-				on = false,
-				source = "player_1",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-				mourningstar = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Player 4 (showcase)",
-			localizations = {},
-			member_id = "player_4_showcase",
-			name = "player_4_showcase",
-			nodes = {
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.health_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							fill_shadow_color = {
-								kind = "fixed",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								field = "status.wounds_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1_copy",
-					label = "Health bar",
-					offset = {
-						-76,
-						188.25,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						fill_shadow_color = {
-							139,
-							217,
-							255,
-							213,
-						},
-						segment_gap = 4,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									243,
-									87,
-									87,
-								},
-								pct = 0,
-							},
-							{
-								color = {
-									255,
-									245,
-									245,
-									245,
-								},
-								pct = 25,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.corruption_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								field = "status.wounds_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1_copy_copy",
-					label = "Corruption bar",
-					offset = {
-						-76,
-						188,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							174,
-							81,
-							220,
-						},
-						orientation = "right_left",
-						segment_gap = 5,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									177,
-									120,
-									255,
-								},
-								pct = 0,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 68,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									list = {
-										{
-											color = {
-												255,
-												120,
-												220,
-												255,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												245,
-												222,
-												41,
-											},
-											pct = 101,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									scale = "percent",
-								},
-							},
-							current = {
-								field = "status.toughness_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "progress_bar_1",
-					label = "Toughness Bar",
-					offset = {
-						-76,
-						179,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							125,
-							225,
-							234,
-						},
-						fill_fit = "reveal",
-						size = {
-							207,
-							6,
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								field = "status.health_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								kind = "fixed",
-							},
-							segments = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.downed",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "downed_health_bar",
-					label = "Downed health bar",
-					offset = {
-						-76,
-						188.25,
-					},
-					style = {
-						bg_color = {
-							140,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							185,
-							13,
-							13,
-						},
-						segment_gap = 0,
-						size = {
-							207,
-							10,
-						},
-						thresholds = {
-							{
-								color = {
-									255,
-									243,
-									87,
-									87,
-								},
-								pct = 0,
-							},
-							{
-								color = {
-									255,
-									245,
-									245,
-									245,
-								},
-								pct = 25,
-							},
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							text = {
-								field = "identity.text_icon",
-								kind = "source",
-								source = "player_1",
-							},
-							text2 = {
-								kind = "fixed",
-							},
-							text3 = {
-								kind = "fixed",
-							},
-							text5 = {
-								field = "profile.level",
-								kind = "source",
-								source = "player_1",
-							},
-							text7 = {
-								field = "profile.extra_levels",
-								kind = "source",
-								source = "player_1",
-							},
-						},
-					},
-					id = "class_icon__name__lvl",
-					label = "Class Icon + Name + Lvl",
-					offset = {
-						-77,
-						159,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 15,
-						font_type = "proxima_nova_bold",
-						shadow = true,
-						size = {
-							400,
-							18,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						mode2 = "fixed",
-						mode3 = "fixed",
-						mode5 = "fixed",
-						mode7 = "fixed",
-						text = "Text",
-						text2 = " WimPunk",
-						text4 = " - ",
-						text6 = " (+",
-						text8 = ")",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "pocketables.color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "pocketables.icon_small",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy_2_copy",
-					label = "Pocketable Icon",
-					offset = {
-						-55,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							34,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/pocketables/hud/small/party_ammo_crate",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "stimms.held_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "stimms.icon_small",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy_2_copy_copy",
-					label = "Stimm Icon",
-					offset = {
-						-38,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							34,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/pocketables/hud/small/party_syringe_ability",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									current = {
-										field = "blitz.count",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												243,
-												93,
-												93,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												245,
-												186,
-												61,
-											},
-											pct = 1,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 50,
-										},
-									},
-									max = {
-										field = "blitz.max_count",
-										kind = "source",
-										source = "player_1",
-										value = 100,
-									},
-									scale = "percent",
-								},
-							},
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.is_refilling",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.max_count",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "<",
-											rhs = {
-												kind = "fixed",
-												value = 12,
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "blitz.uses_charges",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2_copy",
-					label = "Blitz Icon",
-					offset = {
-						61,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/icons/party_throwable",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									current = {
-										field = "equipment.ammo_rounds_remaining_percent",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												243,
-												93,
-												93,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												228,
-												182,
-												84,
-											},
-											pct = 25,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 50,
-										},
-									},
-									max = {
-										kind = "fixed",
-										value = 100,
-									},
-									scale = "percent",
-								},
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "equipment.ranged_uses_ammo",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_2",
-					label = "Ammo Icon",
-					offset = {
-						76,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							15,
-							15,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/icons/party_ammo",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							text = {
-								field = "equipment.ammo_rounds_remaining_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "equipment.ranged_uses_ammo",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "status.health",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ammo_percent",
-					label = "Ammo Percent",
-					offset = {
-						86,
-						202,
-					},
-					style = {
-						align = "center_right",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 17,
-						font_type = "machine_medium",
-						shadow = true,
-						size = {
-							45,
-							15,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						text = "Text",
-						text2 = "%",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							text = {
-								kind = "fixed",
-							},
-							text2 = {
-								field = "state.seconds_until_rescuable",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "text_4_copy",
-					label = "Rescue In...",
-					offset = {
-						-129,
-						221,
-					},
-					players = {
-						player_1 = {
-							dead = true,
-						},
-					},
-					style = {
-						align = "right",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 18,
-						font_type = "mono_tide_bold",
-						size = {
-							260,
-							16,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						mode2 = "fixed",
-						text = "Rescue: ",
-						text3 = " sec",
-						value_mode = "chain",
-					},
-				},
-				{
-					id = "corner_lines_copy_copy",
-					label = "Corner Lines",
-					offset = {
-						-82,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							227,
-							68,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_01",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "inner_glow_copy_copy",
-					label = "Inner Glow",
-					offset = {
-						-81,
-						157,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							226,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "outer_glow_copy_copy_copy",
-					label = "Outer Glow",
-					offset = {
-						-89,
-						149,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							241,
-							81,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								field = "profile.portrait_unframed",
-								kind = "source",
-								source = "player_1",
-							},
-							material_fallback = {
-								kind = "fixed",
-							},
-						},
-					},
-					id = "portrait",
-					label = "Portrait",
-					offset = {
-						-171,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							85,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 91,
-						clip_amount_y = 92,
-						clip_mode = "clip_center",
-						color_fallback = {
-							255,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/items/empty",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.requires_help",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-										{
-											join = "or",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "need_help_background",
-					label = "Need Help Background",
-					offset = {
-						-168,
-						159,
-					},
-					style = {
-						color = {
-							191,
-							0,
-							0,
-							0,
-						},
-						size = {
-							78,
-							59,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "state.status_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "state.status_icon",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.requires_help",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "true",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "need_help_icon",
-					label = "Need Help Icon",
-					offset = {
-						-177,
-						140,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							97,
-							97,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					id = "corner_lines_copy",
-					label = "Corner Lines",
-					offset = {
-						-172,
-						155,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							87,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_01",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "inner_glow_copy",
-					label = "Inner Glow",
-					offset = {
-						-171,
-						155,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							85,
-							66,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "outer_glow_copy_copy",
-					label = "Outer Glow",
-					offset = {
-						-179,
-						148,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							101,
-							81,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							material = {
-								field = "ability.icon",
-								kind = "source",
-								source = "player_1",
-							},
-							material_fallback = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_1_copy",
-					label = "Ability Icon",
-					offset = {
-						-104,
-						203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							41,
-							36,
-						},
-					},
-					type = "rect",
-					values = {
-						color_fallback = {
-							255,
-							255,
-							255,
-							255,
-						},
-						material_fallback = "content/ui/materials/icons/talents/veteran_2/veteran_2_combat",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame_copy_2_copy",
-					label = "Ability Frame",
-					offset = {
-						-110,
-						197,
-					},
-					style = {
-						color = {
-							154,
-							128,
-							225,
-							134,
-						},
-						size = {
-							54,
-							49,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/hex_frame_glow",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame",
-					label = "Ability Frame",
-					offset = {
-						-112,
-						193,
-					},
-					style = {
-						color = {
-							255,
-							85,
-							194,
-							89,
-						},
-						size = {
-							58,
-							57,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/talents/hud/combat_frame_inner",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "state.dead",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "state.hogtied",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = "false",
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "ability_frame_copy_2",
-					label = "Ability Frame",
-					offset = {
-						-105,
-						202,
-					},
-					style = {
-						color = {
-							255,
-							167,
-							192,
-							168,
-						},
-						size = {
-							44,
-							39,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/talents/menu/frame_combat_highlight",
-					},
-				},
-			},
-			offset = {
-				-731,
-				-73,
-			},
-			rate_cap = "data",
-			screen_anchor = "bottom_left",
-			version = 5,
-			visible = {
-				field = "state.exists",
-				kind = "source",
-				on = false,
-				source = "player_1",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
 			grid_cols = 0,
 			grid_rows = 0,
 			label = "Portrait Aspect Copies",
@@ -5404,7 +109,7 @@ return {
 			},
 			scale_anchor = "origin",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				kind = "conditions",
 				on = false,
@@ -5507,11 +212,11 @@ return {
 			},
 			offset = {
 				-1415,
-				-75,
+				-69,
 			},
 			scale_anchor = "origin",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				conditions = {
 					rows = {},
@@ -5561,7 +266,7 @@ return {
 						},
 						size = {
 							201,
-							290,
+							280,
 						},
 					},
 					type = "rect",
@@ -5586,7 +291,7 @@ return {
 						},
 						size = {
 							335,
-							290,
+							280,
 						},
 					},
 					type = "rect",
@@ -5611,7 +316,7 @@ return {
 						},
 						size = {
 							336,
-							290,
+							280,
 						},
 					},
 					type = "rect",
@@ -5636,7 +341,7 @@ return {
 						},
 						size = {
 							336,
-							290,
+							280,
 						},
 					},
 					type = "rect",
@@ -5661,7 +366,7 @@ return {
 						},
 						size = {
 							336,
-							290,
+							280,
 						},
 					},
 					type = "rect",
@@ -5686,7 +391,7 @@ return {
 						},
 						size = {
 							344,
-							304,
+							294,
 						},
 					},
 					type = "rect",
@@ -5700,7 +405,7 @@ return {
 					label = "Frame",
 					offset = {
 						-1149,
-						226,
+						227,
 					},
 					style = {
 						color = {
@@ -5722,12 +427,12 @@ return {
 				},
 			},
 			offset = {
-				7,
-				44,
+				5,
+				57,
 			},
 			scale_anchor = "origin",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				conditions = {
 					rows = {
@@ -5942,7 +647,7 @@ return {
 					id = "health_bar_bg",
 					label = "Health Bar BG",
 					offset = {
-						-177,
+						-183,
 						251,
 					},
 					style = {
@@ -5953,8 +658,8 @@ return {
 							0,
 						},
 						size = {
-							303,
-							20,
+							318,
+							22,
 						},
 					},
 					type = "rect",
@@ -5980,9 +685,9 @@ return {
 					style = {
 						color = {
 							255,
-							211,
-							221,
-							210,
+							220,
+							255,
+							220,
 						},
 						size = {
 							318,
@@ -6075,15 +780,15 @@ return {
 					style = {
 						bg_color = {
 							255,
-							0,
-							0,
-							0,
+							19,
+							19,
+							19,
 						},
 						color = {
 							255,
-							211,
-							221,
-							210,
+							220,
+							255,
+							220,
 						},
 						fill_flip = "flip_x",
 						fill_shadow_color = {
@@ -6486,7 +1191,7 @@ return {
 						},
 						size = {
 							64,
-							35,
+							37,
 						},
 					},
 					type = "rect",
@@ -6548,7 +1253,7 @@ return {
 					label = "Health Number",
 					offset = {
 						145,
-						255,
+						256,
 					},
 					style = {
 						align = "center_center",
@@ -6574,6 +1279,28 @@ return {
 					},
 				},
 				{
+					id = "toughness_bar_bg",
+					label = "Toughness Bar BG",
+					offset = {
+						-183,
+						218,
+					},
+					style = {
+						color = {
+							255,
+							0,
+							0,
+							0,
+						},
+						size = {
+							318,
+							20,
+						},
+					},
+					type = "rect",
+					values = {},
+				},
+				{
 					callbacks = {
 						value = {
 							color = {
@@ -6584,8 +1311,8 @@ return {
 					gamemodes = {
 						mourningstar = true,
 					},
-					id = "health_bar_substitute_copy",
-					label = "Health Bar Substitute",
+					id = "toughness_bar_substitute",
+					label = "Toughness Bar Substitute",
 					offset = {
 						-183,
 						219,
@@ -7252,8 +1979,8 @@ return {
 					id = "name_plate_2",
 					label = "Name Plate",
 					offset = {
-						-203,
-						174,
+						-200,
+						173,
 					},
 					style = {
 						color = {
@@ -7272,6 +1999,32 @@ return {
 						clip_amount = 87,
 						material = "content/ui/materials/frames/pricetag",
 						rotation = 0,
+						uv = "flip_none",
+					},
+				},
+				{
+					group = 7,
+					id = "rect_2",
+					offset = {
+						-217,
+						163,
+					},
+					style = {
+						color = {
+							255,
+							255,
+							255,
+							255,
+						},
+						size = {
+							462,
+							65,
+						},
+						visible = false,
+					},
+					type = "rect",
+					values = {
+						material = "content/ui/materials/frames/presets/main",
 						uv = "flip_none",
 					},
 				},
@@ -7322,8 +2075,8 @@ return {
 					id = "class_icon__name__lvl",
 					label = "Class Icon + Name + Lvl",
 					offset = {
-						-199,
-						180,
+						-196,
+						179,
 					},
 					style = {
 						align = "center_center",
@@ -7411,8 +2164,8 @@ return {
 					id = "class_icon__name__lvl_showcase",
 					label = "Class Icon + Name + Lvl (showcase)",
 					offset = {
-						-199,
-						180,
+						-196,
+						179,
 					},
 					style = {
 						align = "center_center",
@@ -7458,11 +2211,11 @@ return {
 					},
 				},
 				{
-					group = 5,
+					group = 10,
 					id = "rescue_plate",
 					label = "Rescue Plate",
 					offset = {
-						242,
+						135,
 						209,
 					},
 					players = {
@@ -7511,11 +2264,11 @@ return {
 						meatgrinder = true,
 						mission = true,
 					},
-					group = 5,
+					group = 10,
 					id = "awaiting_rescue",
 					label = "Awaiting rescue",
 					offset = {
-						250,
+						143,
 						219,
 					},
 					players = {
@@ -7531,8 +2284,8 @@ return {
 							221,
 							210,
 						},
-						font_size = 18,
-						font_type = "mono_tide_bold",
+						font_size = 20,
+						font_type = "proxima_nova_bold",
 						size = {
 							145,
 							52,
@@ -7569,11 +2322,11 @@ return {
 						meatgrinder = true,
 						mission = true,
 					},
-					group = 5,
+					group = 10,
 					id = "may_be_rescued_in",
 					label = "May be rescued in",
 					offset = {
-						250,
+						143,
 						219,
 					},
 					players = {
@@ -7590,7 +2343,7 @@ return {
 							210,
 						},
 						font_size = 16,
-						font_type = "mono_tide_bold",
+						font_type = "proxima_nova_bold",
 						size = {
 							145,
 							52,
@@ -7613,7 +2366,7 @@ return {
 			rate_cap = "data",
 			save_name = "player_1_you",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				field = "state.exists",
 				kind = "source",
@@ -8766,19 +3519,24 @@ return {
 							},
 						},
 					},
-					id = "text_4_copy",
-					label = "Rescue In...",
+					gamemodes = {
+						meatgrinder = true,
+						mission = true,
+					},
+					group = 11,
+					id = "awaiting_rescue_copy",
+					label = "Awaiting rescue",
 					offset = {
-						-129,
-						221,
+						-47,
+						223,
 					},
 					players = {
 						player_2 = {
-							dead = true,
+							hogtied = true,
 						},
 					},
 					style = {
-						align = "right",
+						align = "center_right",
 						color = {
 							255,
 							211,
@@ -8786,17 +3544,75 @@ return {
 							210,
 						},
 						font_size = 18,
-						font_type = "mono_tide_bold",
+						font_type = "proxima_nova_bold",
 						size = {
-							260,
-							16,
+							188,
+							24,
 						},
 					},
 					type = "text",
 					values = {
 						mode = "fixed",
 						mode2 = "fixed",
-						text = "Rescue: ",
+						text = "Awaiting rescue",
+						text3 = " sec",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							text = {
+								kind = "fixed",
+							},
+							text2 = {
+								field = "state.seconds_until_rescuable",
+								kind = "source",
+								source = "player_2",
+							},
+							visible = {
+								conditions = {
+									rows = {},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					gamemodes = {
+						meatgrinder = true,
+						mission = true,
+					},
+					group = 11,
+					id = "may_be_rescued_in_copy",
+					label = "May be rescued in",
+					offset = {
+						-47,
+						223,
+					},
+					players = {
+						player_2 = {
+							dead = true,
+						},
+					},
+					style = {
+						align = "center_right",
+						color = {
+							255,
+							211,
+							221,
+							210,
+						},
+						font_size = 16,
+						font_type = "proxima_nova_bold",
+						size = {
+							188,
+							24,
+						},
+					},
+					type = "text",
+					values = {
+						mode = "fixed",
+						mode2 = "fixed",
+						text = " May be rescued in: ",
 						text3 = " sec",
 						value_mode = "chain",
 					},
@@ -8831,7 +3647,7 @@ return {
 					label = "Inner Glow",
 					offset = {
 						-81,
-						157,
+						156,
 					},
 					style = {
 						color = {
@@ -8842,7 +3658,7 @@ return {
 						},
 						size = {
 							226,
-							66,
+							67,
 						},
 					},
 					type = "rect",
@@ -9160,11 +3976,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "rect_1_copy",
 					label = "Ability Icon",
 					offset = {
 						-104,
-						203,
+						205,
 					},
 					style = {
 						color = {
@@ -9227,11 +4044,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame_copy_2_copy",
 					label = "Ability Frame",
 					offset = {
 						-110,
-						197,
+						199,
 					},
 					style = {
 						color = {
@@ -9288,11 +4106,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame",
 					label = "Ability Frame",
 					offset = {
 						-112,
-						193,
+						195,
 					},
 					style = {
 						color = {
@@ -9349,11 +4168,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame_copy_2",
 					label = "Ability Frame",
 					offset = {
 						-105,
-						202,
+						204,
 					},
 					style = {
 						color = {
@@ -9375,11 +4195,11 @@ return {
 			},
 			offset = {
 				-731,
-				115,
+				119,
 			},
 			rate_cap = "data",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				field = "state.exists",
 				kind = "source",
@@ -9402,8 +4222,8 @@ return {
 			grid_rows = 0,
 			label = "Player 3",
 			localizations = {},
-			member_id = "player_3_2",
-			name = "player_3_2",
+			member_id = "player_3",
+			name = "player_3",
 			nodes = {
 				{
 					callbacks = {
@@ -10532,19 +5352,24 @@ return {
 							},
 						},
 					},
-					id = "text_4_copy",
-					label = "Rescue In...",
+					gamemodes = {
+						meatgrinder = true,
+						mission = true,
+					},
+					group = 11,
+					id = "awaiting_rescue_copy",
+					label = "Awaiting rescue",
 					offset = {
-						-129,
-						221,
+						-47,
+						223,
 					},
 					players = {
 						player_3 = {
-							dead = true,
+							hogtied = true,
 						},
 					},
 					style = {
-						align = "right",
+						align = "center_right",
 						color = {
 							255,
 							211,
@@ -10552,17 +5377,75 @@ return {
 							210,
 						},
 						font_size = 18,
-						font_type = "mono_tide_bold",
+						font_type = "proxima_nova_bold",
 						size = {
-							260,
-							16,
+							188,
+							24,
 						},
 					},
 					type = "text",
 					values = {
 						mode = "fixed",
 						mode2 = "fixed",
-						text = "Rescue: ",
+						text = "Awaiting rescue",
+						text3 = " sec",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							text = {
+								kind = "fixed",
+							},
+							text2 = {
+								field = "state.seconds_until_rescuable",
+								kind = "source",
+								source = "player_3",
+							},
+							visible = {
+								conditions = {
+									rows = {},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					gamemodes = {
+						meatgrinder = true,
+						mission = true,
+					},
+					group = 11,
+					id = "may_be_rescued_in_copy",
+					label = "May be rescued in",
+					offset = {
+						-47,
+						223,
+					},
+					players = {
+						player_3 = {
+							dead = true,
+						},
+					},
+					style = {
+						align = "center_right",
+						color = {
+							255,
+							211,
+							221,
+							210,
+						},
+						font_size = 16,
+						font_type = "proxima_nova_bold",
+						size = {
+							188,
+							24,
+						},
+					},
+					type = "text",
+					values = {
+						mode = "fixed",
+						mode2 = "fixed",
+						text = " May be rescued in: ",
 						text3 = " sec",
 						value_mode = "chain",
 					},
@@ -10597,7 +5480,7 @@ return {
 					label = "Inner Glow",
 					offset = {
 						-81,
-						157,
+						156,
 					},
 					style = {
 						color = {
@@ -10608,7 +5491,7 @@ return {
 						},
 						size = {
 							226,
-							66,
+							67,
 						},
 					},
 					type = "rect",
@@ -10926,11 +5809,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "rect_1_copy",
 					label = "Ability Icon",
 					offset = {
 						-104,
-						203,
+						205,
 					},
 					style = {
 						color = {
@@ -10993,11 +5877,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame_copy_2_copy",
 					label = "Ability Frame",
 					offset = {
 						-110,
-						197,
+						199,
 					},
 					style = {
 						color = {
@@ -11054,11 +5939,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame",
 					label = "Ability Frame",
 					offset = {
 						-112,
-						193,
+						195,
 					},
 					style = {
 						color = {
@@ -11115,11 +6001,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame_copy_2",
 					label = "Ability Frame",
 					offset = {
 						-105,
-						202,
+						204,
 					},
 					style = {
 						color = {
@@ -11141,11 +6028,11 @@ return {
 			},
 			offset = {
 				-731,
-				21,
+				29,
 			},
 			rate_cap = "data",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				field = "state.exists",
 				kind = "source",
@@ -11168,8 +6055,8 @@ return {
 			grid_rows = 0,
 			label = "Player 4",
 			localizations = {},
-			member_id = "player_4_2",
-			name = "player_4_2",
+			member_id = "player_4",
+			name = "player_4",
 			nodes = {
 				{
 					callbacks = {
@@ -12298,19 +7185,24 @@ return {
 							},
 						},
 					},
-					id = "text_4_copy",
-					label = "Rescue In...",
+					gamemodes = {
+						meatgrinder = true,
+						mission = true,
+					},
+					group = 11,
+					id = "awaiting_rescue_copy",
+					label = "Awaiting rescue",
 					offset = {
-						-129,
-						221,
+						-47,
+						223,
 					},
 					players = {
 						player_4 = {
-							dead = true,
+							hogtied = true,
 						},
 					},
 					style = {
-						align = "right",
+						align = "center_right",
 						color = {
 							255,
 							211,
@@ -12318,17 +7210,75 @@ return {
 							210,
 						},
 						font_size = 18,
-						font_type = "mono_tide_bold",
+						font_type = "proxima_nova_bold",
 						size = {
-							260,
-							16,
+							188,
+							24,
 						},
 					},
 					type = "text",
 					values = {
 						mode = "fixed",
 						mode2 = "fixed",
-						text = "Rescue: ",
+						text = "Awaiting rescue",
+						text3 = " sec",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							text = {
+								kind = "fixed",
+							},
+							text2 = {
+								field = "state.seconds_until_rescuable",
+								kind = "source",
+								source = "player_4",
+							},
+							visible = {
+								conditions = {
+									rows = {},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					gamemodes = {
+						meatgrinder = true,
+						mission = true,
+					},
+					group = 11,
+					id = "may_be_rescued_in_copy",
+					label = "May be rescued in",
+					offset = {
+						-47,
+						223,
+					},
+					players = {
+						player_4 = {
+							dead = true,
+						},
+					},
+					style = {
+						align = "center_right",
+						color = {
+							255,
+							211,
+							221,
+							210,
+						},
+						font_size = 16,
+						font_type = "proxima_nova_bold",
+						size = {
+							188,
+							24,
+						},
+					},
+					type = "text",
+					values = {
+						mode = "fixed",
+						mode2 = "fixed",
+						text = " May be rescued in: ",
 						text3 = " sec",
 						value_mode = "chain",
 					},
@@ -12363,7 +7313,7 @@ return {
 					label = "Inner Glow",
 					offset = {
 						-81,
-						157,
+						156,
 					},
 					style = {
 						color = {
@@ -12374,7 +7324,7 @@ return {
 						},
 						size = {
 							226,
-							66,
+							67,
 						},
 					},
 					type = "rect",
@@ -12692,11 +7642,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "rect_1_copy",
 					label = "Ability Icon",
 					offset = {
 						-104,
-						203,
+						205,
 					},
 					style = {
 						color = {
@@ -12759,11 +7710,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame_copy_2_copy",
 					label = "Ability Frame",
 					offset = {
 						-110,
-						197,
+						199,
 					},
 					style = {
 						color = {
@@ -12820,11 +7772,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame",
 					label = "Ability Frame",
 					offset = {
 						-112,
-						193,
+						195,
 					},
 					style = {
 						color = {
@@ -12881,11 +7834,12 @@ return {
 							},
 						},
 					},
+					group = 12,
 					id = "ability_frame_copy_2",
 					label = "Ability Frame",
 					offset = {
 						-105,
-						202,
+						204,
 					},
 					style = {
 						color = {
@@ -12907,11 +7861,11 @@ return {
 			},
 			offset = {
 				-731,
-				-73,
+				-61,
 			},
 			rate_cap = "data",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				field = "state.exists",
 				kind = "source",
@@ -12996,7 +7950,7 @@ return {
 			},
 			scale_anchor = "origin",
 			screen_anchor = "bottom_left",
-			version = 5,
+			version = 6,
 			visible = {
 				conditions = {
 					rows = {
@@ -13017,5 +7971,5 @@ return {
 	},
 	kind = "folder",
 	label = "Players",
-	mod_version = 7,
+	mod_version = 8,
 }

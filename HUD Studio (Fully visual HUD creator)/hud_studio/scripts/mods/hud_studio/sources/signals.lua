@@ -13,7 +13,7 @@ local Sound = mod:core(mod.hud_studio_signals_sound, "signals/sound")
 local Derived = mod:core(mod.hud_studio_signals_derived, "signals/derived")
 
 ---@class SignalFeed
----@field fields table<string, table<string, table>>               group -> signal -> DataTypes.field
+---@field fields table<string, table<string, table>>               group -> signal -> DataTypes.boolean
 ---@field field_meta table<string, {label: string}>                "group.signal" -> label
 ---@field watch fun(slot: SignalSlot, signal_id: string)           first read of one of its signals
 
@@ -167,18 +167,20 @@ for group_name, signals in pairs(FIELDS) do
 end
 
 Registry.register({
-	id = "signals_player_1",
+	id = "signals",
 	kind = "pull",
 	category = "signals",
 	label = mod:localize("data_source_signals_player_1"),
 	fields = FIELDS,
 	field_meta = FIELD_META,
-	example = "return signals_player_1.attack.ranged_attack",
+	example = "return signals.attack.ranged_attack",
 	resolve = function(ctx)
 		slot.unit = ctx.player_unit
 		return group_proxies
 	end,
 })
+
+Registry.alias("signals_player_1", "signals")
 
 mod.hud_studio_signals = Signals
 return Signals

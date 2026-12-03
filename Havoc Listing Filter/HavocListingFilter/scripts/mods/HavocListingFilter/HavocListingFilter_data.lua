@@ -55,6 +55,44 @@ return {
 				default_value = false,
 			},
 			{
+				setting_id = "filter_quickplay",
+				type = "checkbox",
+				default_value = true,
+			},
+			{
+				setting_id = "hide_blocked",
+				type = "checkbox",
+				default_value = true,
+			},
+			{
+				setting_id = "apply_require",
+				type = "checkbox",
+				default_value = true,
+			},
+			{
+				setting_id = "toggle_require_keybind",
+				type = "keybind",
+				default_value = {},
+				keybind_trigger = "pressed",
+				keybind_type = "function_call",
+				function_name = "toggle_require",
+			},
+			{
+				setting_id = "sort_listings",
+				type = "dropdown",
+				default_value = "rank_desc",
+				options = {
+					{ text = "sort_off", value = "off" },
+					{ text = "sort_rank_desc", value = "rank_desc" },
+					{ text = "sort_rank_asc", value = "rank_asc" },
+				},
+			},
+			{
+				setting_id = "sort_populated",
+				type = "checkbox",
+				default_value = true,
+			},
+			{
 				setting_id = "min_rank",
 				type = "numeric",
 				default_value = 0,

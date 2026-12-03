@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/hooks/ZipIt2_hooks_audio.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local Vo = require("scripts/utilities/vo")
@@ -220,19 +219,23 @@ local function _should_mute_companion_servo_skull_sound_event(event_name)
     return false
 end
 
-local function _should_mute_enemy_generic_vo(unit, breed_name_or_nil)
+local function _should_mute_enemy_generic_vo(unit, breed_name_or_nil, identifier)
     local voice_profile = _voice_profile_from_unit(unit)
+
+    if type(voice_profile) == "string" and mod.zipit2_should_mute_voice_profile(voice_profile, identifier) then
+        return true
+    end
 
     if type(breed_name_or_nil) == "string" and breed_name_or_nil ~= "" then
         return mod.zipit2_should_mute_enemy_dialogue_breed(
             voice_profile,
-            { enemy_tag = breed_name_or_nil },
+            { enemy_tag = breed_name_or_nil, concept = identifier },
             nil,
             nil
         )
     end
 
-    return mod.zipit2_should_mute_enemy_dialogue_breed(voice_profile, nil, nil, nil)
+    return mod.zipit2_should_mute_enemy_dialogue_breed(voice_profile, { concept = identifier }, nil, nil)
 end
 
 local function _get_chat_channel_by_tag(channel_tag)
@@ -540,7 +543,7 @@ mod.zipit2_register_audio_hooks = mod.zipit2_register_audio_hooks or function()
             return func(unit, trigger_id, breed_name_or_nil, target_distance)
         end
 
-        if _should_mute_enemy_generic_vo(unit, breed_name_or_nil) then
+        if _should_mute_enemy_generic_vo(unit, breed_name_or_nil, trigger_id) then
             return
         end
 
@@ -552,7 +555,7 @@ mod.zipit2_register_audio_hooks = mod.zipit2_register_audio_hooks or function()
             return func(unit, breed_name)
         end
 
-        if _should_mute_enemy_generic_vo(unit, breed_name) then
+        if _should_mute_enemy_generic_vo(unit, breed_name, "alerted_idle") then
             return
         end
 
@@ -670,6 +673,18 @@ mod.zipit2_register_audio_hooks = mod.zipit2_register_audio_hooks or function()
 
             if _should_mute_companion_servo_skull_sound_event(event_name) then
                 return
+            end
+
+            -- This mission sound event is world SFX, not VO. Use Wolfer's actual NPC setting,
+            -- not the voice helper, which also applies mission briefing suppression.
+            if event_name == "wwise/events/world/play_event_scream_weapons_up_kill_them" then
+                local D = mod._zipit2_discovery
+                local group_key = D and D.minor_voice_to_group and D.minor_voice_to_group.enemy_nemesis_wolfer_a
+                local S = mod._zipit2_settings
+
+                if group_key and S and S.minor_enabled[group_key] == false then
+                    return
+                end
             end
 
             if mod.zipit2_should_mute_breed_sound_event(event_name) then

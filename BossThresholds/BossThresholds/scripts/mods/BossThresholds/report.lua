@@ -210,6 +210,22 @@ function Report.modifiers()
 			{ "model", Captains.active() and "active" or "broken" },
 		})
 	end
+	-- One line per pool a modifier filled along the route: its chain, seen, ruled out and owed.
+	local fills = extras.fills or {}
+	for i = 1, #fills do
+		local fill = fills[i]
+		local fill_status = fill.status or {}
+		modules.Log.line("summary", {
+			{ "type", "fill" },
+			{ "pool", fill.pool },
+			{ "points", fill_status.points },
+			{ "gap", tostring(fill_status.lo) .. "-" .. tostring(fill_status.hi) },
+			{ "seen", joined(fill.seen) },
+			{ "out", fill.out },
+			{ "owed", fill.owed },
+			{ "model", fill.active and "active" or "broken" },
+		})
+	end
 end
 
 modules.Report = Report

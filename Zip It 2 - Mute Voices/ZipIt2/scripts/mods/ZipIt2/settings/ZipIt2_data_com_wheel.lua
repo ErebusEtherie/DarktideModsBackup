@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/settings/ZipIt2_data_com_wheel.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local ChatManagerConstants = require("scripts/foundation/managers/chat/chat_manager_constants")

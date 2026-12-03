@@ -8,6 +8,8 @@ end
 local Localize = mod:core(mod.hud_studio_source_localize, "sources/localize")
 local Ability = mod:core(mod.hud_studio_player_ability_read, "sources/player/reads/ability_read")
 local MasterItems = mod:core(mod.hud_studio_master_items, "sources/master_items")
+local Keystone = mod:core(mod.hud_studio_player_keystone_read, "sources/player/reads/keystone_read")
+local Talent = mod:core(mod.hud_studio_player_talent_read, "sources/player/reads/talent_read")
 
 ---@class DictionaryEntry
 ---@field id string
@@ -98,6 +100,29 @@ local function ability_groups()
 	return entries
 end
 
+---@param registry_key "ENTRIES"|"AURAS"
+---@return fun(): DictionaryEntry[]|nil
+local function talents_of(registry_key)
+	return function()
+		local Archetypes = game_table(ARCHETYPES_PATH)
+		if not Archetypes then
+			return nil
+		end
+		local registry = Keystone[registry_key]
+		local entries = {}
+		for i = 1, #registry do
+			local entry = registry[i]
+			local archetype = Archetypes[entry.archetype]
+			entries[i] = {
+				id = entry.talent,
+				name = Talent.name(entry.archetype, entry.talent),
+				group = archetype and Localize.game(archetype.archetype_name),
+			}
+		end
+		return entries
+	end
+end
+
 ---@param item_type "WEAPON_MELEE"|"WEAPON_RANGED"
 ---@return fun(): DictionaryEntry[]|nil
 local function weapons(item_type)
@@ -167,6 +192,8 @@ local BUILDERS = {
 	archetype = archetypes,
 	ability = abilities,
 	ability_group = ability_groups,
+	keystone = talents_of("ENTRIES"),
+	aura = talents_of("AURAS"),
 	weapon_melee = weapons("WEAPON_MELEE"),
 	weapon_ranged = weapons("WEAPON_RANGED"),
 	device = items_under(DEVICE_ITEM_PREFIX),

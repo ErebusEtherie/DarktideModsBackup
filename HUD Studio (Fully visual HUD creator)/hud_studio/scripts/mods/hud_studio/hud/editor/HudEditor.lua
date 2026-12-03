@@ -27,10 +27,12 @@ local Constants = mod:core(mod.hud_studio_editor_constants, "hud/editor/constant
 local DrawCalls = mod:core(mod.hud_studio_draw_calls, "hud/editor/elements/draw_calls")
 local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 local EditorCanvas = mod:core(mod.hud_studio_editor_canvas_component, "hud/editor/elements/canvas/editor_canvas")
-local Grid = mod:core(mod.hud_studio_grid_component, "hud/editor/elements/grid/grid")
+local GuidesDraw = mod:core(mod.hud_studio_guides_draw, "hud/editor/elements/guides/guides")
+local Guides = mod:core(mod.hud_studio_guides, "document/guides")
 local PanelHeader = mod:core(mod.hud_studio_panel_header_component, "hud/editor/elements/panel/panel_header")
 local BlocksPanel = mod:core(mod.hud_studio_blocks_panel_component, "hud/editor/elements/blocks_panel/blocks_panel")
 local RowRename = mod:core(mod.hud_studio_row_rename_component, "hud/editor/elements/blocks_panel/row_rename")
+local Row = mod:core(mod.hud_studio_row_component, "hud/editor/elements/row/row")
 local TreePress = mod:core(mod.hud_studio_tree_press, "hud/editor/input/tree_press")
 local PropertyPanel =
 	mod:core(mod.hud_studio_property_panel_component, "hud/editor/elements/property_panel/property_panel")
@@ -57,6 +59,8 @@ local WorkspaceFunctions = mod:core(mod.hud_studio_workspace_functions, "documen
 local IdeAutocompletePopup =
 	mod:core(mod.hud_studio_ide_autocomplete_popup_component, "hud/editor/elements/ide/ide_autocomplete_popup")
 local HelpController = mod:core(mod.hud_studio_help_controller, "hud/editor/elements/help/help_controller")
+local Profiler = mod:core(mod.hud_studio_profiler, "hud/editor/profiler")
+local ProfilerPanel = mod:core(mod.hud_studio_profiler_panel, "hud/editor/elements/profiler/profiler_panel")
 local CaptureMode = mod:core(mod.hud_studio_capture_mode, "hud/editor/elements/capture/capture_mode")
 local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
 local ScriptTabsController =
@@ -64,15 +68,17 @@ local ScriptTabsController =
 local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
 local Numeric = mod:core(mod.hud_studio_numeric_component, "hud/editor/elements/field/numeric")
 local Popups = mod:core(mod.hud_studio_field_popups, "hud/editor/elements/field/popups")
-local DropdownController =
-	mod:core(mod.hud_studio_dropdown_controller, "hud/editor/elements/field/dropdown_controller")
+local ContextMenu = mod:core(mod.hud_studio_context_menu, "hud/editor/elements/context_menu/context_menu_panel")
+local DropdownController = mod:core(mod.hud_studio_dropdown_controller, "hud/editor/elements/field/dropdown_controller")
 local FieldEdit = mod:core(mod.hud_studio_field_edit, "hud/editor/forms/field_edit")
 local Kinds = mod:core(mod.hud_studio_field_kinds, "hud/editor/elements/field/kinds")
 
 local PropertyForm = mod:core(mod.hud_studio_property_form, "hud/editor/forms/property_form")
-local GridPlate = mod:core(mod.hud_studio_grid_plate, "hud/editor/elements/grid_plate/grid_plate")
 local Modal = mod:core(mod.hud_studio_modal, "hud/editor/elements/modal/modal")
+local SidePanel = mod:core(mod.hud_studio_side_panel_component, "hud/editor/elements/panel/side_panel")
 local ImportExportForm = mod:core(mod.hud_studio_import_export_form, "hud/editor/forms/import_export_form")
+local ProfileForm = mod:core(mod.hud_studio_profile_form, "hud/editor/forms/profile_form")
+local Store = mod:core(mod.hud_studio_store, "document/store")
 local DarktideMap = mod:core(mod.hud_studio_darktide_map, "hud/editor/elements/darktide_map/darktide_map")
 local ContextMenuController =
 	mod:core(mod.hud_studio_context_menu_controller, "hud/editor/elements/context_menu/context_menu_controller")
@@ -84,8 +90,6 @@ local MultiSelect = mod:core(mod.hud_studio_multi_select, "hud/editor/models/mul
 local Selection = mod:core(mod.hud_studio_selection, "hud/editor/models/selection")
 
 local PANEL = Constants.PANEL
-
-local GRID_BUTTON_IDS = { canvas = "blk_top_grid", block = "property_block_grid" }
 
 ---@class FloatPanelSpec
 ---@field id string
@@ -99,6 +103,8 @@ local GRID_BUTTON_IDS = { canvas = "blk_top_grid", block = "property_block_grid"
 ---@field layout (fun(self: HudEditor))|nil  this frame's layout, kept on the element
 ---@field scroll (fun(self: HudEditor): boolean)|nil  applies the wheel; true = moved, lay out again
 ---@field draw fun(self: HudEditor, d: Draw, z: number)
+---@field persist boolean|nil  outlives the editor: going inert leaves it open, and draw_closed runs while closed
+---@field draw_closed (fun(self: HudEditor, d: Draw, z: number))|nil
 
 ---@type FloatPanelSpec[]
 local FLOATS = {
@@ -266,6 +272,32 @@ local FLOATS = {
 			HelpController.draw(d, self:_help_ctx(), z)
 		end,
 	},
+	{
+		id = "profiler",
+		title = "panel_profiler_title",
+		x = 460,
+		y = 160,
+		width = PANEL.PROFILER_WIDTH,
+
+		persist = true,
+		is_open = function(self)
+			return self._prof ~= nil
+		end,
+		close = function(self)
+			self:_close_profiler()
+		end,
+		draw = function(self, d, z)
+
+			if not self._prof then
+				return
+			end
+			local panel = self._floats.profiler
+			ProfilerPanel.draw(d, self._prof, panel, z, PanelHeader.dragging(d, panel), self:_profiler_ctx())
+		end,
+		draw_closed = function(self, d, z)
+			ProfilerPanel.draw_closed(d, self._floats.profiler, z)
+		end,
+	},
 }
 
 ---@type table<string, FloatPanelSpec>
@@ -353,7 +385,6 @@ local to_canvas = EditorCanvas.to_canvas
 ---@field _panel_pos table<string, EditorPanelPosition> | nil  by panel id; survives reloads
 ---@field _ui_renderer table | nil         this frame's renderer, for text measuring in input
 ---@field _property PropertyPanelState
----@field _grid GridPlateState
 ---@field _dt DarktideMapState
 local HudEditor = class("HudEditor", "HudElementBase")
 
@@ -433,15 +464,22 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 	local category_ids = BrowserData.categories or {}
 	for i = 1, #category_ids do
 		local id = category_ids[i]
-		self._browser_cats[i] = MaterialBrowserController.build_cat(id, BrowserData.categorised_materials[id] or {})
+		self._browser_cats[i] =
+			MaterialBrowserController.build_cat(id, BrowserData.categorised_materials[id] or {}, "materials")
+	end
+	local TextureData = mod:core(mod.hud_studio_texture_categories, "assets/texture_categories")
+	for i = 1, #TextureData.categories do
+		local id = TextureData.categories[i]
+		self._browser_cats[#self._browser_cats + 1] =
+			MaterialBrowserController.build_cat(id, TextureData.categorised_textures[id] or {}, "textures", true)
 	end
 
 	self._tree = BlocksTree.new(function()
 		return self:_blocks_panel()
 	end)
 
-	self._selection = Selection.new(function(bi, _, changed)
-		self:_before_select(bi, changed)
+	self._selection = Selection.new(function(bi, ni, changed)
+		self:_before_select(bi, ni, changed)
 	end, function()
 		self:_after_select()
 	end)
@@ -454,8 +492,6 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 	self._property = PropertyPanel.new(function(ctrl)
 		self:_defer(self._press_button, self, ctrl)
 	end)
-
-	self._grid = GridPlate.new()
 
 	self._modal = Modal.new()
 
@@ -547,6 +583,9 @@ HudEditor.init = function(self, parent, draw_layer, start_scale)
 		arm_numstep = function(ctrl, direction)
 			self:_arm_numstep(ctrl, direction)
 		end,
+		wheel_numstep = function(ctrl, direction)
+			self:_wheel_numstep(ctrl, direction)
+		end,
 		arm_colorpick = function(ctrl, region, box)
 			self._drag = DragController.colorpick(ctrl, region, box)
 			return self._drag
@@ -625,6 +664,8 @@ end
 HudEditor.destroy = function(self, ui_renderer)
 
 	BrowserLoader.release_all()
+
+	Profiler.stop()
 	Session.set_force_visible(nil, nil)
 	self:_pop_cursor()
 	HudEditor.super.destroy(self, ui_renderer)
@@ -672,12 +713,14 @@ end
 HudEditor._clear_hover = function(self)
 	self._canvas.hover_block = nil
 	self._canvas.hover_node = nil
+	self._canvas.hover_guide = nil
 	self._tree.hover_row = nil
 end
 
 HudEditor._clear_frame_hover = function(self)
 	self._canvas.hover_block = nil
 	self._canvas.hover_node = nil
+	self._canvas.hover_guide = nil
 end
 
 HudEditor._new_folder = function(self)
@@ -910,8 +953,11 @@ HudEditor._reveal_row = function(self, flat)
 end
 
 ---@param bi integer|nil
+---@param ni integer|nil
 ---@param changed boolean  the block / node pair differs
-HudEditor._before_select = function(self, bi, changed)
+HudEditor._before_select = function(self, bi, ni, changed)
+
+	self._stepping_up = bi ~= nil and ni == nil and bi == self._selection.sel_block
 
 	if bi then
 		PropertyPanel.arm_dodge(self._property)
@@ -949,7 +995,9 @@ HudEditor._after_select = function(self)
 	else
 		self._td_lay = nil
 	end
-	self:_reveal_selection()
+	if not self._stepping_up then
+		self:_reveal_selection()
+	end
 
 	self:_raise_panel("property")
 end
@@ -959,6 +1007,11 @@ HudEditor._step_out_of_edit = function(self)
 		return
 	end
 	local had_node = self._selection.sel_node ~= nil
+
+	if not had_node and mod:get("editor_single_click_deselect") then
+		Selection.clear(self._selection)
+		return
+	end
 	Selection.set(self._selection, self._selection.edit_block, nil)
 	self._selection.edit_block = nil
 
@@ -968,13 +1021,14 @@ end
 ---@param scope "block"|"folder"|"canvas"
 ---@param bi integer | nil
 ---@param folder string | nil
-HudEditor._select_all = function(self, scope, bi, folder)
+---@param with_locked boolean | nil
+HudEditor._select_all = function(self, scope, bi, folder, with_locked)
 	local members = {}
 	if scope == "block" then
 		local block = bi and Session.block_at(bi)
 		local nodes = block and block.nodes or {}
 		for ni = 1, #nodes do
-			if not nodes[ni].locked and not Geometry.node_pinned(nodes[ni]) then
+			if (with_locked or not nodes[ni].locked) and not Geometry.node_pinned(nodes[ni]) then
 				members[#members + 1] = { block = block, node = nodes[ni], bi = bi, ni = ni }
 			end
 		end
@@ -1001,8 +1055,24 @@ HudEditor._select_all = function(self, scope, bi, folder)
 end
 
 HudEditor._select_all_here = function(self)
-	if self._selection.edit_block then
-		self:_select_all("block", self._selection.edit_block)
+	local selection = self._selection
+	local grouping = selection.sel_node
+		and ContextMenuController.grouping_for(selection, { bi = selection.sel_block, ni = selection.sel_node })
+	if grouping and grouping.run_first and not grouping.whole then
+		self:_select_node_run(selection.sel_block, grouping.run_first, grouping.run_last)
+		return
+	end
+	local edit_bi = selection.edit_block
+	if edit_bi then
+		local nodes = Session.block_at(edit_bi).nodes
+		local all_unlocked = selection.sel_block == edit_bi and selection.sel_node ~= nil
+		for ni = 1, #nodes do
+			local node = nodes[ni]
+			if all_unlocked and not node.locked and not Geometry.node_pinned(node) then
+				all_unlocked = Selection.contains(selection, edit_bi, ni)
+			end
+		end
+		self:_select_all("block", edit_bi, nil, all_unlocked)
 		return
 	end
 	local folder = self._selection.sel_folder and self._selection.sel_folder.name
@@ -1349,6 +1419,21 @@ HudEditor._delete_multi = function(self)
 	Commands.delete_blocks(members)
 end
 
+---@param selection SelectionState
+---@return integer[]|nil
+local function selected_node_indices(selection)
+	if not selection.sel_node then
+		return nil
+	end
+	local members = Selection.members(selection)
+	local indices = {}
+	for i = 1, #members do
+		indices[i] = members[i].ni
+	end
+	table.sort(indices)
+	return indices
+end
+
 HudEditor._copy_selection = function(self)
 	local bi, ni = self._selection.sel_block, self._selection.sel_node
 	local folder = self._selection.sel_folder and self._selection.sel_folder.name
@@ -1356,7 +1441,9 @@ HudEditor._copy_selection = function(self)
 		return
 	end
 	self:_dismiss_popups()
-	if ni then
+	if ni and self._selection.multi.extra then
+		self:_duplicate_nodes(bi, selected_node_indices(self._selection))
+	elseif ni then
 		self:_duplicate_node(bi, ni)
 	elseif bi then
 		self:_duplicate_block(bi)
@@ -1412,46 +1499,96 @@ HudEditor._duplicate_folder = function(self, name)
 	Selection.select_folder(self._selection, folder)
 end
 
----@type { node: Node|nil, variables: table[]|nil, data: BlockData|nil, functions: FunctionCarrySource }|nil
+---@type { nodes: Node[]|nil, variables: table[]|nil, data: BlockData|nil, functions: FunctionCarrySource }|nil
 local block_clipboard = nil
 
 ---@return boolean copied
 HudEditor._clipboard_copy = function(self)
-	local bi, ni = self._selection.sel_block, self._selection.sel_node
+	local owner = self._d.hot_owner_prev
+	if owner == "blocks" then
+		local fpos, rows, top = BlocksTree.row_pos(self._tree, self._d.cy)
+		if self._d.cy < top or not rows[math.floor(fpos) + 1] then
+			return false
+		end
+	elseif owner ~= nil then
+		return false
+	end
+	local bi = self._selection.sel_block
 	local block = bi and Session.block_at(bi)
-	if not block or (ni and not block.nodes[ni]) then
+	local indices = selected_node_indices(self._selection)
+	if not block or (indices and #indices == 0) then
 		return false
 	end
 	local data = Session.block_data(bi)
-	if ni then
+	if indices then
+		local nodes = {}
+		for i = 1, #indices do
+			nodes[i] = History.copy(block.nodes[indices[i]])
+		end
 		block_clipboard = {
-			node = History.copy(block.nodes[ni]),
+			nodes = nodes,
 			variables = History.copy(block.variables),
-			functions = WorkspaceFunctions.snapshot(data, block.nodes[ni]),
+			functions = WorkspaceFunctions.snapshot(data, nodes),
 		}
+		if #nodes > 1 then
+			mod:notify(mod:localize("clipboard_copied_nodes", #nodes))
+		else
+			mod:notify(mod:localize("clipboard_copied_node"))
+		end
 	else
 		block_clipboard = { data = Session.copy_block_data(bi), functions = WorkspaceFunctions.snapshot(data) }
+		mod:notify(mod:localize("clipboard_copied_block"))
 	end
-	mod:notify(mod:localize(ni and "clipboard_copied_node" or "clipboard_copied_block"))
 	return true
 end
 
 ---@param block Block
----@param node Node|nil
-local function centre_on(block, node, x, y)
+---@param first integer|nil
+---@param last integer|nil
+local function centre_on(block, first, last, x, y)
 	local x0, y0, x1, y1
-	if node then
-		x0, y0, x1, y1 = Geometry.node_bounds(block, node, 0, 0, 1)
+	if first then
+		x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+		for ni = first, last do
+			local nx0, ny0, nx1, ny1 = Geometry.node_bounds(block, block.nodes[ni], 0, 0, 1)
+			x0, y0 = math.min(x0, nx0), math.min(y0, ny0)
+			x1, y1 = math.max(x1, nx1), math.max(y1, ny1)
+		end
 	else
 		x0, y0, x1, y1 = block_bounds(block, 0, 0, 1)
 	end
 	local dx, dy = x - (x0 + x1) * 0.5, y - (y0 + y1) * 0.5
-	local offset, zoom = block.offset, 1
-	if node then
-		offset, zoom = node.offset, Session.scale_of(block)
+	local function shift(offset, zoom)
+		offset[1] = math.floor((offset[1] or 0) + dx / zoom + 0.5)
+		offset[2] = math.floor((offset[2] or 0) + dy / zoom + 0.5)
 	end
-	offset[1] = math.floor((offset[1] or 0) + dx / zoom + 0.5)
-	offset[2] = math.floor((offset[2] or 0) + dy / zoom + 0.5)
+	if not first then
+		shift(block.offset, 1)
+		return
+	end
+	local zoom = Session.scale_of(block)
+	for ni = first, last do
+		local node = block.nodes[ni]
+		node.offset = node.offset or { 0, 0 }
+		shift(node.offset, zoom)
+	end
+end
+
+---@param bi integer
+---@param first integer
+---@param last integer
+HudEditor._select_node_run = function(self, bi, first, last)
+	if first == last then
+		Selection.set(self._selection, bi, first)
+		Selection.enter_edit(self._selection, bi)
+		return
+	end
+	local block = Session.block_at(bi)
+	local members = {}
+	for ni = first, last do
+		members[#members + 1] = { block = block, node = block.nodes[ni], bi = bi, ni = ni }
+	end
+	Selection.select_members(self._selection, members, bi)
 end
 
 ---@return boolean pasted
@@ -1462,18 +1599,18 @@ HudEditor._clipboard_paste = function(self)
 	if not clip or (owner ~= nil and owner ~= "blocks") then
 		return false
 	end
-	local target = owner == "blocks" and BlocksTree.paste_target(self._tree, d.cy, clip.node ~= nil)
+	local target = owner == "blocks" and BlocksTree.paste_target(self._tree, d.cy, clip.nodes ~= nil)
 	if owner == "blocks" and not target then
 		return false
 	end
 	self:_dismiss_popups()
 
-	local node = clip.node and History.copy(clip.node)
+	local nodes = clip.nodes and History.copy(clip.nodes)
 	local data = clip.data and History.copy(clip.data)
-	local folder, at, bi, ni
+	local folder, at, bi, first, last
 	if target then
 		folder, at, bi = target.folder, target.at, target.bi
-	elseif node then
+	elseif nodes then
 		bi = self._selection.sel_block
 	elseif not Session.is_trash_folder(data.folder) then
 		folder = data.folder
@@ -1484,10 +1621,10 @@ HudEditor._clipboard_paste = function(self)
 
 	History.begin()
 	if bi then
-		ni = Commands.paste_node(bi, node, target and target.ni, clip.variables, clip.functions)
-		bi = ni and bi
-	elseif node then
-		bi = Commands.paste_node_as_block(node, History.copy(clip.variables), folder, at, clip.functions)
+		first, last = Commands.paste_nodes(bi, nodes, target and target.ni, clip.variables, clip.functions)
+		bi = first and bi
+	elseif nodes then
+		bi = Commands.paste_nodes_as_block(nodes, History.copy(clip.variables), folder, at, clip.functions)
 	else
 		bi = Commands.paste_block(data, folder, at, clip.functions)
 	end
@@ -1497,7 +1634,7 @@ HudEditor._clipboard_paste = function(self)
 		local hud_scale = HudScale.pct()
 		local dcx, dcy = screen_w * 0.5, screen_h * 0.5
 		local x, y = to_canvas(d.cx, dcx, hud_scale) - dcx, to_canvas(d.cy, dcy, hud_scale) - dcy
-		centre_on(block, ni and block.nodes[ni], x, y)
+		centre_on(block, first, last, x, y)
 		Commands.save(bi)
 	end
 	History.commit()
@@ -1506,9 +1643,8 @@ HudEditor._clipboard_paste = function(self)
 	end
 
 	self:_invalidate_form()
-	if ni then
-		Selection.set(self._selection, bi, ni)
-		Selection.enter_edit(self._selection, bi)
+	if first then
+		self:_select_node_run(bi, first, last)
 	else
 		self._selection.edit_block = nil
 		Selection.set(self._selection, bi, nil)
@@ -1529,6 +1665,23 @@ HudEditor._duplicate_node = function(self, bi, ni)
 	Selection.set(self._selection, bi, new_ni)
 	Selection.enter_edit(self._selection, bi)
 	self:_invalidate_form()
+end
+
+---@param bi integer
+---@param indices integer[]
+HudEditor._duplicate_nodes = function(self, bi, indices)
+	local block = Session.block_at(bi)
+	if not block or Session.is_mod_block(block) or #indices == 0 then
+		return
+	end
+	History.begin()
+	local first, last =
+		Commands.paste_nodes(bi, Session.node_copies(bi, indices), indices[#indices] + 1, block.variables)
+	History.commit()
+	if first then
+		self:_select_node_run(bi, first, last)
+		self:_invalidate_form()
+	end
 end
 
 ---@param where "front"|"back"|"forward"|"backward"
@@ -1552,6 +1705,34 @@ local CONTEXT_MENU_ACTIONS = {}
 
 CONTEXT_MENU_ACTIONS.add_block = function(self, menu)
 	self:_add_block(menu.place_x, menu.place_y, menu.folder)
+end
+
+---@param change fun(value: GuidesSetting)
+local function edit_guides(change)
+	local value = Guides.copy()
+	change(value)
+	Guides.commit(Guides.copy(), value)
+end
+
+CONTEXT_MENU_ACTIONS.add_guide_h = function(_, menu)
+	edit_guides(function(value)
+		Guides.add(value, "h", menu.guide_y)
+	end)
+end
+
+CONTEXT_MENU_ACTIONS.add_guide_v = function(_, menu)
+	edit_guides(function(value)
+		Guides.add(value, "v", menu.guide_x)
+	end)
+end
+
+CONTEXT_MENU_ACTIONS.remove_guide = function(_, menu)
+	edit_guides(function(value)
+		local _, index = Guides.find(value, menu.guide_axis, menu.guide_id)
+		if index then
+			table.remove(value[menu.guide_axis], index)
+		end
+	end)
 end
 
 CONTEXT_MENU_ACTIONS.rename_folder = function(self, menu)
@@ -1652,6 +1833,22 @@ CONTEXT_MENU_ACTIONS.ungroup_nodes = function(_, menu)
 	Commands.ungroup_nodes(menu.bi, menu.ni)
 end
 
+CONTEXT_MENU_ACTIONS.leave_group = function(_, menu)
+	Commands.leave_group(menu.bi, menu.ni)
+end
+
+CONTEXT_MENU_ACTIONS.duplicate_nodes = function(self, menu)
+	self:_duplicate_nodes(menu.bi, selected_node_indices(self._selection))
+end
+
+CONTEXT_MENU_ACTIONS.duplicate_group = function(self, menu)
+	local indices = {}
+	for ni = menu.grouping.run_first, menu.grouping.run_last do
+		indices[#indices + 1] = ni
+	end
+	self:_duplicate_nodes(menu.bi, indices)
+end
+
 ---@param bi integer
 ---@param indices integer[]
 ---@param locked boolean
@@ -1715,8 +1912,10 @@ HudEditor._run_node_key = function(self, key)
 		self:_set_nodes_locked(selection.sel_block, grouping.indices, not grouping.unlock)
 	elseif grouping.first then
 		Commands.group_nodes(selection.sel_block, grouping.first, grouping.last)
-	elseif grouping.grouped then
+	elseif grouping.whole then
 		Commands.ungroup_nodes(selection.sel_block, selection.sel_node)
+	elseif grouping.edge then
+		Commands.leave_group(selection.sel_block, selection.sel_node)
 	end
 end
 
@@ -1759,6 +1958,13 @@ end
 
 CONTEXT_MENU_ACTIONS.row_copy = function(_, menu)
 	Kinds.copy_row(menu.row)
+end
+
+CONTEXT_MENU_ACTIONS.row_copy_code = function(_, menu)
+	local code = menu.row.code()
+	if code then
+		mod.dl.clipboard.copy(code, "generic")
+	end
 end
 
 CONTEXT_MENU_ACTIONS.row_paste = function(self, menu)
@@ -1818,6 +2024,61 @@ local ADD_NODE_PREFIX = "add_node_"
 
 local SCRIPT_PREFIX = "script_"
 
+local PROFILE_PICK_PREFIX = mod:core(mod.hud_studio_context_menu_registry, "hud/editor/elements/context_menu/context_menu_registry").PROFILE_PICK_PREFIX
+
+local ROW_COLOR_PREFIX = "row_color_"
+
+---@class RowMarkTarget
+---@field folder string|nil
+---@field targets { bi: integer, ni: integer? }[]|nil
+
+---@param target RowMarkTarget
+---@param key "row_color"|"row_tag"
+---@param value string|nil
+local function set_row_mark(target, key, value)
+	if target.folder then
+		Session.set_folder_row_mark(target.folder, key, value)
+	else
+		Commands.set_row_mark(target.targets, key, value)
+	end
+end
+
+---@return RowMarkTarget
+local function menu_mark_target(menu)
+	if menu.scope == "folder" then
+		return { folder = menu.folder }
+	end
+	return { targets = menu.members or { { bi = menu.bi, ni = menu.scope == "node" and menu.ni or nil } } }
+end
+
+---@param target RowMarkTarget
+---@param anchor Rect
+---@param current string|nil
+HudEditor._open_row_tag_picker = function(_, target, anchor, current)
+	Popups.open_glyph_board(anchor, function(glyph)
+		set_row_mark(target, "row_tag", glyph)
+	end, current)
+end
+
+local function menu_row_tag(menu)
+	if menu.scope == "folder" then
+		local record = Session.folder_record(menu.folder)
+		return record and record.row_tag
+	end
+	local block = Session.block_at(menu.bi)
+	local target = block and (menu.scope == "node" and block.nodes[menu.ni] or block)
+	return target and target.row_tag
+end
+
+CONTEXT_MENU_ACTIONS.row_tag_pick = function(self, menu)
+	local anchor = { x = menu.x, y = menu.y, w = ContextMenu.WIDTH, h = 0 }
+	self:_open_row_tag_picker(menu_mark_target(menu), anchor, menu_row_tag(menu))
+end
+
+CONTEXT_MENU_ACTIONS.row_tag_none = function(_, menu)
+	set_row_mark(menu_mark_target(menu), "row_tag", nil)
+end
+
 HudEditor._ctxmenu_invoke = function(self, id)
 	local menu = self._ctxmenu
 	if not menu then
@@ -1829,6 +2090,15 @@ HudEditor._ctxmenu_invoke = function(self, id)
 	end
 	if id:sub(1, #ADD_NODE_PREFIX) == ADD_NODE_PREFIX then
 		self:_add_node(menu.bi, id:sub(#ADD_NODE_PREFIX + 1), menu.place_x, menu.place_y)
+	elseif id:sub(1, #ROW_COLOR_PREFIX) == ROW_COLOR_PREFIX then
+		local color = id:sub(#ROW_COLOR_PREFIX + 1)
+		set_row_mark(menu_mark_target(menu), "row_color", color ~= "none" and color or nil)
+
+		return true
+	elseif id:sub(1, #PROFILE_PICK_PREFIX) == PROFILE_PICK_PREFIX then
+
+		local profile_id = id:sub(#PROFILE_PICK_PREFIX + 1)
+		self:_defer(self._switch_profile, self, profile_id ~= "" and profile_id or nil)
 	elseif id:sub(1, #SCRIPT_PREFIX) == SCRIPT_PREFIX then
 		local script = menu.scripts and menu.scripts[tonumber(id:sub(#SCRIPT_PREFIX + 1))]
 		if script then
@@ -1880,6 +2150,9 @@ local function build_ide_ctx(self)
 		end,
 		on_pin_script = function(row)
 			self:_defer(self._ide_pin_script_now, self, row)
+		end,
+		on_pick_hit = function(hit)
+			self:_defer(self._ide_pick_hit_now, self, hit)
 		end,
 
 		on_script_tab = function(tab, action)
@@ -2008,8 +2281,11 @@ end
 
 ---@param tab IdeScriptTab
 HudEditor._ide_script_tab_pick_now = function(self, tab)
-	if not self._ide or tab.target == self._ide then
+	if not self._ide then
 		return
+	end
+	if tab.target == self._ide then
+		return ScriptList.reveal_open(self._ide_scripts_view)
 	end
 
 	TextEdit.commit()
@@ -2050,6 +2326,23 @@ HudEditor._ide_pick_script_now = function(self, row)
 	end
 	TextEdit.commit()
 	self:_jump_ide(row.bi, row.ni, row.target)
+end
+
+---@param hit IdeScriptSearchHit|IdeScriptSearchGroup
+HudEditor._ide_pick_hit_now = function(self, hit)
+	self:_ide_pick_script_now(hit.row)
+	if not (self._ide and hit.line) then
+		return
+	end
+	local ctx = self:_ide_ctx()
+	local ctrl = hit.region == "setup" and IdeController.setup_ctrl(ctx) or IdeController.body_ctrl(ctx)
+	if ctrl then
+		TextInput.focus(ctrl, self._field_edit)
+		TextEdit.caret_to_line(hit.line)
+
+		local view = ScriptTabsController.view(self._ide)
+		view.caret_row, view.centre_caret = nil, true
+	end
 end
 
 HudEditor._ide_pin_script_now = function(self, row)
@@ -2254,9 +2547,13 @@ HudEditor._help_ctx = function(self)
 	return ctx
 end
 
-HudEditor._open_help = function(self)
+---@param target string?
+HudEditor._open_help = function(self, target)
 	self:_dismiss_popups()
 	self._help = self._help or HelpController.open()
+	if target then
+		HelpController.open_at(self._help, target)
+	end
 	self:_raise_panel("help")
 end
 
@@ -2264,6 +2561,51 @@ HudEditor._close_help = function(self)
 	HelpController.close()
 	self._help = nil
 	self._help_lay = nil
+end
+
+local function build_profiler_ctx(self)
+	return {
+
+		on_close_panel = function()
+			self:_defer(self._close_profiler, self)
+		end,
+		on_run = function()
+			self:_defer(self._run_profiler, self)
+		end,
+		on_copy = function()
+			mod.dl.clipboard.copy(Profiler.result_text(), "generic")
+		end,
+		open_modal = function(spec)
+			self:_defer(self._open_modal, self, spec)
+		end,
+		press_textbox = self._press_textbox_bound,
+	}
+end
+
+---@return ProfilerPanelCtx
+HudEditor._profiler_ctx = function(self)
+	return self:_cached_ctx("profiler", build_profiler_ctx)
+end
+
+HudEditor._open_profiler = function(self)
+	self:_dismiss_popups()
+	self._prof = self._prof or ProfilerPanel.open()
+	self:_raise_panel("profiler")
+end
+
+HudEditor._close_profiler = function(self)
+	Profiler.clear()
+	self._prof = nil
+end
+
+HudEditor._run_profiler = function(self)
+	mod:toggle_editor(true)
+
+	if mod.hud_studio_editor_active then
+		mod:notify(mod:localize("profiler_cannot_close"))
+		return
+	end
+	Profiler.start()
 end
 
 ---@param index integer
@@ -2520,6 +2862,12 @@ HudEditor._arm_numstep = function(self, ctrl, dir)
 	self._drag = DragController.numstep(ctrl, dir, self._t or 0)
 end
 
+HudEditor._wheel_numstep = function(self, ctrl, dir)
+	self:_numeric_step(ctrl, dir)
+	Numeric.focus(ctrl, self._field_edit)
+	TextEdit.select_all()
+end
+
 ---@param ctrl FormControl
 HudEditor._open_field_menu = function(self, ctrl)
 	Popups.toggle_dropdown(ctrl)
@@ -2542,7 +2890,6 @@ local BUTTON_ACTIONS = {
 	quick_save_library = "_quick_save_library",
 	show_in_library = "_show_in_library",
 	quick_save_folder = "_quick_save_folder",
-	toggle_block_grid = "_toggle_block_grid",
 	apply_field = "_apply_field",
 	reorder_list = "_arm_reorder_list",
 }
@@ -2652,6 +2999,9 @@ local function build_drag_ctx(self)
 		save_canvas = function()
 			self:_save_canvas("folder position")
 		end,
+		open_guides = function()
+			self:_open_guides()
+		end,
 		commit_field = function(ctrl)
 			FieldEdit.commit(self._field_host, ctrl, false)
 		end,
@@ -2668,7 +3018,7 @@ local function build_drag_ctx(self)
 			end
 			Selection.enter_edit(self._selection, bi)
 		end,
-		collapse_multi = function(block, node)
+		collapse_multi = function(block, node, row_click)
 			local selection = self._selection
 			local bi, ni = Session.index_of(block), nil
 			if node then
@@ -2679,7 +3029,10 @@ local function build_drag_ctx(self)
 			end
 
 			local solo = selection.solo
+
+			self._tree_clicking = row_click or nil
 			Selection.set(selection, bi, ni)
+			self._tree_clicking = nil
 			selection.solo = solo
 		end,
 		step_out_of_edit = function()
@@ -2825,7 +3178,7 @@ HudEditor._update_interaction = function(self)
 	self._drag = EditorCanvas.interact(d, self._canvas, self._selection)
 
 	local hit_kind = EditorCanvas.hit(d)
-	if pressed and hit_kind and hit_kind ~= "empty" then
+	if pressed and hit_kind and hit_kind ~= "empty" and hit_kind ~= "guide" then
 		self:_raise_panel("property")
 
 		self._property.clear_target = true
@@ -2886,16 +3239,6 @@ HudEditor._chrome_interact = function(self, pressed, cx, cy)
 		return true
 	end
 
-	if self._grid.lay then
-		if owner == "grid" then
-			return true
-		end
-		if pressed and d.hot_id_prev ~= GRID_BUTTON_IDS[self._grid.open] then
-			GridPlate.close(self._grid)
-			return true
-		end
-	end
-
 	local dt_zone = DarktideMap.expanded(self._dt)
 	if dt_zone then
 		if owner == "darktide_popup" then
@@ -2934,7 +3277,8 @@ HudEditor._chrome_interact = function(self, pressed, cx, cy)
 	end
 
 	if RowRename.active(self._rename) then
-		if d.hot_id_prev == RowRename.TOKEN then
+
+		if d.hot_id_prev == RowRename.TOKEN or Row.is_glyph_id(d.hot_id_prev) then
 			return true
 		end
 		if pressed then
@@ -2975,7 +3319,7 @@ end
 
 HudEditor._publish_force_visible = function(self)
 	if not self.edit_mode() then
-		Session.set_force_visible(nil, nil, nil)
+		Session.set_force_visible(nil, nil, nil, nil)
 		return
 	end
 	EditorCanvas.publish_force_visible(self._canvas, self._selection, self._tree)
@@ -2991,10 +3335,6 @@ HudEditor.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 
 	EditorInput.sync()
 	self:_publish_force_visible()
-
-	if self._browser then
-		BrowserLoader.pump()
-	end
 
 	HudEditor.super.update(self, dt, t, ui_renderer, render_settings, input_service)
 
@@ -3031,6 +3371,11 @@ HudEditor.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 
 	self:_layout_floating_panels()
 
+	local sidebar_key = self._ide and not Modal.visible(self._modal) and KeyboardNav.sidebar_key()
+	if sidebar_key then
+		IdeController.show_sidebar(self:_ide_ctx(), sidebar_key)
+	end
+
 	local field_ate_escape = false
 	if TextEdit.any_focused() then
 
@@ -3039,6 +3384,15 @@ HudEditor.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 	end
 
 	RowRename.update(self._rename)
+
+	if view_input and view_input:get("back") and self:_help_on_top()
+		and Mouse.pressed(Mouse.button_index("extra_1")) then
+		HelpController.go_back(self._help)
+		return
+	end
+	if self._help and Mouse.pressed(Mouse.button_index("extra_2")) and self:_help_on_top() then
+		HelpController.go_forward(self._help)
+	end
 
 	if not field_ate_escape and not TextEdit.any_focused() and view_input and view_input:get("back") then
 		self:_escape()
@@ -3126,6 +3480,21 @@ HudEditor._close_top_float = function(self)
 	return false
 end
 
+---@return boolean
+HudEditor._help_on_top = function(self)
+	if not self._help or self._ctxmenu or Popups.is_open() or Modal.visible(self._modal) then
+		return false
+	end
+	local order = self._panel_order
+	for i = #order, 1, -1 do
+		local spec = FLOAT_BY_ID[order[i]]
+		if spec and spec.is_open(self) then
+			return order[i] == "help"
+		end
+	end
+	return false
+end
+
 HudEditor._escape = function(self)
 
 	if self:_cancel_drag() then
@@ -3139,6 +3508,8 @@ HudEditor._escape = function(self)
 		self:_dismiss_popups()
 	elseif Modal.visible(self._modal) then
 		Modal.close(self._modal, self._t or 0)
+	elseif SidePanel.is_open() then
+		SidePanel.close()
 	elseif not self:_close_top_float() then
 		if self._selection.edit_block then
 			Selection.clear(self._selection)
@@ -3208,10 +3579,12 @@ HudEditor._run_shortcut = function(self)
 	local direction, skip = KeyboardNav.tree_step(self._t or 0)
 	if direction then
 
+		self._tree_clicking = true
 		local flat = TreePress.step(self._tree, self._selection, direction, skip)
 		if flat then
 			self:_reveal_row(flat)
 		end
+		self._tree_clicking = nil
 		return true
 	end
 
@@ -3264,18 +3637,20 @@ HudEditor._run_debug = function(self)
 	_debug_panel_ran = true
 end
 
-HudEditor._clear_edit_state = function(self)
+---@param close_all boolean?  close every float whatever editor_keep_panels_open says (a profile switch)
+HudEditor._clear_edit_state = function(self, close_all)
 	TextEdit.cancel()
 	Popups.dismiss()
 	Modal.dismiss(self._modal)
+	SidePanel.close()
 	self._ctxmenu = nil
 
 	KeyboardNav.release(self:_keynav_ctx())
 
-	local keep_open = mod:get("editor_keep_panels_open")
+	local keep_open = not close_all and mod:get("editor_keep_panels_open")
 	for i = 1, #FLOATS do
 		local spec = FLOATS[i]
-		if spec.close and spec.is_open(self) and (not keep_open or spec.id == "browser") then
+		if spec.close and not spec.persist and spec.is_open(self) and (not keep_open or spec.id == "browser") then
 			spec.close(self)
 		end
 	end
@@ -3285,29 +3660,82 @@ HudEditor._clear_edit_state = function(self)
 	end
 end
 
-HudEditor._draw_grid = function(self, screen_w, screen_h, z)
-	local canvas = Session.canvas()
-	Grid.draw(self._d, 0, 0, screen_w, screen_h, canvas.grid_rows or 0, canvas.grid_cols or 0, z)
+---@param id string|false|nil  nil or false (how _defer forwards a nil): Default
+---@return boolean ok
+HudEditor._switch_profile = function(self, id)
+	id = id or nil
+
+	if id == Store.active_profile() then
+		return true
+	end
+	TextEdit.commit()
+	self:_end_drag()
+	self:_clear_edit_state(true)
+	self._rename.target = nil
+	Selection.clear(self._selection)
+	ScriptTabsController.reset()
+	local ok, result = Session.switch_profile(id)
+	if not ok then
+		mod.dl.log.error("profile switch failed: %s", tostring(result))
+		mod:notify(mod:localize("profile_switch_failed"))
+	elseif result > 0 then
+		mod:notify(mod:localize("profile_switch_updated", result))
+	end
+	return ok
 end
 
-HudEditor._draw_block_grids = function(self, dcx, dcy, z, scale)
-	local blocks = Session.blocks()
-	for i = 1, #blocks do
-		local block = blocks[i]
-		local rows = block.grid_rows or 0
-		local cols = block.grid_cols or 0
-		if (rows > 0 or cols > 0) and self:_block_on_canvas(block) then
-			local x0, y0, x1, y1 = block_bounds(block, dcx, dcy, scale)
-			Grid.draw(self._d, x0, y0, x1 - x0, y1 - y0, rows, cols, z)
-		end
-	end
+---@param at { x: number, y: number }
+HudEditor._open_profile_menu = function(self, at)
+	self:_dismiss_popups()
+	self._ctxmenu = ContextMenuController.open_profiles(Store.list_profiles(), Store.active_profile(), at.x, at.y)
+end
+
+---@param id string|false|nil
+HudEditor._open_profile_form = function(self, id)
+	local profile = id and Store.profile(id) or nil
+	self:_open_modal(ProfileForm.modal(profile, {
+		save = function(label, archetype, copy)
+			if profile then
+				return Store.update_profile(profile.id, label, archetype)
+			end
+			local ok, result = Store.create_profile(label, archetype, copy)
+			if ok then
+				self:_defer(self._switch_profile, self, result)
+			end
+			return ok, result
+		end,
+		duplicate = profile and function()
+			local ok, result = Store.create_profile(mod:localize("profile_copy_label", profile.label), nil, true)
+			if ok then
+				self:_defer(self._switch_profile, self, result)
+			else
+				mod:notify(mod:localize("profile_form_failed", tostring(result)))
+			end
+		end,
+		remove = profile and function()
+			self:_defer(function()
+				if self:_switch_profile(nil) then
+					local ok, why = Store.hide_profile(profile.id)
+					if not ok then
+						mod:notify(mod:localize("profile_form_failed", tostring(why)))
+					end
+				end
+			end)
+		end,
+		block_count = profile and Store.profile_block_count(profile.id),
+	}))
+end
+
+CONTEXT_MENU_ACTIONS.profile_new = function(self)
+	self:_defer(self._open_profile_form, self, nil)
+end
+
+CONTEXT_MENU_ACTIONS.profile_edit = function(self)
+	self:_defer(self._open_profile_form, self, Store.active_profile())
 end
 
 local function build_canvas_ctx(self)
 	return {
-		on_exit_edit = function()
-			Selection.clear(self._selection)
-		end,
 		on_canvas = function(block)
 			return self:_block_on_canvas(block)
 		end,
@@ -3374,31 +3802,24 @@ HudEditor._modal_request = function(self, request)
 	end
 end
 
----@param which "canvas"|"block"
-HudEditor._toggle_grid = function(self, which)
+HudEditor._toggle_guides = function(self)
 	self:_dismiss_popups()
-	GridPlate.toggle(self._grid, which)
+	TextEdit.commit()
+	local selection = self._selection
+	local open = selection.sel_guides
+	Selection.clear(selection)
+	selection.sel_guides = not open or nil
 end
 
-HudEditor._toggle_block_grid = function(self)
-	self:_toggle_grid("block")
-end
-
-HudEditor._layout_block_grid = function(self)
-	local carrier = self._property.form_block
-	local side = carrier and PropertyPanel.side_layout(self._property, self:_property_panel())
-	if not side then
-		GridPlate.close(self._grid)
-		return
+HudEditor._open_guides = function(self)
+	self:_dismiss_popups()
+	TextEdit.commit()
+	local selection = self._selection
+	if not selection.sel_guides then
+		Selection.clear(selection)
+		selection.sel_guides = true
 	end
-	GridPlate.layout_beside(self._grid, carrier, side.by_id[GRID_BUTTON_IDS.block], side.column, side.side)
-end
-
-HudEditor._layout_canvas_grid = function(self)
-	local panel = self:_blocks_panel()
-
-	local side = BlocksSideToolbar.layout(panel.x, panel.w, panel.y + BlocksPanel.TOP_TOOLBAR_TOP + 1)
-	GridPlate.layout_beside(self._grid, Session.canvas(), side.by_id[GRID_BUTTON_IDS.canvas], side.column, side.side)
+	self:_raise_panel("property")
 end
 
 HudEditor._draw_panel = function(self, panel, z)
@@ -3442,6 +3863,12 @@ local function build_blocks_panel_ctx(self)
 				Commands.set_blocks_locked({ bi }, false)
 			end
 		end,
+
+		on_tag_press = function(tag, slot)
+			local target = tag.folder and { folder = tag.folder }
+				or { targets = { { bi = tag.block_index, ni = tag.node_index } } }
+			self:_open_row_tag_picker(target, slot, tag.text)
+		end,
 		on_copy = function()
 			self:_copy_selection()
 		end,
@@ -3458,7 +3885,7 @@ local function build_blocks_panel_ctx(self)
 			self:_add_node(bi, which)
 		end,
 		on_toggle_grid = function()
-			self:_toggle_grid("canvas")
+			self:_toggle_guides()
 		end,
 		on_collapse_all = function()
 			BlocksTree.toggle_collapse_all(tree)
@@ -3471,6 +3898,12 @@ local function build_blocks_panel_ctx(self)
 		end,
 		on_open_help = function()
 			self:_open_help()
+		end,
+		on_open_profiler = function()
+			self:_open_profiler()
+		end,
+		on_open_profiles = function(x, y)
+			self:_defer(self._open_profile_menu, self, { x = x, y = y })
 		end,
 		on_hide_hidden = function(on)
 			self:_set_hide_hidden(on)
@@ -3499,6 +3932,8 @@ HudEditor._blocks_panel_ctx = function(self)
 	ctx.rename_row = RowRename.flat_row(self._rename, tree)
 
 	ctx.hide_hidden = Session.hides_hidden_blocks()
+	local profile = Store.profile(Store.active_profile())
+	ctx.profile_label = profile and profile.label or mod:localize("profile_default_label")
 	ctx.show_raw_row_names = Session.shows_raw_row_names()
 	ctx.all_collapsed = BlocksTree.all_collapsed(tree)
 	ctx.script_errors = self:_script_errors()
@@ -3528,8 +3963,51 @@ HudEditor._draw_blocks_panel = function(self, panel, z, dragging_this)
 	RowRename.draw(self._d, self._rename, self._tree, panel, z + 8, self._press_textbox_bound)
 end
 
+local Z_TAG_W, Z_TAG_H = 110, 18
+local Z_TAG_TEXT_SIZE = 12
+local Z_TAG_TEXT_PAD = 4
+local Z_TAG_FILL = { 220, 0, 0, 0 }
+local Z_TAG_TEXT = { 255, 255, 220, 0 }
+
+local function draw_z_tag(d, rect, name, panel_z, tag_z)
+	local y = math.max(0, rect.y - Z_TAG_H)
+	d:rect(rect.x, y, tag_z, Z_TAG_W, Z_TAG_H, Z_TAG_FILL)
+	d:text_left(name .. " " .. panel_z, Z_TAG_TEXT_SIZE, rect.x + Z_TAG_TEXT_PAD, y, tag_z + 1, Z_TAG_W - Z_TAG_TEXT_PAD, Z_TAG_H, Z_TAG_TEXT)
+end
+
+HudEditor._draw_z_tags = function(self, z_base)
+	local d = self._d
+	local tag_z = z_base + Z.TOOLTIP
+	local panels = self._panels
+	for i = 1, #panels do
+		local panel = panels[i]
+		if panel.id == "blocks" or PropertyPanel.visible(self._property) then
+			draw_z_tag(d, panel, panel.id, z_base + self:_panel_z(panel.id), tag_z)
+		end
+	end
+	for i = 1, #FLOATS do
+		local spec = FLOATS[i]
+		if spec.is_open(self) then
+			draw_z_tag(d, self._floats[spec.id], spec.id, z_base + self:_panel_z(spec.id), tag_z)
+		end
+	end
+	if Modal.visible(self._modal) then
+		draw_z_tag(d, self._modal.plate, "modal", z_base + Z.MODAL, tag_z)
+	end
+end
+
 HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, position, size)
 	if not self.edit_mode() then
+
+		if self._d and Profiler.running() then
+			local z_base = (position and position[3]) or 1
+			for i = 1, #FLOATS do
+				local spec = FLOATS[i]
+				if spec.draw_closed and spec.is_open(self) then
+					spec.draw_closed(self, self._d, z_base + self:_panel_z(spec.id))
+				end
+			end
+		end
 		return
 	end
 
@@ -3556,11 +4034,6 @@ HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 			FLOATS[i].layout(self)
 		end
 	end
-	if self._grid.open == "canvas" then
-		self:_layout_canvas_grid()
-	elseif self._grid.open then
-		self:_layout_block_grid()
-	end
 	DarktideMap.layout(self._dt, Session.canvas(), self._floats.darktide)
 
 	local screen_w, screen_h = HudScale.screen()
@@ -3570,8 +4043,20 @@ HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 	Modal.layout(self._modal, screen_w, screen_h, self._ui_renderer)
 
 	local hud_scale = HudScale.pct()
-	self:_draw_grid(math.floor(screen_w), math.floor(screen_h), z_base + Z.GRID)
-	self:_draw_block_grids(dcx, dcy, z_base + Z.GRID, hud_scale)
+
+	local drag = self._drag
+	local hot_guide = drag and drag.kind == "guide" and drag or self._canvas.hover_guide
+	GuidesDraw.draw(
+		self._d,
+		Guides.get(),
+		math.floor(screen_w),
+		math.floor(screen_h),
+		z_base + Z.GUIDES,
+		z_base + Z.GUIDE_PLATES,
+		hot_guide,
+		drag and drag.snap_h,
+		drag and drag.snap_v
+	)
 
 	EditorCanvas.draw(self._d, self:_canvas_ctx(), dcx, dcy, z_base + Z.CANVAS, hud_scale)
 
@@ -3596,8 +4081,6 @@ HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 		self:_defer(self._modal_request, self, modal_request)
 	end
 
-	d.claim_owner = "grid"
-	GridPlate.draw(self._d, self._grid, z_base + Z.POPPER, self._field_ctx)
 	d.claim_owner = "darktide_popup"
 	DarktideMap.draw_popup(d, self._dt, z_base + Z.POPPER, self._field_ctx)
 	d.claim_owner = nil
@@ -3609,6 +4092,10 @@ HudEditor._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 	d.claim_owner = "menu"
 	ContextMenuController.draw_popup(self._d, self:_ctxmenu_ctx(), z_base + Z.POPPER)
 	d.claim_owner = nil
+
+	if mod:get("debug_show_panel_z") then
+		self:_draw_z_tags(z_base)
+	end
 
 	self:_run_deferred()
 end

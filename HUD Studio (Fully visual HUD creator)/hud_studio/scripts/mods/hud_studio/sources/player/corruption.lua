@@ -5,25 +5,22 @@ if mod.hud_studio_player_corruption then
 	return mod.hud_studio_player_corruption
 end
 
-local Player = mod.dl.player
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+
+local player_corruption, player_corruption_percent = mod.dl.player.corruption, mod.dl.player.corruption_percent
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		status = {
-			corruption = DataTypes.field("number", "actual amount of current corruption damage"),
-			corruption_percent = DataTypes.field(
-				"%",
-				"% amount of current corruption damage relative to max health"
-			),
+			corruption = DataTypes.number({ short = "Amount of current corruption damage" }),
+			corruption_percent = DataTypes.percent({ short = "% of current corruption damage relative to max health" }),
 		},
-
 	},
 	sections = {
-		{ id = "vitals", label = "Vitals" },
-		{ id = "movement", label = "Movement" },
-		{ id = "psyker", label = "Psyker" },
+		{ id = "vitals", label = "Vitals", group = true },
+		{ id = "movement", label = "Movement", group = true },
+		{ id = "psyker", label = "Psyker", group = true },
 	},
 	field_meta = {
 		["status.wounds"] = { section = "vitals" },
@@ -56,8 +53,8 @@ local Field = {
 	write = function(values, player, unit)
 		local status = values.status or {}
 		values.status = status
-		local absolute = player and Player.corruption(player) or 0
-		local fraction = player and Player.corruption_percent(player) or 0
+		local absolute = player and player_corruption(player) or 0
+		local fraction = player and player_corruption_percent(player) or 0
 		status.corruption = absolute or 0
 		status.corruption_percent = (fraction and fraction * 100) or 0
 	end,

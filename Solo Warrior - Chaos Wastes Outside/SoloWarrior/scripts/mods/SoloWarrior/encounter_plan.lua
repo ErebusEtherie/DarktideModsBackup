@@ -2,6 +2,8 @@
 -- living enemy count is deliberately not consulted to start a route stage.
 local Plan = {}
 
+Plan.captain_wave_weight = { 1, 2, 3 }
+
 Plan.tiers = {
 	{ name = "Ash Walker", base = { shooters = 8, armored = 4, specialists = 2, trappers = 5, captains = 1, ogryns = 4, mutants = 5, plague = 4, fire = 5, radio = 2, plasma_gunners = 6, ragers = 8, gunners = 8, shields = 5, hounds = 2, rotten = 9, demonhosts = 5, monsters = 2, mega_ogryn = 1, plague_ogryn_prime = 1, beast_of_nurgle_prime = 1, prophet_of_decay = 1 } },
 	-- Medium now uses the former top-tier baseline; the top tier doubles it.
@@ -56,15 +58,16 @@ function Plan.random_route_interval_metres()
 end
 
 function Plan.eligible_wave_profiles(tier_index, mission_name)
-	local tier_number = math.max(1, math.min(#Plan.tiers, math.floor(tonumber(tier_index) or 1)))
-	local tier = Plan.tiers[tier_number]
+	local tier_number = math.max(0, math.min(3, math.floor(tonumber(tier_index) or 1)))
+	local source_tier_number = tier_number == 0 and 1 or tier_number
+	local tier = Plan.tiers[source_tier_number]
 	local eligible_profiles = {}
 	local excluded_for_mission = Plan.excluded_wave_profiles[string.lower(tostring(mission_name or ""))] or {}
 	for _, profile in ipairs(Plan.wave_profiles) do
 		local is_prime = profile.id == "mega_ogryn" or profile.id == "plague_ogryn_prime"
 			or profile.id == "beast_of_nurgle_prime" or profile.id == "prophet_of_decay"
 		if (tier.base[profile.primary] or 0) > 0 and not excluded_for_mission[profile.id]
-			and not (tier_number == 1 and is_prime) then
+			and not (source_tier_number == 1 and is_prime) then
 			eligible_profiles[#eligible_profiles + 1] = profile
 		end
 	end
@@ -72,11 +75,12 @@ function Plan.eligible_wave_profiles(tier_index, mission_name)
 end
 
 function Plan.packet(tier_index, stage, selected_profile_id, mission_name)
-	local tier_number = math.max(1, math.min(#Plan.tiers, math.floor(tonumber(tier_index) or 1)))
-	local tier = Plan.tiers[tier_number]
+	local tier_number = math.max(0, math.min(3, math.floor(tonumber(tier_index) or 1)))
+	local source_tier_number = tier_number == 0 and 1 or tier_number
+	local tier = Plan.tiers[source_tier_number]
 	local stage_index = math.max(1, math.min(10, math.floor(tonumber(stage) or 1)))
 	local progress_scale = 1 + math.min(stage_index - 1, 4) * 0.12 + math.max(stage_index - 5, 0) * 0.14
-	local eligible_profiles = Plan.eligible_wave_profiles(tier_number, mission_name)
+	local eligible_profiles = Plan.eligible_wave_profiles(source_tier_number, mission_name)
 	local profile
 	for _, candidate in ipairs(eligible_profiles) do
 		if candidate.id == selected_profile_id then profile = candidate end
@@ -95,9 +99,9 @@ function Plan.packet(tier_index, stage, selected_profile_id, mission_name)
 		if profile.id == kind then packet[kind] = math.max(3, packet[kind] or 0) end
 	end
 	if profile.id == "hounds" then packet.hounds = math.max(5, packet.hounds or 0) end
-	if profile.id == "demonic" then packet.demonhosts = ({ 5, 10, 15 })[tier_number] end
+	if profile.id == "demonic" then packet.demonhosts = ({ 5, 10, 15 })[source_tier_number] end
 	if profile.id == "monsters" then
-		packet.monsters = tier_number >= 3 and math.random(6, 10) or 4
+		packet.monsters = source_tier_number >= 3 and math.random(6, 10) or 4
 	end
 	if profile.id == "mega_ogryn" then packet.mega_ogryn = 1 end
 	if profile.id == "plague_ogryn_prime" then packet.plague_ogryn_prime = 1 end
@@ -105,7 +109,7 @@ function Plan.packet(tier_index, stage, selected_profile_id, mission_name)
 	if profile.id == "prophet_of_decay" then packet.prophet_of_decay = 1 end
 	if profile.id == "mega_ogryn" or profile.id == "plague_ogryn_prime"
 		or profile.id == "beast_of_nurgle_prime" or profile.id == "prophet_of_decay" then
-		local support = Plan.prime_wave_support[tier_number]
+		local support = Plan.prime_wave_support[source_tier_number]
 		packet.shooters = support.shooters
 		packet.armored = support.armored
 		packet.specialists = support.specialists
@@ -113,8 +117,8 @@ function Plan.packet(tier_index, stage, selected_profile_id, mission_name)
 	-- Radio operators call their own reinforcement groups. Keep lower tiers
 	-- restrained, but make the highest-tier radio encounter a clear set piece.
 	if profile.id == "radio" then
-		local radio_base = ({ 2, 3, 5 })[tier_number]
-		local plasma_base = ({ 6, 12, 20 })[tier_number]
+		local radio_base = ({ 2, 3, 5 })[source_tier_number]
+		local plasma_base = ({ 6, 12, 20 })[source_tier_number]
 		-- The packet was already scaled by route progress above. Keep late radio
 		-- waves larger without letting operators grow without bound.
 		packet.radio = math.min(radio_base + 2, math.max(radio_base, packet.radio or 0))
@@ -126,17 +130,23 @@ function Plan.packet(tier_index, stage, selected_profile_id, mission_name)
 	packet.captains = math.min(packet.captains or 0, Plan.captain_limit_max)
 	if profile.id == "captains" then
 		packet.captains = 1
-		local support = Plan.captain_wave_support[tier_number]
+		local support = Plan.captain_wave_support[source_tier_number]
 		packet.shooters = support.shooters
 		packet.armored = support.armored
 		packet.specialists = support.specialists
 	end
 	-- Late top-tier specialist encounters have a chance, never a guarantee, of
 	-- gaining one extra monster. It is appended as a specific breed by the director.
-	if tier_number >= 3 and stage_index >= 5 and profile.id == "ogryns" and math.random() < 0.24 then
+	if source_tier_number >= 3 and stage_index >= 5 and profile.id == "ogryns" and math.random() < 0.24 then
 		packet.bonus_monster = "chaos_plague_ogryn"
-	elseif tier_number >= 3 and stage_index >= 5 and profile.id == "mutants" and math.random() < 0.24 then
+	elseif source_tier_number >= 3 and stage_index >= 5 and profile.id == "mutants" and math.random() < 0.24 then
 		packet.bonus_monster = "chaos_spawn"
+	end
+	if tier_number == 0 then
+		for kind, count in pairs(packet) do
+			if type(count) == "number" then packet[kind] = math.floor(count / 3) end
+		end
+		packet[profile.primary] = math.max(1, packet[profile.primary] or 0)
 	end
 	return packet, profile.id
 end

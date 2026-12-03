@@ -170,6 +170,32 @@ function AnchorGrids.scale_anchor_dropdown(block)
 	})
 end
 
+---@param cursor { get: fun(): Binding|nil, ensure: fun(): Binding }  the size field's binding
+---@param mode_get fun(): string
+---@param token string
+---@return FormControl
+function AnchorGrids.size_anchor_dropdown(cursor, mode_get, token)
+	return Control.dropdown({
+		token = token,
+		dropdown_grid = ANCHOR_GRID_CONFIG,
+		options = function()
+			return ANCHOR_OPTIONS
+		end,
+		get = function()
+			local rec = cursor.get()
+			return rec and rec.anchor or Block.SCALE_ANCHOR_ABSENT
+		end,
+
+		set = function(value)
+			cursor.ensure().anchor = value ~= Block.SCALE_ANCHOR_ABSENT and value or nil
+		end,
+		hidden = function()
+			return mode_get() ~= "code"
+		end,
+		tooltip = { id = "field_size_anchor_tooltip" },
+	})
+end
+
 mod.hud_studio_anchor_grids = AnchorGrids
 
 return AnchorGrids

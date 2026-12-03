@@ -72,6 +72,12 @@ return {
 							210,
 						},
 						font_size = 28,
+						segment_color = {
+							255,
+							104,
+							141,
+							86,
+						},
 						shadow = true,
 						size = {
 							919,
@@ -94,7 +100,7 @@ return {
 			},
 			scale_anchor = "origin",
 			screen_anchor = "bottom_right",
-			version = 5,
+			version = 7,
 		},
 		{
 			design_aspect = 1.7777777777777777,
@@ -169,6 +175,12 @@ return {
 							210,
 						},
 						font_size = 28,
+						segment_color = {
+							255,
+							104,
+							141,
+							86,
+						},
 						shadow = true,
 						size = {
 							548,
@@ -192,10 +204,10 @@ return {
 			save_name = "subtitles",
 			scale_anchor = "origin",
 			screen_anchor = "bottom_right",
-			version = 5,
+			version = 7,
 		},
 	},
 	kind = "folder",
 	label = "Subtitles",
-	mod_version = 9,
+	mod_version = 11,
 }

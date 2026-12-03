@@ -17,7 +17,7 @@ local SOUND_SIGNAL = {
 local Sound = {
 	fields = {
 		defence = {
-			dodged_melee_attack = DataTypes.field("boolean", "once per melee attack your dodge beat"),
+			dodged_melee_attack = DataTypes.boolean({ short = "Your dodge beat a melee attack?" }),
 		},
 	},
 	field_meta = {

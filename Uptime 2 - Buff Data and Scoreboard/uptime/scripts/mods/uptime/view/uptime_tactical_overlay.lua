@@ -1,4 +1,3 @@
-
 -- File: uptime/scripts/mods/uptime/view/uptime_tactical_overlay.lua
 local mod = get_mod("uptime"); if not mod then return end
 
@@ -883,6 +882,398 @@ mod:hook(CLASS.EndView, "_setup_spawn_slots", function(func, self, players, ...)
     return func(self, sorted_players, ...)
 end)
 
+-- ============================================================================
+-- Mission intro / Valkyrie cinematic: hold-to-show team loadout briefing.
+-- This is deliberately independent of the tactical damage-scoreboard setting.
+-- MissionIntroView replaces BaseView.draw and does not draw its normal widgets,
+-- so the overlay needs its own UI pass after the cinematic's draw call.
+-- ============================================================================
+local MissionIntroView = mod:original_require("scripts/ui/views/mission_intro_view/mission_intro_view")
+local UIRenderer = mod:original_require("scripts/managers/ui/ui_renderer")
+-- The intro has its own dimensions, so enlarging these icons does not change
+-- the in-mission tactical overlay or the scoreboard view.
+local INTRO_CARD_HEIGHT = 280
+local INTRO_MISSION_HEIGHT = 108
+local INTRO_GRID_GAP_Y = 20
+local INTRO_GRID_WIDTH = CARD_WIDTH * 2 + GRID_GAP_X
+local INTRO_GRID_HEIGHT = INTRO_MISSION_HEIGHT + INTRO_GRID_GAP_Y + INTRO_CARD_HEIGHT * 2 + INTRO_GRID_GAP_Y
+local INTRO_REFRESH_INTERVAL = 0.75
+local INTRO_TALENT_ICON_SIZE = 52
+local INTRO_TALENT_ICON_SPACING = 10
+local INTRO_TALENT_Y = 52
+local INTRO_WEAPON_Y = INTRO_TALENT_Y + INTRO_TALENT_ICON_SIZE + 12
+local INTRO_WEAPON_COLUMN_GAP = 12
+local INTRO_WEAPON_COLUMN_WIDTH = (CARD_WIDTH - CARD_PADDING * 2 - INTRO_WEAPON_COLUMN_GAP) * 0.5
+local INTRO_WEAPON_ICON_Y = INTRO_WEAPON_Y
+local INTRO_WEAPON_NAME_Y = INTRO_WEAPON_ICON_Y + WEAPON_HEIGHT + 3
+local INTRO_WEAPON_DESCRIPTION_Y = INTRO_WEAPON_NAME_Y + 39
+
+local function create_intro_player_definition()
+    local passes = {
+        {
+            pass_type = "rect",
+            style_id = "background",
+            style = { color = PANEL_BACKGROUND_COLOR, offset = { 0, 0, 10 } },
+        },
+        {
+            pass_type = "rect",
+            style_id = "top_border",
+            style = { color = PANEL_BORDER_TOP_COLOR, size = { CARD_WIDTH, 2 }, offset = { 0, 0, 20 } },
+        },
+        {
+            pass_type = "rect",
+            style_id = "bottom_border",
+            style = { color = PANEL_BORDER_BOTTOM_COLOR, size = { CARD_WIDTH, 2 },
+                offset = { 0, INTRO_CARD_HEIGHT - 2, 20 } },
+        },
+        {
+            pass_type = "text",
+            value_id = "player_name",
+            style_id = "player_name",
+            value = "",
+            style = {
+                font_type = "proxima_nova_bold", font_size = 21,
+                text_color = Color.ui_grey_light(255, true),
+                offset = { CARD_PADDING, 8, 30 }, size = { CARD_WIDTH - CARD_PADDING * 2, 30 },
+                text_horizontal_alignment = "center", text_vertical_alignment = "center", drop_shadow = true,
+            },
+        },
+        {
+            -- Divide the larger talent icons from the two weapon summaries.
+            pass_type = "rect",
+            style_id = "weapon_divider",
+            style = {
+                color = PANEL_BORDER_BOTTOM_COLOR,
+                size = { CARD_WIDTH - CARD_PADDING * 2, 1 },
+                offset = { CARD_PADDING, INTRO_WEAPON_Y - 6, 20 },
+            },
+        },
+        {
+            pass_type = "rect",
+            style_id = "weapon_column_divider",
+            style = {
+                color = STAT_ROW_BACKGROUND_COLOR,
+                size = { 1, INTRO_CARD_HEIGHT - INTRO_WEAPON_Y - 12 },
+                offset = { CARD_WIDTH * 0.5, INTRO_WEAPON_Y, 20 },
+            },
+        },
+    }
+
+    local talent_total_width = MAX_TALENT_ICONS * INTRO_TALENT_ICON_SIZE
+        + (MAX_TALENT_ICONS - 1) * INTRO_TALENT_ICON_SPACING
+    local talent_start_x = (CARD_WIDTH - talent_total_width) * 0.5
+
+    for i = 1, MAX_TALENT_ICONS do
+        local icon_id = "talent_icon_" .. i
+        local x = talent_start_x + (i - 1) * (INTRO_TALENT_ICON_SIZE + INTRO_TALENT_ICON_SPACING)
+
+        passes[#passes + 1] = {
+            pass_type = "texture",
+            value_id = icon_id,
+            style_id = icon_id,
+            value = "content/ui/materials/frames/talents/talent_icon_container",
+            visibility_function = function(content, style)
+                local icon = style.material_values and style.material_values.icon
+                return type(icon) == "string" and icon ~= ""
+            end,
+            style = {
+                size = { INTRO_TALENT_ICON_SIZE, INTRO_TALENT_ICON_SIZE },
+                offset = { x, INTRO_TALENT_Y, 30 },
+                color = Color.white(0, true),
+                material_values = {
+                    frame = "content/ui/textures/frames/talents/circular_frame",
+                    icon_mask = "content/ui/textures/frames/talents/circular_frame_mask",
+                    icon = "",
+                    gradient_map = "content/ui/textures/color_ramps/talent_default",
+                    intensity = 0, saturation = 1,
+                },
+            },
+        }
+    end
+
+    -- On the history scoreboard, hovering a weapon reveals its display name
+    -- and trait/blessing names. Present those same fields persistently here:
+    -- the cinematic is controlled by a held keybind rather than mouse hover.
+    for i = 1, MAX_WEAPON_ICONS do
+        local weapon_id = "weapon_icon_" .. i
+        local name_id = "weapon_name_" .. i
+        local description_id = "weapon_description_" .. i
+        local column_x = CARD_PADDING + (i - 1) * (INTRO_WEAPON_COLUMN_WIDTH + INTRO_WEAPON_COLUMN_GAP)
+        local icon_x = column_x + (INTRO_WEAPON_COLUMN_WIDTH - WEAPON_WIDTH) * 0.5
+
+        passes[#passes + 1] = {
+            pass_type = "texture",
+            value_id = weapon_id,
+            style_id = weapon_id,
+            value = "",
+            visibility_function = function(content)
+                local icon = content[weapon_id]
+                return type(icon) == "string"
+                    and string.sub(icon, 1, 21) == "content/ui/materials/"
+            end,
+            style = {
+                size = { WEAPON_WIDTH, WEAPON_HEIGHT },
+                offset = { icon_x, INTRO_WEAPON_ICON_Y, 30 },
+                color = Color.white(0, true),
+            },
+        }
+        passes[#passes + 1] = {
+            pass_type = "text",
+            value_id = name_id,
+            style_id = name_id,
+            value = "",
+            style = {
+                font_type = "proxima_nova_bold", font_size = 15,
+                text_color = Color.ui_grey_light(255, true),
+                offset = { column_x, INTRO_WEAPON_NAME_Y, 30 },
+                size = { INTRO_WEAPON_COLUMN_WIDTH, 39 },
+                text_horizontal_alignment = "center", text_vertical_alignment = "top",
+                drop_shadow = true,
+            },
+        }
+        passes[#passes + 1] = {
+            pass_type = "text",
+            value_id = description_id,
+            style_id = description_id,
+            value = "",
+            style = {
+                font_type = "machine_medium", font_size = 13,
+                text_color = Color.terminal_text_header(255, true),
+                offset = { column_x, INTRO_WEAPON_DESCRIPTION_Y, 30 },
+                size = { INTRO_WEAPON_COLUMN_WIDTH, INTRO_CARD_HEIGHT - INTRO_WEAPON_DESCRIPTION_Y - 9 },
+                text_horizontal_alignment = "left", text_vertical_alignment = "top",
+                drop_shadow = true,
+            },
+        }
+    end
+
+    return UIWidget.create_definition(passes, "canvas", nil, { CARD_WIDTH, INTRO_CARD_HEIGHT })
+end
+
+local function create_intro_mission_definition()
+    local passes = {
+        {
+            pass_type = "rect",
+            style_id = "background",
+            style = { color = PANEL_BACKGROUND_COLOR, offset = { 0, 0, 10 } },
+        },
+        {
+            pass_type = "rect",
+            style_id = "top_border",
+            style = { color = PANEL_BORDER_TOP_COLOR,
+                size = { INTRO_GRID_WIDTH, 2 }, offset = { 0, 0, 20 } },
+        },
+        {
+            pass_type = "rect",
+            style_id = "bottom_border",
+            style = { color = PANEL_BORDER_BOTTOM_COLOR,
+                size = { INTRO_GRID_WIDTH, 2 }, offset = { 0, INTRO_MISSION_HEIGHT - 2, 20 } },
+        },
+    }
+
+    local fields = {
+        { id = "mission", label = "loc_loading_mission", y = 9, font_size = 22 },
+        { id = "difficulty", label = "loc_loading_difficulty", y = 46, font_size = 18 },
+        { id = "circumstances", label = "loc_loading_circumstances", y = 76, font_size = 17 },
+    }
+
+    for i = 1, #fields do
+        local field = fields[i]
+        passes[#passes + 1] = {
+            pass_type = "text", value_id = field.id .. "_label",
+            style_id = field.id .. "_label", value = mod:localize(field.label),
+            style = {
+                font_type = "machine_medium", font_size = 14,
+                text_color = Color.terminal_text_header(255, true),
+                offset = { 16, field.y, 30 }, size = { 148, 30 },
+                text_horizontal_alignment = "left", text_vertical_alignment = "center",
+            },
+        }
+        passes[#passes + 1] = {
+            pass_type = "text", value_id = field.id,
+            style_id = field.id, value = "",
+            style = {
+                font_type = "proxima_nova_bold", font_size = field.font_size,
+                text_color = Color.ui_grey_light(255, true),
+                offset = { 162, field.y, 30 }, size = { INTRO_GRID_WIDTH - 182, 30 },
+                text_horizontal_alignment = "left", text_vertical_alignment = "center", drop_shadow = true,
+            },
+        }
+    end
+
+    return UIWidget.create_definition(passes, "canvas", nil, { INTRO_GRID_WIDTH, INTRO_MISSION_HEIGHT })
+end
+
+local function make_intro_panel(view)
+    local screen_size = get_screen_size()
+    local start_x = (screen_size[1] - INTRO_GRID_WIDTH) * 0.5
+    local start_y = (screen_size[2] - INTRO_GRID_HEIGHT) * 0.5
+    local cards = {}
+
+    for i = 1, MAX_PLAYER_CARDS do
+        local col = (i - 1) % 2
+        local row = math.floor((i - 1) / 2)
+        local card = make_widget("uptime_intro_player_" .. i, create_intro_player_definition())
+        card.offset = {
+            start_x + col * (CARD_WIDTH + GRID_GAP_X),
+            start_y + INTRO_MISSION_HEIGHT + INTRO_GRID_GAP_Y + row * (INTRO_CARD_HEIGHT + INTRO_GRID_GAP_Y), 20,
+        }
+        cards[i] = card
+    end
+
+    local mission = make_widget("uptime_intro_mission", create_intro_mission_definition())
+    mission.offset = { start_x, start_y, 20 }
+
+    view._uptime_intro_panel = { mission = mission, players = cards }
+    view._uptime_intro_roster_signature = nil
+    view._uptime_intro_next_refresh = 0
+end
+
+local function get_intro_roster()
+    local player_manager = Managers.player
+    local players = player_manager and player_manager:players()
+    local roster = {}
+
+    if players then
+        for _, player in pairs(players) do
+            roster[#roster + 1] = player
+        end
+    end
+
+    table.sort(roster, function(a, b)
+        local a_human = get_is_human_controlled(a)
+        local b_human = get_is_human_controlled(b)
+        if a_human ~= b_human then return a_human end
+        local a_slot = type(a.slot) == "function" and a:slot() or 99
+        local b_slot = type(b.slot) == "function" and b:slot() or 99
+        if a_slot ~= b_slot then return a_slot < b_slot end
+        return get_sort_name(a) < get_sort_name(b)
+    end)
+
+    local signature_parts = {}
+    for i = 1, MAX_PLAYER_CARDS do
+        local player = roster[i]
+        if player then
+            local profile = type(player.profile) == "function" and player:profile() or player._profile
+            -- Weapons cannot be swapped during loading or the mission. Track
+            -- player/profile readiness only, never weapon or loadout identity.
+            signature_parts[i] = get_sort_name(player) .. ":" ..
+                tostring(profile) .. ":" ..
+                tostring(profile and profile.selected_nodes)
+        else
+            signature_parts[i] = "-"
+        end
+    end
+
+    return roster, table.concat(signature_parts, "|")
+end
+
+local function update_intro_player_card(widget, player, loadouts)
+    if not player then
+        widget.content.player_name = ""
+        update_talent_icons(widget, nil)
+        update_weapon_icons(widget, nil)
+        for i = 1, MAX_WEAPON_ICONS do
+            widget.content["weapon_name_" .. i] = ""
+            widget.content["weapon_description_" .. i] = ""
+        end
+        widget.dirty = true
+        return
+    end
+
+    local name = get_player_name(player) or "?"
+    local archetype_name = get_player_archetype_name(player)
+    local archetype_icon = archetype_name and archetype_font_icon and archetype_font_icon[archetype_name]
+    local slot = type(player.slot) == "function" and player:slot()
+    local slot_color = slot and player_slot_colors and player_slot_colors[slot]
+
+    widget.content.player_name = (archetype_icon and archetype_icon .. " " or "") .. truncated_name(name, 23)
+    set_text_style_color(widget, "player_name", slot_color or Color.ui_grey_light(255, true))
+
+    local loadout = loadouts and loadouts[get_sort_name(player)] or nil
+    update_talent_icons(widget, loadout and loadout.icons)
+    local weapons = loadout and loadout.weapons
+    update_weapon_icons(widget, weapons)
+    for i = 1, MAX_WEAPON_ICONS do
+        local weapon = weapons and weapons[i]
+        widget.content["weapon_name_" .. i] = weapon and (weapon.display_name or "Weapon") or ""
+        widget.content["weapon_description_" .. i] = weapon and (weapon.description or "") or ""
+    end
+    widget.dirty = true
+end
+
+local function update_intro_mission_card(widget)
+    local details = mod.get_loading_mission_details and mod.get_loading_mission_details()
+    local unknown = mod:localize("loc_loading_unknown")
+    local none = mod:localize("loc_loading_none")
+
+    widget.content.mission = details and details.name or unknown
+    widget.content.difficulty = details and details.difficulty or unknown
+    widget.content.circumstances = details and details.circumstances or none
+    widget.dirty = true
+end
+
+local function refresh_intro_panel(view, t)
+    local roster, signature = get_intro_roster()
+    local panel = view._uptime_intro_panel
+
+    -- Player records/profiles can arrive after the intro view opens. Capture
+    -- their fixed weapon loadouts once per roster/profile selection; no weapon
+    -- identity polling or recapture when the equipped items are unchanged.
+    if view._uptime_intro_roster_signature ~= signature then
+        view._uptime_intro_roster_signature = signature
+        -- Include weapons as well as talents; include bots where profiles exist.
+        local loadouts = type(mod.capture_team_loadouts) == "function" and mod:capture_team_loadouts(true, true)
+
+        for i = 1, MAX_PLAYER_CARDS do
+            update_intro_player_card(panel.players[i], roster[i], loadouts)
+        end
+    end
+
+    update_intro_mission_card(panel.mission)
+end
+
+mod:hook(MissionIntroView, "draw", function(func, self, dt, t, input_service, layer, ...)
+    local result = func(self, dt, t, input_service, layer, ...)
+
+    if not mod.uptime_loading_overlay_held or self._loading or not self._ui_renderer
+        or not self._ui_scenegraph or not self._ui_scenegraph.canvas then
+        return result
+    end
+
+    if not self._uptime_intro_panel then
+        make_intro_panel(self)
+    end
+
+    if t >= (self._uptime_intro_next_refresh or 0) then
+        refresh_intro_panel(self, t)
+        self._uptime_intro_next_refresh = t + INTRO_REFRESH_INTERVAL
+    end
+
+    local ui_renderer = self._ui_renderer
+    local render_scale = self._render_scale or 1
+    local render_settings = self._render_settings
+    local old_alpha_multiplier = render_settings.alpha_multiplier
+    render_settings.start_layer = (layer or 0) + 20
+    render_settings.scale = render_scale
+    render_settings.inverse_scale = 1 / render_scale
+    render_settings.alpha_multiplier = 1
+
+    UIRenderer.begin_pass(ui_renderer, self._ui_scenegraph, input_service, dt, render_settings)
+    UIWidget.draw(self._uptime_intro_panel.mission, ui_renderer)
+    for i = 1, MAX_PLAYER_CARDS do
+        UIWidget.draw(self._uptime_intro_panel.players[i], ui_renderer)
+    end
+    UIRenderer.end_pass(ui_renderer)
+
+    render_settings.alpha_multiplier = old_alpha_multiplier
+    return result
+end)
+
+mod:hook_safe(MissionIntroView, "on_exit", function(self)
+    mod.uptime_loading_overlay_held = false
+    self._uptime_intro_panel = nil
+    self._uptime_intro_roster_signature = nil
+end)
+
 return true
-
-

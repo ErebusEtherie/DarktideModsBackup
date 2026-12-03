@@ -16,16 +16,16 @@ local localization = {
 		["zh-cn"] = "对自己的角色生效", ["zh-tw"]="對自己的角色生效",
 	},
 	enable_local_custom_talents_desc = {
-		["en"] = "Let the local player edit and use the separate extended build in supported local sessions.",
-		["zh-cn"] = "允许本机玩家在受支持的本地会话中编辑和使用独立扩展构筑。", ["zh-tw"]="允許本機玩家在受支援的本地會話中編輯和使用獨立擴充套件構築。",
+		["en"] = "Let the local player edit and use the separate extended build in supported sessions, including as a Realms guest.",
+		["zh-cn"] = "允许本机玩家在受支持的会话（含 Realms 客机）中编辑和使用独立扩展构筑。", ["zh-tw"]="允許本機玩家在受支援的會話（含 Realms 客機）中編輯和使用獨立擴充套件構築。",
 	},
 	local_talent_points = {
 		["en"] = "My talent-point budget",
 		["zh-cn"] = "自己的天赋点额度", ["zh-tw"]="自己的天賦點額度",
 	},
 	local_talent_points_desc = {
-		["en"] = "Talent-point budget for the host or a solo player.",
-		["zh-cn"] = "房主或单人玩家使用的天赋点额度。", ["zh-tw"]="房主或單人玩家使用的天賦點額度。",
+		["en"] = "Point budget for editing your own RL presets (0–99). When hosting, this also sets the initial room budget. The host can adjust each player’s applied budget on the preparation screen.",
+		["zh-cn"] = "编辑自己 RL 预设时的点数额度（0–99）。作为房主时，此值也是房间初始额度，可在准备页逐人调整实际生效的额度。", ["zh-tw"]="編輯自己 RL 預設時的點數額度（0–99）。作為房主時，此值也是房間初始額度，可在準備頁逐人調整實際生效的額度。",
 	},
 	enable_bot_custom_talents = {
 		["en"] = "Apply custom talents to Bots",
@@ -80,8 +80,8 @@ local localization = {
 		["zh-cn"] = "扩展天赋构筑被拒绝", ["zh-tw"]="擴充套件天賦構築被拒絕",
 	},
 	custom_talent_session_disabled = {
-		["en"] = "The host no longer allows custom talent builds. These changes were not saved.",
-		["zh-cn"] = "房主已不再允许扩展天赋构筑，本次更改未保存。", ["zh-tw"]="房主已不再允許擴充套件天賦構築，本次更改未儲存。",
+		["en"] = "Local extended talent editing is disabled.",
+		["zh-cn"] = "当前无法编辑本地扩展天赋。", ["zh-tw"]="目前無法編輯本機擴充天賦。",
 	},
 }
 localization.mod_name = { en = "Talent Point Manager", ["zh-cn"] = "天赋点管理器", ["zh-tw"]="天賦點管理器" }
@@ -92,22 +92,20 @@ localization.mod_description = {
     ["zh-tw"] = "聊天輸入 /rl 並選擇天賦標籤，無需綁定按鍵；也可在 DMF 設定快捷鍵，進入同一配裝視窗。支援 SoloPlay 與 Realms。",
 }
 localization.unlock_all_auras = { ["en"] = "Allow multiple auras", ["zh-cn"] = "允许多选光环", ["zh-tw"] = "允許多選光環" }
-localization.unlock_all_auras_desc = { ["en"] = "Allow multiple native auras while retaining costs and prerequisites. In Realms, the host sets this rule for guests; guest preferences do not override it.", ["zh-cn"] = "允许多选原版光环，保留点数与前置要求。Realms 中客机采用主机下发的规则，本机偏好不能覆盖主机。", ["zh-tw"] = "允許多選原版光環，保留點數與前置要求。Realms 中客機採用主機下發的規則，本機偏好不能覆蓋主機。" }
+localization.unlock_all_auras_desc = { ["en"] = "Allow multiple native auras while retaining costs and prerequisites. Room rules determine which auras take effect when you apply the preset.", ["zh-cn"] = "允许多选原版光环，保留点数与前置要求。在 Realms 中应用预设时，生效的光环由房规决定。", ["zh-tw"] = "允許多選原版光環，保留點數與前置要求。在 Realms 中套用預設時，生效的光環由房規決定。" }
 localization.unlock_all_keystones = { ["en"] = "Allow multiple keystones and upgrades", ["zh-cn"] = "允许多选基石与兼容强化", ["zh-tw"] = "允許多選基石與相容強化" }
-localization.unlock_all_keystones_desc = { ["en"] = "Allows audited keystone, skill and companion upgrades with normal costs and prerequisites. Psyker Disrupt Destiny: 25 stacks / 10 seconds when combined. Arbites removal + a dog-dependent talent keeps the dog and native bonuses. Shield forms, attack actions and main combat/Blitz choices stay exclusive. Realms guests follow the host.", ["zh-cn"] = "允许已核对的基石、技能及机械犬强化多选，仍消耗点数并遵循前置。灵能者标记基石双选为25层、10秒；仲裁官移除犬强化与依赖犬天赋双选时保留犬及原版强化。护罩形态、攻击动作、战斗技能及闪击本体仍互斥。Realms客机遵循主机规则。", ["zh-tw"] = "允許已核對的基石、技能及機械犬強化多選，仍消耗點數並遵循前置。靈能者標記基石雙選為25層、10秒；仲裁官移除犬強化與依賴犬天賦雙選時保留犬及原版強化。護罩形態、攻擊動作、戰鬥技能及閃擊本體仍互斥。Realms客機遵循主機規則。" }
-localization.custom_talent_rules_pruned = { ["en"] = "Talent rules changed. Choices that no longer fit were removed from the editor. Your saved build is unchanged until you save.", ["zh-cn"] = "天赋规则已变更，编辑器已移除不再符合规则的选择。确认保存前，原有已保存构筑保持不变。", ["zh-tw"] = "天賦規則已變更，編輯器已移除不再符合規則的選擇。確認儲存前，原有已儲存構築保持不變。" }
+localization.unlock_all_keystones_desc = { ["en"] = "Allows audited keystone, skill and companion upgrades with normal costs and prerequisites. Psyker Disrupt Destiny: 25 stacks / 10 seconds when combined. Arbites removal + a dog-dependent talent keeps the dog and native bonuses. Shield forms, attack actions and main combat/Blitz choices stay exclusive. Room rules determine which choices take effect when you apply the preset.", ["zh-cn"] = "允许已核对的基石、技能及机械犬强化多选，仍消耗点数并遵循前置。灵能者标记基石双选为25层、10秒；仲裁官移除犬强化与依赖犬天赋双选时保留犬及原版强化。护罩形态、攻击动作、战斗技能及闪击本体仍互斥。在 Realms 中应用预设时，生效的选择由房规决定。", ["zh-tw"] = "允許已核對的基石、技能及機械犬強化多選，仍消耗點數並遵循前置。靈能者標記基石雙選為25層、10秒；仲裁官移除犬強化與依賴犬天賦雙選時保留犬及原版強化。護罩形態、攻擊動作、戰鬥技能及閃擊本體仍互斥。在 Realms 中套用預設時，生效的選擇由房規決定。" }
 localization.enable_custom_talent_points_desc = { ["en"] = "Uses a separate local build. Point costs and prerequisites remain; only the enabled aura/keystone switches relax exclusivity. Custom builds are not uploaded to the official backend.", ["zh-cn"] = "使用独立本地构筑，保留点数消耗与前置要求；仅按光环、基石开关解除对应互斥。扩展构筑不会上传到官方后端。", ["zh-tw"] = "使用獨立本地構築，保留點數消耗與前置要求；僅按光環、基石開關解除對應互斥。擴展構築不會上傳到官方後端。" }
 localization.custom_talent_host_rules = { ["en"] = "Host rules: %d points; multiple auras: %s; multiple keystones: %s.", ["zh-cn"] = "主机规则：%d 点；多选光环：%s；多选基石：%s。", ["zh-tw"] = "主機規則：%d 點；多選光環：%s；多選基石：%s。" }
 localization.custom_talent_allowed = { ["en"] = "allowed", ["zh-cn"] = "允许", ["zh-tw"] = "允許" }
 localization.custom_talent_restricted = { ["en"] = "restricted", ["zh-cn"] = "限制", ["zh-tw"] = "限制" }
 localization.custom_talent_native_fallback = { ["en"] = "Host rules are unavailable. You can continue editing within native limits; the current host rules will apply when synchronization resumes.", ["zh-cn"] = "暂未收到主机规则，可继续按原版限制编辑；同步恢复后自动采用主机当前规则。", ["zh-tw"] = "暫未收到主機規則，可繼續按原版限制編輯；同步恢復後自動採用主機目前規則。" }
-localization.local_talent_points_desc = { ["en"] = "Your solo/host budget. As a Realms guest, the active editor instead uses the host budget; this local preference is preserved.", ["zh-cn"] = "自己单人或作为主机时的额度。作为 Realms 客机时，编辑器采用主机额度，保留本机偏好供离开房间后使用。", ["zh-tw"] = "自己單人或作為主機時的額度。作為 Realms 客機時，編輯器採用主機額度，保留本機偏好供離開房間後使用。" }
 localization.enable_realms_custom_talents_desc = { ["en"] = "The host pushes the point budget and both unlock rules to guests, validates submissions and updates applied builds after changes. All peers need the same mod version.", ["zh-cn"] = "主机主动下发点数额度及两项解锁规则，校验客机构筑，并在规则变化后更新已应用的构筑。主客机需使用相同模组版本。", ["zh-tw"] = "主機主動下發點數額度及兩項解鎖規則，校驗客機構築，並在規則變化後更新已套用的構築。主客機需使用相同模組版本。" }
-localization.tpm_status_heading = { en = "%s · %d/%d points", ["zh-cn"] = "%s · %d/%d 点", ["zh-tw"] = "%s · %d/%d 點" }
+localization.tpm_status_heading = { en = "%s · Preset %d · Room cap %s", ["zh-cn"] = "%s · 预设 %d 点 · 本局上限 %s 点", ["zh-tw"] = "%s · 預設 %d 點 · 本局上限 %s 點" }
 localization.tpm_role_local = { en = "Local rules", ["zh-cn"] = "本机规则", ["zh-tw"] = "本機規則" }
 localization.tpm_role_host = { en = "Realms host", ["zh-cn"] = "Realms 主机", ["zh-tw"] = "Realms 主機" }
 localization.tpm_role_client = { en = "Realms guest", ["zh-cn"] = "Realms 客机", ["zh-tw"] = "Realms 客機" }
-localization.tpm_status_choices = { en = "Auras: %s · Keystones: %s", ["zh-cn"] = "光环：%s · 基石：%s", ["zh-tw"] = "光環：%s · 基石：%s" }
+localization.tpm_status_choices = { en = "Room auras: %s · Keystones: %s", ["zh-cn"] = "本局光环：%s · 基石：%s", ["zh-tw"] = "本局光環：%s · 基石：%s" }
 localization.tpm_multi = { en = "Multi", ["zh-cn"] = "多选", ["zh-tw"] = "多選" }
 localization.tpm_single = { en = "Single", ["zh-cn"] = "单选", ["zh-tw"] = "單選" }
 localization.tpm_status_local = { en = "Local build editing", ["zh-cn"] = "编辑本机构筑", ["zh-tw"] = "編輯本機構築" }
@@ -121,16 +119,14 @@ localization.tpm_status_accepted = { en = "Build accepted by host", ["zh-cn"] = 
 localization.tpm_status_rejected = { en = "Build rejected · Edit and save again", ["zh-cn"] = "构筑未通过 · 请修改后重新保存", ["zh-tw"] = "構築未透過 · 請修改後重新儲存" }
 localization.tpm_status_loading = { en = "Host loading · Retrying automatically", ["zh-cn"] = "主机正在加载 · 将自动重试", ["zh-tw"] = "主機正在載入 · 將自動重試" }
 localization.tpm_status_disabled = { en = "Host disabled custom talents", ["zh-cn"] = "主机已关闭客机扩展天赋", ["zh-tw"] = "主機已關閉客機擴充套件天賦" }
-localization.tpm_status_disconnected = { en = "Connection lost · Using native limits", ["zh-cn"] = "连接中断 · 暂用原版限制", ["zh-tw"] = "連線中斷 · 暫用原版限制" }
+localization.tpm_status_disconnected = { en = "Disconnected", ["zh-cn"] = "连接中断", ["zh-tw"] = "連線中斷" }
 localization.tpm_status_incompatible = { en = "Host needs the same experiment build", ["zh-cn"] = "需要主客机使用同一实验版", ["zh-tw"] = "需要主客機使用同一實驗版" }
 localization.tpm_status_draft = { en = "Unsaved changes · Save to submit", ["zh-cn"] = "修改尚未保存 · 保存后提交", ["zh-tw"] = "修改尚未儲存 · 儲存後提交" }
 localization.tpm_status_guest_budget = { en = "Guest budget: %d · Host controlled", ["zh-cn"] = "客机额度：%d 点 · 由主机设定", ["zh-tw"] = "客機額度：%d 點 · 由主機設定" }
-localization.tpm_status_host_scope = { en = "Host rules · Local options preserved", ["zh-cn"] = "采用主机规则 · 保留本机偏好", ["zh-tw"] = "採用主機規則 · 保留本機偏好" }
-localization.tpm_status_native_scope = { en = "30 points · Editing remains available", ["zh-cn"] = "暂用 30 点 · 可以继续编辑", ["zh-tw"] = "暫用 30 點 · 可以繼續編輯" }
+localization.tpm_status_host_scope = { en = "Room rules apply when equipping this preset", ["zh-cn"] = "应用预设时按本局规则生效", ["zh-tw"] = "套用預設時按本局規則生效" }
+localization.tpm_status_native_scope = { en = "Your preset uses your local settings", ["zh-cn"] = "本地预设使用自己的设置", ["zh-tw"] = "本機預設使用自己的設定" }
 localization.tpm_status_local_scope = { en = "Costs and prerequisites still apply", ["zh-cn"] = "仍消耗点数并遵循前置要求", ["zh-tw"] = "仍消耗點數並遵循前置要求" }
 localization.tpm_status_mismatch = { en = "Some guests need the same mod version", ["zh-cn"] = "部分客机需要安装同一模组版本", ["zh-tw"] = "部分客機需要安裝同一模組版本" }
-localization.local_talent_points = { en = "Solo / initial room budget", ["zh-cn"] = "单人／房间初始点数", ["zh-tw"] = "單人／房間初始點數" }
-localization.local_talent_points_desc = { en = "Solo budget and initial Realms rules (0-99). In a room, the host adjusts each player in the preparation list. Guests use their assigned rules and keep their local preferences.", ["zh-cn"] = "单人额度及 Realms 房间初始规则（0–99）。进入房间后，由房主在准备列表逐人调整；客机采用被分配的规则，保留本机偏好。", ["zh-tw"] = "單人額度及 Realms 房間初始規則（0–99）。進入房間後，由房主在準備列表逐人調整；客機採用被分配的規則，保留本機偏好。" }
 localization.tpm_player_controls = { en = "Talent points", ["zh-cn"] = "天赋点数", ["zh-tw"] = "天賦點數" }
 localization.tpm_player_auras = { en = "Auras: %s", ["zh-cn"] = "光环：%s", ["zh-tw"] = "光環：%s" }
 localization.tpm_player_keystones = { en = "Keystones: %s", ["zh-cn"] = "基石/强化：%s", ["zh-tw"] = "基石/強化：%s" }

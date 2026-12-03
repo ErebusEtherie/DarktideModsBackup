@@ -5,6 +5,13 @@ local DrawCalls = mod:core(mod.hud_studio_draw_calls, "hud/editor/elements/draw_
 local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
 local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
 local Pixel = mod.dl.pixel
+local math_floor = math.floor
+local math_ceil = math.ceil
+local math_abs = math.abs
+local math_rad = math.rad
+local math_cos = math.cos
+local math_sin = math.sin
+local tonumber = tonumber
 
 local FILL_MATERIALS = {
 	"content/ui/materials/bars/heavy/fill_electric",
@@ -20,6 +27,7 @@ local FILL_MATERIALS = {
 	"content/ui/materials/backgrounds/continue",
 	"content/ui/materials/backgrounds/continue_top",
 	"content/ui/materials/effects/forward_arrows",
+	"content/ui/textures/patterns/diagonal_lines_pattern",
 
 	"content/ui/materials/effects/wide_upward_glow",
 	"content/ui/materials/hud/backgrounds/objective_update",
@@ -230,8 +238,8 @@ end
 ---@param gap_fraction number
 ---@return number
 local function content_to_axis(content, cell_content, cell_fraction, gap_fraction)
-	local cell = math.floor(content / cell_content)
-	local last_cell = math.floor(1 / cell_content + 0.5) - 1
+	local cell = math_floor(content / cell_content)
+	local last_cell = math_floor(1 / cell_content + 0.5) - 1
 	if cell > last_cell then
 		cell = last_cell
 	end
@@ -344,8 +352,8 @@ function Straight.draw(ctx)
 	local rotate_bands = (tonumber(rotation) or 0) ~= 0
 	local cos_a, sin_a = 1, 0
 	if rotate_bands then
-		local radians = math.rad(rotation)
-		cos_a, sin_a = math.cos(radians), math.sin(radians)
+		local radians = math_rad(rotation)
+		cos_a, sin_a = math_cos(radians), math_sin(radians)
 	end
 
 	local band = BAND
@@ -409,7 +417,7 @@ function Straight.draw(ctx)
 			local pixel_a = u0 + (u1 - u0) * span_a
 			local pixel_b = u0 + (u1 - u0) * span_b
 			uv_start = (pixel_a < pixel_b) and pixel_a or pixel_b
-			uv_length = math.abs(pixel_b - pixel_a)
+			uv_length = math_abs(pixel_b - pixel_a)
 		end
 		band.uv_start = uv_start
 		band.uv_length = (uv_length > 0) and uv_length or 1
@@ -455,7 +463,7 @@ function Straight.draw(ctx)
 			end
 			if glow_lo then
 
-				local glow_px = math.abs(Pixel.snap(u0 + (u1 - u0) * glow_hi) - Pixel.snap(u0 + (u1 - u0) * glow_lo))
+				local glow_px = math_abs(Pixel.snap(u0 + (u1 - u0) * glow_hi) - Pixel.snap(u0 + (u1 - u0) * glow_lo))
 				if glow_px > 0 then
 					local glow_color = shadow_color
 					local fade_in = glow_px / (shadow_pad * 2)
@@ -524,7 +532,7 @@ function Straight.fill_edge(fraction, w, h, orientation, segments, segment_gap, 
 	end
 
 	local filled_cells = fraction * segments
-	local cell = math.ceil(filled_cells - 1e-9) - 1
+	local cell = math_ceil(filled_cells - 1e-9) - 1
 	if cell < 0 then
 		cell = 0
 	elseif cell > segments - 1 then
@@ -545,8 +553,8 @@ function Straight.fill_edge(fraction, w, h, orientation, segments, segment_gap, 
 
 	if (tonumber(rotation) or 0) ~= 0 then
 
-		local radians = math.rad(rotation)
-		local cos_a, sin_a = math.cos(radians), math.sin(radians)
+		local radians = math_rad(rotation)
+		local cos_a, sin_a = math_cos(radians), math_sin(radians)
 		local offset_x, offset_y = x - w * 0.5, y - h * 0.5
 		x = w * 0.5 + offset_x * cos_a + offset_y * sin_a
 		y = h * 0.5 + offset_y * cos_a - offset_x * sin_a

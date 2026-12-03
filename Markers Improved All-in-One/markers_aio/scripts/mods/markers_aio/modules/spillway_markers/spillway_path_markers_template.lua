@@ -32,24 +32,6 @@ local background_size = {
 }
 local scale_fraction = 0.75
 
-local function find_marker_by_order(parent, order)
-	local markers = parent and parent._markers
-
-	if markers then
-		for i = 1, #markers do
-			local marker = markers[i]
-
-			if marker and marker.type == "spillway_path_marker" then
-				local data = marker.data
-
-				if data and data.spillway_order == order then
-					return marker
-				end
-			end
-		end
-	end
-end
-
 template.size = size
 template.name = "spillway_path_marker"
 template.min_distance = 15
@@ -338,24 +320,15 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local distance = content.distance
 	local data = marker.data
 
-	local evolve_distance = template.evolve_distance
 	local style = widget.style
-
-	local can_interact = false
 
 	local scale_speed = 8
 	local scale_progress = content.scale_progress or 0
 	local line_of_sight_progress = content.line_of_sight_progress or 0
 
-	if distance <= evolve_distance and can_interact then
-		scale_progress = math.min(scale_progress + dt * scale_speed, 1)
-	else
-		scale_progress = math.max(scale_progress - dt * scale_speed, 0)
-	end
+	scale_progress = math.max(scale_progress - dt * scale_speed, 0)
 
-	marker.ignore_scale = false
-
-	local global_scale = marker.ignore_scale and 1 or marker.scale
+	local global_scale = marker.scale or 1
 
 	local check_los = marker.aio_check_line_of_sight
 	if check_los == nil then
@@ -367,7 +340,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 			local raycast_result = marker.raycast_result
 			local line_of_sight_speed = 8
 
-			if raycast_result and not can_interact then
+			if raycast_result then
 				line_of_sight_progress = math.max(line_of_sight_progress - dt * line_of_sight_speed, 0)
 			else
 				line_of_sight_progress = math.min(line_of_sight_progress + dt * line_of_sight_speed, 1)
@@ -394,9 +367,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local ping_max_size = template.ping_max_size
 	local ping_style = style.ping
 	local ping_size = ping_style.size
-	local ping_speed = 7
-	local ping_anim_progress = 0.5 + math.sin(Application.time_since_launch() * ping_speed) * 0.5
-	local ping_pulse_size_increase = ping_anim_progress * 15
+	local ping_pulse_size_increase = (mod._aio_ping_progress or 0.5) * 15
 
 	ping_size[1] = (
 		ping_min_size[1]
@@ -434,7 +405,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	content.line_of_sight_progress = line_of_sight_progress
 	content.scale_progress = scale_progress
-	widget.alpha_multiplier = line_of_sight_progress or 1
+	widget.alpha_multiplier = line_of_sight_progress
 	widget.visible = true
 	marker.markers_aio_type = "spillway_path"
 
@@ -442,8 +413,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local route_arrow_angle
 
 	if target_order and parent._markers then
-		local target_marker = find_marker_by_order(parent, target_order)
-		local camera = parent._get_camera and parent:_get_camera()
+		local lookup = mod._spillway_order_to_marker
+		local target_marker = lookup and lookup[target_order]
+		local camera = mod.get_valid_world_marker_camera(parent)
 		local from_position = marker.position and marker.position:unbox()
 		local to_position = target_marker and target_marker.position and target_marker.position:unbox()
 

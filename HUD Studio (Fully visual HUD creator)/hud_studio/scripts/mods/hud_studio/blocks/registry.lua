@@ -45,6 +45,9 @@ end
 ---@field fill_materials fun(): string[]  the straight bar's authored `fill_material` picks
 ---@field value_editor ValueEditor?       the static-value control
 ---@field style_knobs string[]?              which base-style knobs to expose
+---@field fields_class string                the `-- @editor-type` class listing its fields (a style script's return type)
+
+---@field z_extra fun(style: table?): integer
 ---@field callbacks table<string, CallbackSlot>?  slot name -> slot descriptor
 
 ---@field seed NodeSeed?

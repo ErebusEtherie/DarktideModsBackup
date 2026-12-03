@@ -3,6 +3,7 @@ local mod = get_mod("Bubblelicious")
 local UIWorkspaceSettings = require("scripts/settings/ui/ui_workspace_settings")
 local UIFontSettings = require("scripts/managers/ui/ui_font_settings")
 local UIWidget = require("scripts/managers/ui/ui_widget")
+local screen_width, screen_height = RESOLUTION_LOOKUP.width, RESOLUTION_LOOKUP.height
 local scale = 200 - mod:get("hud_element_scale")
 local inv_scale = 1 / (scale / 100)
 
@@ -22,13 +23,27 @@ mod.hudsettings = {
 		frame_border_color = { 255, 0, 255, 0 }
 	},
 	icon_position = {
-		--placed to the right of teammates in the hud
-		378, --horizontal position
-		-140, --vertical position
+		--placed by default to the right of teammates in the hud
+		(mod:get("x_position") / 100 - 0.5) * screen_width, --horizontal position
+		-((mod:get("y_position") / 100 - 0.5) * screen_height), --vertical position
 		1
 	},
 	icon_path = "content/ui/textures/icons/abilities/hud/combat_ability_protectorate_hud"
 }
+
+mod.hudsettings.update_position = function()
+	local hud = Managers.ui and Managers.ui._hud
+	if not hud or not hud._elements then return end
+
+	local bubblelicious = hud._elements["HudElementBubblelicious"]
+
+	bubblelicious:set_scenegraph_position(
+		"icon",
+		(mod:get("x_position") / 100 - 0.5) * screen_width, --horizontal position
+		-((mod:get("y_position") / 100 - 0.5) * screen_height), --vertical position. inverting for a more natural feel when moving
+		100
+	)
+end
 
 -- Timer/Counter text settings
 local counter_text_style = table.clone(UIFontSettings.hud_body)
@@ -49,8 +64,8 @@ local Definitions = {
 		screen = UIWorkspaceSettings.screen,
 		icon = {
 			parent = "screen",
-			vertical_alignment = "bottom",
-			horizontal_alignment = "left",
+			vertical_alignment = "center",
+			horizontal_alignment = "center",
 			size = mod.hudsettings.icon_size,
 			position = mod.hudsettings.icon_position
 		}

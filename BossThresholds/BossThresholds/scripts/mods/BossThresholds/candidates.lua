@@ -286,6 +286,26 @@ function Candidates.nearest_by_distance(spawn_type, distance)
 	return best, best_delta
 end
 
+-- Every candidate whose D is within max_delta of distance, nearest first (ties by id). A patrol is matched
+-- by its centroid's distance along the route, and two points can sit that close together.
+function Candidates.within_distance(spawn_type, distance, max_delta)
+	local out = {}
+	local list = by_type[spawn_type] or {}
+	for i = 1, #list do
+		local delta = math.abs(list[i].D - distance)
+		if delta <= max_delta then
+			out[#out + 1] = { cand = list[i], delta = delta }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.delta ~= b.delta then
+			return a.delta < b.delta
+		end
+		return tostring(a.cand.id) < tostring(b.cand.id)
+	end)
+	return out
+end
+
 -- field is "line_m", "line_p" or "D". section limits the search when given.
 function Candidates.find_by_line(spawn_type, field, value, section)
 	local best, best_delta = nil, nil

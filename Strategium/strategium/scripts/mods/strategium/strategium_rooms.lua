@@ -79,7 +79,6 @@ local Rooms = {
 		icon = HUD_ICONS .. "forge",
 		view = "crafting_view",
 		lock = "shrine",
-		hint = "shrine",
 	},
 	{
 		id = "melk",

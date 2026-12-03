@@ -7,7 +7,10 @@ end
 
 local DATA = mod:io_dofile("hud_studio/scripts/mods/hud_studio/assets/material_packages")
 local PACKAGES = DATA.packages 
-local MATERIALS = DATA.materials
+local MATERIALS = DATA.materials 
+local os_clock = os.clock
+local time_now = mod.dl.time.now
+local type = type
 
 local TEXTURE_PREFIX = "/textures/"
 local textures_merged = false
@@ -57,7 +60,7 @@ local REFERENCE = "hud_studio/material_deps"
 local SETTLE_SECONDS = 0.25
 
 local function now()
-	return os.clock()
+	return os_clock()
 end
 
 ---@class MaterialDeps
@@ -250,7 +253,7 @@ function MaterialDeps.revalidate()
 end
 
 local function settled(st)
-	return st ~= nil and st.ready == true and st.ready_at ~= nil and (now() - st.ready_at) >= SETTLE_SECONDS
+	return st ~= nil and st.ready == true and st.ready_at ~= nil and (time_now() - st.ready_at) >= SETTLE_SECONDS
 end
 
 ---@param material string

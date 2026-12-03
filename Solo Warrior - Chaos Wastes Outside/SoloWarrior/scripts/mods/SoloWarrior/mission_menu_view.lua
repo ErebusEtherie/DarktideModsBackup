@@ -13,11 +13,93 @@ local UIWidget = require("scripts/managers/ui/ui_widget")
 local UIFontSettings = require("scripts/managers/ui/ui_font_settings")
 local ButtonPassTemplates = require("scripts/ui/pass_templates/button_pass_templates")
 local DropdownPassTemplates = require("scripts/ui/pass_templates/dropdown_pass_templates")
+local TextInputPassTemplates = require("scripts/ui/pass_templates/text_input_pass_templates")
 local Promise = require("scripts/foundation/utilities/promise")
+-- Multiplayer UI and room discovery are shelved; the implementation is archived outside the mod package.
+local MULTIPLAYER_ENABLED = false
 local SoloPlayDropdownBlueprints = SoloPlay and SoloPlay:io_dofile("SoloPlay/scripts/mods/SoloPlay/soloplay_mod_view/soloplay_mod_view_blueprints")
 
 local VIEW_NAME = "solo_warrior_mission_menu"
+local MP_ROOM_REFRESH_INTERVAL = 3
 local View = class("SoloWarriorMissionMenuView", "BaseView")
+
+local function multiplayer_text_input_definition(scenegraph_id, content, size)
+	local passes = {}
+	for index, pass in ipairs(TextInputPassTemplates.simple_input_field) do
+		passes[index] = table.clone(pass)
+	end
+	for _, pass in ipairs(passes) do
+		if pass.pass_type == "hotspot" and type(pass.change_function) == "function" then
+			local stock_change = pass.change_function
+			pass.change_function = function(hotspot_content, style)
+				local input_content = hotspot_content and hotspot_content.parent
+				local was_writing = input_content and input_content.is_writing
+				if hotspot_content and hotspot_content.on_pressed and input_content and not was_writing then
+					local previous = mod._multiplayer_menu_text_input_focus
+					if previous and previous ~= input_content then
+						previous.is_writing = false
+						previous.selected_text = nil
+						previous._selection_start = nil
+						previous._selection_end = nil
+						previous._is_selecting = nil
+					end
+					mod._multiplayer_menu_text_input_focus = input_content
+				end
+				stock_change(hotspot_content, style)
+				if hotspot_content and hotspot_content.on_pressed and was_writing
+					and input_content and not input_content.is_writing
+					and mod._multiplayer_menu_text_input_focus == input_content then
+					mod._multiplayer_menu_text_input_focus = nil
+				end
+			end
+			break
+		end
+	end
+	for _, pass in ipairs(passes) do
+		if pass.pass_type == "logic" and type(pass.value) == "function" then
+			local stock_logic = pass.value
+			pass.value = function(current_pass, ui_renderer, ui_style, input_content, ...)
+				local focused = mod._multiplayer_menu_text_input_focus
+				if input_content.is_writing and focused and focused ~= input_content then
+					input_content.is_writing = false
+					input_content.selected_text = nil
+					input_content._selection_start = nil
+					input_content._selection_end = nil
+					input_content._is_selecting = nil
+					return
+				end
+				return stock_logic(current_pass, ui_renderer, ui_style, input_content, ...)
+			end
+			break
+		end
+	end
+	return UIWidget.create_definition(passes, scenegraph_id, content, size)
+end
+
+local function multiplayer_session_busy(controller)
+	if mod._multiplayer_host_launch_pending or mod._multiplayer_host_launch_active
+		or mod._multiplayer_client_launch_pending or mod._multiplayer_client_launch_active
+		or mod._multiplayer_guest_active or mod._multiplayer_host_active_session then
+		return true
+	end
+	if type(controller) == "table" and type(controller.role) == "function" then
+		local ok, role = pcall(controller.role)
+		if ok and (role == "host" or role == "guest") then return true end
+	end
+	local registry = mod._multiplayer_registry
+	if type(registry) == "table" and type(registry.status) == "function" then
+		local ok, active = pcall(registry.status)
+		if ok and active then return true end
+	end
+	local manager = Managers and Managers.multiplayer_session
+	if manager then
+		if type(manager.is_booting_session) == "function" then
+			local ok, booting = pcall(manager.is_booting_session, manager)
+			if ok and booting then return true end
+		end
+	end
+	return false
+end
 
 local function create_text(scenegraph, widgets, id, parent, value, font, size, position, color)
 	scenegraph[id] = {
@@ -42,6 +124,24 @@ local function create_text(scenegraph, widgets, id, parent, value, font, size, p
 	}, id)
 end
 
+-- Keep both actions closed until the controller explicitly declares the full
+-- host/client path ready for multiplayer testing.
+local function multiplayer_ready_for_test(controller)
+	if type(controller) ~= "table" or type(controller.ready_for_multiplayer_test) ~= "function" then
+		return false
+	end
+	local ok, ready = pcall(controller.ready_for_multiplayer_test)
+	return ok and ready == true
+end
+
+local function can_launch_or_queue_realms_transition()
+	if not SoloPlay then return false end
+	if type(SoloPlay.can_start_game) == "function" and SoloPlay.can_start_game() then return true end
+	local realms = mod._realms_integration
+	return realms and type(realms.can_queue_mission_transition) == "function"
+		and realms.can_queue_mission_transition() == true or false
+end
+
 -- One continuous campaign route, laid out as a pannable canvas. Coordinates are
 -- intentionally wider than the viewport; the controls below scroll the whole map.
 local campaign_node_layout = {
@@ -63,10 +163,10 @@ local scenegraph = {
 		size = { 1800, 1020 }, position = { 0, 0, 1 },
 	},
 	separator = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 1560, 2 }, position = { 120, 190, 3 } },
-	mode_custom_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 480, 54 }, position = { 380, 132, 5 } },
-	mode_campaign_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 480, 54 }, position = { 940, 132, 5 } },
+	mode_campaign_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 480, 54 }, position = { 120, 132, 5 } },
+	mode_custom_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 480, 54 }, position = { 660, 132, 5 } },
 	discord_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 150, 42 }, position = { 1535, 52, 6 } },
-	campaign_status = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 1150, 34 }, position = { 80, 198, 5 } },
+	campaign_status = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 1150, 64 }, position = { 80, 192, 5 } },
 	campaign_map = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 1180, 620 }, position = { 55, 270, 2 } },
 	campaign_info = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 455, 620 }, position = { 1265, 270, 2 } },
 	campaign_scroll_track = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 920, 6 }, position = { 185, 870, 9 } },
@@ -79,7 +179,21 @@ local scenegraph = {
 	status = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 1560, 42 }, position = { 120, 195, 4 } },
 	start_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 560, 52 }, position = { 360, 955, 5 } },
 	close_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 560, 52 }, position = { 960, 955, 5 } },
+	mp_list_panel = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 930, 680 }, position = { 50, 218, 2 } },
+	mp_host_panel = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 750, 680 }, position = { 1000, 218, 2 } },
+	mp_room_input = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 686, 54 }, position = { 1032, 356, 5 } },
+	mp_private_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 686, 56 }, position = { 1032, 440, 5 } },
+	mp_host_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 686, 62 }, position = { 1032, 526, 5 } },
+	mp_filter_input = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 350, 48 }, position = { 160, 286, 5 } },
+	mp_sort_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 190, 48 }, position = { 525, 286, 5 } },
+	mp_page_prev = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 165, 48 }, position = { 80, 815, 5 } },
+	mp_page_next = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 165, 48 }, position = { 465, 815, 5 } },
+	mp_join_button = { parent = "panel", vertical_alignment = "top", horizontal_alignment = "left", size = { 290, 48 }, position = { 660, 815, 5 } },
 }
+for index = 1, 5 do
+	scenegraph["mp_room_" .. index] = { parent = "panel", vertical_alignment = "top",
+		horizontal_alignment = "left", size = { 890, 76 }, position = { 70, 370 + (index - 1) * 84, 5 } }
+end
 
 local widgets = {
 	background = UIWidget.create_definition({
@@ -97,6 +211,16 @@ local widgets = {
 			style = { scale_to_material = true, color = Color.terminal_text_header(180, true), offset = { 0, 0, 1 } },
 		},
 	}, "panel"),
+	mp_list_panel = UIWidget.create_definition({
+		{ pass_type = "rect", style = { color = { 205, 16, 18, 19 } } },
+		{ pass_type = "texture", value = "content/ui/materials/frames/frame_tile_2px",
+			style = { scale_to_material = true, color = Color.terminal_text_header(145, true), offset = { 0, 0, 1 } } },
+	}, "mp_list_panel"),
+	mp_host_panel = UIWidget.create_definition({
+		{ pass_type = "rect", style = { color = { 205, 16, 18, 19 } } },
+		{ pass_type = "texture", value = "content/ui/materials/frames/frame_tile_2px",
+			style = { scale_to_material = true, color = Color.terminal_text_header(145, true), offset = { 0, 0, 1 } } },
+	}, "mp_host_panel"),
 	separator = UIWidget.create_definition({
 		{ pass_type = "rect", style = { color = Color.terminal_text_header(220, true) } },
 	}, "separator"),
@@ -125,11 +249,47 @@ local widgets = {
 	game_mode_dropdown = UIWidget.create_definition(DropdownPassTemplates.settings_dropdown(550, 60, 550, 2, true), "game_mode_dropdown", nil, { 550, 60 }),
 	operation_dropdown = UIWidget.create_definition(DropdownPassTemplates.settings_dropdown(550, 60, 550, 4, true), "operation_dropdown", nil, { 550, 60 }),
 	condition_dropdown = UIWidget.create_definition(DropdownPassTemplates.settings_dropdown(550, 60, 550, 5, true), "condition_dropdown", nil, { 550, 60 }),
-	difficulty_dropdown = UIWidget.create_definition(DropdownPassTemplates.settings_dropdown(550, 60, 550, 3, true), "difficulty_dropdown", nil, { 550, 60 }),
+	difficulty_dropdown = UIWidget.create_definition(DropdownPassTemplates.settings_dropdown(550, 60, 550, 4, true), "difficulty_dropdown", nil, { 550, 60 }),
 	expedition_dropdown = UIWidget.create_definition(DropdownPassTemplates.settings_dropdown(550, 60, 550, 4, true), "expedition_dropdown", nil, { 550, 60 }),
 	start_button = UIWidget.create_definition(ButtonPassTemplates.default_button, "start_button", { original_text = mod:localize("menu_start") }),
 	close_button = UIWidget.create_definition(ButtonPassTemplates.default_button, "close_button", { original_text = mod:localize("menu_close") }),
+	mp_room_input = multiplayer_text_input_definition("mp_room_input",
+		{ input_text = "", placeholder_text = mod:localize("mp_room_name"), max_length = 64 }, { 686, 54 }),
+	mp_private_button = UIWidget.create_definition(ButtonPassTemplates.default_button, "mp_private_button", { original_text = mod:localize("mp_public") }),
+	mp_host_button = UIWidget.create_definition(ButtonPassTemplates.default_button, "mp_host_button", { original_text = mod:localize("mp_host") }),
+	mp_filter_input = multiplayer_text_input_definition("mp_filter_input",
+		{ input_text = "", placeholder_text = mod:localize("mp_filter"), max_length = 64 }, { 350, 48 }),
+	mp_sort_button = UIWidget.create_definition(ButtonPassTemplates.default_button, "mp_sort_button", { original_text = mod:localize("mp_sort") }),
+	mp_page_prev = UIWidget.create_definition(ButtonPassTemplates.default_button, "mp_page_prev", { original_text = mod:localize("mp_prev") }),
+	mp_page_next = UIWidget.create_definition(ButtonPassTemplates.default_button, "mp_page_next", { original_text = mod:localize("mp_next") }),
+	mp_join_button = UIWidget.create_definition(ButtonPassTemplates.default_button, "mp_join_button", { original_text = mod:localize("mp_join") }),
 }
+for index = 1, 5 do
+	local id = "mp_room_" .. index
+	widgets[id] = UIWidget.create_definition({
+		{ content_id = "hotspot", pass_type = "hotspot", style_id = "hotspot",
+			style = { size = { 890, 76 }, offset = { 0, 0, 8 } } },
+		{ pass_type = "rect", style_id = "room_background",
+			style = { size = { 890, 76 }, color = { 205, 16, 18, 19 }, offset = { 0, 0, 0 } } },
+		{ pass_type = "texture", value = "content/ui/materials/frames/frame_tile_2px", style_id = "room_frame",
+			style = { size = { 890, 76 }, scale_to_material = true,
+				color = Color.terminal_text_header(115, true), offset = { 0, 0, 1 } } },
+		{ pass_type = "texture", value = "content/ui/materials/mission_board/mission_locked_icon", style_id = "room_lock",
+			style = { size = { 26, 26 }, color = Color.terminal_text_header(255, true), offset = { 16, 9, 4 }, visible = false } },
+		{ value_id = "room_title", style_id = "room_title", pass_type = "text", value = "",
+			style = table.merge_recursive(table.clone(UIFontSettings.header_4), {
+				size = { 720, 30 }, text_color = Color.terminal_text_header(255, true), text_vertical_alignment = "center",
+				text_horizontal_alignment = "left", offset = { 20, 7, 3 },	}) },
+		{ value_id = "room_details", style_id = "room_details", pass_type = "text", value = "",
+			style = table.merge_recursive(table.clone(UIFontSettings.header_5), {
+				size = { 720, 25 }, text_color = Color.terminal_text_body(230, true), text_vertical_alignment = "center",
+				text_horizontal_alignment = "left", offset = { 20, 43, 3 },	}) },
+		{ value_id = "room_players", style_id = "room_players", pass_type = "text", value = "",
+			style = table.merge_recursive(table.clone(UIFontSettings.header_4), {
+				size = { 110, 76 }, text_color = Color.terminal_text_header(255, true), text_vertical_alignment = "center",
+				text_horizontal_alignment = "right", offset = { 760, 0, 3 },	}) },
+	}, id)
+end
 
 create_text(scenegraph, widgets, "campaign_info_title", "campaign_info", "", UIFontSettings.header_2, { 405, 92 }, { 26, 24, 6 }, Color.terminal_text_header(255, true))
 create_text(scenegraph, widgets, "campaign_info_details", "campaign_info", "", UIFontSettings.header_4, { 405, 255 }, { 26, 130, 6 }, Color.terminal_text_body(255, true))
@@ -245,6 +405,14 @@ create_text(scenegraph, widgets, "condition_label", "panel", mod:localize("menu_
 create_text(scenegraph, widgets, "difficulty_label", "panel", mod:localize("menu_difficulty"), UIFontSettings.header_3, { 420, 60 }, { 120, 575, 4 }, Color.terminal_text_header(255, true))
 create_text(scenegraph, widgets, "expedition_label", "panel", mod:localize("menu_expedition"), UIFontSettings.header_3, { 420, 60 }, { 120, 685, 4 }, Color.terminal_text_header(255, true))
 create_text(scenegraph, widgets, "status_text", "status", "", UIFontSettings.header_5, { 1560, 42 }, { 0, 0, 0 }, Color.terminal_text_body(255, true))
+create_text(scenegraph, widgets, "mp_list_title", "panel", mod:localize("mp_rooms_title"), UIFontSettings.header_2, { 880, 44 }, { 80, 232, 5 }, Color.terminal_text_header(255, true))
+create_text(scenegraph, widgets, "mp_host_title", "panel", mod:localize("mp_host_panel_title"), UIFontSettings.header_2, { 686, 44 }, { 1032, 240, 5 }, Color.terminal_text_header(255, true))
+create_text(scenegraph, widgets, "mp_room_label", "panel", mod:localize("mp_room_name"), UIFontSettings.header_3, { 686, 38 }, { 1032, 310, 5 }, Color.terminal_text_header(255, true))
+create_text(scenegraph, widgets, "mp_filter_label", "panel", mod:localize("mp_filter"), UIFontSettings.header_3, { 80, 48 }, { 80, 286, 5 }, Color.terminal_text_header(255, true))
+create_text(scenegraph, widgets, "mp_auto_refresh", "panel", mod:localize("mp_auto_refresh"), UIFontSettings.header_5, { 220, 48 }, { 735, 286, 5 }, Color.terminal_text_body(255, true))
+create_text(scenegraph, widgets, "mp_status", "panel", "", UIFontSettings.header_5, { 890, 34 }, { 80, 330, 5 }, Color.terminal_text_body(255, true))
+create_text(scenegraph, widgets, "mp_host_status", "panel", "", UIFontSettings.header_5, { 686, 150 }, { 1032, 610, 5 }, Color.terminal_text_body(255, true))
+create_text(scenegraph, widgets, "mp_page_label", "panel", "", UIFontSettings.header_5, { 200, 48 }, { 265, 815, 5 }, Color.terminal_text_body(255, true))
 
 local Definitions = {
 	scenegraph_definition = scenegraph,
@@ -336,9 +504,18 @@ View.init = function(self, settings)
 	for index, operation in ipairs(self.operations) do
 		if operation.id == selection then self.operation_index = index; break end
 	end
-	self.tier = math.max(1, math.min(3, math.floor(tonumber(mod:get("difficulty_tier")) or 1)))
+	self.tier = math.max(0, math.min(3, math.floor(tonumber(mod:get("difficulty_tier")) or 1)))
+	local director = mod._director
+	local multiplayer_mission = false
 	self.mode = mod._menu_mode == "campaign" and "campaign" or "custom"
-	self.custom_game_mode = mod._menu_mode == "chaos_wastes_outside" and "chaos_wastes_outside" or "mission"
+	self.mp_private = mod._menu_mp_private == true
+	self.mp_rooms = {}
+	self.mp_list_status = "loading"
+	self.mp_filter = ""
+	self.mp_sort_by = "name"
+	self.mp_page = 1
+	self.custom_game_mode = (mod._menu_custom_game_mode == "chaos_wastes_outside"
+		or mod._menu_mode == "chaos_wastes_outside") and "chaos_wastes_outside" or "mission"
 	self.campaign_progress = Campaign.progress()
 	self.campaign_node_id = mod._menu_campaign_node_id or "prologue"
 	if not Campaign.node(self.campaign_node_id) then self.campaign_node_id = "prologue" end
@@ -373,6 +550,17 @@ function View:_initialize_menu_widgets()
 	self:_setup_dropdown("expedition_dropdown", self:_expedition_options())
 	if by_name and by_name.mode_custom_button then by_name.mode_custom_button.content.hotspot.pressed_callback = callback(self, "cb_custom_mode") end
 	if by_name and by_name.mode_campaign_button then by_name.mode_campaign_button.content.hotspot.pressed_callback = callback(self, "cb_campaign_mode") end
+	if by_name and by_name.mp_room_input then by_name.mp_room_input.content.input_text = mod._menu_mp_room_name or "" end
+	if by_name and by_name.mp_private_button then by_name.mp_private_button.content.hotspot.pressed_callback = callback(self, "cb_mp_private") end
+	if by_name and by_name.mp_host_button then by_name.mp_host_button.content.hotspot.pressed_callback = callback(self, "cb_mp_host") end
+	if by_name and by_name.mp_sort_button then by_name.mp_sort_button.content.hotspot.pressed_callback = callback(self, "cb_mp_sort") end
+	if by_name and by_name.mp_page_prev then by_name.mp_page_prev.content.hotspot.pressed_callback = callback(self, "cb_mp_page", -1) end
+	if by_name and by_name.mp_page_next then by_name.mp_page_next.content.hotspot.pressed_callback = callback(self, "cb_mp_page", 1) end
+	if by_name and by_name.mp_join_button then by_name.mp_join_button.content.hotspot.pressed_callback = callback(self, "cb_mp_join") end
+	for index = 1, 5 do
+		local widget = by_name and by_name["mp_room_" .. index]
+		if widget then widget.content.hotspot.pressed_callback = callback(self, "cb_mp_select_room", index) end
+	end
 	if by_name and by_name.discord_button then by_name.discord_button.content.hotspot.pressed_callback = callback(self, "cb_discord") end
 	if by_name and by_name.campaign_scroll_thumb then by_name.campaign_scroll_thumb.content.hotspot.pressed_callback = callback(self, "cb_campaign_scroll_thumb_pressed") end
 	if by_name and by_name.campaign_scroll_track then by_name.campaign_scroll_track.content.hotspot.pressed_callback = callback(self, "cb_campaign_scroll_track_pressed") end
@@ -394,6 +582,7 @@ end
 
 View.on_enter = function(self)
 	View.super.on_enter(self)
+	mod._multiplayer_menu_text_input_focus = nil
 	self._menu_widgets_initialized = nil
 	self:_initialize_menu_widgets()
 end
@@ -521,17 +710,31 @@ end
 function View:_refresh_selection()
 	local widgets_by_name = self._widgets_by_name
 	if not widgets_by_name or not widgets_by_name.operation_dropdown then return end
+	local network_role = nil
+	local realms = mod._realms_integration
+	if realms then network_role = realms.role() end
+	if network_role == "client" then network_role = "guest" end
 	local campaign_mode = self.mode == "campaign"
-	local cwo_mode = not campaign_mode and self.custom_game_mode == "chaos_wastes_outside"
+	local custom_mode = self.mode == "custom"
+	local multiplayer_mode = false
+	local director = mod._director
+	local multiplayer_mission = director and type(director.is_mission_active) == "function"
+		and director.is_mission_active()
+		and type(mod._is_multiplayer_session_active) == "function"
+		and mod._is_multiplayer_session_active()
+	local cwo_mode = custom_mode and self.custom_game_mode == "chaos_wastes_outside"
 	local selected_campaign_node = Campaign.node(self.campaign_node_id)
 	local selected_operation = self.operations[self.operation_index]
 	local title = widgets_by_name.title
-	if title then title.content.text = mod:localize(campaign_mode and "menu_campaign_title" or "menu_title") end
-	if widgets_by_name.status_text then widgets_by_name.status_text.content.text = campaign_mode and "" or self.status_text end
+	if title then title.content.text = mod:localize(campaign_mode and "menu_campaign_title"
+		or multiplayer_mode and "menu_multiplayer" or "menu_title") end
+	if widgets_by_name.status_text then widgets_by_name.status_text.content.text = custom_mode
+		and (network_role == "guest" and mod:localize("mp_host_only_start") or self.status_text) or "" end
 	local progress = Campaign.progress()
 	local completed = Campaign.completed_count(progress)
 	if widgets_by_name.campaign_status then
 		local campaign_status = mod:localize("campaign_progress_label") .. " " .. tostring(completed) .. " / " .. tostring(#Campaign.nodes())
+		campaign_status = campaign_status .. "\n" .. mod:localize("campaign_multiplayer_no_progress")
 		if self.status_text ~= "" then campaign_status = campaign_status .. "  •  " .. self.status_text end
 		widgets_by_name.campaign_status.content.text = campaign_status
 	end
@@ -567,20 +770,21 @@ function View:_refresh_selection()
 	local external_launcher = selected_campaign_node and selected_campaign_node.launch_handler and mod._campaign_launch_handlers
 		and mod._campaign_launch_handlers[selected_campaign_node.launch_handler]
 	local mode_launcher = mod._menu_mode_launch_handlers and mod._menu_mode_launch_handlers.chaos_wastes_outside
-	local disabled = cwo_mode and (type(mode_launcher) ~= "function" or not self.cwo_time_of_day)
+	local disabled = multiplayer_mode or multiplayer_mission or network_role == "guest"
+		or cwo_mode and (type(mode_launcher) ~= "function" or not self.cwo_time_of_day)
 		or campaign_mode and (not node_mission and type(external_launcher) ~= "function" or not unlocked
 		or (selected_campaign_node.special_condition or selected_campaign_node.special_condition_label) and not campaign_condition_id)
-		or not campaign_mode and not cwo_mode and not selected_operation
+		or custom_mode and not cwo_mode and not selected_operation
 	if widgets_by_name.start_button then widgets_by_name.start_button.content.hotspot.disabled = disabled end
 	local function visible(id, value)
 		local widget = widgets_by_name[id]
 		if widget then widget.visible = value end
 	end
 	for _, id in ipairs({ "game_mode_dropdown", "game_mode_label", "condition_dropdown", "condition_label", "difficulty_dropdown", "difficulty_label", "expedition_dropdown", "expedition_label" }) do
-		visible(id, not campaign_mode)
+		visible(id, custom_mode)
 	end
-	visible("condition_dropdown", not campaign_mode and not cwo_mode)
-	visible("condition_label", not campaign_mode and not cwo_mode)
+	visible("condition_dropdown", custom_mode and not cwo_mode)
+	visible("condition_label", custom_mode and not cwo_mode)
 	local condition_widget = widgets_by_name.condition_dropdown
 	if condition_widget and condition_widget.content.hotspot then
 		condition_widget.content.hotspot.disabled = cwo_mode
@@ -591,8 +795,10 @@ function View:_refresh_selection()
 	visible("campaign_info_title", campaign_mode)
 	visible("campaign_info_details", campaign_mode)
 	visible("campaign_info_branches", campaign_mode)
-	visible("operation_dropdown", not campaign_mode)
-	visible("operation_label", not campaign_mode)
+	visible("operation_dropdown", custom_mode)
+	visible("operation_label", custom_mode)
+	visible("status_text", custom_mode)
+	visible("start_button", not multiplayer_mode)
 	if widgets_by_name.operation_label then
 		widgets_by_name.operation_label.content.text = mod:localize(cwo_mode and "cwo_time_of_day_label" or "menu_mission")
 	end
@@ -626,12 +832,162 @@ function View:_refresh_selection()
 	self:_refresh_campaign_map()
 	if widgets_by_name.mode_custom_button then
 		widgets_by_name.mode_custom_button.content.original_text = mod:localize("menu_custom_mission")
-		widgets_by_name.mode_custom_button.content.hotspot.is_selected = not campaign_mode
+		widgets_by_name.mode_custom_button.content.hotspot.is_selected = custom_mode
 	end
 	if widgets_by_name.mode_campaign_button then
 		widgets_by_name.mode_campaign_button.content.original_text = mod:localize("menu_campaign")
 		widgets_by_name.mode_campaign_button.content.hotspot.is_selected = campaign_mode
 	end
+	if widgets_by_name.mode_multiplayer_button then widgets_by_name.mode_multiplayer_button.visible = false end
+	for _, id in ipairs({ "mode_custom_button", "mode_campaign_button" }) do
+		local widget = widgets_by_name[id]
+		if widget and widget.content.hotspot then widget.content.hotspot.disabled = multiplayer_mission end
+	end
+	for _, id in ipairs({ "mp_list_panel", "mp_host_panel", "mp_list_title", "mp_host_title",
+		"mp_room_input", "mp_private_button", "mp_host_button",
+		"mp_filter_input", "mp_sort_button", "mp_auto_refresh",
+		"mp_page_prev", "mp_page_next", "mp_join_button",
+		"mp_room_label", "mp_filter_label",
+		"mp_status", "mp_host_status", "mp_page_label" }) do
+		visible(id, false)
+	end
+	if multiplayer_mode then self:_refresh_mp_view() else
+		for index = 1, 5 do visible("mp_room_" .. index, false) end
+	end
+end
+
+function View:_refresh_mp_view()
+	if not MULTIPLAYER_ENABLED then return end
+	local by_name = self._widgets_by_name
+	if not by_name or self.mode ~= "multiplayer" then return end
+	local query = by_name.mp_filter_input and by_name.mp_filter_input.content.input_text or ""
+	local rooms = MultiplayerRooms.select_all(self.mp_rooms, { query = query }, self.mp_sort_by)
+	local page_count = math.max(1, math.ceil(#rooms / 5))
+	self.mp_page = math.max(1, math.min(page_count, self.mp_page or 1))
+	self.mp_visible_rooms = {}
+	for index = 1, 5 do
+		local room = rooms[(self.mp_page - 1) * 5 + index]
+		local widget = by_name["mp_room_" .. index]
+		self.mp_visible_rooms[index] = room
+		if widget then
+			widget.visible = room ~= nil
+			if room then
+				local can_join, reason = MultiplayerRooms.join_allowed(room, MultiplayerRooms.local_versions(mod), false)
+				local room_title = tostring(room.name or "?")
+				local room_status
+				if room.phase == "lobby" then
+					room_status = mod:localize("mp_waiting")
+				else
+					local chaos_wastes = room.mode == "chaos_wastes_outside" or room.mission_id == "exp_wastes"
+					local mode = chaos_wastes and mod:localize("mp_mode_chaos_wastes")
+						or mod:localize("mp_mode_solo_warrior")
+					local mission = room.mission_id == "exp_wastes" and mod:localize("mp_expedition") or nil
+					if not mission then
+						for _, operation in ipairs(self.operations or {}) do
+							if operation.id == room.mission_id then mission = operation.label; break end
+						end
+					end
+					mission = mission or tostring(room.mission_id or "?"):gsub("_", " ")
+					local tier = tonumber(room.difficulty)
+					local tier_text = ({ [0] = "Baby", [1] = "I", [2] = "II", [3] = "III" })[tier] or "?"
+					local difficulty = mod:localize("mp_difficulty", tier_text)
+					room_status = chaos_wastes and string.format("%s · %s", mode, difficulty)
+						or string.format("%s · %s · %s", mode, mission, difficulty)
+				end
+				local player_count = string.format("%s/4", tostring(room.players or "?"))
+				if not can_join then room_status = room_status .. " · " .. mod:localize(reason) end
+				widget.content.room_title = room_title
+				widget.content.room_details = room_status
+				widget.content.room_players = player_count
+				widget.style.room_lock.visible = room.private == true
+				widget.style.room_title.offset[1] = room.private == true and 52 or 20
+				widget.style.room_title.size[1] = room.private == true and 670 or 720
+				local selected = room.id == self.mp_selected_id
+				widget.content.hotspot.is_selected = selected
+				widget.style.room_background.color = selected and { 230, 42, 48, 37 } or { 205, 16, 18, 19 }
+				widget.style.room_frame.color = selected and Color.terminal_text_header(255, true)
+					or Color.terminal_text_header(115, true)
+			end
+		end
+	end
+	local selected
+	for _, room in ipairs(rooms) do
+		if room.id == self.mp_selected_id then selected = room; break end
+	end
+	local can_join, reason = MultiplayerRooms.join_allowed(selected, MultiplayerRooms.local_versions(mod), false)
+	local controller = mod._multiplayer_session_controller
+	local paths_ready = multiplayer_ready_for_test(controller)
+	local session_busy = multiplayer_session_busy(controller)
+	self._mp_controls_busy = session_busy
+	local transport_ready = paths_ready and type(controller.join_room) == "function"
+	local host_ready = paths_ready and type(controller.start_host) == "function"
+	if by_name.mp_join_button then
+		by_name.mp_join_button.content.hotspot.disabled = session_busy or not selected or not can_join or not transport_ready
+	end
+	if by_name.mp_host_button then
+		by_name.mp_host_button.content.hotspot.disabled = session_busy or not host_ready
+	end
+	if by_name.mp_room_input and by_name.mp_room_input.content.hotspot then
+		by_name.mp_room_input.content.hotspot.disabled = session_busy
+	end
+	if by_name.mp_private_button then by_name.mp_private_button.content.hotspot.disabled = session_busy end
+	if by_name.mp_private_button then
+		by_name.mp_private_button.content.original_text = mod:localize(self.mp_private and "mp_private" or "mp_public")
+	end
+	if by_name.mp_sort_button then
+		by_name.mp_sort_button.content.original_text = mod:localize("mp_sort_" .. (self.mp_sort_by or "name"))
+	end
+	if by_name.mp_page_prev then by_name.mp_page_prev.content.hotspot.disabled = self.mp_page <= 1 end
+	if by_name.mp_page_next then by_name.mp_page_next.content.hotspot.disabled = self.mp_page >= page_count end
+	if by_name.mp_page_label then
+		by_name.mp_page_label.content.text = mod:localize("mp_page", tostring(self.mp_page), tostring(page_count))
+	end
+	local list_status = self.mp_list_status == "loading" and mod:localize("mp_loading")
+		or self.mp_list_status == "unavailable" and mod:localize("mp_directory_unavailable")
+		or self.mp_list_status == "empty" and mod:localize("mp_no_servers") or ""
+	if by_name.mp_status then by_name.mp_status.content.text = list_status end
+	local action_status = self.mp_action_status
+		or session_busy and mod:localize("mp_session_active")
+		or not transport_ready and mod:localize("mp_transport_unavailable") or ""
+	if by_name.mp_host_status then by_name.mp_host_status.content.text = action_status end
+end
+
+
+function View:_mp_fetch_rooms(automatic)
+	if not MULTIPLAYER_ENABLED then return false end
+	if self.mp_list_request_pending then return false end
+	self.mp_list_request = (self.mp_list_request or 0) + 1
+	local request = self.mp_list_request
+	self.mp_list_request_pending = true
+	self.mp_list_refresh_elapsed = 0
+	if not automatic then self.mp_action_status = nil end
+	if not self.mp_rooms then self.mp_list_status = "loading" end
+	self:_refresh_mp_view()
+	local registry = mod._multiplayer_registry
+	if not registry or type(registry.list) ~= "function" then
+		mod:warning("Multiplayer room list unavailable: registry is not initialized")
+		self.mp_list_request_pending = false
+		self.mp_list_status = "unavailable"
+		self:_refresh_mp_view()
+		return false
+	end
+	local started = registry.list(function(status, rooms, directory_error)
+		if self.mp_list_request ~= request then return end
+		self.mp_list_request_pending = false
+		if status == "unavailable" then
+			mod:warning("Multiplayer room list unavailable: " .. tostring(directory_error or "directory request failed"))
+		end
+		self.mp_list_status = status
+		self.mp_rooms = rooms or {}
+		self:_refresh_mp_view()
+	end)
+	if not started then
+		mod:warning("Multiplayer room list request could not start")
+		self.mp_list_request_pending = false
+		self.mp_list_status = "unavailable"
+		self:_refresh_mp_view()
+	end
+	return started == true
 end
 
 function View:_operation_dropdown_options()
@@ -683,7 +1039,7 @@ end
 
 function View:_difficulty_dropdown_options()
 	local options = {}
-	for tier = 1, 3 do
+	for tier = 0, 3 do
 		options[#options + 1] = { id = tier, display_name = mod:localize(string.format("tier_%02d", tier)), ignore_localization = true }
 	end
 	return options
@@ -711,7 +1067,8 @@ function View:_setup_dropdown(widget_name, options)
 	if not widget then return end
 	local content = widget.content
 	local visible_options = math.min(#options, widget_name == "game_mode_dropdown" and 2 or widget_name == "operation_dropdown" and 4
-		or widget_name == "condition_dropdown" and 5 or widget_name == "expedition_dropdown" and 4 or 3)
+		or widget_name == "condition_dropdown" and 5 or widget_name == "expedition_dropdown" and 4
+		or widget_name == "difficulty_dropdown" and 4 or 3)
 	local entry = {
 		id = widget_name,
 		display_name = "",
@@ -733,6 +1090,7 @@ function View:_setup_dropdown(widget_name, options)
 			self._suppress_button_actions_until = (self._ui_time or 0) + 0.25
 			if widget_name == "game_mode_dropdown" then
 				self.custom_game_mode = value
+				mod._menu_custom_game_mode = value
 				mod._menu_mode = value == "chaos_wastes_outside" and value or "custom"
 				self.expedition_event_id = value == "chaos_wastes_outside"
 					and (mod._menu_cwo_expedition_event_id or "none") or mod._menu_expedition_event_id or "none"
@@ -794,7 +1152,7 @@ function View:_set_dropdown_focus(selected_widget)
 			end
 		end
 	end
-	for _, id in ipairs({ "mode_custom_button", "mode_campaign_button", "discord_button", "campaign_scroll_track", "campaign_scroll_thumb", "start_button", "close_button" }) do
+	for _, id in ipairs({ "mode_custom_button", "mode_campaign_button", "mode_multiplayer_button", "discord_button", "campaign_scroll_track", "campaign_scroll_thumb", "start_button", "close_button" }) do
 		local widget = self._widgets_by_name and self._widgets_by_name[id]
 		if widget and widget.content.hotspot then
 			widget.content.hotspot.disabled = selected_widget ~= nil or id == "start_button" and #self.operations == 0
@@ -803,27 +1161,138 @@ function View:_set_dropdown_focus(selected_widget)
 end
 
 function View:_set_mode(mode)
+	if mode == "multiplayer" or not MULTIPLAYER_ENABLED and mode ~= "campaign" and mode ~= "custom" then return end
+	if self._selected_setting then self:_set_dropdown_focus(nil) end
 	self.mode = mode
 	mod._menu_mode = mode
 	self.status_text = ""
 	if mode == "campaign" then
 		self.campaign_scroll_x = math.max(0, math.min(CAMPAIGN_SCROLL_MAX, self.campaign_scroll_x or 0))
-	else
+	elseif mode == "custom" then
 		self.custom_game_mode = self.custom_game_mode or "mission"
 		self:_setup_dropdown("game_mode_dropdown", self:_game_mode_dropdown_options())
 		self:_setup_dropdown("operation_dropdown", self:_operation_dropdown_options())
+	elseif mode == "multiplayer" then
+		self.mp_page = 1
+		self:_mp_fetch_rooms()
 	end
 	self:_refresh_selection()
 end
 
 function View:cb_custom_mode()
 	if self._ui_time and self._ui_time < (self._suppress_button_actions_until or 0) then return end
+	local director = mod._director
+	if director and type(director.is_mission_active) == "function" and director.is_mission_active()
+		and mod._is_multiplayer_session_active() then return end
 	self:_set_mode("custom")
 end
 
 function View:cb_campaign_mode()
 	if self._ui_time and self._ui_time < (self._suppress_button_actions_until or 0) then return end
+	local director = mod._director
+	if director and type(director.is_mission_active) == "function" and director.is_mission_active()
+		and mod._is_multiplayer_session_active() then return end
 	self:_set_mode("campaign")
+end
+
+function View:cb_multiplayer_mode()
+	return
+end
+
+function View:cb_mp_private()
+	if not MULTIPLAYER_ENABLED then return end
+	self.mp_private = not self.mp_private
+	mod._menu_mp_private = self.mp_private
+	self:_refresh_mp_view()
+end
+
+function View:cb_mp_sort()
+	if not MULTIPLAYER_ENABLED then return end
+	local order = { "name", "players", "phase", "difficulty" }
+	local index = 1
+	for i, key in ipairs(order) do if key == self.mp_sort_by then index = i; break end end
+	self.mp_sort_by = order[index % #order + 1]
+	self.mp_page = 1
+	self:_refresh_mp_view()
+end
+
+function View:cb_mp_page(delta)
+	if not MULTIPLAYER_ENABLED then return end
+	self.mp_page = (self.mp_page or 1) + delta
+	self:_refresh_mp_view()
+end
+
+function View:cb_mp_select_room(index)
+	if not MULTIPLAYER_ENABLED then return end
+	local room = self.mp_visible_rooms and self.mp_visible_rooms[index]
+	if not room then return end
+	self.mp_selected_id = room.id
+	self.mp_action_status = nil
+	self:_refresh_mp_view()
+end
+
+function View:cb_mp_host()
+	if not MULTIPLAYER_ENABLED then return end
+	local controller = mod._multiplayer_session_controller
+	if multiplayer_session_busy(controller) then
+		self.mp_action_status = mod:localize("mp_session_active")
+		self:_refresh_mp_view()
+		return
+	end
+	if not multiplayer_ready_for_test(controller) or type(controller.start_host) ~= "function" then
+		self.mp_action_status = mod:localize("mp_host_boot_not_ready")
+		self:_refresh_mp_view()
+		return
+	end
+	local by_name = self._widgets_by_name
+	local name = by_name.mp_room_input.content.input_text or ""
+	name = name:match("^%s*(.-)%s*$")
+	if name == "" then name = "Solo Warrior" end
+	mod._menu_mp_room_name = name
+	local operation = self.operations[self.operation_index]
+	mod._menu_mission_id = operation and operation.id
+	mod._menu_cwo_time_of_day = self.cwo_time_of_day
+	mod._menu_custom_game_mode = self.custom_game_mode
+	local room_mode = self.custom_game_mode == "chaos_wastes_outside"
+		and "chaos_wastes_outside" or "solo_warrior"
+	local ok, reason = controller.start_host({ name = name,
+		private = self.mp_private, mode = room_mode,
+		mission_id = operation and operation.id, difficulty = self.tier })
+	if not ok then
+		self.mp_action_status = tostring(reason or mod:localize("mp_transport_unavailable"))
+		self:_refresh_mp_view()
+	end
+end
+
+function View:cb_mp_join()
+	if not MULTIPLAYER_ENABLED then return end
+	local controller = mod._multiplayer_session_controller
+	if multiplayer_session_busy(controller) then
+		self.mp_action_status = mod:localize("mp_session_active")
+		self:_refresh_mp_view()
+		return
+	end
+	if not multiplayer_ready_for_test(controller) or type(controller.join_room) ~= "function" then
+		self.mp_action_status = mod:localize("mp_transport_unavailable")
+		self:_refresh_mp_view()
+		return
+	end
+	for _, room in ipairs(self.mp_rooms or {}) do
+		if room.id == self.mp_selected_id then
+			local allowed, reason = MultiplayerRooms.join_allowed(room, MultiplayerRooms.local_versions(mod), false)
+			if not allowed then
+				self.mp_action_status = mod:localize(reason)
+				self:_refresh_mp_view()
+				return
+			end
+			local ok, error_message = controller.join_room(room)
+			if not ok then
+				self.mp_action_status = tostring(error_message or mod:localize("mp_transport_unavailable"))
+				self:_refresh_mp_view()
+			end
+			return
+		end
+	end
 end
 
 function View:cb_discord()
@@ -902,6 +1371,26 @@ function View:update(dt, t, input_service)
 	self._ui_time = t
 	self._input_service = input_service
 	if not self._menu_widgets_initialized then self:_initialize_menu_widgets() end
+	if self.mode == "multiplayer" and self._widgets_by_name then
+		if not self.mp_list_request_pending then
+			self.mp_list_refresh_elapsed = (self.mp_list_refresh_elapsed or 0) + math.max(0, tonumber(dt) or 0)
+			if self.mp_list_refresh_elapsed >= MP_ROOM_REFRESH_INTERVAL then
+				self:_mp_fetch_rooms(true)
+			end
+		end
+		local session_busy = multiplayer_session_busy(mod._multiplayer_session_controller)
+		if self._mp_controls_busy ~= session_busy then
+			self.mp_action_status = nil
+			self:_refresh_mp_view()
+		end
+		local filter = self._widgets_by_name.mp_filter_input
+		local query = filter and filter.content.input_text or ""
+		if query ~= self.mp_filter then
+			self.mp_filter = query
+			self.mp_page = 1
+			self:_refresh_mp_view()
+		end
+	end
 	if self._campaign_scroll_dragging then
 		if input_service:get("left_hold") then
 			self:_set_campaign_scroll_from_cursor(input_service, self._campaign_scroll_drag_offset)
@@ -953,7 +1442,7 @@ function View:update(dt, t, input_service)
 				-- DropdownPassTemplates creates fixed rows. Hide only unused template
 				-- labels; actual choices remain sourced from content.options above.
 				local max_rows = id == "game_mode_dropdown" and 2 or id == "condition_dropdown" and 5
-					or (id == "operation_dropdown" or id == "expedition_dropdown") and 4 or 3
+					or (id == "operation_dropdown" or id == "expedition_dropdown" or id == "difficulty_dropdown") and 4 or 3
 				local active_rows = math.min(widget.content.num_visible_options or 0, #(widget.content.options or {}))
 				for row = active_rows + 1, max_rows do
 					widget.content["option_text_" .. row] = ""
@@ -996,7 +1485,58 @@ end
 
 function View:cb_start()
 	if self._ui_time and self._ui_time < (self._suppress_button_actions_until or 0) then return end
-	if not SoloPlay or not SoloPlay.can_start_game() then
+	local director = mod._director
+	if director and type(director.is_mission_active) == "function" and director.is_mission_active()
+		and type(mod._is_multiplayer_session_active) == "function" and mod._is_multiplayer_session_active() then
+		mod:echo(mod:localize("menu_cannot_start"))
+		return
+	end
+	local controller = mod._multiplayer_session_controller
+	local network_role = controller and type(controller.role) == "function" and controller.role() or nil
+	if network_role then
+		if network_role ~= "host" then
+			self.status_text = mod:localize("mp_host_only_start")
+			self:_refresh_selection()
+			return
+		end
+		if self.mode ~= "custom" then
+			self.status_text = mod:localize("mp_custom_only")
+			self:_refresh_selection()
+			return
+		end
+		if type(controller.launch_custom_mission) ~= "function" then
+			self.status_text = mod:localize("mp_transport_unavailable")
+			self:_refresh_selection()
+			return
+		end
+		local operation = self.operations[self.operation_index]
+		local ok, reason = controller.launch_custom_mission({
+			mode = self.custom_game_mode == "chaos_wastes_outside"
+				and "chaos_wastes_outside" or "solo_warrior",
+			mission_id = self.custom_game_mode == "chaos_wastes_outside" and "exp_wastes"
+				or operation and operation.id,
+			difficulty = self.tier,
+			condition_id = self.condition_id,
+			expedition_event_id = self.expedition_event_id,
+			time_of_day = self.cwo_time_of_day,
+		})
+		if ok then Managers.ui:close_view(VIEW_NAME)
+		else
+			self.status_text = tostring(reason or mod:localize("mp_transport_unavailable"))
+			self:_refresh_selection()
+		end
+		return
+	end
+	local realms = mod._realms_integration
+	if realms then
+		local realms_role = realms.role()
+		if realms_role == "client" then
+			self.status_text = mod:localize("mp_host_only_start")
+			self:_refresh_selection()
+			return
+		end
+	end
+	if not can_launch_or_queue_realms_transition() then
 		self.status_text = mod:localize("menu_cannot_start")
 		self:_refresh_selection()
 		return
@@ -1011,7 +1551,7 @@ function View:cb_start()
 		local ui = Managers.ui
 		ui:close_view(VIEW_NAME)
 		Promise.until_true(function() return not ui:view_active(VIEW_NAME) end):next(function()
-			if SoloPlay.can_start_game() then launcher(self.cwo_time_of_day, self.expedition_event_id) end
+			if can_launch_or_queue_realms_transition() then launcher(self.cwo_time_of_day, self.expedition_event_id) end
 		end)
 		return
 	end
@@ -1035,7 +1575,7 @@ function View:cb_start()
 			local ui = Managers.ui
 			ui:close_view(VIEW_NAME)
 			Promise.until_true(function() return not ui:view_active(VIEW_NAME) end):next(function()
-				if SoloPlay.can_start_game() then external_launcher(node, self) end
+				if can_launch_or_queue_realms_transition() then external_launcher(node, self) end
 			end)
 			return
 		end
@@ -1066,8 +1606,39 @@ function View:cb_start()
 	SoloPlay:set("choose_mission", mission_id)
 	ui:close_view(VIEW_NAME)
 	Promise.until_true(function() return not ui:view_active(VIEW_NAME) end):next(function()
-		if SoloPlay.can_start_game() then
+		if can_launch_or_queue_realms_transition() then
 			mod._solo_warrior_launch_pending = true
+			local realms = mod._realms_integration
+			if realms and type(realms.can_queue_mission_transition) == "function"
+				and realms.can_queue_mission_transition() then
+				local ok_context, mission_context = pcall(SoloPlay.gen_normal_mission_context)
+				if not ok_context or type(mission_context) ~= "table" then
+					mod._solo_warrior_launch_pending = nil
+					mod._solo_warrior_campaign_launch_pending = nil
+					mod._solo_warrior_campaign_launch_node_id = nil
+					mod:echo("Could not prepare this mission for the active Realms session")
+					return
+				end
+				local queued, reason = realms.queue_mission_transition(mission_context, {
+					mode = "solo_warrior",
+					mission_id = mission_id,
+					difficulty = tier,
+					condition_id = selected_circumstance,
+					expedition_event_id = expedition_event_id or "none",
+					campaign_node_id = self.mode == "campaign" and self.campaign_node_id or nil,
+				})
+				if not queued then mod:echo(tostring(reason or mod:localize("menu_cannot_start"))) end
+				return
+			end
+			if realms and type(realms.set_host_run_context) == "function" then
+				realms.set_host_run_context({
+					mode = "solo_warrior",
+					mission_id = mission_id,
+					difficulty = tier,
+					condition_id = selected_circumstance,
+					expedition_event_id = expedition_event_id or "none",
+				})
+			end
 			SoloPlay.start_game("normal")
 		end
 	end)

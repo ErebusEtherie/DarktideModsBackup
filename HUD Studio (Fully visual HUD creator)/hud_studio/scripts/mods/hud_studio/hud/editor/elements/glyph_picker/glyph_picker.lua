@@ -20,7 +20,12 @@ local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local Clipboard = mod.dl.clipboard
 
 ---@class GlyphPickerState
----@field ctrl FormControl  the text control written to
+---@field ctrl FormControl|nil  the text control written to; nil = an anchored board
+---@field anchor Rect|nil  an anchored board's trigger, instead of the text control's parts
+---@field on_pick fun(glyph: string|nil)|nil  an anchored board's pick, instead of the insert; nil = remove
+---@field current string|nil  an anchored board's glyph now: led by a red remove cell while set
+---@field with_remove GlyphEntry[]|nil  `with_remove_of` with the remove cell first
+---@field with_remove_of GlyphEntry[]|nil  the grid `with_remove` was built from
 ---@field category string|nil  the open category's id; nil = the first
 ---@field scroll number|nil  rows scrolled
 ---@field search string|nil  the search box's committed text
@@ -40,6 +45,8 @@ local Clipboard = mod.dl.clipboard
 ---@field text string  the glyph, UTF-8
 ---@field search string  what the search box matches: its name and codepoint, lowercase
 ---@field tooltip TooltipSpec
+---@field remove boolean|nil  the anchored board's remove cell: its pick clears the glyph
+---@field current string|nil  the remove cell's glyph, uncoloured
 
 ---@class GlyphCategory
 ---@field id string
@@ -122,6 +129,31 @@ local function matches(state, open)
 	return state.filtered
 end
 
+local REMOVE_COLOR = { 255, 220, 60, 60 }
+local REMOVE_TOOLTIP = { text = mod:localize("glyph_remove") }
+
+---@param state GlyphPickerState
+---@param glyphs GlyphEntry[]
+---@return GlyphEntry[]
+local function with_remove(state, glyphs)
+	local first = state.with_remove and state.with_remove[1]
+	if state.with_remove_of ~= glyphs or not first or first.current ~= state.current then
+		local list = {
+			{
+				text = mod.dl.str.rich_text(state.current, { color = REMOVE_COLOR }),
+				current = state.current,
+				remove = true,
+				tooltip = REMOVE_TOOLTIP,
+			},
+		}
+		for i = 1, #glyphs do
+			list[i + 1] = glyphs[i]
+		end
+		state.with_remove, state.with_remove_of = list, glyphs
+	end
+	return state.with_remove
+end
+
 local GlyphPicker = {}
 
 ---@param state GlyphPickerState|nil
@@ -135,7 +167,7 @@ end
 ---@param ctx GlyphPickerCtx
 function GlyphPicker.draw_popup(d, ctx, z)
 	local state = ctx.state
-	local trigger = state and state.parts and (state.parts.glyph or state.parts.box)
+	local trigger = state and (state.anchor or state.parts and (state.parts.glyph or state.parts.box))
 	if not trigger then
 		return
 	end
@@ -201,6 +233,9 @@ function GlyphPicker.draw_popup(d, ctx, z)
 	end
 
 	local glyphs = matches(state, open)
+	if state.on_pick and state.current then
+		glyphs = with_remove(state, glyphs)
+	end
 
 	local row_count = math.ceil(#glyphs / COLUMNS)
 	local max_scroll = Scroll.max(row_count, VISIBLE_ROWS)
@@ -223,7 +258,7 @@ function GlyphPicker.draw_popup(d, ctx, z)
 					Tooltip.draw(d, glyph.tooltip)
 				end
 				d:text_center(glyph.text, GLYPH_SIZE, cell_x, cell_y, z + 2, CELL, CELL, COLOR.CTRL_TEXT, FONT)
-				if pressed and which == "right" then
+				if pressed and which == "right" and not glyph.remove then
 					Clipboard.copy(glyph.text, "value")
 				elseif pressed then
 					pressed_glyph = glyph
@@ -243,7 +278,11 @@ function GlyphPicker.draw_popup(d, ctx, z)
 	d:outline(box.x, box.y, z + 5, box.w, box.h)
 
 	local target = state.ctrl
-	if pressed_glyph and not Field.disabled(target) then
+	if pressed_glyph and state.on_pick then
+
+		state.current = not pressed_glyph.remove and pressed_glyph.text or nil
+		state.on_pick(state.current)
+	elseif pressed_glyph and not Field.disabled(target) then
 
 		TextEdit.commit_if(target.token)
 		local text = tostring(target.get() or "")

@@ -216,6 +216,24 @@ return {
 	browser_havoc = {
 		en = "Havoc",
 	},
+	browser_filter_difficulty = {
+		en = "Difficulty",
+	},
+	browser_filter_modifier = {
+		en = "Modifier",
+	},
+	browser_filter_result = {
+		en = "Result",
+	},
+	browser_filter_class = {
+		en = "Class",
+	},
+	browser_filter_all = {
+		en = "All",
+	},
+	browser_filter_none = {
+		en = "No modifier",
+	},
 	browser_won = {
 		en = "Mission Successful",
 	},

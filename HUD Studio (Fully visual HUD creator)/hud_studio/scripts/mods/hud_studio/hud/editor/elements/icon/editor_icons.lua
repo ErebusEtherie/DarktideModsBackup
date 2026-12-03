@@ -43,17 +43,24 @@ local SPEC = {
 	progress_bar_node_simple = new_spec({ w = 16, h = 6, nudge_x = 0, nudge_y = 0 }),
 	text_node_simple = new_spec({ w = 17, h = 17, nudge_x = 0, nudge_y = 0 }),
 
+	block_slim = new_spec({ w = 8, h = 8, nudge_x = 0, nudge_y = 0 }),
+	rect_node_slim = new_spec({ w = 8, h = 8, nudge_x = 0, nudge_y = 0 }),
+	progress_bar_node_slim = new_spec({ w = 10, h = 4, nudge_x = 0, nudge_y = 0 }),
+	text_node_slim = new_spec({ w = 14, h = 14, nudge_x = 0, nudge_y = 0 }),
+	workspace = new_spec({ w = 16, h = 14, nudge_x = 0, nudge_y = 0 }),
+
 	trash = new_spec({ w = 26, h = 21, nudge_x = 0, nudge_y = -3, left_nudge_x = -4 }),
 
-	copy = new_spec({ w = 18, h = 18, nudge_x = 0, nudge_y = -1, left_nudge_x = 0 }),
+	copy = new_spec({ w = 18, h = 19, nudge_x = 0, nudge_y = 0, left_nudge_x = 0 }),
 	paste_plus = new_spec({ w = 18, h = 18, nudge_x = 0, nudge_y = -1, left_nudge_x = 0 }),
 	darktide = new_spec({ w = 18, h = 18, nudge_x = 1.5, nudge_y = -1.5 }),
 	library = new_spec({ w = 13, h = 13, nudge_x = 0, nudge_y = 0 }),
 	collapse = new_spec({ w = 6, h = 14, nudge_x = 0, nudge_y = -1 }),
 	submenu = new_spec({ w = 7, h = 7, nudge_x = 0, nudge_y = 0 }),
 	folder = new_spec({ w = 11, h = 11, nudge_x = 1, nudge_y = 0 }),
-	grid = new_spec({ w = 16.5, h = 16.5, nudge_x = 0, nudge_y = 0 }),
+	grid = new_spec({ w = 17, h = 17, nudge_x = 0, nudge_y = 0 }),
 	code_editor = new_spec({ w = 18, h = 18, nudge_x = 0, nudge_y = 0 }),
+	search = new_spec({ w = 18, h = 18, nudge_x = 0, nudge_y = 0 }),
 	block_script = new_spec({ w = 18, h = 18, nudge_x = 0, nudge_y = 0 }),
 	save = new_spec({ w = 14, h = 14, nudge_x = 0, nudge_y = 0 }),
 	eye = new_spec({ w = 16, h = 16, nudge_x = 0, nudge_y = 0 }),
@@ -74,8 +81,7 @@ local SPEC = {
 
 	section = new_spec({ w = 16, h = 16, nudge_x = 0, nudge_y = 0 }),
 
-	drag_handle = new_spec({ w = 3, h = 16, nudge_x = 3, nudge_y = 0 }),
-	drag_handle_centred = new_spec({ w = 3, h = 16, nudge_x = 1, nudge_y = 0 }),
+	drag_handle = new_spec({ w = 3, h = 16, nudge_x = 1, nudge_y = 0 }),
 	info = new_spec({ w = 16, h = 16, nudge_x = 0, nudge_y = 0 }),
 	help = new_spec({ w = 16, h = 16, nudge_x = 0, nudge_y = 0 }),
 	import_export = new_spec({ w = 16, h = 16, nudge_x = 0, nudge_y = -1, rotation = -90 }),
@@ -159,8 +165,8 @@ function EditorIcons.draw_info_icon(d, x, y, z, w, h, color, backing_color, alig
 	)
 end
 
-function EditorIcons.draw_copy_icon(d, x, y, z, w, h, color, backing_color, align)
-	glyph(d, GLYPH.copy, 17, SPEC.copy, x, y, z, w, h, color, align)
+function EditorIcons.draw_copy_icon(d, x, y, z, w, h, color, backing_color, align, size)
+	glyph(d, GLYPH.copy, size or 15, SPEC.copy, x, y, z, w, h, color, align)
 end
 
 local PASTE_COLOR = Color.orange(255, true)
@@ -296,6 +302,13 @@ function EditorIcons.draw_add_block_icon_simple(d, x, y, z, w, h, color, backing
 	d:outline(icon_x, icon_y, z + 4, 10, 10, color)
 end
 
+function EditorIcons.draw_block_icon_slim(d, x, y, z, w, h, color)
+	local spec = SPEC.block_slim
+	local icon_x, icon_y = centre(spec, x, y, w, h)
+	d:rect(icon_x, icon_y, z + 4, spec.w, spec.h, { 255, 66, 66, 66 })
+	d:outline(icon_x, icon_y, z + 4, spec.w, spec.h, color)
+end
+
 local gradient_to_t = "content/ui/materials/gradients/gradient_vertical"
 
 ---@param d Draw
@@ -402,6 +415,31 @@ function EditorIcons.draw_add_text_node_icon_simple(d, x, y, z, w, h, color, bac
 	d:text_center_fit("T", 16, icon_x, icon_y, z + 3, spec.w, spec.h, color, FONT.text, false)
 end
 
+function EditorIcons.draw_progress_bar_node_icon_slim(d, x, y, z, w, h, color)
+	local spec = SPEC.progress_bar_node_slim
+	local icon_x, icon_y = centre(spec, x, y, w, h)
+	d:rect(icon_x, icon_y, z + 2, spec.w, spec.h, fade(color)) 
+	d:rect(icon_x, icon_y, z + 3, 6, spec.h, color) 
+end
+
+function EditorIcons.draw_rect_node_icon_slim(d, x, y, z, w, h, color)
+	local spec = SPEC.rect_node_slim
+	local icon_x, icon_y = centre(spec, x, y, w, h)
+	d:rect(icon_x, icon_y, z + 3, spec.w, spec.h, color)
+end
+
+function EditorIcons.draw_text_node_icon_slim(d, x, y, z, w, h, color)
+	local spec = SPEC.text_node_slim
+	local icon_x, icon_y = centre(spec, x, y, w, h)
+	d:text_center_fit("T", 13, icon_x, icon_y, z + 3, spec.w, spec.h, color, FONT.text, false)
+end
+
+function EditorIcons.draw_workspace_icon(d, x, y, z, w, h, color)
+	local spec = SPEC.workspace
+	local icon_x, icon_y = centre(spec, x, y, w, h)
+	d:text_center_fit("Ws", 11, icon_x, icon_y, z + 3, spec.w, spec.h, color, FONT.text, false)
+end
+
 local GRID_MATERIAL = "content/ui/materials/talent_builder/icon_grid"
 
 function EditorIcons.draw_grid_icon(d, x, y, z, w, h, color, backing_color, align, size_addition)
@@ -413,7 +451,10 @@ function EditorIcons.draw_grid_icon(d, x, y, z, w, h, color, backing_color, alig
 		z,
 		SPEC.grid.w + (size_addition or 0),
 		SPEC.grid.h + (size_addition or 0),
-		color
+		color,
+		nil,
+		nil,
+		true
 	)
 end
 
@@ -439,6 +480,10 @@ local EYE_MATERIAL = {
 
 function EditorIcons.draw_code_editor_icon(d, x, y, z, w, h, color, backing_color)
 	texture_icon(d, code_editor_material, SPEC.code_editor, x, y, z, w, h, color)
+end
+
+function EditorIcons.draw_search_icon(d, x, y, z, w, h, color, backing_color, align)
+	glyph(d, GLYPH.magnifying_glass, 17, SPEC.search, x, y, z, w, h, color, align)
 end
 
 local block_script_material = "content/ui/materials/icons/system/settings/category_keybindings"
@@ -496,10 +541,6 @@ end
 
 function EditorIcons.draw_drag_handle_icon(d, x, y, z, w, h, color, backing_color)
 	drag_handle(d, SPEC.drag_handle, x, y, z, w, h, color)
-end
-
-function EditorIcons.draw_drag_handle_icon_centred(d, x, y, z, w, h, color, backing_color)
-	drag_handle(d, SPEC.drag_handle_centred, x, y, z, w, h, color)
 end
 
 local EYE_CHIP = {
@@ -656,6 +697,10 @@ end
 
 function EditorIcons.draw_padlock_closed_icon(d, x, y, z, w, h, color, backing_color, align)
 	glyph(d, GLYPH.padlock_closed, 17, SPEC.padlock, x, y, z, w, h, color, align)
+end
+
+function EditorIcons.draw_command_icon(d, x, y, z, w, h, color, backing_color, align)
+	glyph(d, "⌘", 17, SPEC.padlock, x, y, z, w, h, color, align)
 end
 
 function EditorIcons.draw_padlock_open_icon(d, x, y, z, w, h, color, backing_color, align)

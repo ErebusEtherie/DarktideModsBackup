@@ -13,6 +13,7 @@ local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 local HelpSearch = mod:core(mod.hud_studio_help_search, "hud/editor/elements/help/help_search")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
+local Link = mod:core(mod.hud_studio_link_component, "hud/editor/elements/link/link")
 
 local File = mod.dl.file
 
@@ -23,9 +24,9 @@ local LAST_ARTICLE = "help_last_article"
 
 local LAST_SCROLL = "help_last_scroll"
 
-local WHEEL_ROWS = 8
+local WHEEL_ROWS = 3
 
-local TREE_WHEEL_ROWS = 3
+local TREE_WHEEL_ROWS = 2
 
 local WRAP_SLACK = 12
 local SEARCH_TOKEN = "help/search"
@@ -36,17 +37,19 @@ local HIT_CONTEXT_ROWS = 2
 
 ---@type HelpMarkdownColors
 local INLINE_COLORS = {
-	code = { 255, 110, 195, 255 }, 
-	emphasis = { 255, 255, 196, 110 }, 
-	strong = { 255, 120, 235, 180 }, 
+	code = { 255, 100, 255, 255 },
+	underline = { 255, 255, 150, 75 },
+	link = Link.COLOR,
 }
 
-local MATCH_COLOR = INLINE_COLORS.emphasis
+local MATCH_COLOR = INLINE_COLORS.underline
 
 ---@type HelpMarkdownRow[]
 local NO_ROWS = {}
 ---@type HelpResultRow[]
 local NO_RESULTS = {}
+---@type any[]
+local NO_SPANS = {}
 
 ---@class HelpResultRow  one hit as the panel draws it: rich text, the matched letters coloured
 ---@field path string
@@ -80,6 +83,12 @@ local NO_RESULTS = {}
 ---@field hit_first integer?
 ---@field hit_last integer?
 ---@field pending_scroll boolean?  a hit was picked: scroll to it once its article is laid out
+---@field back HelpBackStep[]  the articles left, oldest first: Mouse 4 walks them back
+---@field forward HelpBackStep[]  the articles Mouse 4 left, latest last: Mouse 5 walks them again
+
+---@class HelpBackStep
+---@field entry HelpEntry
+---@field scroll number
 
 ---@class HelpCtx
 ---@field state HelpState?
@@ -133,10 +142,31 @@ end
 ---@return HelpMarkdownBlock[]
 local function blocks_of(article)
 	if not article.blocks then
-		article.blocks = Markdown.parse(File.read(docs_dir() .. article.file) or "", INLINE_COLORS)
+		article.blocks = Markdown.parse(File.read(docs_dir() .. article.file) or "", INLINE_COLORS, article.file)
 		table.insert(article.blocks, 1, { kind = "heading", content = article.title, level = 1 })
 	end
 	return article.blocks
+end
+
+---@param target string
+---@return HelpEntry? entry
+---@return HelpMarkdownBlock? block
+local function find_target(target)
+	local file, anchor = target:match("^([^#]*)#?(.*)$")
+	for _, entry in ipairs(entries()) do
+		if entry.file == file then
+			if anchor == "" then
+				return entry, nil
+			end
+			for _, block in ipairs(blocks_of(entry)) do
+				if block.kind == "heading" and Markdown.anchor(block.content) == anchor then
+					return entry, block
+				end
+			end
+			return nil, nil
+		end
+	end
+	return nil, nil
 end
 
 ---@type HelpSearchIndex?
@@ -185,8 +215,11 @@ local function result_rows_of(state, hits, width, ui_renderer)
 			local snippet = hit.snippet and TextMetrics.ellipsize(ui_renderer, hit.snippet, width, HelpPanel.TEXT_SIZE)
 			result_rows[hit_index] = {
 				path = HelpSearch.highlight(hit.path, hit.positions, MATCH_COLOR),
-				snippet = snippet
-					and HelpSearch.highlight(snippet, HelpSearch.word_positions(snippet, hit.words or state.hit_words), MATCH_COLOR),
+				snippet = snippet and HelpSearch.highlight(
+					snippet,
+					HelpSearch.word_positions(snippet, hit.words or state.hit_words),
+					MATCH_COLOR
+				),
 			}
 		end
 		state.result_rows = result_rows
@@ -222,6 +255,13 @@ local function locate_hit(state, rows)
 	end
 end
 
+---@param spans HelpLinkSpan[]|false|nil
+local function mark_missing(spans)
+	for _, span in ipairs(spans or NO_SPANS) do
+		span.missing = not Link.is_url(span.target) and find_target(span.target) == nil
+	end
+end
+
 ---@param state HelpState
 ---@param width number
 ---@param ui_renderer UIRenderer?
@@ -236,6 +276,13 @@ local function rows_of(state, width, ui_renderer)
 	if state.rows_article ~= article or state.rows_width ~= width then
 		state.rows = Markdown.layout(blocks_of(article), width, ui_renderer, HelpPanel.TEXT_SIZE)
 		state.rows_article, state.rows_width = article, width
+
+		for _, row in ipairs(state.rows) do
+			mark_missing(row.links)
+			for _, spans in ipairs(row.cell_links or NO_SPANS) do
+				mark_missing(spans)
+			end
+		end
 	end
 
 	return state.rows
@@ -283,6 +330,8 @@ function HelpController.open()
 		selected = selected,
 		scroll = scroll,
 		accum = 0,
+		back = {},
+		forward = {},
 	}
 	state.search_ctrl = {
 		token = SEARCH_TOKEN,
@@ -352,7 +401,8 @@ function HelpController.layout(ctx)
 
 	if state.scrollbar_article ~= state.selected and ctx.ui then
 		local full = HelpLayout.layout(panel.x, panel.y, panel.w, tree_rows, false, tree_view.scroll)
-		state.has_scrollbar = #rows_of(state, full.body.w - WRAP_SLACK, ctx.ui) > full.visible_rows
+		state.has_scrollbar = Markdown.max_scroll(rows_of(state, full.body.w - WRAP_SLACK, ctx.ui), full.visible_rows)
+			> 0
 		state.scrollbar_article = state.selected
 	end
 
@@ -360,7 +410,7 @@ function HelpController.layout(ctx)
 	tree_view.scroll = lay.tree_scroll
 	lay.results = nil
 	lay.rows = rows_of(state, lay.body.w - WRAP_SLACK, ctx.ui)
-	lay.max_scroll = Scroll.max(#lay.rows, lay.visible_rows)
+	lay.max_scroll = Markdown.max_scroll(lay.rows, lay.visible_rows)
 	locate_hit(state, lay.rows)
 
 	if ctx.ui then
@@ -376,6 +426,20 @@ function HelpController.layout(ctx)
 	end
 
 	return lay
+end
+
+---@param stack HelpBackStep[]
+---@param state HelpState
+local function push_current(stack, state)
+	if state.selected then
+		stack[#stack + 1] = { entry = state.selected, scroll = state.scroll }
+	end
+end
+
+---@param state HelpState
+local function remember(state)
+	push_current(state.back, state)
+	table.clear(state.forward)
 end
 
 ---@param state HelpState
@@ -396,6 +460,7 @@ function HelpController.press(state, index)
 	else
 		state.results_open = false
 		if state.selected ~= entry then
+			remember(state)
 			state.selected = entry
 			state.scroll = 0
 			state.accum = 0
@@ -407,24 +472,77 @@ function HelpController.press(state, index)
 end
 
 ---@param state HelpState
----@param index integer  into `state.hits`
-function HelpController.pick(state, index)
-	local hit = state.hits and state.hits[index]
-	if not hit then
-		return
+---@param entry HelpEntry
+---@param block HelpMarkdownBlock?
+local function show(state, entry, block)
+	if state.selected ~= entry then
+		remember(state)
 	end
-
-	state.selected = hit.entry
-	unfold_only(hit.entry)
+	state.selected = entry
+	unfold_only(entry)
 	state.visible = visible_entries()
 	state.results_open = false
-	state.hit_block, state.hit_rows = hit.block, nil
+	state.hit_block, state.hit_rows = block, nil
 	state.pending_scroll = true
 	state.reveal_selected = true
 	state.scroll = 0
 	state.accum = 0
-	mod:set(LAST_ARTICLE, hit.entry.file)
+	mod:set(LAST_ARTICLE, entry.file)
 	mod:set(LAST_SCROLL, 0)
+end
+
+---@param state HelpState
+---@param from HelpBackStep[]
+---@param to HelpBackStep[]
+local function step_through(state, from, to)
+	if showing_results(state) then
+		state.results_open = false
+		return
+	end
+	local step = table.remove(from)
+	if not step then
+		return
+	end
+	push_current(to, state)
+	state.selected = step.entry
+	unfold_only(step.entry)
+	state.visible = visible_entries()
+	state.hit_block, state.hit_rows = nil, nil
+	state.reveal_selected = true
+	state.scroll = step.scroll
+	state.accum = 0
+	mod:set(LAST_ARTICLE, step.entry.file)
+	mod:set(LAST_SCROLL, step.scroll)
+end
+
+---@param state HelpState
+function HelpController.go_back(state)
+	step_through(state, state.back, state.forward)
+end
+
+---@param state HelpState
+function HelpController.go_forward(state)
+	step_through(state, state.forward, state.back)
+end
+
+---@param state HelpState
+---@param index integer  into `state.hits`
+function HelpController.pick(state, index)
+	local hit = state.hits and state.hits[index]
+	if hit then
+		show(state, hit.entry, hit.block)
+	end
+end
+
+---@param state HelpState
+---@param target string  docs-root path, optional "#anchor": "concepts/blocks.md#a-heading"
+---@return boolean found  false = no such article or heading; nothing changed
+function HelpController.open_at(state, target)
+	local entry, block = find_target(target)
+	if entry then
+		show(state, entry, block)
+	end
+	return entry ~= nil
 end
 
 ---@param ctx HelpCtx
@@ -460,6 +578,9 @@ local PANEL_CTX = {
 	end,
 	on_pick = function(index)
 		HelpController.pick(_ctx.state, index)
+	end,
+	on_follow = function(target)
+		HelpController.open_at(_ctx.state, target)
 	end,
 	on_press_search = function(box)
 		local state = _ctx.state

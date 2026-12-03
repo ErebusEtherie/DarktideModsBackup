@@ -134,6 +134,18 @@ local health_overrides = {
 	max_wounds = function()
 		return row and row.wounds > 0 and row.wounds or 1
 	end,
+	max_health = function(self)
+		return H.max_health(row, H.proxy_reals[self])
+	end,
+	current_health = function(self)
+		return H.current_health(row, H.proxy_reals[self])
+	end,
+	damage_taken = function(self)
+		return H.damage_taken(row, H.proxy_reals[self])
+	end,
+	total_damage_taken = function(self)
+		return H.damage_taken(row, H.proxy_reals[self])
+	end,
 	permanent_damage_taken = function(self)
 		return H.permanent_damage(row, self)
 	end,
@@ -312,10 +324,20 @@ function H.abilities.max_charges(_, ability_type)
 	return charges
 end
 
+function H.full_cooldown(r, ability, profile, ability_type)
+	local recorded = r and ability_type ~= "grenade_ability" and r.ability_full or 0
+
+	if recorded > 0 then
+		return recorded / 100
+	end
+
+	return H.cooldown_value(ability, profile)
+end
+
 function H.abilities.max_cooldown(_, ability_type)
 	local ability = H.abilities.focus and H.abilities.focus[ability_type]
 
-	return H.cooldown_value(ability, row and row.info and row.info.profile)
+	return H.full_cooldown(row, ability, row and row.info and row.info.profile, ability_type)
 end
 
 function H.teammate_missing_charge(r, profile, ability_type)
@@ -323,7 +345,7 @@ function H.teammate_missing_charge(r, profile, ability_type)
 		return 0, 0
 	end
 
-	local full = H.cooldown_value(H.teammate_abilities(profile)[ability_type], profile)
+	local full = H.full_cooldown(r, H.teammate_abilities(profile)[ability_type], profile, ability_type)
 	local remaining = (r.ability_cd or 0) / 100
 
 	if full <= 0 or remaining <= 0 then
@@ -1425,7 +1447,7 @@ function H.flush_kills(element)
 end
 
 function H.install_kill_feed()
-	mod:hook(CLASS.HudElementCombatFeed, "update", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementCombatFeed, "update", function(func, self, ...)
 		if H.feed_queue[1] then
 			H.flush_kills(self)
 		end
@@ -1454,6 +1476,81 @@ function H.permanent_damage_percent(r)
 	end
 
 	return r.corruption / 1000
+end
+
+H.bot_health_bonus = setmetatable({}, { __mode = "k" })
+
+function H.bot_bonus_of(ext, buff_extension)
+	local bonus = H.bot_health_bonus[ext]
+
+	if bonus then
+		return bonus
+	end
+
+	H.bot_spawning = H.bot_spawning or require("scripts/managers/bot/bot_spawning")
+	H.buff_templates = H.buff_templates or require("scripts/settings/buff/buff_templates")
+
+	local name = "bot_" .. H.bot_spawning.get_bot_config_identifier() .. "_buff"
+	local template = H.buff_templates[name]
+	local stats = template and template.stat_buffs
+
+	bonus = stats and buff_extension:has_buff_using_buff_template(name) and stats.max_health_modifier or 0
+
+	H.bot_health_bonus[ext] = bonus
+
+	return bonus
+end
+
+function H.body_max_health(r)
+	local spectate = mod.rec.spectate
+	local unit = spectate and spectate.unit_for(r.eid) or r.is_local_player and H.local_player_unit() or nil
+
+	if not unit or not Unit.alive(unit) then
+		return nil
+	end
+
+	local ext = mod.rec.compat.raw(ScriptUnit.has_extension, unit, "health_system")
+	local base = ext and rawget(ext, "_health")
+	local buff_extension = ext and rawget(ext, "_buff_extension")
+
+	if type(base) ~= "number" or not buff_extension then
+		return nil
+	end
+
+	if rawget(ext, "_is_knocked_down") then
+		return ext:max_health()
+	end
+
+	local stats = buff_extension:stat_buffs()
+	local modifier = stats.max_health_modifier - H.bot_bonus_of(ext, buff_extension)
+
+	return math.ceil(base * stats.max_health_multiplier * modifier)
+end
+
+function H.max_health(r, real)
+	if r then
+		local recorded = r.max_health
+
+		if type(recorded) == "number" and recorded > 0 then
+			return recorded
+		end
+
+		local body = H.body_max_health(r)
+
+		if body then
+			return body
+		end
+	end
+
+	return real and real:max_health() or 0
+end
+
+function H.current_health(r, real)
+	return (r and type(r.health) == "number" and r.health or 0) / 1000 * H.max_health(r, real)
+end
+
+function H.damage_taken(r, real)
+	return H.max_health(r, real) - H.current_health(r, real)
 end
 
 function H.configure(get_focus_row, get_meta, get_profile, get_rows, get_unit)
@@ -2537,7 +2634,7 @@ function H.is_replay_buff(buff_instance)
 end
 
 function H.install_buff_bar()
-	mod:hook(CLASS.HudElementPlayerBuffs, "event_player_buff_added", function(func, self, player, buff_instance, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementPlayerBuffs, "event_player_buff_added", function(func, self, player, buff_instance, ...)
 		if active and not H.is_replay_buff(buff_instance) then
 			return
 		end
@@ -2545,7 +2642,7 @@ function H.install_buff_bar()
 		return func(self, player, buff_instance, ...)
 	end)
 
-	mod:hook(CLASS.HudElementPlayerBuffs, "event_player_buff_stack_added", function(func, self, player, buff_instance, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementPlayerBuffs, "event_player_buff_stack_added", function(func, self, player, buff_instance, ...)
 		if active and not H.is_replay_buff(buff_instance) then
 			return
 		end
@@ -2553,7 +2650,7 @@ function H.install_buff_bar()
 		return func(self, player, buff_instance, ...)
 	end)
 
-	mod:hook_safe(CLASS.HudElementPlayerBuffs, "_update_buffs", function(self, t)
+	mod.rec.playback.replay_hook_safe(CLASS.HudElementPlayerBuffs, "_update_buffs", function(self, t)
 		if active then
 			H.restore_buff_order(self, t)
 		end
@@ -2657,7 +2754,7 @@ function H.install_dodge_count()
 
 	H.dodge_count_installed = true
 
-	mod:hook(Dodge, "num_effective_dodges", function(func, unit, ...)
+	mod.rec.playback.replay_hook(Dodge, "num_effective_dodges", function(func, unit, ...)
 		if not active or not row then
 			return func(unit, ...)
 		end
@@ -2695,7 +2792,7 @@ function H.install_stamina_size()
 
 	H.stamina_size_installed = true
 
-	mod:hook(Stamina, "current_and_max_value", function(func, unit, component, template, ...)
+	mod.rec.playback.replay_hook(Stamina, "current_and_max_value", function(func, unit, component, template, ...)
 		local ours = H.component_overrides.stamina
 
 		if not active or (component ~= ours and H.proxy_overrides[component] ~= ours) then
@@ -2725,7 +2822,7 @@ function H.install()
 	H.install_dodge_count()
 	H.install_buff_bar()
 
-	mod:hook(CLASS.UIHud, "get_all_player_extensions", function(func, self, player, output, ...)
+	mod.rec.playback.replay_hook(CLASS.UIHud, "get_all_player_extensions", function(func, self, player, output, ...)
 		if active and H.bridge_for(player) then
 			return H.teammate_extensions(player, output)
 		end
@@ -2750,7 +2847,7 @@ function H.install()
 		return result
 	end)
 
-	mod:hook(CLASS.UIHud, "get_player_extension", function(func, self, player, extension_name, ...)
+	mod.rec.playback.replay_hook(CLASS.UIHud, "get_player_extension", function(func, self, player, extension_name, ...)
 		if active and H.bridge_for(player) then
 			local set = H.teammate_extensions(player, nil)
 			local by_name = {
@@ -2800,7 +2897,7 @@ function H.install()
 		return real
 	end)
 
-	mod:hook(CLASS.HudElementPersonalPlayerPanel, "draw", function(func, self, dt, t, ui_renderer, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementPersonalPlayerPanel, "draw", function(func, self, dt, t, ui_renderer, ...)
 		if H.is_spectating() then
 			if not rawget(self, "replays_panel_hidden") then
 				self.replays_panel_hidden = true
@@ -2820,7 +2917,7 @@ function H.install()
 		return func(self, dt, t, ui_renderer, ...)
 	end)
 
-	mod:hook_safe(CLASS.HudElementWorldMarkers, "_calculate_markers", function(self)
+	mod.rec.playback.replay_hook_safe(CLASS.HudElementWorldMarkers, "_calculate_markers", function(self)
 		if not active then
 			return
 		end
@@ -2850,7 +2947,7 @@ function H.install()
 
 	H.install_kill_feed()
 
-	mod:hook(CLASS.HudElementTeamPanelHandler, "_align_panels", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementTeamPanelHandler, "_align_panels", function(func, self, ...)
 		if active then
 			H.extend_panel_stack(self)
 		end
@@ -2876,7 +2973,7 @@ function H.install()
 		end
 	end)
 
-	mod:hook(CLASS.GameModeManager, "player_time_until_spawn", function(func, self, player, ...)
+	mod.rec.playback.replay_hook(CLASS.GameModeManager, "player_time_until_spawn", function(func, self, player, ...)
 		if active then
 			local recorded = H.respawn_time_for(player)
 
@@ -2888,7 +2985,7 @@ function H.install()
 		return func(self, player, ...)
 	end)
 
-	mod:hook(CLASS.UIHud, "player", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.UIHud, "player", function(func, self, ...)
 		if H.identity_swap then
 			return H.identity_swap
 		end
@@ -2896,7 +2993,7 @@ function H.install()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HudElementPersonalPlayerPanel, "_load_portrait_icon", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementPersonalPlayerPanel, "_load_portrait_icon", function(func, self, ...)
 		if active then
 			H.clear_added_portrait(self)
 		end
@@ -2904,7 +3001,7 @@ function H.install()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HudElementPersonalPlayerPanel, "_update_player_features", function(func, self, dt, t, player, ui_renderer, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementPersonalPlayerPanel, "_update_player_features", function(func, self, dt, t, player, ui_renderer, ...)
 		local stand_in = active and H.focus_identity(player) or nil
 
 		if active then
@@ -2922,7 +3019,7 @@ function H.install()
 		H.identity_swap = nil
 	end)
 
-	mod:hook(CLASS.HudElementTeamPanelHandler, "update", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementTeamPanelHandler, "update", function(func, self, ...)
 		H.restore_panel_identity()
 
 		local by_id = active and rawget(self, "_player_panel_by_unique_id")
@@ -2943,7 +3040,7 @@ function H.install()
 		func(self, ...)
 	end)
 
-	mod:hook(CLASS.UIHud, "player_camera", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.UIHud, "player_camera", function(func, self, ...)
 		if active and spectator_camera then
 			return spectator_camera
 		end
@@ -2951,7 +3048,7 @@ function H.install()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.UIHud, "update", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.UIHud, "update", function(func, self, ...)
 		if invalidate_pending then
 			invalidate_pending = false
 
@@ -2993,7 +3090,7 @@ function H.install()
 	end)
 
 	for i = 1, #PANEL_CLASSES do
-		mod:hook(CLASS[PANEL_CLASSES[i]], "_player_extensions", function(func, self, player, ...)
+		mod.rec.playback.replay_hook(CLASS[PANEL_CLASSES[i]], "_player_extensions", function(func, self, player, ...)
 			if active then
 				local set = H.teammate_extensions(player, nil)
 
@@ -3124,10 +3221,14 @@ local DATA_FIELDS = {
 	is_party_player = true,
 	presence_id = true,
 	presence_hud_text = true,
-	_unique_id = true,
-	_profile = true,
-	_slot = true,
-	_peer_id = true,
+}
+
+local PLAIN_FIELDS = {
+	_unique_id = "unique_id",
+	_peer_id = "peer_id",
+	_account_id = "account_id",
+	_profile = "profile",
+	_slot = "slot",
 }
 
 local function new_slot_component()
@@ -3401,6 +3502,10 @@ local function make_bridge(key, slot, info)
 		current_health_percent = function() return bridge_pct(holder, "health") end,
 		current_health_percent_visual = function() return bridge_pct(holder, "health") end,
 		max_wounds = function() return holder.row and holder.row.wounds > 0 and holder.row.wounds or 1 end,
+		max_health = function() return H.max_health(holder.row, nil) end,
+		current_health = function() return H.current_health(holder.row, nil) end,
+		damage_taken = function() return H.damage_taken(holder.row, nil) end,
+		total_damage_taken = function() return H.damage_taken(holder.row, nil) end,
 		permanent_damage_taken = function(self) return H.permanent_damage(holder.row, self) end,
 		permanent_damage_taken_percent = function()
 			return H.permanent_damage_percent(holder.row)
@@ -3475,12 +3580,12 @@ local function make_bridge(key, slot, info)
 		max_ability_cooldown = function(_, ability_type)
 			local profile = bridge_profile()
 
-			return H.cooldown_value(H.teammate_abilities(profile)[ability_type], profile)
+			return H.full_cooldown(holder.row, H.teammate_abilities(profile)[ability_type], profile, ability_type)
 		end,
 		max_regen_time_for_ability_charge = function(_, ability_type)
 			local profile = bridge_profile()
 
-			return H.cooldown_value(H.teammate_abilities(profile)[ability_type], profile)
+			return H.full_cooldown(holder.row, H.teammate_abilities(profile)[ability_type], profile, ability_type)
 		end,
 		missing_ability_resource_until_next_charge = function(_, ability_type)
 			return H.teammate_missing_charge(holder.row, bridge_profile(), ability_type)
@@ -3681,10 +3786,20 @@ local function make_bridge(key, slot, info)
 				return nil
 			end
 
+			local plain = PLAIN_FIELDS[key]
+
+			if plain then
+				return player[plain]()
+			end
+
 			if not missing_logged[key] then
 				missing_logged[key] = true
 
 				mod:info("[hudlink] the team panel asked a recorded player for '" .. tostring(key) .. "', which is not implemented")
+			end
+
+			if type(key) == "string" and string.sub(key, 1, 1) == "_" then
+				return nil
 			end
 
 			return function()
@@ -3814,7 +3929,7 @@ function H.install_team_panel()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HudElementTeamPanelHandler, "_player_scan", function(func, self, ui_renderer, ...)
+	mod.rec.playback.replay_hook(CLASS.HudElementTeamPanelHandler, "_player_scan", function(func, self, ui_renderer, ...)
 		H.my_unique_id = rawget(self, "_my_unique_id")
 
 		injecting = true
@@ -3826,7 +3941,7 @@ function H.install_team_panel()
 		return result
 	end)
 
-	mod:hook(PlayerCompositions, "players", function(func, composition_name, result_table, dont_clear_table, ...)
+	mod.rec.playback.replay_hook(PlayerCompositions, "players", function(func, composition_name, result_table, dont_clear_table, ...)
 		local result = func(composition_name, result_table, dont_clear_table, ...)
 
 		if not active or not injecting or not result then
@@ -3838,7 +3953,7 @@ function H.install_team_panel()
 		return result
 	end)
 
-	mod:hook(PlayerCompositions, "player_from_unique_id", function(func, composition_name, unique_id, ...)
+	mod.rec.playback.replay_hook(PlayerCompositions, "player_from_unique_id", function(func, composition_name, unique_id, ...)
 		if active then
 			for _, bridge in pairs(bridges) do
 				if bridge.unique_id == unique_id then

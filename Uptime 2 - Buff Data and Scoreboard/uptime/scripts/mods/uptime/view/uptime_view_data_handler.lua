@@ -2,6 +2,9 @@
 local mod = get_mod("uptime"); if not mod then return end
 
 local talent_lib = mod:io_dofile("uptime/scripts/mods/uptime/libs/talents")
+if not mod.get_proc_talent_icon_data then
+    mod:io_dofile("uptime/scripts/mods/uptime/libs/proc_talent_icons")
+end
 local TalentLayoutParser = mod:original_require("scripts/ui/views/talent_builder_view/utilities/talent_layout_parser")
 local TextUtilities = mod:original_require("scripts/utilities/ui/text")
 local ArchetypeSettings = mod:original_require("scripts/settings/archetype/archetype_settings")
@@ -191,6 +194,14 @@ function mod:generate_display_values(entry)
     local weapon_display_values = has_weapon_tracking and
         generate_display_values_for_weapons(mission, entry.weapons, entry.buffs) or nil
 
+    local has_proc_rows = false
+    for _, buff in pairs(buff_display_values) do
+        if buff.tracking_type == "proc" then
+            has_proc_rows = true
+            break
+        end
+    end
+
     local damage_display_values = nil
     if entry.damage and scoreboard_tracking_enabled() then
         damage_display_values = generate_display_values_for_damage(entry.damage, meta_data.account_id,
@@ -200,6 +211,7 @@ function mod:generate_display_values(entry)
     return {
         mission = mission_display_values,
         buffs = buff_display_values,
+        has_proc_rows = has_proc_rows,
         weapons = weapon_display_values,
         damage = damage_display_values
     }
@@ -573,21 +585,64 @@ function generate_display_values_for_buffs(mission, buffs, handle_weapon_blessin
             local show_buff = (not is_weapon_buff or not handle_weapon_blessing_separately)
                 and not has_displayable_parent_buff(buff_name, buff_data, buffs)
             if show_buff then
-                local display_values = generate_display_values_for_buff(buff_data, mission_time, mission.combats)
+                local display_values = generate_display_values_for_buff(buff_data, mission_time, mission.combats, mission.start_time, player_archetype)
 
-                buff_display_values[buff_name] = add_foreign_archetype_display_data(
-                    display_values,
-                    buff_name,
-                    buff_data,
-                    player_archetype
-                )
+                if display_values.tracking_type ~= "proc" or display_values.proc_count > 0 then
+                    buff_display_values[buff_name] = add_foreign_archetype_display_data(
+                        display_values,
+                        buff_name,
+                        buff_data,
+                        player_archetype
+                    )
+                end
             end
         end
     end
     return buff_display_values
 end
 
-function generate_display_values_for_buff(buff, mission_time, combats)
+function generate_display_values_for_buff(buff, mission_time, combats, mission_start, player_archetype)
+    if buff.tracking_type == "proc" then
+        local count = 0
+        local markers = {}
+        local events = buff.events or {}
+        local start_time = mission_start or 0
+        local relative_combats = {}
+        for i = 1, #events do
+            local event = events[i]
+            if event.type == "proc" and type(event.time) == "number" then
+                local n = tonumber(event.count) or 1
+                if n > 0 then
+                    count = count + n
+                    markers[#markers + 1] = event.time - start_time
+                end
+            end
+        end
+        for i = 1, #(combats or {}) do
+            local combat = combats[i]
+            relative_combats[#relative_combats + 1] = {
+                start_time = combat.start_time - start_time,
+                end_time = combat.end_time - start_time,
+            }
+        end
+        local talent_id = buff.talent_id or buff.name
+        local icon, gradient_map, _, _, proc_icon_size = mod.get_proc_talent_icon_data(
+            player_archetype, talent_id, talent_lib.get_talent(talent_id),
+            buff.talent_node_name, buff.icon, buff.gradient_map)
+        return {
+            tracking_type = "proc",
+            talent_id = talent_id,
+            proc_count = count,
+            proc_icon_size = proc_icon_size,
+            proc_times = markers,
+            proc_combats = relative_combats,
+            mission_time = mission_time,
+            icon = icon,
+            gradient_map = gradient_map,
+            tooltip = generate_tooltip(buff),
+        }
+    end
+
     local max_stacks = buff.max_stacks or 1
 
     local active_periods = extract_active_periods(buff.events)
@@ -830,8 +885,13 @@ end
 function generate_tooltip(buff)
     local title, description
     local item = buff.related_item
-    local talent = talent_lib.get_talent_for_buff(buff)
-    if talent then
+    local innate_trait = item and item.innate_trait
+    local talent = not innate_trait and (buff.talent_id and talent_lib.get_talent(buff.talent_id)
+        or talent_lib.get_talent_for_buff(buff))
+    if innate_trait then
+        title = item.name .. "\n" .. innate_trait.name
+        description = innate_trait.description or ""
+    elseif talent then
         title = Localize(talent.display_name)
         description = TalentLayoutParser.talent_description(talent, 1, Color.ui_terminal(255, true))
     elseif item then

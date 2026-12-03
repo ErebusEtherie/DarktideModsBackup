@@ -6,35 +6,33 @@ if mod.hud_studio_player_equipment_wielded then
 end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
-local Player = mod.dl.player
 local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
+
+local player_extensions, read = mod.dl.player.extensions, WieldedSlot.read
+local MELEE_SLOT, RANGED_SLOT = WieldedSlot.MELEE, WieldedSlot.RANGED
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		equipment = {
-			melee_is_equipped = DataTypes.field("boolean", "whether the melee weapon is currently in hand"),
-			ranged_is_equipped = DataTypes.field("boolean", "whether the ranged weapon is currently in hand"),
+			melee_is_equipped = DataTypes.boolean({ short = "Is melee weapon in hand?" }),
+			ranged_is_equipped = DataTypes.boolean({ short = "Is ranged weapon in hand?" }),
 		},
 	},
 	field_meta = {
 		["equipment.melee_is_equipped"] = { section = "current" },
 		["equipment.ranged_is_equipped"] = { section = "current" },
 	},
+	write = function(values, player, unit, time_now)
+		local e = values.equipment or {}
+		values.equipment = e
+
+		local unit_data = unit and player_extensions(unit, "unit_data_system")
+		local wielded_slot = unit_data and read(unit_data)
+		e.melee_is_equipped = wielded_slot == MELEE_SLOT
+		e.ranged_is_equipped = wielded_slot == RANGED_SLOT
+	end,
 }
-
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local e = values.equipment or {}
-	values.equipment = e
-
-	local unit_data = unit and Player.extensions(unit, "unit_data_system")
-	local wielded_slot = unit_data and WieldedSlot.read(unit_data)
-	e.melee_is_equipped = wielded_slot == WieldedSlot.MELEE
-	e.ranged_is_equipped = wielded_slot == WieldedSlot.RANGED
-end
 
 mod.hud_studio_player_equipment_wielded = Field
 return Field

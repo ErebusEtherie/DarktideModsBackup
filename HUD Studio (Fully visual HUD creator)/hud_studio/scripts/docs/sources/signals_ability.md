@@ -1,11 +1,11 @@
-Sources: `signals_player_1`
+Sources: `signals`
 
 ### Ability Used
-`ability.ability_used` · boolean · **true | false**
+`ability.ability_used` · `boolean` · `true | false`
 
-once per combat ability charge spent
+Combat ability charge spent?
 
 ### Blitz Used
-`ability.blitz_used` · boolean · **true | false**
+`ability.blitz_used` · `boolean` · `true | false`
 
-once per blitz charge spent
+Blitz charge spent?

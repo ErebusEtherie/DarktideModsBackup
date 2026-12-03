@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/hooks/ZipIt2_hooks_briefing.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local LobbyView = require("scripts/ui/views/lobby_view/lobby_view")

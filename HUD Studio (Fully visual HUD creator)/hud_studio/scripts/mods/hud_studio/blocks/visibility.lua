@@ -545,6 +545,12 @@ local function ensure_filter_options()
 	}
 end
 
+---@return table[]
+function Visibility.class_options()
+	ensure_filter_options()
+	return class_options
+end
+
 ---@param carrier Block|Node
 ---@param field string             "gamemodes" | "classes"
 ---@param left_label string

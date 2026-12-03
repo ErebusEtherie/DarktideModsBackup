@@ -14,6 +14,8 @@ return {
 	label = "Equipment Compact",
 	library_label = "Equipment Compact",
 	localizations = {},
+	member_id = "equipment_compact",
+	mod_version = 3,
 	name = "equipment_compact",
 	nodes = {
 		{
@@ -23,8 +25,11 @@ return {
 						kind = "fixed",
 					},
 					material = {
-						field = "equipment.melee_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "melee",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -85,8 +90,11 @@ return {
 						kind = "fixed",
 					},
 					material = {
-						field = "equipment.ranged_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "ranged",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -147,8 +155,11 @@ return {
 						kind = "fixed",
 					},
 					material = {
-						field = "equipment.melee_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "melee",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -209,8 +220,11 @@ return {
 						kind = "fixed",
 					},
 					material = {
-						field = "equipment.ranged_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "ranged",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -289,14 +303,14 @@ return {
 			label = "Mag Counter Glow",
 			offset = {
 				740,
-				325,
+				317,
 			},
 			style = {
 				color = {
-					80,
-					234,
-					149,
-					90,
+					49,
+					175,
+					211,
+					171,
 				},
 				size = {
 					182,
@@ -345,14 +359,14 @@ return {
 			label = "Ammo Bar",
 			offset = {
 				756,
-				340,
+				332,
 			},
 			style = {
 				color = {
 					255,
-					234,
-					149,
-					90,
+					152,
+					195,
+					154,
 				},
 				segment_gap = 2,
 				segments = 4,
@@ -390,15 +404,15 @@ return {
 					},
 				},
 			},
-			id = "text_1_copy_copy_copy",
+			id = "ranged_mag",
 			label = "Ranged Mag",
 			offset = {
 				752,
-				313,
+				305,
 			},
 			style = {
 				align = "center",
-				font_size = 26,
+				font_size = 20,
 				font_type = "mono_tide_bold",
 				shadow = true,
 				size = {
@@ -443,14 +457,14 @@ return {
 			label = "Ammo reserve frame",
 			offset = {
 				757,
-				339,
+				331,
 			},
 			style = {
 				color = {
 					255,
-					234,
-					149,
-					90,
+					152,
+					195,
+					154,
 				},
 				size = {
 					150,
@@ -750,6 +764,53 @@ return {
 			},
 			type = "rect",
 			values = {},
+		},
+		{
+			callbacks = {
+				value = {
+					color = {
+						kind = "fixed",
+					},
+					text = {
+						field = "blitz.count",
+						kind = "source",
+						source = "player_1",
+					},
+					text3 = {
+						field = "equipment.ammo_reserve",
+						kind = "source",
+						source = "player_1",
+					},
+					visible = {
+						field = "equipment.ranged_uses_ammo",
+						kind = "source",
+						source = "player_1",
+					},
+				},
+			},
+			id = "blitz_count",
+			label = "Blitz Count",
+			offset = {
+				216,
+				305,
+			},
+			style = {
+				align = "center",
+				font_size = 20,
+				font_type = "mono_tide_bold",
+				shadow = true,
+				size = {
+					168,
+					56,
+				},
+			},
+			type = "text",
+			values = {
+				mode = "fixed",
+				mode3 = "fixed",
+				text = "Text",
+				text2 = "/",
+			},
 		},
 		{
 			callbacks = {
@@ -1170,7 +1231,7 @@ return {
 	},
 	offset = {
 		-566,
-		152,
+		161,
 	},
 	save_name = "equipment_compact",
 	screen_anchor = "bottom",
@@ -1178,7 +1239,7 @@ return {
 	tags = {
 		"Equipment",
 	},
-	version = 4,
+	version = 8,
 	visible = {
 		conditions = {
 			rows = {

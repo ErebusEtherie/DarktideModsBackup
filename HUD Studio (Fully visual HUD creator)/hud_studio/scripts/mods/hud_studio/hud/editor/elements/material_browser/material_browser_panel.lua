@@ -13,26 +13,24 @@ local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
 local Button = mod:core(mod.hud_studio_button_component, "hud/editor/elements/button/button")
+local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
 local Clipboard = mod.dl.clipboard
 
 local try_localize = mod.dl.loc_helpers.try_localize
 local prettify = mod.dl.str.prettify
 
-local btn_plt = mod.dl.component_color.new({ 255, 50, 50, 50 }, { 255, 232, 232, 232 })
+local btn_plt = mod.dl.component_color.new({ 150, 50, 50, 50 }, { 255, 232, 232, 232 })
 
 local COLOR = {
 	TEXT = { 255, 232, 232, 232 },
 	HINT_OUTLINE = { 255, 110, 110, 110 },
-	CTRL_BG_HOVER = C.COLOR.CTRL_BG_HOVER,
-	CTRL_BORDER = C.COLOR.CTRL_BORDER, 
-	THUMB_BG = { 150, 14, 14, 14 }, 
 	CAT_ACTIVE = { 255, 30, 30, 30 },
 	CAT_ACTIVE_HOVER = { 255, 35, 35, 35 },
 	THUMB_ACTIVE_BORDER = { 255, 175, 175, 255 },
 }
 
 ---@type ButtonTextStyles
-local CAT_TEXT = { neutral = { align = "left", size = 14 } }
+local CAT_TEXT = { neutral = { align = "left", size = 12 } }
 ---@type ButtonStyles
 local CAT_STYLES = { text = CAT_TEXT }
 ---@type ButtonStyles
@@ -40,6 +38,14 @@ local CAT_STYLES_SELECTED = {
 	text = CAT_TEXT,
 	backing = { neutral = { color = COLOR.CAT_ACTIVE }, hover = { color = COLOR.CAT_ACTIVE_HOVER } },
 }
+
+---@type ButtonStyles
+local SECTION_STYLES = {
+	text = { neutral = { align = "left", size = 12, font = mod.dl.fonts.validated("proxima_nova_bold") } },
+}
+
+local CAT_INDENT = 10
+local CARET_W = 16
 ---@type FieldBackingOpts
 local THUMB_HOVER = { color = btn_plt.backing.hover }
 ---@type FieldBackingOpts
@@ -67,6 +73,30 @@ local SEARCH_CLEAR_OPTS = {
 
 ---@type MaterialBrowserCategoryButton[]
 local _category_buttons = {}
+
+---@type table<string, MaterialBrowserCategoryButton>
+local _section_buttons = {}
+
+---@param section string
+---@return MaterialBrowserCategoryButton
+local function section_button(section)
+	local button = _section_buttons[section]
+	if not button then
+		button = {
+			id = "mat_browser_section_" .. section,
+			opts = {
+				shape = "round",
+				styles = SECTION_STYLES,
+				on_mousedown = function()
+					_ctx.on_toggle_section(section)
+				end,
+			},
+			label = mod:localize("texture_browser_section_" .. section),
+		}
+		_section_buttons[section] = button
+	end
+	return button
+end
 
 ---@param index integer
 ---@return MaterialBrowserCategoryButton
@@ -134,9 +164,7 @@ local function thumb_button(slot_index)
 				local material = button.material
 				local text = _tooltip_cache[material]
 				if not text then
-					text = prettify(material:match("([^/]+)$"))
-						.. "\n\n "
-						.. mod:localize("texture_browser_copy_hint")
+					text = prettify(material:match("([^/]+)$")) .. "\n\n " .. mod:localize("texture_browser_copy_hint")
 					_tooltip_cache[material] = text
 				end
 				tooltip.text = text
@@ -166,11 +194,51 @@ function MaterialBrowserPanel.draw(d, panel, z, lay, dragging, ctx)
 
 	Scroll.claim(d, ctx.scroll_view, lay.frame.x, lay.frame.y, lay.frame.w, lay.frame.h, body_z)
 
+	local sidebar = lay.sidebar
+	Scroll.claim(d, ctx.cat_view, sidebar.x, sidebar.y, sidebar.w, sidebar.h, body_z)
+	local row_scroll = lay.row_scroll
 	for i = 1, #lay.cats do
 		local r = lay.cats[i]
-		local button = category_button(i)
-		button.opts.styles = ctx.cat_index == i and CAT_STYLES_SELECTED or CAT_STYLES
-		Button.draw(d, button.id, r.x, r.y, body_z, r.w, r.h, ctx.cats[i].label, button.opts)
+		local row = ctx.rows[row_scroll + i]
+		if type(row) == "table" then
+			local button = section_button(row.section)
+			Button.draw(d, button.id, r.x, r.y, body_z, r.w, r.h, button.label, button.opts)
+			local caret = ctx.is_collapsed(row.section) and EditorIcons.draw_fold_closed_icon
+				or EditorIcons.draw_fold_open_icon
+			caret(d, r.x + r.w - CARET_W, r.y, body_z + 1, CARET_W, r.h, COLOR.TEXT)
+		else
+			local button = category_button(row)
+			button.opts.styles = ctx.cat_index == row and CAT_STYLES_SELECTED or CAT_STYLES
+			Button.draw(
+				d,
+				button.id,
+				r.x + CAT_INDENT,
+				r.y,
+				body_z,
+				r.w - CAT_INDENT,
+				r.h,
+				ctx.cats[row].label,
+				button.opts
+			)
+		end
+	end
+	local n_rows = #ctx.rows
+	if n_rows > lay.sidebar_rows then
+		local sb = lay.sidebar_scrollbar
+		Scroll.draw_bar(
+			d,
+			sb.x,
+			sb.y,
+			sb.w,
+			sb.h,
+			body_z,
+			z + 2,
+			lay.sidebar_rows,
+			n_rows,
+			row_scroll,
+			n_rows - lay.sidebar_rows,
+			24
+		)
 	end
 
 	local sr = lay.search
@@ -185,6 +253,7 @@ function MaterialBrowserPanel.draw(d, panel, z, lay, dragging, ctx)
 	local mats = ctx.mats
 	local cur_mat = ctx.cur_material
 	local base = scroll_row * lay.grid.cols
+	local spans = ctx.spans
 	for s = 1, #lay.grid.slots do
 		local r = lay.grid.slots[s]
 		local mat = mats[base + s]
@@ -209,11 +278,13 @@ function MaterialBrowserPanel.draw(d, panel, z, lay, dragging, ctx)
 					button.id_category = ctx.cat_index
 				end
 				local is_picked = cur_mat == mat
+				local last_spanned = lay.grid.slots[s + (spans[base + s] or 1) - 1]
+				local tile_w = last_spanned.x + last_spanned.w - r.x
 				button.material = mat
 				button.neutral.material = mat
 				button.neutral.color = is_picked and COLOR.THUMB_ACTIVE_BORDER or btn_plt.backing.neutral
 				button.backing.hover = is_picked and THUMB_HOVER_SELECTED or THUMB_HOVER
-				Button.draw(d, button.id, r.x + 1, r.y + 1, body_z, r.w - 2, r.h - 2, "", button.opts)
+				Button.draw(d, button.id, r.x + 1, r.y + 1, body_z, tile_w - 2, r.h - 2, "", button.opts)
 				BrowserLoader.pin_material(mat)
 			end
 		end
@@ -221,7 +292,8 @@ function MaterialBrowserPanel.draw(d, panel, z, lay, dragging, ctx)
 
 	if lay.max_scroll and lay.max_scroll > 0 then
 		local sb = lay.scrollbar
-		local total_rows = math.ceil(lay.n_mats / lay.grid.cols)
+
+		local total_rows = lay.grid_rows
 		Scroll.draw_bar(
 			d,
 			sb.x,
@@ -230,7 +302,7 @@ function MaterialBrowserPanel.draw(d, panel, z, lay, dragging, ctx)
 			sb.h,
 			body_z,
 			z + 2,
-			lay.grid.visible_rows,
+			total_rows - lay.max_scroll,
 			total_rows,
 			scroll_row,
 			lay.max_scroll,

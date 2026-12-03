@@ -305,6 +305,7 @@ function REC.bind_player_entity(w, ent, player)
 
 	ent.roster_index = index
 	REC.roster_present[index] = true
+	CAP.player_roster[ent.eid] = index
 
 	W.roster(w, C.ROSTER_OP.BIND, index, ent.eid)
 end
@@ -721,6 +722,7 @@ function REC.start(reason)
 
 	REC.level_anims = 0
 	REC.animated_levels = {}
+	REC.platforms_watched = false
 	REC.simple_anim_state = {}
 	REC.simple_anim_n = 0
 
@@ -1230,8 +1232,12 @@ function REC.minigame_use_of(unit)
 end
 
 function REC.sample_minigames(w, is_keyframe)
-	for _, ent in pairs(CAP.entities) do
-		if ent.is_player and ent.unit and Unit.alive(ent.unit) then
+	local players = CAP.player_list
+
+	for i = 1, CAP.sampled_players do
+		local ent = players[i]
+
+		if Unit.alive(ent.unit) then
 			local index, progression = REC.minigame_use_of(ent.unit)
 			local held = ent.minigame_use
 
@@ -1306,9 +1312,12 @@ end
 
 function REC.sample_moods(w, is_keyframe)
 	local now = REC.gameplay_now() or 0
+	local players = CAP.player_list
 
-	for _, ent in pairs(CAP.entities) do
-		if ent.is_player and ent.unit and Unit.alive(ent.unit) then
+	for i = 1, CAP.sampled_players do
+		local ent = players[i]
+
+		if Unit.alive(ent.unit) then
 			local extension = ScriptUnit.has_extension(ent.unit, "mood_system")
 			local moods = extension and rawget(extension, "_moods_data")
 
@@ -1502,7 +1511,18 @@ function REC.note_entity_lights(unit, eid)
 		local light = Unit.light(unit, i)
 
 		if light then
-			REC.entity_lights[light] = { eid = eid, index = i, values = {} }
+			local owner = REC.entity_lights[light]
+
+			if eid and owner and owner.eid == nil and owner.unit == unit and owner.index == i then
+				owner.eid = eid
+				owner.unit = nil
+
+				for kind, v in pairs(owner.values) do
+					REC.write_light(REC.w, owner, kind, v[1], v[2], v[3])
+				end
+			else
+				REC.entity_lights[light] = { eid = eid, unit = eid == nil and unit or nil, index = i, values = {} }
+			end
 		end
 	end
 
@@ -1522,15 +1542,39 @@ function REC.note_minion_pieces(unit, eid)
 		if type(entry) == "table" and type(slot_name) == "string" and REC.note_piece(entry.unit, eid, slot_name, false, 0) then
 			n = n + 1
 
+			REC.note_piece_lights(entry.unit)
+
 			local list = entry.attachments
 
 			if type(list) == "table" then
 				for i = 1, math.min(#list, 254) do
 					if REC.note_piece(list[i], eid, slot_name, false, i) then
 						n = n + 1
+
+						REC.note_piece_lights(list[i])
 					end
 				end
 			end
+		end
+	end
+
+	return n
+end
+
+function REC.note_piece_lights(unit)
+	local piece = REC.pieces[unit]
+
+	if not piece then
+		return 0
+	end
+
+	local n = Unit.num_lights(unit)
+
+	for i = 1, math.min(n, 255) do
+		local light = Unit.light(unit, i)
+
+		if light then
+			REC.entity_lights[light] = { eid = piece.eid, piece = piece, piece_unit = unit, index = i, values = {} }
 		end
 	end
 
@@ -1649,9 +1693,46 @@ function REC.on_entity_light(owner, kind, a, b, c)
 
 	values[kind] = { a, b, c }
 
-	W.entity_light(REC.w, owner.eid, owner.index, kind, a, b, c)
+	if not owner.eid then
+		return false
+	end
+
+	REC.write_light(REC.w, owner, kind, a, b, c)
 
 	return true
+end
+
+function REC.write_light(w, owner, kind, a, b, c)
+	local piece = owner.piece
+
+	if piece then
+		W.piece_light(w, owner.eid, W.strid(w, STRK.SLOT, piece.slot), piece.first_person and C.PIECE_FLAG.FIRST_PERSON or 0, piece.index, owner.index, kind, a, b, c)
+	else
+		W.entity_light(w, owner.eid, owner.index, kind, a, b, c)
+	end
+end
+
+function REC.restate_lights(w)
+	local lights = REC.entity_lights
+	local entities = CAP.entities
+
+	for light, owner in pairs(lights) do
+		local eid = owner.eid
+
+		if eid then
+			local ent = entities[eid]
+
+			if not ent or not Unit.alive(ent.unit) or owner.piece_unit and not Unit.alive(owner.piece_unit) then
+				lights[light] = nil
+			else
+				for kind, v in pairs(owner.values) do
+					REC.write_light(w, owner, kind, v[1], v[2], v[3])
+				end
+			end
+		elseif not Unit.alive(owner.unit) then
+			lights[light] = nil
+		end
+	end
 end
 
 function REC.on_piece_vector(unit, piece, kind, material_slot, variable, vector, recursive)
@@ -2045,6 +2126,7 @@ function REC.update(dt)
 
 	if is_keyframe then
 		REC.restate_materials(w, period)
+		REC.restate_lights(w)
 		REC.hazard_census(w)
 		REC.link_census(w)
 		REC.fade_census(w)
@@ -2219,11 +2301,37 @@ function REC.describe_level_object(level_index)
 	return Unit.id_string(unit), Unit.animation_state_machine_resource_name(unit), Unit.animation_event_count(unit), Unit.animation_variable_count(unit)
 end
 
+function REC.watch_platform_anims(spawner)
+	local extensions = Managers.state.extension
+	local system = extensions and extensions:system("moveable_platform_system")
+	local map = system and rawget(system, "_unit_to_extension_map")
+
+	if not map then
+		return false
+	end
+
+	for unit in pairs(map) do
+		if Unit.alive(unit) and Unit.has_animation_state_machine(unit) then
+			local level_index = spawner:level_index(unit)
+
+			if level_index then
+				REC.animated_levels[level_index] = true
+			end
+		end
+	end
+
+	return true
+end
+
 function REC.level_anim_census(w)
 	local spawner = Managers.state and Managers.state.unit_spawner
 
 	if not spawner then
 		return 0
+	end
+
+	if not REC.platforms_watched then
+		REC.platforms_watched = REC.watch_platform_anims(spawner)
 	end
 
 	local written = 0
@@ -2441,78 +2549,6 @@ function REC.on_chat(message, sender, tag)
 	W.chat(w, W.strid(w, STRK.MISC, type(sender) == "string" and sender or "?"),
 		W.strid(w, STRK.CHAT, message),
 		W.strid(w, STRK.MISC, type(tag) == "string" and tag or "MISSION"))
-end
-
-function REC.buff_has_icon(name)
-	local cache = REC.buff_icon_cache
-
-	if not cache then
-		cache = {}
-		REC.buff_icon_cache = cache
-	end
-
-	local known = cache[name]
-
-	if known ~= nil then
-		return known
-	end
-
-	REC.buff_templates = REC.buff_templates or require("scripts/settings/buff/buff_templates")
-
-	local template = REC.buff_templates[name]
-	local has = template ~= nil and type(template.hud_icon) == "string"
-
-	cache[name] = has
-
-	return has
-end
-
-function REC.on_husk_buff_added(unit, template_id, server_index)
-	local ent = CAP.by_unit[unit]
-
-	if not ent or type(server_index) ~= "number" then
-		return
-	end
-
-	local name = NetworkLookup.buff_templates[template_id]
-
-	if not REC.buff_has_icon(name) then
-		return
-	end
-
-	local instance = server_index % 65536
-	local held = ent.rpc_buffs
-
-	if not held then
-		held = {}
-		ent.rpc_buffs = held
-	end
-
-	local w = REC.w
-	local name_id = W.strid(w, STRK.BUFF, name)
-
-	held[instance] = name_id
-
-	W.buff(w, ent.eid, C.BUFF_OP.ADD, instance, name_id, 1, C.BUFF_FLAG.SHOW + C.BUFF_FLAG.ACTIVE, 255)
-end
-
-function REC.on_husk_buff_removed(unit, server_index)
-	local ent = CAP.by_unit[unit]
-
-	if not ent or type(server_index) ~= "number" then
-		return
-	end
-
-	local instance = server_index % 65536
-	local held = ent.rpc_buffs
-
-	if not held or not held[instance] then
-		return
-	end
-
-	held[instance] = nil
-
-	W.buff(REC.w, ent.eid, C.BUFF_OP.REMOVE, instance, 0, 0, 0, 0)
 end
 
 function REC.on_sound(event_name, playing_id, eid, x, y, z, is_2d, source_key, exclusive)

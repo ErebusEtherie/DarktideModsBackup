@@ -32,9 +32,17 @@ local ACTION_OPTIONS = {
 	{ value = "wwise", text = mod:localize("event_action_wwise") },
 	{ value = "silence", text = mod:localize("event_action_silence") },
 }
+
+local SOUND_ACTION_OPTIONS = {
+	ACTION_OPTIONS[1],
+	ACTION_OPTIONS[2],
+	ACTION_OPTIONS[3],
+	ACTION_OPTIONS[4],
+	{ value = "replay", text = mod:localize("event_action_replay") },
+}
 local ACTION_TEXT = {}
-for i = 1, #ACTION_OPTIONS do
-	ACTION_TEXT[ACTION_OPTIONS[i].value] = ACTION_OPTIONS[i].text
+for i = 1, #SOUND_ACTION_OPTIONS do
+	ACTION_TEXT[SOUND_ACTION_OPTIONS[i].value] = SOUND_ACTION_OPTIONS[i].text
 end
 
 ---@type FieldNumberSpec
@@ -73,6 +81,7 @@ local REPEAT_NUMBER = { default = 0, step = 0.01, max = 600, decimals = 3, unit 
 ---@field event fun(): table|nil  the event record
 ---@field actions fun(): EventAction[]  its actions, never nil
 ---@field held fun(): boolean  whether the event runs While its trigger holds
+---@field sound_trigger fun(): boolean  whether its trigger is a game sound
 ---@field sync_edge fun()  re-picks the stored edge after a write that can change what is offered
 ---@field snapshot FormControl  the whole event as one undo pair
 
@@ -358,6 +367,8 @@ function EventActionRows.append(rows, card, action_index)
 			return record and record.sound or ""
 		elseif face == "silence" then
 			return record and record.pattern or ""
+		elseif face == "replay" then
+			return ""
 		end
 		local _, path = file_parts()
 		if face == FACE_RANDOM then
@@ -405,7 +416,9 @@ function EventActionRows.append(rows, card, action_index)
 		rebinds = true,
 
 		undo_snapshot = card.snapshot,
-		options = ACTION_OPTIONS,
+		options = function()
+			return card.sound_trigger() and SOUND_ACTION_OPTIONS or ACTION_OPTIONS
+		end,
 		get = face_get,
 		set = function(face)
 			local record = ensure_action()
@@ -415,6 +428,10 @@ function EventActionRows.append(rows, card, action_index)
 
 			local was_random = SimpleAudio.is_random(record.file)
 			record.kind = face == FACE_RANDOM and "audio" or face
+
+			if face == "replay" then
+				record.wait, record.every = nil, nil
+			end
 			if record.kind == "audio" and (face == FACE_RANDOM) ~= was_random then
 
 				local mod_name, path = file_parts()
@@ -570,7 +587,7 @@ function EventActionRows.append(rows, card, action_index)
 
 	local function timing_line()
 		local record = action()
-		if not Events.fires(record) then
+		if not Events.fires(record) or kind_get() == "replay" then
 			return nil
 		end
 		if held() then
@@ -620,6 +637,7 @@ function EventActionRows.append(rows, card, action_index)
 	head({ kind, audio_folder, test }, FACE_RANDOM)
 	head({ kind, sound, test }, "wwise")
 	head({ kind, pattern }, "silence")
+	head({ kind }, "replay", true)
 	rows[#rows + 1] = line(1, volume_line, audio_hidden)
 	rows[#rows + 1] = line(1, { wait, every, fade_out }, timing_hidden("custom"))
 	rows[#rows + 1] = line(1, { fade_out }, timing_hidden("fade"))

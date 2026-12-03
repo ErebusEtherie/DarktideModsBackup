@@ -526,14 +526,14 @@ UptimeHistoryView.cb_edit_note_pressed = function(self)
 
     local context = {
         title_text_unlocalized = Localize("loc_edit_note"),
-        description_text_unlocalized = Localize("loc_note_popup_description"),
+        description_text_unlocalized = "",
         options = {
             {
-                keyboard_title = "loc_note_popup_title",
+                keyboard_title = "loc_edit_note",
                 max_length = 110,
                 template_type = "terminal_input_field",
                 uptime_input_text = current_note,
-                uptime_placeholder_text = Localize("loc_note_empty_placeholder"),
+                uptime_placeholder_text = "--",
                 width = 500,
             },
             {

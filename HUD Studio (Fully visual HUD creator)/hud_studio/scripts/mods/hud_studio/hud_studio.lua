@@ -22,14 +22,21 @@ function mod.on_game_state_changed(status, state_name)
 		CompositeMaterial.release_all()
 	end
 
-	local Appearance = rawget(mod, "hud_studio_player_appearance")
-	if Appearance and Appearance.release_all then
-		Appearance.release_all()
+	local AppearanceFields = rawget(mod, "hud_studio_appearance_fields")
+	if AppearanceFields then
+		AppearanceFields.clear_cached()
 	end
 
 	local MaterialDeps = rawget(mod, "hud_studio_material_deps")
 	if MaterialDeps and MaterialDeps.revalidate then
 		MaterialDeps.revalidate()
+	end
+end
+
+function mod.update()
+	local Profiler = rawget(mod, "hud_studio_profiler")
+	if Profiler then
+		Profiler.watch()
 	end
 end
 

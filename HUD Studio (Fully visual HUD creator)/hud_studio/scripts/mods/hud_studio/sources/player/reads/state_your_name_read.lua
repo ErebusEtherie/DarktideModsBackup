@@ -7,6 +7,9 @@ end
 
 local External = mod:core(mod.hud_studio_player_external_read, "sources/player/reads/external_read")
 
+local read = External.read
+local gameplay_game_mode_name = mod.dl.gameplay.game_mode_name
+
 ---@type ExternalHandle
 local HANDLE = {
 	id = "state_your_name",
@@ -31,7 +34,7 @@ local _game_mode
 local _surface
 
 local function syn_surface()
-	local game_mode = mod.dl.gameplay.game_mode_name()
+	local game_mode = gameplay_game_mode_name()
 
 	if game_mode ~= _game_mode then
 		_game_mode = game_mode
@@ -64,7 +67,7 @@ function SYN.read(player, character_id, player_name, time_now)
 		return player_name
 	end
 
-	return External.read(HANDLE, character_id, surface, time_now, compose_identity, player, surface) or player_name
+	return read(HANDLE, character_id, surface, time_now, compose_identity, player, surface) or player_name
 end
 
 mod.hud_studio_player_syn_read = SYN

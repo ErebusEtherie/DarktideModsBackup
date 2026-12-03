@@ -37,6 +37,20 @@ local function dropdown(setting_id, default_value, options, sub_widgets)
 	}
 end
 
+-- A slider in whole percent, in steps of 5.
+local function percent(setting_id, default_value, range)
+	return {
+		setting_id = setting_id,
+		type = "numeric",
+		default_value = default_value,
+		range = range,
+		decimals_number = 0,
+		step_size_value = 5,
+		unit_text = "unit_percent",
+		tooltip = tip(setting_id),
+	}
+end
+
 local function group(setting_id, sub_widgets)
 	return {
 		setting_id = setting_id,
@@ -111,6 +125,7 @@ local SWATCHES = {
 	"violet",
 	"ice",
 	"teal",
+	"steel",
 	"ash",
 }
 
@@ -124,6 +139,19 @@ for _, value in ipairs(SWATCHES) do
 	TILES[#TILES + 1] = value
 end
 
+-- The operative list's styles. DMF localizes the choices in this very table,
+-- which the mod keeps, to name another mod's list in it once every mod is in
+-- (strategium_people).
+local OPERATIVE_LIST = named({
+	"auto",
+	"tiles",
+	"list",
+	"portraits",
+	"game",
+}, "operatives_")
+
+mod.strategium_operative_options = OPERATIVE_LIST
+
 return {
 	name = mod:localize("mod_name"),
 	description = mod:localize("mod_description"),
@@ -132,6 +160,7 @@ return {
 		widgets = {
 			group("tab_panel", {
 				checkbox("show_panel", true),
+				checkbox("team_chat", true),
 				checkbox("live_status", true),
 				checkbox("remember_room", true),
 			}),
@@ -143,40 +172,20 @@ return {
 					"header",
 					"onepanel",
 				}, "layout_")),
-				dropdown("theme", "mourningstar", {
-					{
-						text = "preset_mourningstar",
-						value = "mourningstar",
-					},
-					{
-						text = "preset_inquisition",
-						value = "inquisition",
-					},
-					{
-						text = "preset_mechanicus",
-						value = "mechanicus",
-					},
-					{
-						text = "preset_ecclesiarchy",
-						value = "ecclesiarchy",
-					},
-					{
-						text = "preset_warp",
-						value = "warp",
-					},
-					{
-						text = "preset_frost",
-						value = "frost",
-					},
-					{
-						text = "preset_ash",
-						value = "ash",
-					},
-					{
-						text = "preset_heretic",
-						value = "heretic",
-					},
-				}),
+				dropdown("operative_list", "auto", OPERATIVE_LIST),
+				dropdown("theme", "mourningstar", named({
+					"mourningstar",
+					"shadow",
+					"inquisition",
+					"mechanicus",
+					"frost",
+					"ecclesiarchy",
+					"warp",
+					"ash",
+					"arbites",
+					"underhive",
+					"skitarii",
+				}, "preset_")),
 				module("theme_interface", SWATCHES, "theme_interface_custom", {
 					255,
 					169,
@@ -224,6 +233,7 @@ return {
 					"solid",
 					"dark",
 					"faint",
+					"smoked",
 				}),
 				module("theme_metal", {
 					"brass",
@@ -272,6 +282,8 @@ return {
 					"warp",
 					"frost",
 					"blood",
+					"precinct",
+					"data",
 				}),
 				module("theme_particles", {
 					"none",
@@ -289,11 +301,18 @@ return {
 				checkbox("living_deck", true),
 			}),
 			group("tab_scene", {
-				dropdown("scene", "ship", choices({
+				module("scene", {
 					"ship",
 					"creation",
 					"foundry",
-				})),
+					"class_veteran",
+					"class_zealot",
+					"class_psyker",
+					"class_ogryn",
+					"class_adamant",
+					"class_broker",
+					"class_cryptic",
+				}),
 				dropdown("operative_across", "layout", choices({
 					"layout",
 					"game",
@@ -308,9 +327,18 @@ return {
 					"left",
 					"right",
 				}, "facing_")),
+				percent("spread", 100, {
+					0,
+					100,
+				}),
+				percent("height", 0, {
+					-100,
+					100,
+				}),
 			}),
 			group("tab_flow", {
 				checkbox("return_to_select", true),
+				checkbox("return_with_team", true),
 				checkbox("first_visit_videos", false),
 			}),
 			group("tab_keys", {

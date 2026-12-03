@@ -187,12 +187,12 @@ function SideToolbar.draw(d, state, panel, z, y, items, on_press)
 	CursorState.claim(d, state, d:in_rect(r.x, r.y, r.w, r.h), z)
 
 	local backing = lay.tab_backing
-	d:rect_rounded(backing.x, backing.y, z - 10, backing.w, backing.h, TAB_BG)
+	d:rect_rounded(backing.x, backing.y, z, backing.w, backing.h, TAB_BG)
 
 	TAB_OPTS.tooltip = Tooltip.loc("toolbar_side_toolbar_tooltip", lay.open)
 	TAB_OPTS.on_click = state.toggle
 	TAB_OPTS.icon = TAB_CARETS[lay.side][points_left]
-	Button.draw(d, state.tab_id, r.x, r.y, z + 1, r.w, r.h, "", TAB_OPTS)
+	Button.draw(d, state.tab_id, r.x, r.y, z, r.w, r.h, "", TAB_OPTS)
 
 	if not lay.open then
 		return
@@ -201,14 +201,14 @@ function SideToolbar.draw(d, state, panel, z, y, items, on_press)
 	r = lay.column
 	CursorState.claim(d, state, d:in_rect(r.x, r.y, r.w, r.h), z)
 
-	d:rect_rounded(lay.side == "right" and r.x - COLUMN_INSET or r.x, r.y, z - 1, r.w + COLUMN_INSET, r.h, COLUMN_BG)
+	d:rect_rounded(lay.side == "right" and r.x - COLUMN_INSET or r.x, r.y, z, r.w + COLUMN_INSET, r.h, COLUMN_BG)
 	local shade = lay.shade
 	d:gradient(shade.x, shade.y, z, shade.w, shade.h, lay.side, GRAD_BG)
 
 	for i = 1, #items do
 		local item = items[i]
 		r = lay.buttons[i]
-		local _, mousedown = Button.draw(d, item.id, r.x, r.y, z + 1, r.w, r.h, item.text or "", item.opts)
+		local _, mousedown = Button.draw(d, item.id, r.x, r.y, z, r.w, r.h, item.text or "", item.opts)
 		if on_press and mousedown and d.left_pressed then
 			on_press(item)
 		end

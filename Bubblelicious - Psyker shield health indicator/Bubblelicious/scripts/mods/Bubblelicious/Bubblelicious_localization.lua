@@ -1,9 +1,11 @@
 local localizations = {
 	mod_name = {
-		en = "Bubblelicious"
+		en = "Bubblelicious",
+		es = "Bubblelicious",
+		de = "Bubblelicious"
 	},
 	mod_description = {
-		en = "Adds a HUD indicator showing the psyker shield’s remaining time and health",
+		en = "Adds a HUD indicator showing the psyker shield's remaining time and health",
 		es = "Muestra en el HUD el tiempo y la salud restantes del escudo psíquico",
 		de = "Zeigt im HUD die verbleibende Zeit und Gesundheit des Psioniker-Schildes"
 	},
@@ -17,15 +19,30 @@ local localizations = {
 		es = "Mostrar para no psíquicos",
 		de = "Für Nicht-Psyker anzeigen"
 	},
+	show_as_non_psyker_tooltip = {
+		en = "Show the indicator if you're not a psyker but have a shield psyker on the team",
+		es = "Muestra el indicador si no eres psíquico pero tienes un psíquico con escudo en el equipo",
+		de = "Zeigt die Anzeige an, wenn du kein Psyker bist, aber ein Psyker mit Schild in deinem Team ist"
+	},
 	only_my_shields = {
 		en = "Only track my shields",
 		es = "Solo rastrear mis escudos",
 		de = "Nur meine Schilde verfolgen"
 	},
+	only_my_shields_tooltip = {
+		en = "The indicator will only keep track of your own shields\n\nNote: Does not affect the previous setting",
+		es = "El indicador solo rastreará tus propios escudos\n\nNota: No afecta a la configuración anterior",
+		de = "Die Anzeige verfolgt nur deine eigenen Schilde\n\nHinweis: Beeinträchtigt die obere Einstellung nicht"
+	},
 	prioritize_closest_shield = {
 		en = "Prioritize closest shield",
 		es = "Priorizar el escudo más cercano",
 		de = "Nächstgelegenen Schild priorisieren"
+	},
+	prioritize_closest_shield_tooltip = {
+		en = "The indicator will show the status of the shield that is closest to you",
+		es = "El indicador mostrará el estado del escudo más cercano a ti",
+		de = "Die Anzeige zeigt den Status des Schildes an, das dir am nächsten ist"
 	},
 	effect_settings = {
 		en = "FX Settings",
@@ -40,7 +57,7 @@ local localizations = {
 	hud_element_scale_tooltip = {
 		en = "Default: 90",
 		es = "Predeterminado: 90",
-		de = "Standardeinstellung: 90"
+		de = "Standardwert: 90"
 	},
 	color_shift_enabled = {
 		en = "HUD element color shifting",
@@ -55,12 +72,32 @@ local localizations = {
 	reflect_status_enabled = {
 		en = "Shield color change",
 		es = "Cambio de color del escudo",
-		de = "Schildfarbenänderung",
+		de = "Schildfarbenänderung"
 	},
 	reflect_status_enabled_tooltip = {
-		en = "Enables a colored floor outline or changes shield color based on remaining shield hp",
-		es = "Activa un contorno de color o cambia el color del escudo según su vida",
-		de = "Aktiviert einen farbigen Umriss oder ändert die Schildfarbe je nach Trefferpunkten",
+		en = "Changes the shield's color based on remaining shield hp",
+		es = "Cambia el color del escudo según su vida",
+		de = "Ändert die Schildfarbe basierend auf den verbleibenden Schild-HP"
+	},
+	reflect_status_opacity = {
+		en = "Shield opacity",
+		es = "Opacidad del escudo",
+		de = "Schild-Deckkraft"
+	},
+	reflect_status_opacity_tooltip = {
+		en = "The shield becomes more transparent the lower the value\n\nNote: only affects the sphere shield",
+		es = "El escudo se vuelve más transparente cuanto menor sea el valor\n\nNota: solo afecta al escudo esférico",
+		de = "Der Schild wird transparenter, je niedriger der Wert ist\n\nHinweis: Betrifft nur den Sphärenschild"
+	},
+	intense_bubble_border = {
+		en = "Bold bubble outline",
+		es = "Borde de burbuja grueso",
+		de = "Dicke Blasenkontur"
+	},
+	intense_bubble_border_tooltip = {
+		en = "Makes the shield's border easier to see.\nUseful if the shield is hard to see due to its transparency\n\nNote: only affects the sphere shield",
+		es = "Hace que el borde del escudo sea más fácil de ver.\nÚtil si cuesta ver el escudo debido a su transparencia\n\nNota: solo afecta al escudo esférico",
+		de = "Hebt den Rand des Schilds deutlicher hervor.\nNützlich, wenn der Schild aufgrund seiner Transparenz schwer zu erkennen ist\n\nHinweis: Betrifft nur den Sphärenschild"
 	},
 	border_pulse_enabled = {
 		en = "Indicator border pulse",
@@ -78,7 +115,7 @@ local localizations = {
 		de = "Anzeige-Glühschwelle"
 	},
 	glow_threshold_tooltip = {
-		en = "Sets when the indicator’s border glow/pulse activates, based on remaining HP",
+		en = "Sets when the indicator's border glow/pulse activates, based on remaining HP",
 		es = "Define con cuánta vida restante se activa el resplandor/pulso del borde del indicador",
 		de = "Aktiviert Leuchten/Pulsieren des HUD-Rahmens ab bestimmtem Rest-Leben"
 	},
@@ -93,19 +130,29 @@ local localizations = {
 		de = "Psioniker-Sprachzeile bei niedrigem Schild"
 	},
 	voiceline_enabled_tooltip = {
-		en = "Enables audio playback of the psyker's shield failing voiceline",
-		es = "Activa la línea de voz de fallo del escudo del psíquico",
-		de = "Aktiviert die Sprachzeile für den Schildausfall des Psykers"
+		en = "Enables audio playback of the psyker's shield failing voiceline (only for yourself)",
+		es = "Activa la línea de voz de fallo del escudo del psíquico (solo para ti)",
+		de = "Aktiviert die Sprachzeile für den Schildausfall des Psykers (nur für dich selbst)"
+	},
+	play_vline_universal = {
+		en = "Always play voiceline",
+		es = "Reproducir siempre la línea de voz",
+		de = "Sprachzeile immer abspielen"
+	},
+	play_vline_universal_tooltip = {
+		en = "Will play the shield failing voiceline in the voice of the owner even if you're not a psyker or the shield is not yours (only for yourself)",
+		es = "Reproducirá la línea de voz de fallo del escudo con la voz de su dueño, incluso si no eres psíquico o el escudo no es tuyo (solo para ti)",
+		de = "Spielt die Sprachzeile für den Schildausfall mit der Stimme des Besitzers ab, auch wenn du kein Psyker bist oder der Schild nicht dir gehört (nur für dich selbst)"
 	},
 	play_vline_globally = {
-		en = "Team-wide Voiceline",
+		en = "Team-wide voiceline",
 		es = "Línea de voz para todo el equipo",
 		de = "Teamweite Sprachzeile"
 	},
 	play_vline_globally_tooltip = {
-		en = "Allows your teammates to hear the shield failing voiceline\nNote: Triggering may vary based on the game's dialogue system queue",
-		es = "Permite que tus compañeros de equipo escuchen la línea de voz de fallo del escudo\nNota: La reproducción puede variar según la cola del sistema de diálogos",
-		de = "Ermöglicht es deinen Teammitgliedern, die Sprachzeile für den Schildausfall zu hören\nHinweis: Die Wiedergabe kann je nach Warteschlange des Dialogsystems variieren."
+		en = "Allows your teammates to hear the shield failing voiceline\n\nnote: Triggering may vary based on the game's dialogue system queue",
+		es = "Permite que tus compañeros de equipo escuchen la línea de voz de fallo del escudo\n\nnota: La reproducción puede variar según la cola del sistema de diálogos",
+		de = "Ermöglicht es deinen Teammitgliedern, die Sprachzeile für den Schildausfall zu hören\n\nHinweis: Die Wiedergabe kann je nach Warteschlange des Dialogsystems variieren."
 	},
 	vline_threshold = {
 		en = "Shield failing voiceline threshold",
@@ -141,6 +188,36 @@ local localizations = {
 		en = "Final Color (0%% HP)",
 		es = "Color Final (0%% HP)",
 		de = "Endfarbe (0%% HP)"
+	},
+	hud_position = {
+		en = "Position in HUD",
+		es = "Posición en el HUD",
+		de = "HUD-Position"
+	},
+	reset_to_center = {
+		en = "Reset to center of the screen",
+		es = "Restablecer al centro de la pantalla",
+		de = "Auf Bildschirmmitte zurücksetzen"
+	},
+	x_position = {
+		en = "Horizontal Position",
+		es = "Posición horizontal",
+		de = "Horizontale Position"
+	},
+	x_position_tooltip = {
+		en = "Based on percentages rather than pixels\nFor example: 50 would be the center of the screen\n\nDefault Value = 22\n\nnote: using Custom HUD will override these settings",
+		es = "Basado en porcentajes en lugar de píxeles\nPor ejemplo: 50 corresponde al centro de la pantalla\n\nValor predeterminado = 22\n\nnota: El uso de Custom HUD anulará estos ajustes",
+		de = "Basiert auf Prozentwerten statt auf Pixeln\nBeispiel: 50 entspricht der Bildschirmmitte\n\nStandardwert = 22\n\nHinweis: Die Verwendung von Custom HUD überschreibt diese Einstellungen"
+	},
+	y_position = {
+		en = "Vertical Position",
+		es = "Posición vertical",
+		de = "Vertikale Position"
+	},
+	y_position_tooltip = {
+		en = "Based on percentages rather than pixels\nFor example: 50 would be the center of the screen\n\nDefault Value = 16\n\nnote: using Custom HUD will override these settings",
+		es = "Basado en porcentajes en lugar de píxeles\nPor ejemplo: 50 corresponde al centro de la pantalla\n\nValor predeterminado = 16\n\nnota: El uso de Custom HUD anulará estos ajustes",
+		de = "Basiert auf Prozentwerten statt auf Pixeln\nBeispiel: 50 entspricht der Bildschirmmitte\n\nStandardwert = 16\n\nHinweis: Die Verwendung von Custom HUD überschreibt diese Einstellungen"
 	}
 }
 

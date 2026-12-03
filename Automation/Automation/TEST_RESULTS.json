@@ -1,0 +1,665 @@
+{
+  "version": "1.1.0",
+  "runtime": "LuaJIT 2.1 / Lua 5.1",
+  "tests": [
+    {
+      "test": "LuaJIT 2.1 / Lua 5.1 syntax and UTF-8 without BOM",
+      "status": "PASS"
+    },
+    {
+      "test": "Menu hierarchy, defaults, options, hidden backend and 12 locale coverage",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated module initialization",
+      "status": "PASS"
+    },
+    {
+      "test": "Ogryn shield heavy waits past the 0.45s light window",
+      "status": "PASS"
+    },
+    {
+      "test": "Attack speed scales chain time but preserves input minimum",
+      "status": "PASS"
+    },
+    {
+      "test": "Conditional chain arrays, input-specific times and state requirements",
+      "status": "PASS"
+    },
+    {
+      "test": "Held knife consumes one intent by default; repeat requires opt-in",
+      "status": "PASS"
+    },
+    {
+      "test": "Settings change, disable and state transition clear held/toggle state",
+      "status": "PASS"
+    },
+    {
+      "test": "Backend settings fixed and Warp hysteresis clamped",
+      "status": "PASS"
+    },
+    {
+      "test": "Main input preserves native values outside Ingame",
+      "status": "PASS"
+    },
+    {
+      "test": "All visible keybind callbacks exist",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated input rejects synthetic knife retries and respects genuine releases",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated input suspends in menus and on dead player units",
+      "status": "PASS"
+    },
+    {
+      "test": "Both native Ogryn shield templates: 30 timing loops per mark",
+      "status": "PASS"
+    },
+    {
+      "test": "Smite and Soulblaze tuning restore their exact original tables",
+      "status": "PASS"
+    },
+    {
+      "test": "All compiled localization keys format in every supported locale",
+      "status": "PASS"
+    },
+    {
+      "test": "Warp recovery holds quelling through hysteresis and respects native immunity",
+      "status": "PASS"
+    },
+    {
+      "test": "Brain controller completes one cast and enforces cooldown",
+      "status": "PASS"
+    },
+    {
+      "test": "Smite roots reject duplicates and invisible targets, maximum three",
+      "status": "PASS"
+    },
+    {
+      "test": "Exactly one DMF dispatcher per object/method/kind; no external mod dependency",
+      "status": "PASS"
+    },
+    {
+      "test": "All six sprint modes, alias order and physical release",
+      "status": "PASS"
+    },
+    {
+      "test": "Dodge second tap slides; held repetition requires explicit opt-in",
+      "status": "PASS"
+    },
+    {
+      "test": "Native held-dodge alias is created once for custom key mappings",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated manual ability recovery acknowledges once and guards the next charge",
+      "status": "PASS"
+    },
+    {
+      "test": "Generated cycles, Psyker abilities and Blitz never become buffered manual requests",
+      "status": "PASS"
+    },
+    {
+      "test": "Weapon-swap queue accepts manual intent and clears on native wield acknowledgement",
+      "status": "PASS"
+    },
+    {
+      "test": "Reload prevents synthetic sprint; finishing reload releases sprint",
+      "status": "PASS"
+    },
+    {
+      "test": "Force-staff priority works through required utility; quelling also vetoes sprint",
+      "status": "PASS"
+    },
+    {
+      "test": "Manual jump and vault inputs remain free even toward unsupported landings",
+      "status": "PASS"
+    },
+    {
+      "test": "Manual jump plus directional dodge remains native, including stale legacy guard preferences",
+      "status": "PASS"
+    },
+    {
+      "test": "Dash and manual ability requests are no longer vetoed by terrain probes",
+      "status": "PASS"
+    },
+    {
+      "test": "Stamina hooks persistent native utilities, preserving remote costs and all return values",
+      "status": "PASS"
+    },
+    {
+      "test": "A movement failure preserves recovery and automatically recovers after bounded backoff",
+      "status": "PASS"
+    },
+    {
+      "test": "A failed safe-hook listener does not prevent later listeners from running",
+      "status": "PASS"
+    },
+    {
+      "test": "Warp faults retry automatically and never disable unrelated controls",
+      "status": "PASS"
+    },
+    {
+      "test": "Session log is bounded, overwritten per session and does not perform input-path disk I/O",
+      "status": "PASS"
+    },
+    {
+      "test": "Unavailable log storage never stops gameplay",
+      "status": "PASS"
+    },
+    {
+      "test": "Locale follows the game in 12 languages, including Brazilian Portuguese aliases",
+      "status": "PASS"
+    },
+    {
+      "test": "Steady-state input memory stays bounded without garbage collection",
+      "status": "PASS"
+    },
+    {
+      "test": "Native DMF option initializer validates the entire new menu",
+      "status": "PASS"
+    },
+    {
+      "test": "Native DMF accepts required button fields, nested checkbox controls without HUD, help buttons or profiles",
+      "status": "PASS"
+    },
+    {
+      "test": "Cycle presets replace only the selected weapon, custom preserves user steps",
+      "status": "PASS"
+    },
+    {
+      "test": "Retired profiles are archived intact, special-heavy migrates and old shortcuts cannot execute",
+      "status": "PASS"
+    },
+    {
+      "test": "Manual locale overrides automatic detection; regional codes resolve to game locales",
+      "status": "PASS"
+    },
+    {
+      "test": "Finite Scrier protection triggers quelling two seconds early, damage stacks do not grant immunity",
+      "status": "PASS"
+    },
+    {
+      "test": "Crosshair gate accepts only the first living hostile ray hit and caches only one sample",
+      "status": "PASS"
+    },
+    {
+      "test": "Slab shield special final output always follows the physical hold despite generated retries",
+      "status": "PASS"
+    },
+    {
+      "test": "Ability acknowledgement hooks current native consume API and never obsolete use API",
+      "status": "PASS"
+    },
+    {
+      "test": "Disabled crosshair checkbox makes its shortcut inert; enabled shortcut toggles only the condition",
+      "status": "PASS"
+    },
+    {
+      "test": "Every native safe-hook target exists in current game reference, including ability consumption",
+      "status": "PASS"
+    },
+    {
+      "test": "Hidden Soulblaze propagates beyond native 5m, bounds stacks, rejects remote authority and duplicate deaths",
+      "status": "PASS"
+    },
+    {
+      "test": "Scrier A to B follows native Buff duration and fixed time, not damage counters or gameplay-clock offsets",
+      "status": "PASS"
+    },
+    {
+      "test": "Short 1.5-second grace quells immediately; an ability request never postpones emergency quelling",
+      "status": "PASS"
+    },
+    {
+      "test": "Unknown protection duration cannot keep Peril at 100%; damage bonuses do not grant protection",
+      "status": "PASS"
+    },
+    {
+      "test": "Scrier lifetime cache is bounded per fixed frame and resets on player/state changes",
+      "status": "PASS"
+    },
+    {
+      "test": "Equipped-weapon selectors are buttons and select the same weapon without toggling back to global",
+      "status": "PASS"
+    },
+    {
+      "test": "Peril policy reserves ready Scrier and Shriek for 99%, with cooldown and disabled fallbacks",
+      "status": "PASS"
+    },
+    {
+      "test": "A refused 99% ability request expires and immediately restores configured quelling",
+      "status": "PASS"
+    },
+    {
+      "test": "Held crosshair fire is blocked until enemy acquisition, stops on loss and never starts without a physical trigger",
+      "status": "PASS"
+    },
+    {
+      "test": "Native Helbore charge waits for a target and holds release until acknowledged, preserving charge on target loss",
+      "status": "PASS"
+    },
+    {
+      "test": "All four native staff families preserve primary attacks and discharge physical-secondary charges at the configured percentage",
+      "status": "PASS"
+    },
+    {
+      "test": "Native Plasma at unsafe heat cancels charge through its stop input without venting or using a special",
+      "status": "PASS"
+    },
+    {
+      "test": "Conditioned fire respects closest solid obstacles, unordered hits, self and cosmetic collision actors",
+      "status": "PASS"
+    },
+    {
+      "test": "Sprint-slide loop travels about two metres, obeys slide commitment and stops for manual control or reload",
+      "status": "PASS"
+    },
+    {
+      "test": "Menu language refresh uses native DMF controls only and invalidates cached menu outside its active view",
+      "status": "PASS"
+    },
+    {
+      "test": "All 73 native melee templates support capability filtering without invalid actions; shield planting stays manual",
+      "status": "PASS"
+    },
+    {
+      "test": "Every native ranged template starts a legal primary or charged path; conditioning blocks initial discharge without a target",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated router gates held fire, allows target acquisition, and gives manual weapon changes priority",
+      "status": "PASS"
+    },
+    {
+      "test": "Ranged permission caching remains bounded without garbage collection over 100000 input polls",
+      "status": "PASS"
+    },
+    {
+      "test": "Removed HUD and custom text renderer cannot request an unregistered font or inject overlapping help widgets",
+      "status": "PASS"
+    },
+    {
+      "test": "A sprint-slide fault is isolated from manual ability recovery and the remaining input pipeline",
+      "status": "PASS"
+    },
+    {
+      "test": "Primary-only never requests secondary in any fire mode across all 64 native ranged templates",
+      "status": "PASS"
+    },
+    {
+      "test": "Right-only casts satisfy the real native staff chain-input rules at 20% and 100%, without queuing primary during recovery",
+      "status": "PASS"
+    },
+    {
+      "test": "Flame channel continues while aimed, stops requesting sustain on target loss and recharges without firing blind",
+      "status": "PASS"
+    },
+    {
+      "test": "Switching from charged secondary to held primary first cancels the charge instead of launching the wrong attack",
+      "status": "PASS"
+    },
+    {
+      "test": "All three native Helbore marks release at threshold in hip and ADS, persist until acknowledgement and reset for each charge",
+      "status": "PASS"
+    },
+    {
+      "test": "Helbore release is cancelled safely by lost target until acquisition, and a weapon change cannot inherit its latch",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated router admits right-only staff casts with crosshair gating and preserves primary-only behavior for every staff",
+      "status": "PASS"
+    },
+    {
+      "test": "A stale physics actor blocks safely without faulting detection for later frames",
+      "status": "PASS"
+    },
+    {
+      "test": "Ranged charge ownership prevents Warp input restoration from firing early while emergency quelling retains priority",
+      "status": "PASS"
+    },
+    {
+      "test": "Native unit-data charge component is a valid fallback and respects the selected threshold",
+      "status": "PASS"
+    },
+    {
+      "test": "Weapon-specific charge percentages survive global fire-mode inheritance and explicit 100% is persisted",
+      "status": "PASS"
+    },
+    {
+      "test": "Every native ranged weapon accepts fresh physical clicks without a target, including clicks shorter than one held sample",
+      "status": "PASS"
+    },
+    {
+      "test": "The first physical press is manual but subsequent held repeats still require an enemy in every active mode",
+      "status": "PASS"
+    },
+    {
+      "test": "Repeated manual clicks never leave a repeat latch and do not depend on input query order",
+      "status": "PASS"
+    },
+    {
+      "test": "A physical primary click manually casts a charged staff without waiting for the automatic percentage",
+      "status": "PASS"
+    },
+    {
+      "test": "Full Psyker input pipeline preserves manual clicks, conditions held repeats and still gives emergency quelling priority",
+      "status": "PASS"
+    },
+    {
+      "test": "Native Blitz catalog loads 18 templates and confirms Smite channel release depends on held attack buttons",
+      "status": "PASS"
+    },
+    {
+      "test": "Smite charge and sustained heavy channel preserve both physical holds without crosshair targets or automatic restarts",
+      "status": "PASS"
+    },
+    {
+      "test": "All 18 native Blitz templates bypass ranged automation and sight gating regardless of fire mode or charge percentage",
+      "status": "PASS"
+    },
+    {
+      "test": "Smite continues at 100% during native Scrier protection, then quells before its ending protection expires",
+      "status": "PASS"
+    },
+    {
+      "test": "Unprotected Smite is interrupted for configured Warp quelling, with recovery down to the stop threshold",
+      "status": "PASS"
+    },
+    {
+      "test": "Automatic movement cannot cancel an active Psyker Blitz; explicit sprint/dodge and weapon changes remain native",
+      "status": "PASS"
+    },
+    {
+      "test": "Wielding a Blitz clears stale weapon inputs and a completed one-shot cycle in the same input frame",
+      "status": "PASS"
+    },
+    {
+      "test": "Smite light channel also stays held with either sight-condition setting and stops on physical release",
+      "status": "PASS"
+    },
+    {
+      "test": "Physical primary/secondary holds remain intact through the full pipeline for all three Psyker Blitz families",
+      "status": "PASS"
+    },
+    {
+      "test": "Scrier renews as soon as it is ready in the ending phase at 90-100% Peril, without restarting Smite or waiting for quelling",
+      "status": "PASS"
+    },
+    {
+      "test": "Old Scrier protection alone cannot acknowledge a renewal; pulses persist until native consumption or action",
+      "status": "PASS"
+    },
+    {
+      "test": "Repeated renewal cycles rearm on a new native protection window, including a main buff that starts and ends between polls",
+      "status": "PASS"
+    },
+    {
+      "test": "A ready renewal gets a bounded priority window near expiry; a refused request falls back to expurgo",
+      "status": "PASS"
+    },
+    {
+      "test": "Charge consumption without refreshed protection cannot postpone expurgo indefinitely or repeatedly spend on the same old ending buff",
+      "status": "PASS"
+    },
+    {
+      "test": "Unavailable ability, disabled ability control, low Peril and building phase never trigger automatic renewal",
+      "status": "PASS"
+    },
+    {
+      "test": "Expired or almost expired protection never gains a speculative safety extension from an unconfirmed renewal",
+      "status": "PASS"
+    },
+    {
+      "test": "Native ability readiness permits Scrier while its buff remains active and still respects a native active-ability lock",
+      "status": "PASS"
+    },
+    {
+      "test": "Automation yields both true and false ranged decisions to active Purgatio without reusing a stale per-frame result",
+      "status": "PASS"
+    },
+    {
+      "test": "The real Purgatio input hook wins in both DMF nesting orders, including native charge release",
+      "status": "PASS"
+    },
+    {
+      "test": "Warp remains authoritative for staff safety in both real Purgatio hook orders while native Scrier protection permits fire",
+      "status": "PASS"
+    },
+    {
+      "test": "Real Voidstrike backend cycles under both Automation hook orders and yields to real Warp safety",
+      "status": "PASS"
+    },
+    {
+      "test": "Compatibility automatically releases ownership when Purgatio is disabled and never takes melee or Blitz controls",
+      "status": "PASS"
+    },
+    {
+      "test": "Purgatio ownership checks and unchanged input routing remain bounded without garbage collection",
+      "status": "PASS"
+    },
+    {
+      "test": "Initial activation at 99% transitions through cooldown and native protection into a second automatic Scrier activation",
+      "status": "PASS"
+    },
+    {
+      "test": "Independent graph finds native light, heavy, push and push-follow paths for all 73 melee templates",
+      "status": "PASS"
+    },
+    {
+      "test": "All 73 native melee templates run mixed, push-heavy and follow-up-heavy cycles through observed input rules",
+      "status": "PASS"
+    },
+    {
+      "test": "Both Ogryn shields preserve heavy minimum input and push recovery for 30 loops at three attack speeds",
+      "status": "PASS"
+    },
+    {
+      "test": "A one-shot cycle acknowledges the actual attack, stays stopped while held, and rearms on release",
+      "status": "PASS"
+    },
+    {
+      "test": "Sparse saved cycles retain original repeat positions and preserve the persisted bind-data schema",
+      "status": "PASS"
+    },
+    {
+      "test": "Conditional native variants acknowledge the selected input even when the engine chooses a different target",
+      "status": "PASS"
+    },
+    {
+      "test": "Native damage windows prevent a following block or swap from cancelling an acknowledged sweep",
+      "status": "PASS"
+    },
+    {
+      "test": "Unavailable specials skip with a bounded timeout; an ordinary heavy waits for the native chain",
+      "status": "PASS"
+    },
+    {
+      "test": "Continuous block remains held; special activation state avoids toggling an already active weapon off",
+      "status": "PASS"
+    },
+    {
+      "test": "The integrated input router runs the new melee engine and yields immediately to physical block, ability and weapon change",
+      "status": "PASS"
+    },
+    {
+      "test": "Real native parser: Ogryn push-follow-up loops alone, as the last step and before another attack",
+      "status": "PASS"
+    },
+    {
+      "test": "Real native parser: all 73 melee templates finish push-follow-up cycles at slow, normal and fast attack speeds",
+      "status": "PASS"
+    },
+    {
+      "test": "Real native parser: a one-shot ending in push-follow-up stops after acknowledgement and only rearms on release",
+      "status": "PASS"
+    },
+    {
+      "test": "Queued heavy and push-follow-up intent is recorded before native chain eligibility without advancing on intent alone",
+      "status": "PASS"
+    },
+    {
+      "test": "Global held-fire shortcut is opt-in, visible in ranged settings and localized in all 12 UI languages",
+      "status": "PASS"
+    },
+    {
+      "test": "Held-fire shortcut repeats primary on all 64 ranged templates without rewriting their modes or starting secondary",
+      "status": "PASS"
+    },
+    {
+      "test": "Disabling the shortcut restores an off weapon mode and preserves independently configured fire modes",
+      "status": "PASS"
+    },
+    {
+      "test": "The held-fire shortcut respects target permission and fresh manual clicks still bypass the held condition",
+      "status": "PASS"
+    },
+    {
+      "test": "The primary shortcut leaves right-only staff charging native and honors Helbore charge percentages",
+      "status": "PASS"
+    },
+    {
+      "test": "Global shortcut survives real Purgatio ownership and gives emergency Warp quelling final priority",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated held-fire shortcut works with saved mode Off, stops on release and never synthesizes attacks on any Blitz",
+      "status": "PASS"
+    },
+    {
+      "test": "Route planning caches successful and absent paths without repeated allocation; replaced native action tables invalidate it",
+      "status": "PASS"
+    },
+    {
+      "test": "Heavy preparation can enter a native buffer only after damage ends, within its lifetime and without changing light/push inputs",
+      "status": "PASS"
+    },
+    {
+      "test": "Current native sweep completion releases early recovery safely; an active or stale sweep cannot skip the damage window",
+      "status": "PASS"
+    },
+    {
+      "test": "A configured block can queue its successor on native acknowledgement without flicker or multiple same-sample advances",
+      "status": "PASS"
+    },
+    {
+      "test": "Native parser preserves configured attack order with 15/30/60 Hz input sampling and 60 Hz simulation",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated input cache refreshes per fixed simulation tick even when the rendered input timestamp is unchanged",
+      "status": "PASS"
+    },
+    {
+      "test": "Measured 1095 native cycle scenarios preserve sequence order and never exceed baseline completion times",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: equipped ability works with structured talent data and inclusive 100% thresholds",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: zero disables each condition, OR boundaries and Psyker-only Peril",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: cooldown, active channels and native stance buff never consume a second charge",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: multi-charge abilities preserve reserve until recharge or a new threshold episode",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: delayed charge debit after action or wield acknowledgement rearms on refill",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: request refusal expires, retry is bounded and acceptance stops pending input",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: combat inventory abilities acknowledge native wield without generating attack or hold inputs",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: explicit commands, manual buffer, Blitz and incapacitation take priority",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: Warp requests and Scrier buildup retain priority; ending can renew when ready",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: missing or invalid vitals fail closed and contexts reset on unit, loadout or clock changes",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: hub and resimulation guards preserve manual control",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response: stable cooldown polling has bounded memory without garbage collection",
+      "status": "PASS"
+    },
+    {
+      "test": "Combat response menu has independent thresholds and no fall-prevention option",
+      "status": "PASS"
+    },
+    {
+      "test": "Integrated combat response routes both native input paths and clears safely in menus",
+      "status": "PASS"
+    },
+    {
+      "test": "Legacy fire modes consolidate without losing per-weapon charge, aim or cycle settings",
+      "status": "PASS"
+    },
+    {
+      "test": "Every supported locale builds the complete menu through native DMF with the same controls",
+      "status": "PASS"
+    },
+    {
+      "test": "All 1608 locale cells have exact language coverage, valid formatting, balanced styles and specific step help",
+      "status": "PASS"
+    },
+    {
+      "test": "Automatic ability scheduling keeps native safety invariants through deterministic mixed-state sequences",
+      "status": "PASS"
+    },
+    {
+      "test": "A combat-response fault falls back to native input and recovers without disabling other modules",
+      "status": "PASS"
+    }
+  ],
+  "widget_count": 49,
+  "languages": [
+    "en",
+    "pt-br",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pl",
+    "ru",
+    "ja",
+    "ko",
+    "zh-cn",
+    "zh-tw"
+  ],
+  "reference_commit": "e46b8926cfa3fa35503e4b80b15aab7a804314e4",
+  "native_ranged_templates": 64,
+  "native_melee_templates": 73,
+  "purgatio_source_sha256": "4dcdfe3b892e12962e8b066cd7453b590bd3ec2df196f29c29dbee24678e76db",
+  "native_blitz_templates": 18,
+  "purgatio_memory_growth_kb_100000_checks": 0.2265625,
+  "ranged_memory_growth_kb_100000_polls": 13.26171875,
+  "input_memory_growth_kb_100000_calls": 12.30859375,
+  "ability_cooldown_memory_growth_kb_100000_calls": 14.84375,
+  "limitations": [
+    "Mocked engine APIs; no live Darktide mission or native UI rendering performed."
+  ]
+}

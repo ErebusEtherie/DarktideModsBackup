@@ -1,15 +1,15 @@
 Linger and Delay time a block's or node's visibility. They sit on the _Timing_ card in the Visibility section, beside Fade In and Fade Out.
 
-| Setting | Does                                                            |
-| ------- | --------------------------------------------------------------- |
-| Delay   | stays hidden until the visibility has been true for this long   |
-| Linger  | stays shown for this long after the visibility turns false      |
+| Setting | Does                                                          |
+| ------- | ------------------------------------------------------------- |
+| Delay   | stays hidden until the visibility has been true for this long |
+| Linger  | stays shown for this long after the visibility turns false    |
 
 Both are in seconds, up to 600. 0 is off.
 
 ## What they time
 
-One truth: the quick conditions **and** the Visibility rule, together. It works for every Visibility mode: Conditions, Code, Data Source and Variable.
+The quick conditions **and** the Visibility rule, combined. It works for every Visibility mode: Conditions, Code, Data Source and Variable.
 
 They do **not** hold back:
 
@@ -17,13 +17,11 @@ They do **not** hold back:
 - gamemode and class filters.
 - a group's eye.
 
-The Timing card only shows once there is something to time: a quick condition, or a Visibility or Opacity bound to something.
-
 ## Delay
 
 - Visibility turns true: a timer starts.
 - It must stay true for the whole delay before the block or node shows.
-- If it turns false during the delay, the timer resets. Nothing showed, so nothing lingers.
+- If it turns false during the delay, the timer resets, and no linger runs since nothing was shown.
 
 Use it to skip short blips: a low-health warning that only shows if health stays low for half a second.
 
@@ -46,12 +44,12 @@ A 2 second linger with a 0.5 second fade out keeps the block fully shown for 2 s
 
 ## Scripts while held
 
-| During         | Block script | Node scripts      |
-| -------------- | ------------ | ----------------- |
-| Block delay    | runs         | stopped           |
-| Block linger   | runs         | run               |
-| Node delay     | -            | only `visible`    |
-| Node linger    | -            | run               |
+| During       | Block script | Node scripts   |
+| ------------ | ------------ | -------------- |
+| Block delay  | runs         | stopped        |
+| Block linger | runs         | run            |
+| Node delay   | -            | only `visible` |
+| Node linger  | -            | run            |
 
 A node's `visible` script keeps running while the node is held, so the timers always see the latest answer.
 
@@ -65,7 +63,7 @@ Number and Percent readings are never held.
 
 A rule list nested anywhere else, such as a colour threshold's input, has its own _Linger for_ and _Delay for_ at the bottom of the Condition Builder. They work the same way, for that list only.
 
-Events have their own Linger and Delay too. See _Events_.
+Events have their own Linger and Delay too. See [Events](../ui/events.md).
 
 ## In code
 

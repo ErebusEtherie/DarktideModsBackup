@@ -4,11 +4,16 @@ local mod = get_mod("hud_studio")
 local Registry = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
 local Context = mod:core(mod.hud_studio_context, "engine/context")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local Color = mod.dl.colors
 local Straight = mod:core(mod.hud_studio_progress_bar_straight, "blocks/node_types/progress_bar/straight")
 local Curved = mod:core(mod.hud_studio_progress_bar_curved, "blocks/node_types/progress_bar/curved")
 local Ring = mod:core(mod.hud_studio_progress_bar_ring, "blocks/node_types/progress_bar/ring")
 local Fields = mod:core(mod.hud_studio_progress_bar_fields, "blocks/node_types/progress_bar/fields")
+local math_floor = math.floor
+local math_exp = math.exp
+local tonumber = tonumber
+local type = type
 
 local BG_COLOR = { 200, 20, 20, 20 }
 local SWATCH_TRACK = { 75, 0, 0, 0 }
@@ -25,6 +30,45 @@ local GHOST_DELAY = 0.3
 local GHOST_SNAP = 0.001
 
 local GHOST_STALE_SECONDS = 0.25
+
+local FOLLOW_FILL = "fill"
+
+---@class ProgressBarTint
+---@field mode string  style key: FOLLOW_FILL, or unset
+---@field lightness string  style key: percent of the fill's channels
+---@field opacity string  style key: percent of the fill's alpha
+---@field default_lightness number
+---@field default_opacity number
+---@field shade number[]  rewritten per draw; draws are sequential
+
+---@type table<string, ProgressBarTint>
+local TINTS = {
+	bg_color = {
+		mode = "bg_mode",
+		lightness = "bg_lightness",
+		opacity = "bg_opacity",
+		default_lightness = 25,
+		default_opacity = 100,
+		shade = {},
+	},
+	fill_shadow_color = {
+		mode = "fill_shadow_mode",
+		lightness = "fill_shadow_lightness",
+		opacity = "fill_shadow_opacity",
+		default_lightness = 100,
+		default_opacity = 100,
+		shade = {},
+	},
+	ghost_color = {
+		mode = "ghost_mode",
+		lightness = "ghost_lightness",
+		opacity = "ghost_opacity",
+		default_lightness = 100,
+		default_opacity = 50,
+		shade = {},
+	},
+}
+local BG_TINT, FILL_SHADOW_TINT, GHOST_TINT = TINTS.bg_color, TINTS.fill_shadow_color, TINTS.ghost_color
 
 ---@class ProgressBarShape
 ---@field orientations string[]  dropdown order; [1] is the default
@@ -64,13 +108,21 @@ local SHAPES = {
 ---@field fill_material string  straight: fill material path; unset draws solid
 ---@field bg_material string  straight: track material path; unset draws solid
 ---@field bg_flip string  straight: like fill_flip, for the track's material
----@field fill_fit string  straight: "reveal" or "stretch"
-
+---@field fill_fit string  straight: "reveal" or "stretch"-- Straight: "flip_x" | "flip_y" | "flip_xy"; unset draws unflipped.
 ---@field fill_flip string
 ---@field fill_shadow_color number[]  straight: glow around each cell's filled part; unset draws none
 ---@field ghost_color number[]  trail left behind when the fill drops, draining after ghost_delay; unset draws none
 ---@field ghost_speed number  how fast the trail drains toward the fill; higher is faster
 ---@field ghost_delay number  seconds the trail holds after a drop before it drains
+---@field bg_mode string  "fill" shades bg_color from the fill; unset reads bg_color
+---@field bg_lightness number  "fill": percent of the fill colour
+---@field bg_opacity number  "fill": percent of the fill's alpha
+---@field fill_shadow_mode string  like bg_mode, for fill_shadow_color
+---@field fill_shadow_lightness number
+---@field fill_shadow_opacity number
+---@field ghost_mode string  like bg_mode, for ghost_color
+---@field ghost_lightness number
+---@field ghost_opacity number
 ---@field fill_edge number  read-only: x, y where the fill stops, block-local design px (straight only; nil otherwise)
 ---@field ghost_edge number  read-only: like fill_edge, for the ghost trail's end (nil with no ghost colour)
 
@@ -93,6 +145,7 @@ local ProgressBar = {
 		"orientation",
 	},
 
+	fields_class = "ProgressBarFields",
 	style_knobs = {
 		"visible",
 		"offset",
@@ -109,11 +162,17 @@ local ProgressBar = {
 		"fill_material",
 		"fill_fit",
 		"fill_shadow_color",
+		"fill_shadow_lightness",
+		"fill_shadow_opacity",
 		"full_color_range",
 		"ghost_color",
+		"ghost_lightness",
+		"ghost_opacity",
 		"ghost_speed",
 		"ghost_delay",
 		"bg_color",
+		"bg_lightness",
+		"bg_opacity",
 		"bg_material",
 		"outline_color",
 		"outline_thickness",
@@ -140,9 +199,9 @@ local ProgressBar = {
 				"fill_material",
 				"bg_material",
 			},
-			scope = { "sources", "my", "state", "block", "t", "dt", "became_visible", "gamemode" },
+			scope = { "sources", "my", "state", "block", "node", "t", "dt", "became_visible", "gamemode" },
 		},
-		style = { scope = { "sources", "my", "value", "state", "block", "t", "dt", "became_visible", "gamemode" } },
+		style = { scope = { "sources", "my", "value", "state", "block", "node", "t", "dt", "became_visible", "gamemode" } },
 	},
 }
 
@@ -187,7 +246,7 @@ end
 ---@param segments any
 ---@return number  1..MAX_SEGMENTS
 local function resolve_segments(segments)
-	segments = math.floor(tonumber(segments) or 1)
+	segments = math_floor(tonumber(segments) or 1)
 
 	if not (segments >= 1) then
 		return 1
@@ -223,7 +282,7 @@ local function step_ghost(ghost, fraction, t, speed, delay)
 	end
 	local trail = ghost.fraction
 	if t >= hold_until then
-		trail = fraction + (trail - fraction) * math.exp(-speed * dt)
+		trail = fraction + (trail - fraction) * math_exp(-speed * dt)
 		if trail - fraction < GHOST_SNAP then
 			trail = fraction
 		end
@@ -260,6 +319,8 @@ function ProgressBar.default_size()
 end
 
 ProgressBar.MAX_SEGMENTS = MAX_SEGMENTS
+ProgressBar.TINTS = TINTS
+ProgressBar.FOLLOW_FILL = FOLLOW_FILL
 
 ---@return number
 function ProgressBar.default_segment_gap()
@@ -338,6 +399,7 @@ end
 ---@field fill_color number[]
 ---@field segment_colors number[][]?  one colour per segment in fill order (1 = first to fill); nil = fill_color throughout
 ---@field bg_color number[]
+---@field bg_authored number[]?  bg_color before its default: curved draws no track without one
 ---@field fill_shadow_color number[]?  straight only; nil = no glow
 ---@field ghost_fraction number?  0..1, >= fraction; nil = no trail
 ---@field ghost_color number[]?
@@ -368,6 +430,16 @@ local function resolve_segment_colors(color, segments, fill_color)
 	return segment_colors
 end
 
+---@param tint ProgressBarTint
+---@param style table
+---@param fill_color number[]
+---@return number[]
+local function tinted(tint, style, fill_color)
+	local lightness = (tonumber(style[tint.lightness]) or tint.default_lightness) / 100
+	local opacity = (tonumber(style[tint.opacity]) or tint.default_opacity) / 100
+	return Color.shade(tint.shade, fill_color, lightness, opacity)
+end
+
 ---@param ui_renderer table
 ---@param x number
 ---@param y number
@@ -381,20 +453,34 @@ function ProgressBar.draw(ui_renderer, x, y, z, scale, values, style, _block_nam
 	local size = values.size or (style and style.size) or DEFAULT_SIZE
 
 	local ctx = CTX
-	ctx.ui_renderer, ctx.x, ctx.y, ctx.z, ctx.scale = ui_renderer, x, y, z, scale
 	ctx.w, ctx.h = size[1] * scale, size[2] * scale
+	local shift_x, shift_y = HudScale.size_anchor_shift(node, ctx.w, ctx.h, scale)
+	ctx.ui_renderer, ctx.x, ctx.y, ctx.z, ctx.scale = ui_renderer, x + shift_x, y + shift_y, z, scale
 	ctx.values, ctx.style = values, style
 	ctx.fraction = resolve_fraction(values.current, values.max, values.progress)
-	ctx.fill_color = Color.rgba(values.color) or (style and style.color) or Thresholds.DEFAULT_COLOR
-	ctx.bg_color = Color.rgba(values.bg_color) or (style and style.bg_color) or BG_COLOR
-	ctx.fill_shadow_color = Color.rgba(values.fill_shadow_color) or (style and style.fill_shadow_color) or nil
+	local fill_color = Color.rgba(values.color) or (style and style.color) or Thresholds.DEFAULT_COLOR
+	local bg_color = Color.rgba(values.bg_color) or (style and style.bg_color) or nil
+	local fill_shadow_color = Color.rgba(values.fill_shadow_color) or (style and style.fill_shadow_color) or nil
+	local ghost_color = node and (Color.rgba(values.ghost_color) or (style and style.ghost_color))
+	if style then
+		if style.bg_mode == FOLLOW_FILL then
+			bg_color = tinted(BG_TINT, style, fill_color)
+		end
+		if style.fill_shadow_mode == FOLLOW_FILL then
+			fill_shadow_color = tinted(FILL_SHADOW_TINT, style, fill_color)
+		end
+		if node and style.ghost_mode == FOLLOW_FILL then
+			ghost_color = tinted(GHOST_TINT, style, fill_color)
+		end
+	end
+	ctx.fill_color, ctx.fill_shadow_color = fill_color, fill_shadow_color
+	ctx.bg_authored, ctx.bg_color = bg_color, bg_color or BG_COLOR
 	ctx.rotation = values.rotation or (style and style.rotation) or nil
 	ctx.segments = resolve_segments(values.segments or (style and style.segments))
 	ctx.segment_gap = resolve_segment_gap(values.segment_gap or (style and style.segment_gap))
-	ctx.segment_colors = resolve_segment_colors(values.color, ctx.segments, ctx.fill_color)
+	ctx.segment_colors = resolve_segment_colors(values.color, ctx.segments, fill_color)
 	ctx.orientation = values.orientation or (style and style.orientation)
 
-	local ghost_color = node and (Color.rgba(values.ghost_color) or (style and style.ghost_color))
 	if ghost_color and ghost_color[1] > 0 then
 		local speed = tonumber(style and style.ghost_speed) or GHOST_SPEED
 		local delay = tonumber(style and style.ghost_delay) or GHOST_DELAY
@@ -441,7 +527,7 @@ ProgressBar.derived = {
 
 	ghost_edge = function(view, node)
 		local get = view.get_value
-		local ghost_color = Color.rgba(get("ghost_color"))
+		local ghost_color = get("ghost_mode") == FOLLOW_FILL and get("color") or Color.rgba(get("ghost_color"))
 		if not ghost_color or ghost_color[1] <= 0 then
 			return nil
 		end
@@ -472,8 +558,8 @@ ProgressBar.extent = { 100, 20 }
 ProgressBar.swatch_color = { 255, 120, 220, 255 }
 
 function ProgressBar.draw_swatch(d, x, y, z, size, color)
-	local bar_h = math.floor(size * 0.2)
-	local bar_y = y + math.floor((size - bar_h) * 0.4)
+	local bar_h = math_floor(size * 0.2)
+	local bar_y = y + math_floor((size - bar_h) * 0.4)
 	d:rect(x + 2, bar_y, z + 1, size - 4, bar_h, SWATCH_TRACK)
 	d:rect(x + 2, bar_y, z + 1, size * 0.6, bar_h, color)
 end

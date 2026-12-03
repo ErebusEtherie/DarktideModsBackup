@@ -5,7 +5,12 @@ if mod.hud_studio_progression_cache then
 	return mod.hud_studio_progression_cache
 end
 
-local FAILED_FETCH_RETRY_SECONDS = 3
+local now = mod.dl.time.now
+local math_max, math_floor = math.max, math.floor
+local pcall, type = pcall, type
+local Managers = Managers
+
+local FAILED_FETCH_RETRY_SECONDS = 1
 local RECORD_REFRESH_SECONDS = 30
 
 local Cache = {}
@@ -22,13 +27,13 @@ local function may_fetch(key)
 		return false
 	end
 	local retry_after = state.retry_after[key]
-	return not retry_after or os.clock() >= retry_after
+	return not retry_after or now() >= retry_after
 end
 
 ---@param key string
 local function fetch_failed(key)
 	state.pending[key] = nil
-	state.retry_after[key] = os.clock() + FAILED_FETCH_RETRY_SECONDS
+	state.retry_after[key] = now() + FAILED_FETCH_RETRY_SECONDS
 end
 
 ---@return table | nil  the progression backend interface, once the backend is up
@@ -85,11 +90,11 @@ local function build_record(character_progression)
 	if level >= xp.max_level then
 		local xp_per_level = xp.level_array[xp.max_level] - xp.level_array[xp.max_level - 1]
 		local xp_past_cap = current_xp - xp.total_xp
-		local extra_levels = math.max(math.floor(xp_past_cap / xp_per_level), 0)
+		local extra_levels = math_max(math_floor(xp_past_cap / xp_per_level), 0)
 
 		record.extra_levels = extra_levels
 		record.total_level = level + extra_levels
-		record.prestige = math.floor(current_xp / xp.total_xp)
+		record.prestige = math_floor(current_xp / xp.total_xp)
 	end
 
 	return record
@@ -245,8 +250,8 @@ function Cache.record(character_id, account_id, live_level)
 		end
 	end
 
-	if record and record.refresh_after and os.clock() >= record.refresh_after then
-		record.refresh_after = os.clock() + RECORD_REFRESH_SECONDS
+	if record and record.refresh_after and now() >= record.refresh_after then
+		record.refresh_after = now() + RECORD_REFRESH_SECONDS
 		fetch_character(character_id, account_id)
 	end
 

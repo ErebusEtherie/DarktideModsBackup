@@ -1018,6 +1018,16 @@ function R.dispatch(r, w, frame_end, sink)
 			local a, b = B.r_f32(w), B.r_f32(w)
 
 			sink:on_entity_light(eid, index, kind, a, b, B.r_f32(w))
+		elseif op == OP.PIECE_LIGHT then
+			local eid = B.r_u16(w)
+			local slot = strings[B.r_u16(w)]
+			local flags = B.r_u8(w)
+			local index = B.r_u8(w)
+			local light = B.r_u8(w)
+			local kind = B.r_u8(w)
+			local a, b = B.r_f32(w), B.r_f32(w)
+
+			sink:on_piece_light(eid, slot, flags, index, light, kind, a, b, B.r_f32(w))
 		elseif op == OP.PARTICLE_LINK_POSE then
 			local pid = B.r_u32(w)
 			local tx, ty, tz = B.r_f32(w), B.r_f32(w), B.r_f32(w)

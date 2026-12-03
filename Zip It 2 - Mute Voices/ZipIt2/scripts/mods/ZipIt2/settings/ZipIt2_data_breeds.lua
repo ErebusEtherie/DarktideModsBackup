@@ -1,7 +1,7 @@
--- File: ZipIt2/scripts/mods/ZipIt2/settings/ZipIt2_data_breeds.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local Breeds = require("scripts/settings/breed/breeds")
+local DialogueBreedSettings = require("scripts/settings/dialogue/dialogue_breed_settings")
 local type, pairs, table = type, pairs, table
 
 local ENEMY_TAG_ALIASES = {
@@ -205,6 +205,34 @@ local function _add_hardcoded_breed_sound_event(breed_groups, breed_sound_event_
     _add_group_sound_event(breed_groups[group_key], event_name)
 end
 
+-- A breed whose dialogue voices all belong to one higher-ranked NPC group
+-- must not generate a competing breed setting. Mixed-voice breeds are left
+-- intact; their higher-ranked profiles are still routed by voice at runtime.
+local function _promoted_breed_voice(breed_name, D)
+    local entry = DialogueBreedSettings[breed_name]
+    if type(entry) ~= "table" or entry.dialogue_memory_faction_name ~= "enemy" then
+        return nil
+    end
+
+    local voices = entry.wwise_voices
+    if type(voices) ~= "table" or #voices == 0 then return nil end
+
+    local representative, target_group
+    for i = 1, #voices do
+        local voice = voices[i]
+        if type(voice) ~= "string" or voice == "" then return nil end
+        local identity = mod.zipit2_voice_identity(voice)
+        local major_key = identity and D.major_identity_to_group and D.major_identity_to_group[identity]
+        local minor_key = identity and D.minor_identity_to_group and D.minor_identity_to_group[identity]
+        local key = major_key and ("major__" .. major_key) or minor_key and ("minor__" .. minor_key)
+        if not key or (target_group and target_group ~= key) then return nil end
+        target_group = key
+        representative = representative or voice
+    end
+
+    return representative
+end
+
 mod.zipit2_build_breeds = function(D)
     do
         local breed_groups = {}
@@ -213,12 +241,39 @@ mod.zipit2_build_breeds = function(D)
         local breed_label_groups = {}
         local breed_member_to_group = {}
         local breed_enemy_tag_to_group = {}
+        local breed_member_higher_voice = {}
+        local breed_promoted_sound_event_to_voices = {}
 
         for breed_name, breed_data in pairs(Breeds or {}) do
             if type(breed_name) == "string" and type(breed_data) == "table" then
+                local promoted_voice = _promoted_breed_voice(breed_name, D)
+                if promoted_voice then
+                    breed_member_higher_voice[breed_name] = promoted_voice
+                end
                 local breed_path = _resolve_breed_resource_path(breed_name)
 
-                if _is_nested_breed_path(breed_name, breed_path) then
+                -- Dialogue-only routing is insufficient for enemy voices:
+                -- their _sounds tables can also contain vocalizations. Transfer
+                -- vce_* events to the promoted setting without transferring
+                -- footsteps, weapon noises, and other gameplay SFX.
+                if promoted_voice and _is_nested_breed_path(breed_name, breed_path) then
+                    local sounds_path = _resolve_breed_sounds_path(breed_name, breed_path)
+                    local sound_data = sounds_path and mod.try_require(sounds_path)
+                    local events = sound_data and sound_data.events or {}
+                    for event_key, event_name in pairs(events) do
+                        if type(event_key) == "string" and event_key:sub(1, 4) == "vce_"
+                            and type(event_name) == "string" and event_name ~= "" then
+                            local owners = breed_promoted_sound_event_to_voices[event_name]
+                            if not owners then
+                                owners = {}
+                                breed_promoted_sound_event_to_voices[event_name] = owners
+                            end
+                            owners[promoted_voice] = true
+                        end
+                    end
+                end
+
+                if not promoted_voice and _is_nested_breed_path(breed_name, breed_path) then
                     local label = _breed_label(breed_data)
 
                     if label then
@@ -364,5 +419,7 @@ mod.zipit2_build_breeds = function(D)
         D.breed_sound_event_to_groups = breed_sound_event_to_groups
         D.breed_member_to_group = breed_member_to_group
         D.breed_enemy_tag_to_group = breed_enemy_tag_to_group
+        D.breed_member_higher_voice = breed_member_higher_voice
+        D.breed_promoted_sound_event_to_voices = breed_promoted_sound_event_to_voices
     end
 end

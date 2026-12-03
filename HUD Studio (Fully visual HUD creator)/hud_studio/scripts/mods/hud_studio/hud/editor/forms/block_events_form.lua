@@ -184,6 +184,15 @@ local function sync_edge(record)
 	if not record then
 		return
 	end
+
+	if not sound_trigger(record) then
+		local list = record.actions or NO_ACTIONS
+		for i = 1, #list do
+			if list[i].kind == "replay" then
+				list[i].kind = Events.KIND_DEFAULT
+			end
+		end
+	end
 	if sound_trigger(record) then
 		record.edge = nil
 	elseif value_trigger(record) then
@@ -571,6 +580,9 @@ local function event_card(block, index, snapshot)
 		event = event,
 		actions = actions,
 		held = held,
+		sound_trigger = function()
+			return sound_trigger(event())
+		end,
 		sync_edge = sync,
 		snapshot = event_snapshot,
 	}

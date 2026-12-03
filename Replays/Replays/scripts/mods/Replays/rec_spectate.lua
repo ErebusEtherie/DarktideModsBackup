@@ -11,6 +11,7 @@ local MAX_BODIES = 3
 
 SP.bots = {}
 SP.by_id = {}
+SP.stand_in_ids = {}
 SP.hidden_ids = {}
 SP.movement = nil
 SP.camera_modes = nil
@@ -121,6 +122,16 @@ function SP.driven_eid(unit)
 	return nil
 end
 
+function SP.eid_of(unit)
+	for eid, bot in pairs(SP.bots) do
+		if bot.unit == unit then
+			return eid
+		end
+	end
+
+	return nil
+end
+
 function SP.unit_for(eid)
 	local bot = SP.bots[eid]
 	local unit = bot and bot.unit
@@ -142,6 +153,31 @@ function SP.slot_count()
 	return n
 end
 
+function SP.keep_readable(func, self, ...)
+	local id = rawget(self, "_local_player_id")
+	local class_table = id and SP.stand_in_ids[id] and getmetatable(self) or nil
+
+	mod.rec.playback.crit_let_go(self)
+
+	func(self, ...)
+
+	if class_table then
+		SP.stand_in_ids[id] = nil
+
+		setmetatable(self, class_table)
+	end
+end
+
+function SP.install_delete_hook()
+	if SP.delete_hooked then
+		return
+	end
+
+	SP.delete_hooked = true
+
+	mod:hook("BotPlayer", "delete", SP.keep_readable)
+end
+
 function SP.install_hooks()
 	if SP.hooks_installed then
 		return
@@ -149,7 +185,9 @@ function SP.install_hooks()
 
 	SP.hooks_installed = true
 
-	mod:hook(CLASS.BotBehaviorExtension, "update", function(func, self, unit, ...)
+	SP.install_delete_hook()
+
+	mod.rec.playback.replay_hook(CLASS.BotBehaviorExtension, "update", function(func, self, unit, ...)
 		if SP.is_our_unit(unit) then
 			return
 		end
@@ -157,7 +195,7 @@ function SP.install_hooks()
 		return func(self, unit, ...)
 	end)
 
-	mod:hook(CLASS.CameraHandler, "update", function(func, self, dt, t, player_orientation, input, ...)
+	mod.rec.playback.replay_hook(CLASS.CameraHandler, "update", function(func, self, dt, t, player_orientation, input, ...)
 		local unit = SP.wanted_unit
 
 		if not unit or not ALIVE[unit] then
@@ -302,6 +340,8 @@ function SP.remove_bot_now(host, local_player_id)
 	if host:spawn_group_contains(local_player_id) then
 		host:remove_bot(local_player_id)
 
+		SP.stand_in_ids[local_player_id] = nil
+
 		return true
 	end
 
@@ -400,6 +440,7 @@ function SP.spawn_body(entry)
 	SP.clock = (SP.clock or 0) + 1
 	SP.bots[entry.eid] = { local_player_id = id, eid = entry.eid, name = entry.name, account_id = entry.account_id, used_at = SP.clock }
 	SP.by_id[id] = entry.eid
+	SP.stand_in_ids[id] = true
 
 	return true
 end
@@ -672,7 +713,7 @@ function SP.bounds_limit()
 
 	local constants = require("scripts/network_lookup/network_constants")
 
-	limit = math.min(constants.max_position, -constants.min_position) * 0.8
+	limit = math.min(constants.max_position, -constants.min_position) * 0.9
 
 	SP.limit = limit
 

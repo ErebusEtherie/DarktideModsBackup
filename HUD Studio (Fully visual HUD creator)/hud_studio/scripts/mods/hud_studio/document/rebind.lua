@@ -6,6 +6,7 @@ if mod.hud_studio_rebind then
 end
 
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
+local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Migrate = mod:core(mod.hud_studio_migrate, "document/migrate")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local Variables = mod:core(mod.hud_studio_variables, "document/variables")
@@ -18,10 +19,10 @@ local Rebind = {}
 Rebind.ANY_PLAYER = "*any_player"
 
 local PAYLOAD_KEYS =
-	{ "source", "field", "body", "thresholds", "conditions", "variable", "cases", "screen", "parked_material" }
+	{ "source", "field", "options", "body", "thresholds", "conditions", "variable", "cases", "screen", "parked_material" }
 
 local LIVE_KEYS = {
-	source = { source = true, field = true },
+	source = { source = true, field = true, options = true },
 	code = { body = true },
 	variable = { variable = true },
 
@@ -258,20 +259,7 @@ local function has_field(source_id, field)
 		return true
 	end
 	local source = Registry.get(source_id)
-	local shape = source and source.fields
-	if not shape then
-		return false
-	end
-	for segment in string.gmatch(field, "[^.]+") do
-		if type(shape) ~= "table" then
-			return false
-		end
-		shape = shape[segment]
-		if shape == nil then
-			return false
-		end
-	end
-	return true
+	return source ~= nil and DataTypes.shape_at(source.fields, field) ~= nil
 end
 
 ---@param block Block|BlockData
@@ -400,6 +388,12 @@ function Rebind.run(block, from, to, include_code, dry_run)
 				changed = changed + 1
 				if not dry_run then
 					binding.source = to
+
+					if binding.options ~= nil then
+						local source = Registry.get(to)
+						binding.options =
+							DataTypes.clean_options(DataTypes.shape_at(source and source.fields, binding.field), binding.options)
+					end
 				end
 			else
 				skipped = skipped + 1

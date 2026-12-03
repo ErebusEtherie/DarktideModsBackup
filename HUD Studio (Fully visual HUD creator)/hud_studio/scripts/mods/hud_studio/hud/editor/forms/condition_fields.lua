@@ -6,6 +6,7 @@ if mod.hud_studio_condition_fields then
 end
 
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
+local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
 local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
@@ -70,12 +71,31 @@ local LOCAL_PLAYER_SOURCE = "player_1"
 ---@class IdLeaf
 ---@field field string       dotted field path
 ---@field dictionary string
+---@field equipped string|nil  its group's `equipped` leaf, when it has one
 
 ---@type table<table, IdLeaf[]>
 local id_leaves_by_source = setmetatable({}, { __mode = "k" })
 
 local function by_field(a, b)
 	return a.field < b.field
+end
+
+---@param leaves IdLeaf[]
+---@param group FieldGroup
+---@param prefix string  the group's path and a dot ("" at the top)
+local function collect_id_leaves(leaves, group, prefix)
+	for key, shape in pairs(group) do
+		if shape.dictionary then
+			local equipped_shape = group.equipped
+			leaves[#leaves + 1] = {
+				field = prefix .. key,
+				dictionary = shape.dictionary,
+				equipped = DataTypes.is_leaf(equipped_shape) and prefix .. "equipped" or nil,
+			}
+		elseif not DataTypes.is_leaf(shape) then
+			collect_id_leaves(leaves, shape, prefix .. key .. ".")
+		end
+	end
 end
 
 ---@return IdLeaf[]
@@ -85,18 +105,7 @@ local function id_leaves(source)
 		return leaves
 	end
 	leaves = {}
-	for key, shape in pairs(source.fields or NO_OPTIONS) do
-		if shape.dictionary then
-			leaves[#leaves + 1] = { field = key, dictionary = shape.dictionary }
-		elseif shape.type == nil then
-
-			for leaf_key, leaf_shape in pairs(shape) do
-				if type(leaf_shape) == "table" and leaf_shape.dictionary then
-					leaves[#leaves + 1] = { field = key .. "." .. leaf_key, dictionary = leaf_shape.dictionary }
-				end
-			end
-		end
-	end
+	collect_id_leaves(leaves, source.fields or NO_OPTIONS, "")
 
 	table.sort(leaves, by_field)
 	id_leaves_by_source[source] = leaves
@@ -113,10 +122,15 @@ local function read_equipped(source_id)
 	local leaves = source and id_leaves(source) or NO_OPTIONS
 	local count = 0
 	for i = 1, #leaves do
-		local ok, id = pcall(Registry.resolve_field, source_id, leaves[i].field)
+		local leaf = leaves[i]
+		local ok, id = pcall(Registry.resolve_field, source_id, leaf.field)
+		if ok and leaf.equipped then
+			local read, held = pcall(Registry.resolve_field, source_id, leaf.equipped)
+			ok = read and held ~= false
+		end
 		if ok and type(id) == "string" and id ~= "" then
 			count = count + 1
-			equipped.ids[count], equipped.kinds[count] = id, leaves[i].dictionary
+			equipped.ids[count], equipped.kinds[count] = id, leaf.dictionary
 		end
 	end
 	equipped.count = count
@@ -202,6 +216,27 @@ function ConditionFields.operand_group(node, prefix, field, spec, row_index, slo
 	local mode_spec =
 		field_mode_spec(node, cursor, field, target_type, true, false, has_src, false, nil, nil, nil, scope ~= nil, scope)
 	local mode_get = mode_spec.get
+
+	if slot == "lhs" then
+		local stock_options = mode_spec.options
+		local filtered, filtered_from = nil, nil
+		mode_spec.options = function()
+			local options = stock_options()
+			if mode_get() == "fixed" then
+				return options
+			end
+
+			if options ~= filtered_from then
+				filtered_from, filtered = options, {}
+				for i = 1, #options do
+					if options[i].value ~= "fixed" then
+						filtered[#filtered + 1] = options[i]
+					end
+				end
+			end
+			return filtered
+		end
+	end
 
 	local value_get = function()
 		local rec = cursor.get()
@@ -298,11 +333,16 @@ function ConditionFields.operand_summary(binding, block)
 	if kind == "source" then
 
 		local source = Registry.get(binding.source)
-		local summary = source and (source.label or source.id) or "?"
+		local source_id = binding.source
+		local player_slot = type(source_id) == "string" and string.match(source_id, "^player_(%d)$")
+		local summary = player_slot and ("P" .. player_slot)
+			or source_id == "player_spectated" and "SP"
+			or source and (source.label or source.id)
+			or "?"
 		local field = type(binding.field) == "string" and binding.field or nil
-		local group = field and field:match("^([^.]+)%.")
-		if group then
-			summary = summary .. "  " .. FieldOptions.label(source, group)
+		local parent = field and FieldOptions.parent_label(source, field)
+		if parent then
+			summary = summary .. "  " .. parent
 		end
 		return summary .. "  " .. (field and FieldOptions.label(source, field) or "?")
 	elseif kind == "code" then

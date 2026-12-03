@@ -850,9 +850,8 @@ mod:hook(
         end
 
         local profile_preset_id = self:_get_profile_preset_id_by_widget_index(index)
-        local profile_preset = Storage.get_profile_preset(profile_preset_id)
-        if not profile_preset then
-            return
+        if not Storage.set_profile_preset_icon(profile_preset_id, icon_key) then
+            return false
         end
 
         -- Clear selection/highlight from the grid
@@ -892,9 +891,6 @@ mod:hook(
                 end
             end
 
-            profile_preset.custom_icon_key = icon_key
-            Storage.persist_current_loadouts()
-
             return
         end
 
@@ -915,9 +911,6 @@ mod:hook(
                 end
             end
 
-            profile_preset.custom_icon_key = icon_key
-            Storage.persist_current_loadouts()
-
             return
         end
 
@@ -933,9 +926,6 @@ mod:hook(
                 btn.style.icon.color[1] = 255
             end
 
-            profile_preset.custom_icon_key = icon_key
-            Storage.persist_current_loadouts()
-
             return
         end
 
@@ -949,9 +939,6 @@ mod:hook(
             if btn.style and btn.style.icon and btn.style.icon.color then
                 btn.style.icon.color[1] = 255
             end
-
-            profile_preset.custom_icon_key = icon_key
-            Storage.persist_current_loadouts()
 
             return
         end

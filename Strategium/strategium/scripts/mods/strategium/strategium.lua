@@ -18,11 +18,15 @@ local mod = get_mod("strategium")
 	  strategium_deck      the widgets and the controller that drives them
 	  strategium_panel     the panel on the character select screen
 	  strategium_layouts   its other layouts: ledger, dock, header, one panel
+	  strategium_people    the people panel on the left: its tabs, the
+	                       operatives as tiles, a list or portraits, the
+	                       strike team
+	  strategium_chat      the game's chat, in the Strike Team tab
 	  strategium_editor    Customise ([V]): the theme editor on the screen
 	  strategium_view/     the full-screen Strategium (Tab, or the keybind)
 --]]
 
-local VERSION = "1.1.0"
+local VERSION = "1.4.1"
 
 mod.version = VERSION
 
@@ -33,9 +37,11 @@ local VIEW_PATH = MOD_DIR .. "strategium_view/strategium_view"
 -- Defaults for every option in strategium_data.lua (the harness checks they agree).
 local DEFAULTS = {
 	show_panel = true,
+	team_chat = true,
 	live_status = true,
 	living_deck = true,
 	layout = "deck",
+	operative_list = "auto",
 	theme = "mourningstar",
 	theme_interface = "theme",
 	theme_tiles = "theme",
@@ -49,27 +55,60 @@ local DEFAULTS = {
 	theme_backdrop = "theme",
 	theme_particles = "theme",
 	scan_line = "theme",
-	scene = "ship",
+	scene = "theme",
 	operative_across = "layout",
 	operative_distance = "game",
 	operative_facing = "game",
+	spread = 100,
+	height = 0,
 	remember_room = true,
 	return_to_select = true,
+	return_with_team = true,
 	first_visit_videos = false,
 	debug_log = false,
 }
+
+-- Stores the defaults for whatever isn't set yet. Coming back to character
+-- select with a strike team became the default in 1.4.0 (as Psych Ward
+-- did), but everyone from before has the old default stored, so it's
+-- switched on once for them; after that the option is theirs again. The
+-- scene following the theme likewise: the old default (the Mourningstar)
+-- is stored for everyone from before, so it becomes the theme's once (the
+-- Mourningstar's theme has the Mourningstar); a room picked stays.
+local function settle_settings(m)
+	for id, value in pairs(DEFAULTS) do
+		if m:get(id) == nil then
+			m:set(id, value)
+		end
+	end
+
+	if not m:get("team_return_switched_on") then
+		m:set("return_with_team", true)
+		m:set("team_return_switched_on", true)
+	end
+
+	if not m:get("scene_follows_theme_switched_on") then
+		if m:get("scene") == "ship" then
+			m:set("scene", "theme")
+		end
+
+		m:set("scene_follows_theme_switched_on", true)
+	end
+
+	-- (Heretic is the Underhive since 1.4.0: the same look, the Hive Scum's den)
+	if m:get("theme") == "heretic" then
+		m:set("theme", "underhive")
+	end
+end
 
 mod._strategium_internals = {
 	VERSION = VERSION,
 	DEFAULTS = DEFAULTS,
 	VIEW_NAME = VIEW_NAME,
+	settle_settings = settle_settings,
 }
 
-for id, value in pairs(DEFAULTS) do
-	if mod:get(id) == nil then
-		mod:set(id, value)
-	end
-end
+settle_settings(mod)
 
 local Rooms = mod:io_dofile(MOD_DIR .. "strategium_rooms")
 local Flow = mod:io_dofile(MOD_DIR .. "strategium_flow")
@@ -82,6 +121,9 @@ local Hints = mod:io_dofile(MOD_DIR .. "strategium_hints")
 local Deck = mod:io_dofile(MOD_DIR .. "strategium_deck")
 local Panel = mod:io_dofile(MOD_DIR .. "strategium_panel")
 local Layouts = mod:io_dofile(MOD_DIR .. "strategium_layouts")
+local People = mod:io_dofile(MOD_DIR .. "strategium_people")
+local Chat = mod:io_dofile(MOD_DIR .. "strategium_chat")
+local Poses = mod:io_dofile(MOD_DIR .. "strategium_poses")
 local Editor = mod:io_dofile(MOD_DIR .. "strategium_editor")
 
 local modules = {
@@ -96,6 +138,9 @@ local modules = {
 	deck = Deck,
 	panel = Panel,
 	layouts = Layouts,
+	people = People,
+	chat = Chat,
+	poses = Poses,
 	editor = Editor,
 }
 
@@ -109,6 +154,7 @@ Hints.set_deps(modules)
 Deck.set_deps(modules)
 Panel.set_deps(modules)
 Layouts.set_deps(modules)
+People.set_deps(modules)
 Editor.set_deps(modules)
 
 -- Input legend labels are localized by the game, so they live in the global table.
@@ -143,6 +189,12 @@ mod:add_global_localize_strings({
 	loc_strategium_editor_tab = {
 		en = "Next tab",
 	},
+	loc_strategium_people_tab = {
+		en = "Next tab",
+	},
+	loc_strategium_chat = {
+		en = "Chat",
+	},
 })
 
 Flow.install()
@@ -150,6 +202,8 @@ Services.install()
 Hints.install()
 Panel.install()
 Backdrop.install()
+Chat.install()
+Poses.install()
 
 -- The room icons take a while to stream in: start now, long before character
 -- select is on screen.
@@ -306,6 +360,12 @@ mod.on_disabled = function ()
 	Theme.enabled = false
 
 	pcall(restore_screen)
+
+	-- the chat back where the game keeps it (the hooks that place it stop)
+	pcall(Chat.hand_back)
+
+	-- and the engine's own unit scaling, if the Barber was open
+	pcall(Services.guard_barber_scale, false)
 end
 
 mod.on_enabled = function ()
@@ -322,4 +382,14 @@ end
 
 mod.on_unload = function (exit_game)
 	Backdrop.unload_packages(exit_game)
+
+	if not exit_game then
+		pcall(Chat.hand_back)
+	end
+end
+
+-- Every mod is in: the Operative list option names another mod's list
+-- ("CharacterGrid's list") when one is on.
+mod.on_all_mods_loaded = function ()
+	People.name_options()
 end

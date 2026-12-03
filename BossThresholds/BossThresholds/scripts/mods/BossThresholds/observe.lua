@@ -307,12 +307,22 @@ local function resolve_patrol(patrol, t)
 		{ "crossed_ago", crossed_at and (spawned_at - crossed_at) },
 		{ "from_point", from_point },
 	})
+	-- Every point the centroid could belong to, nearest first: a fill of patrols (board.lua) takes the first
+	-- one its chain can explain, since two points can sit within PATROL_MAX_DD of each other.
+	local near_ids = {}
+	if centroid_distance then
+		local near = modules.Candidates.within_distance("monsters", centroid_distance, PATROL_MAX_DD)
+		for i = 1, #near do
+			near_ids[i] = near[i].cand.id
+		end
+	end
 	events[#events + 1] = {
 		kind = "patrol",
 		breed = breeds,
 		cand_id = cand and cand.id,
 		section = cand and cand.section,
 		from_point = from_point,
+		near_ids = near_ids,
 	}
 end
 

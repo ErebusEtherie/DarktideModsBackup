@@ -2909,7 +2909,7 @@ local BLOCKED_ATTACK_ACTIONS = {
 	weapon_extra_hold = true,
 }
 
-S.swing_grace_period = (mod:get("swing_grace_ms") or 100) / 1000
+S.swing_grace_period = (mod:get("swing_grace_ms") or 0) / 1000
 S.swing_skip_when_still = mod:get("swing_skip_when_still") and true or false
 S.swing_skip_when_sprinting = mod:get("swing_skip_when_sprinting") and true or false
 
@@ -4051,7 +4051,7 @@ _refresh_cache = function(id)
 			S.slide_queued_at = nil
 		end
 	elseif id == "swing_grace_ms" then
-		S.swing_grace_period = (mod:get(id) or 100) / 1000
+		S.swing_grace_period = (mod:get(id) or 0) / 1000
 	elseif id == "swing_skip_when_still" then
 		S.swing_skip_when_still = mod:get(id) and true or false
 	elseif id == "swing_skip_when_sprinting" then

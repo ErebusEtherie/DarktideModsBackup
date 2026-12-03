@@ -13,6 +13,8 @@ local Context = mod:core(mod.hud_studio_context, "engine/context")
 local Layout =
 	mod:core(mod.hud_studio_condition_builder_layout, "hud/editor/elements/condition_builder/condition_builder_layout")
 local ConditionFields = mod:core(mod.hud_studio_condition_fields, "hud/editor/forms/condition_fields")
+local Bindings = mod:core(mod.hud_studio_form_bindings, "hud/editor/forms/bindings")
+local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
 local Kinds = mod:core(mod.hud_studio_field_kinds, "hud/editor/elements/field/kinds")
 local Stack = mod:core(mod.hud_studio_layout_stack, "hud/editor/elements/layout/stack")
 local History = mod:core(mod.hud_studio_history, "document/history")
@@ -103,6 +105,17 @@ local function materialise(spec, where)
 		return nil
 	end
 	local row = Conditions.default_row()
+
+	if FieldOptions.any_source("operand") then
+		Bindings.set_mode({
+			get = function()
+				return row.lhs
+			end,
+			ensure = function()
+				return row.lhs
+			end,
+		}, "source", "operand")
+	end
 	local boundary = Conditions.unless_index(rows)
 	if where == "unless" then
 		if not boundary then
@@ -386,6 +399,26 @@ local function row_clipboard(spec, i, where, cache)
 				return true
 			end)
 		end,
+
+		code = not where and function()
+			local row = spec.rows[i]
+			if not row then
+				return nil
+			end
+			local alone = {}
+			for k, v in pairs(row) do
+				alone[k] = v
+			end
+			alone.join = nil
+			local field, threshold_slot = cache.field or Visibility.FIELD, cache.threshold_slot
+			local key = tostring(cache.node and (cache.node.id or cache.node.type) or "block")
+				.. "_"
+				.. field
+				.. (threshold_slot and ("_" .. threshold_slot) or "")
+				.. "_row"
+				.. i
+			return Conditions.to_code({ rows = { alone } }, threshold_slot or field, key)
+		end or nil,
 	}
 end
 
@@ -460,6 +493,7 @@ function ConditionBuilderController.ctrls(cache, block, node, field, spec, row_c
 	cache.copy_code = cache.copy_code or copy_code_ctrl()
 
 	local threshold_slot = target and target.threshold_slot or nil
+	cache.threshold_slot = threshold_slot
 	if has_footer(field, threshold_slot) then
 
 		local prefix = "cb/"

@@ -7,6 +7,8 @@ return function(mod)
 	---@class DL_LocHelpers
 	local LocHelpers = {}
 
+	local rt = mod.dl.str.rich_text
+
 	---@param localization_table table
 	---@param sample_text? string
 	LocHelpers.insert_font_type_localisation = function(localization_table, sample_text)
@@ -105,13 +107,15 @@ return function(mod)
 	end
 
 	---@param text string
-	LocHelpers.important = function(text)
-		return mod.dl.str.rich_text("[!] " .. text, { color = mod.dl.colors.reg.ui.hud_red_light })
+	LocHelpers.important = function(text, underline, exclaim)
+		return rt((exclaim == false and "" or "[!] "), { color = Color.ui_hud_red_light(255, true) })
+			.. rt(text, { color = Color.ui_hud_red_light(255, true), underline = underline and true or false })
 	end
 
 	---@param text string
-	LocHelpers.warning = function(text)
-		return mod.dl.str.rich_text("[!] " .. text, { color = mod.dl.colors.reg.ui.hud_warp_charge_low })
+	LocHelpers.warning = function(text, underline, exclaim)
+		return rt((exclaim == false and "" or "[!] "), { color = Color.ui_hud_warp_charge_low(255, true) })
+			.. rt(text, { color = Color.ui_hud_warp_charge_low(255, true), underline = underline and true or false })
 	end
 
 	---@param ... string

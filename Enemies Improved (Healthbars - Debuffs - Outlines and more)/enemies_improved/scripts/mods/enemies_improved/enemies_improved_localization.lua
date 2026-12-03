@@ -1,6 +1,5 @@
 local mod = get_mod("enemies_improved")
-mod.version = "3.0.8"
-mod:info("Enemies Improved is installed, using version: " .. tostring(mod.version))
+local gradient_text = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/gradient_text")
 
 local next = next
 
@@ -10,48 +9,16 @@ local colours = {
 	text = "169,191,153",
 }
 
-local function lerp(a, b, t)
-	return a + (b - a) * t
-end
+local title_colour = colours.title
 
-local function utf8_chars(s)
-	local chars = {}
-	for char in string.gmatch(s, "[%z\1-\127\194-\244][\128-\191]*") do
-		table.insert(chars, char)
-	end
-	return chars
-end
-
-mod.gradientText = function(text, startColor, endColor, colorSpaces)
-	local result = ""
-	local chars = utf8_chars(text)
-	local visibleIndex = 0
-
-	for _, char in ipairs(chars) do
-		if colorSpaces or char ~= " " then
-			visibleIndex = visibleIndex + 1
-		end
+mod.gradientText = function(text, start_colour, end_colour, colour_spaces)
+	if type(gradient_text) ~= "function" then
+		return text
 	end
 
-	local currentIndex = 0
+	local gradient = gradient_text(text, start_colour, end_colour, colour_spaces) or ""
 
-	for _, char in ipairs(chars) do
-		if not colorSpaces and char == " " then
-			result = result .. char
-		else
-			currentIndex = currentIndex + 1
-			local t = (visibleIndex <= 1) and 0 or (currentIndex - 1) / (visibleIndex - 1)
-
-			local r = math.floor(lerp(startColor[1], endColor[1], t))
-			local g = math.floor(lerp(startColor[2], endColor[2], t))
-			local b = math.floor(lerp(startColor[3], endColor[3], t))
-
-			result = result .. string.format("{#color(%d,%d,%d)}%s", r, g, b, char)
-		end
-	end
-
-	result = "{#color(" .. colours.title .. ")} " .. result .. "{#reset()}"
-	return result
+	return "{#color(" .. title_colour .. ")} " .. gradient .. "{#reset()}"
 end
 
 -- Always use an updated font list.
@@ -93,14 +60,13 @@ local insert_fonts = function(localisation_table)
 
 		local new_localised_readable_text = {
 			en = apply_font_to_text(text, data.value),
-			ru = apply_font_to_text(text, data.value), -- одинаково для всех языков
+			ru = apply_font_to_text(text, data.value),
 			["zh-cn"] = apply_font_to_text(text, data.value),
 		}
 		localisation_table[data.value] = new_localised_readable_text
 	end
 end
 
--- Get all enemy names from breeds, to allow specific enemy colour changes.
 local Breeds = require("scripts/settings/breed/breeds")
 local BreedQueries = require("scripts/utilities/breed_queries")
 local minion_breeds = BreedQueries.minion_breeds_by_name()
@@ -248,11 +214,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}Version: {#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 
 		ru = "{#color("
@@ -267,11 +228,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}Версия: {#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 
 		["zh-cn"] = "{#color("
@@ -286,11 +242,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}版本: {#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 	},
 	mod_name_pizazz_toggle = {
@@ -796,7 +747,6 @@ table.insert(localisations_to_add, {
 		ru = "ВЫБЕРИТЕ ТИП ВРАГА",
 		["zh-cn"] = "选择敌人类型",
 	},
-	-- New Vanguard breed display names (added as safety net for breed localization)
 	loc_breed_display_name_cultist_vanguard = {
 		en = "Cultist Vanguard",
 		ru = "Авангард культа",
@@ -1006,15 +956,27 @@ table.insert(localisations_to_add, {
 		ru = "Включает затухание по расстоянию для всех элементов Улучшенных врагов: дальнобойные враги становятся более прозрачными. Также включает «затухание стака» — элементы интерфейса врагов, находящихся за другими врагами, становятся прозрачнее, чтобы ближние враги были лучше видны.",
 		["zh-cn"] = "开启后远处敌人UI会更透明，同时后方敌人UI会渐隐，优先显示近处敌人。",
 	},
+	depth_fading_amount = {
+		en = "Depth Fading Amount",
+	},
+	depth_fading_amount_tooltip = {
+		en = "The amount the enemies improved widgets will be dimmed with distance and/or enemies infront of them. A lower value means more fading, higher means less fading. Good values are generally around 0.6-0.9.",
+	},
 	spatial_culling = {
 		en = "Enable Spatial Culling?",
 		ru = "Включить пространственное отсечение?",
 		["zh-cn"] = "启用空间筛选",
 	},
 	spatial_culling_tooltip = {
-		en = "Toggle spatial culling for Enemies Improved UI elements.\n\nThe culling essentially gives each enemy a priority based on their distance to the player, their class, and if you're looking close to them… and then hides ones that are further/less priority. So in a dense cluster, you'll see all the front running enemies, and important elites like disablers, snipers, daemonhosts etc. But the others at the back/in the middle of the group won't even get counted/included until they become at the front.\n\nShould help FPS in dense elite hordes.\n\n\nThis used to be enabled by default, but since doing some more optimisations, I'd actually suggest disabling it, so you will always get an accurate view of all enemies, with none hidden.",
+		en = "Toggle spatial culling for Enemies Improved UI elements.\n\nThe culling essentially gives each enemy a priority based on their distance to the player, their class, and if you're looking close to them… and then hides ones that are further/less priority. So in a dense cluster, you'll see all the front running enemies, and important elites like disablers, snipers, daemonhosts etc. But the others at the back/in the middle of the group won't even get counted/included until they become at the front.\n\nHelps FPS in dense elite hordes.\n\n\nSTRONGLY SUGGEST KEEPING THIS ENABLED",
 		ru = "Включает пространственное отсечение для элементов интерфейса Улучшенных врагов. Каждому врагу присваивается приоритет на основе расстояния до игрока, его класса и того, смотрите ли вы на него. Враги с более низким приоритетом скрываются. Это позволяет видеть передних врагов и важных элитных (обездвиживателей, снайперов, демонхостов) в плотной группе, а задние/средние не отображаются, пока не окажутся спереди. Помогает сохранить FPS в плотных скоплениях элитной орды.",
 		["zh-cn"] = "为UI元素启用空间筛选，根据距离、类型优先级隐藏远处敌人，提升密集怪群时的帧率。",
+	},
+	max_active_enemies = {
+		en = "Max Active Enemies",
+	},
+	max_active_enemies_tooltip = {
+		en = "Set a limit on the number of enemies active at once. This is the largest gain for performance, and should be used alongside the spatial culling setting for best results. Darktide struggles rendering more than around 40-50 widgets at once, so using this setting at a lower value (i.e. 25) will massively help performance in dense enemy situations.",
 	},
 	check_line_of_sight = {
 		en = "Check for line of sight?",
@@ -1172,6 +1134,47 @@ table.insert(localisations_to_add, {
 		en = "Colour for special target outlines.",
 		ru = "Colour for special target outlines.",
 		["zh-cn"] = "Colour for special target outlines.",
+	},
+
+	outline_weakspot_enable = {
+		en = "Outline enemy weakspots",
+		ru = "Контур уязвимых мест врагов",
+		["zh-cn"] = "勾勒敌人弱点轮廓",
+	},
+	outline_weakspot_enable_tooltip = {
+		en = "Highlights only the weakspot area (usually the head) in a separate colour, on top of any other outline. Enemies whose weakspot geometry is part of the body mesh are marked with a wire sphere instead.\n\nThis is independent of the global outline toggle.",
+		ru = "Подсвечивает только уязвимое место (обычно голову) отдельным цветом поверх любого другого контура. Если геометрия уязвимого места входит в состав тела, вместо контура отображается каркасная сфера.\n\nНе зависит от глобального переключателя контуров.",
+		["zh-cn"] = "以独立颜色仅高亮弱点区域（通常是头部），并显示在其他轮廓之上。若弱点与身体模型一体，则显示线框球体。\n\n此选项独立于全局轮廓开关。",
+	},
+	outline_weakspot_colour = {
+		en = "Weakspot outline colour",
+		ru = "Цвет контура уязвимых мест",
+		["zh-cn"] = "弱点轮廓颜色",
+	},
+	outline_weakspot_colour_tooltip = {
+		en = "Colour used for the weakspot outline or marker.",
+		ru = "Цвет контура или метки уязвимого места.",
+		["zh-cn"] = "弱点轮廓或标记的颜色。",
+	},
+	outline_weakspot_colour_A = {
+		en = "Weakspot outline: Alpha",
+		ru = "Контур уязвимых мест: прозрачность",
+		["zh-cn"] = "弱点轮廓：透明度",
+	},
+	outline_weakspot_colour_R = {
+		en = "Weakspot outline: Red",
+		ru = "Контур уязвимых мест: красный",
+		["zh-cn"] = "弱点轮廓：红色",
+	},
+	outline_weakspot_colour_G = {
+		en = "Weakspot outline: Green",
+		ru = "Контур уязвимых мест: зелёный",
+		["zh-cn"] = "弱点轮廓：绿色",
+	},
+	outline_weakspot_colour_B = {
+		en = "Weakspot outline: Blue",
+		ru = "Контур уязвимых мест: синий",
+		["zh-cn"] = "弱点轮廓：蓝色",
 	},
 
 	outline_psyker_marked_enable = {
@@ -1702,7 +1705,7 @@ table.insert(localisations_to_add, {
 	},
 	overhead_marker_uses_healthbar_colour_tooltip = {
 		en = "Toggles the overhead markers to use the enemies' healthbar colour instead of the default colour.",
-		ru = "Включает использование цвета полоски здоровья врага для маркера вместо цвета по умолчанию.",
+		ru = "Включает использование цвета полоски здоровья врага д����я маркера вместо цвета по умолчанию.",
 		["zh-cn"] = "开启后头顶标记使用敌人血条颜色，而非默认颜色。",
 	},
 	marker_visual_style = {
@@ -1994,6 +1997,18 @@ table.insert(localisations_to_add, {
 		en = "Toggles displaying the max health on the current health text elements.",
 		ru = "Включает отображение максимального здоровья в текущих текстовых элементах здоровья.",
 		["zh-cn"] = "在当前血量旁显示最大血量。",
+	},
+	hb_text_top_left_01_only_meatgrinder = {
+		en = "Only show above healthbar text in Meat Grinder?",
+	},
+	hb_text_bottom_left_01_only_meatgrinder = {
+		en = "Only show below healthbar text 1 in Meat Grinder?",
+	},
+	hb_text_bottom_left_02_only_meatgrinder = {
+		en = "Only show below healthbar text 2 in Meat Grinder?",
+	},
+	hb_text_only_meatgrinder_tooltip = {
+		en = "When enabled, this specific healthbar text slot is only shown while in the Meat Grinder (shooting range). Useful for testing layouts without cluttering normal gameplay.",
 	},
 	hb_gap_padding_scale = {
 		en = "Healthbar widget gap scale",
@@ -2518,6 +2533,41 @@ table.insert(localisations_to_add, {
 		ru = "Выберите цвет для полоски стойкости.",
 		["zh-cn"] = "设置坚韧条颜色。",
 	},
+	vanguard_shield_bar_enable = {
+		en = "Vanguard Shield Bar",
+		ru = "Полоска щита авангарда",
+		["zh-cn"] = "先锋盾条",
+	},
+	vanguard_shield_bar_enable_tooltip = {
+		en = "Shows a small shield health bar directly under the healthbar of vanguard enemies.",
+		ru = "Показывает маленькую полоску здоровья щита прямо под полоской здоровья авангарда.",
+		["zh-cn"] = "在先锋敌人血条正下方显示小型护盾条。",
+	},
+	vanguard_shield_bar_colour_A = {
+		en = "Shield Bar: Alpha",
+		ru = "Полоска щита: Альфа",
+		["zh-cn"] = "盾条：透明度",
+	},
+	vanguard_shield_bar_colour_R = {
+		en = "Shield Bar: Red",
+		ru = "Полоска щита: Красный",
+		["zh-cn"] = "盾条：红",
+	},
+	vanguard_shield_bar_colour_G = {
+		en = "Shield Bar: Green",
+		ru = "Полоска щита: Зелёный",
+		["zh-cn"] = "盾条：绿",
+	},
+	vanguard_shield_bar_colour_B = {
+		en = "Shield Bar: Blue",
+		ru = "Полоска щита: Синий",
+		["zh-cn"] = "盾条：蓝",
+	},
+	vanguard_shield_bar_colour_tooltip = {
+		en = "Select the ARGB colour for the vanguard shield bar.",
+		ru = "Выберите цвет ARGB для полоски щита авангарда.",
+		["zh-cn"] = "设置先锋盾条的ARGB颜色。",
+	},
 	toughness_colour_R = {
 		en = "Toughness Bar: Red",
 		ru = "Полоска стойкости: Красный",
@@ -2784,7 +2834,7 @@ table.insert(localisations_to_add, {
 	},
 	debuffs_abrv_tooltip = {
 		en = "Should the debuff names use abbreviated (shortend) versions if available? \nIf disabled, the full text name will show - with the talent name too. e.g. 'Increased Damage Taken (Soften Them Up)' \nIf enabled, it will be shortened to just the effect e.g. '+ Damage'",
-		ru = "Использовать ли сокращённые версии названий ослаблений, если они доступны? При отключении показывается полное название с именем таланта (например, «Увеличенный урон (Ослабить их)»). При включении — только эффект («+ Урон»).",
+		ru = "Использоват���� ли сокращённые версии названий ослаблений, если они доступны? При отключении показывается полное название с именем таланта (например, «Увеличенный урон (Ослабить их)»). При включении — только эффект («+ Урон»).",
 		["zh-cn"] = "开启后使用缩写（如+伤害），关闭则显示完整名称。",
 	},
 	debuffs_combine = {
@@ -2800,11 +2850,11 @@ table.insert(localisations_to_add, {
 	debuff_names_fade = {
 		en = "Fade out debuffs",
 		ru = "Затухание ослаблений",
-		["zh-cn"] = "减益自动淡出",
+		["zh-cn"] = "减益自动��出",
 	},
 	debuff_names_fade_tooltip = {
 		en = "Toggles fading out of the text-based debuff names after a short delay.\n\nIf this is disabled, debuff names will always show when applied.",
-		ru = "Включает затухание текстовых названий ослаблений после короткой задержки. При отключении названия всегда видны.",
+		ru = "Включает затухание текстовых ��а��ваний ослаблений после короткой задержки. При отключении названия всегда видны.",
 		["zh-cn"] = "减益效果短暂显示后自动消失，关闭则持续显示。",
 	},
 	debuff_show_on_body = {
@@ -3036,7 +3086,7 @@ table.insert(localisations_to_add, {
 	debuff_stack_on_icon_tooltip = {
 		en = "Toggle to move the stacks on top of the debuff icon.",
 		ru = "Пе��емещает количество поверх иконки ослабления.",
-		["zh-cn"] = "将层数数字显示在减益图标上方。",
+		["zh-cn"] = "将层数数字显��在减益图标上方。",
 	},
 	debuff_gap_padding_scale = {
 		en = "Row padding scale",
@@ -3381,7 +3431,6 @@ table.insert(localisations_to_add, {
 	},
 })
 
--- enemy individual overrides localisations
 table.insert(localisations_to_add, {
 	["SELECT ENEMY"] = {
 		en = "SELECT AN ENEMY",
@@ -3816,7 +3865,6 @@ table.insert(localisations_to_add, {
 	},
 })
 
--- colour picker (_rgb) labels missing from above groups
 table.insert(localisations_to_add, {
 	debuff_group_colour_rgb = {
 		en = "Debuff Icon Colour",
@@ -4241,6 +4289,11 @@ local insert_editor_localisation = function(localisation_table)
 			ru = "Живучесть",
 			["zh-cn"] = "坚韧度",
 		},
+		ei_sec_vanguard_shield = {
+			en = "Vanguard shield",
+			ru = "Щит авангарда",
+			["zh-cn"] = "先锋护盾",
+		},
 		ei_sec_hordes = {
 			en = "Hordes",
 			ru = "Толпы",
@@ -4544,7 +4597,11 @@ local insert_editor_localisation = function(localisation_table)
 			["zh-cn"] = "Spillway Void Shield Outline Colour",
 		},
 
-
+		outline_weakspot_colour_rgb = {
+			en = "Weakspot Outline Colour",
+			ru = "Цвет контура уязвимых мест",
+			["zh-cn"] = "弱点轮廓颜色",
+		},
 		outline_specials_colour_rgb = {
 			en = "Special Attack Colour",
 			ru = "Цвет специальных атак",
@@ -4570,7 +4627,6 @@ end
 
 local apply_colours = function()
 	for key, values in next, mod.localisation do
-		-- apply rgb colours
 		if
 			string.find(key, "colour")
 			and not string.find(key, "colour_R")
@@ -4592,14 +4648,11 @@ local apply_colours = function()
 			end
 		end
 
-		-- adjust tooltip text opacity
 		if string.find(key, "_tooltip") then
 			for language, text in next, values do
 				local rgb = { 144, 155, 136 }
 
 				if rgb ~= nil then
-					-- Strip any colour tags applied by a previous pass, otherwise every
-					-- call wraps the already-wrapped string again and grows it forever.
 					local clean = string.gsub(text, "{#.-}", "")
 					local text = apply_color_to_text(clean, rgb[1], rgb[2], rgb[3])
 
@@ -4618,16 +4671,18 @@ local apply_colours = function()
 end
 
 mod.toggle_pizazz = function()
-	for key, values in next, mod.localisation do
-		if key == "mod_name" then
-			for language, text in next, values do
-				if mod:get("mod_name_pizazz_toggle") then
-					mod.localisation[key][language] = mod.localisation["mod_name_pizazz"][language]
-				else
-					mod.localisation[key][language] = mod.localisation["mod_name_boring"][language]
-				end
-			end
-		end
+	local source = mod.localisation.mod_name_boring
+
+	if mod:get("mod_name_pizazz_toggle") ~= false then
+		source = mod.localisation.mod_name_pizazz
+	end
+
+	if type(source) ~= "table" then
+		return
+	end
+
+	for language, name in pairs(source) do
+		mod.localisation.mod_name[language] = name
 	end
 end
 

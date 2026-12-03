@@ -13,6 +13,8 @@ WL.music_seen = false
 WL.music_states = {}
 WL.music_touched = nil
 WL.viewer_groups = { options = true }
+WL.watched_groups = { player_state = true, suppression_state = true }
+WL.watched_applied = {}
 WL.music_parameters = {}
 WL.lights = {}
 WL.debris = {}
@@ -932,6 +934,10 @@ function WL.on_music(kind, name, value)
 			WL.music_touched[name] = true
 		end
 
+		if WL.watched_groups[name] then
+			return WL.apply_watched_group(name)
+		end
+
 		return WL.apply_music_state(name, value)
 	end
 
@@ -962,12 +968,56 @@ function WL.end_music_catch_up()
 	for group in pairs(WL.music_states) do
 		if not touched[group] then
 			WL.music_states[group] = nil
-			WL.apply_music_state(group, "None")
+
+			if WL.watched_groups[group] then
+				WL.apply_watched_group(group)
+			else
+				WL.apply_music_state(group, "None")
+			end
+
 			reset = reset + 1
 		end
 	end
 
 	return reset
+end
+
+function WL.watched_group_state(name)
+	local PLAY = mod.rec.playback
+
+	if not PLAY then
+		return WL.music_states[name] or "None"
+	end
+
+	local eid, recorder = PLAY.listening_eid()
+
+	if recorder then
+		return WL.music_states[name] or "None"
+	end
+
+	if eid and name == "player_state" then
+		return PLAY.player_wwise_state(eid)
+	end
+
+	return "None"
+end
+
+function WL.apply_watched_group(name)
+	local state = WL.watched_group_state(name)
+
+	if WL.watched_applied[name] == state then
+		return false
+	end
+
+	WL.watched_applied[name] = state
+
+	return WL.apply_music_state(name, state)
+end
+
+function WL.update_watched_groups()
+	for name in pairs(WL.watched_groups) do
+		WL.apply_watched_group(name)
+	end
 end
 
 function WL.update_viewer_groups(manager, dt, t)
@@ -1037,6 +1087,7 @@ function WL.release_music()
 
 	WL.music_seen = false
 	WL.music_states = {}
+	WL.watched_applied = {}
 	WL.music_parameters = {}
 end
 
@@ -1213,13 +1264,18 @@ function WL.apply_light(unit, index, kind, a, b, c)
 		Light.set_color_filter(light, Vector3(a, b, c))
 
 		return true
+	elseif kind == C.LIGHT_KIND.FALLOFF then
+		Light.set_falloff_start(light, a)
+		Light.set_falloff_end(light, b)
+
+		return true
 	end
 
 	return false
 end
 
 function WL.on_entity_light(eid, index, kind, a, b, c)
-	local key = eid * 1024 + index * 4 + kind
+	local key = eid * 4096 + index * 8 + kind
 	local held = WL.lights[key]
 
 	if not held then
@@ -1454,10 +1510,11 @@ function WL.install()
 
 	installed = true
 
-	mod:hook(CLASS.WwiseGameSyncManager, "update", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.WwiseGameSyncManager, "update", function(func, self, ...)
 		if WL.music_driven() then
 			self._background_mute:update()
 			WL.update_viewer_groups(self, ...)
+			WL.update_watched_groups()
 
 			return
 		end
@@ -1468,7 +1525,7 @@ function WL.install()
 	for i = 1, #WL.arm_host_steps do
 		local name = WL.arm_host_steps[i]
 
-		mod:hook(CLASS.CorruptorArmExtension, name, function(func, self, ...)
+		mod.rec.playback.replay_hook(CLASS.CorruptorArmExtension, name, function(func, self, ...)
 			if WL.suppressed then
 				return
 			end
@@ -1477,7 +1534,7 @@ function WL.install()
 		end)
 	end
 
-	mod:hook(CLASS.PlayerUnitMoodExtension, "moods_data", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.PlayerUnitMoodExtension, "moods_data", function(func, self, ...)
 		local recorded = WL.recorded_moods(self)
 
 		if recorded then
@@ -1490,7 +1547,7 @@ function WL.install()
 	for i = 1, #WL.story_callbacks do
 		local name = WL.story_callbacks[i]
 
-		mod:hook(CLASS.NetworkedFlowStateManager, name, function(func, self, ...)
+		mod.rec.playback.replay_hook(CLASS.NetworkedFlowStateManager, name, function(func, self, ...)
 			if WL.suppressed then
 				return nil
 			end
@@ -1499,7 +1556,7 @@ function WL.install()
 		end)
 	end
 
-	mod:hook(CLASS.MinigameBalance, "progression", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.MinigameBalance, "progression", function(func, self, ...)
 		local recorded = WL.recorded_progression(self)
 
 		if recorded then
@@ -1509,14 +1566,14 @@ function WL.install()
 		return func(self, ...)
 	end)
 
-	mod:hook_safe(CLASS.DestructibleExtension, "rpc_sync_destructible", function(self, current_stage_index, visible,
+	mod.rec.playback.replay_hook_safe(CLASS.DestructibleExtension, "rpc_sync_destructible", function(self, current_stage_index, visible,
 		from_hot_join_sync)
 		if WL.suppressed and current_stage_index == 0 then
 			WL.destructible_component_stages(rawget(self, "_unit"), from_hot_join_sync)
 		end
 	end)
 
-	mod:hook(CLASS.DestructibleExtension, "_dequeue_stage", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.DestructibleExtension, "_dequeue_stage", function(func, self, ...)
 		if WL.suppressed then
 			WL.save_debris(self)
 		end
@@ -1524,7 +1581,7 @@ function WL.install()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.TriggerConditionAllRequiredPlayersInEndZone, "filter_passed", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.TriggerConditionAllRequiredPlayersInEndZone, "filter_passed", function(func, self, ...)
 		if WL.in_replay() then
 			return false
 		end
@@ -1532,7 +1589,7 @@ function WL.install()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.MoodHandler, "_update_sounds", function(func, self, ...)
+	mod.rec.playback.replay_hook(CLASS.MoodHandler, "_update_sounds", function(func, self, ...)
 		if WL.suppressed then
 			return
 		end
@@ -1540,7 +1597,7 @@ function WL.install()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.UnitSpawnerManager, "mark_for_deletion", function(func, self, unit, ...)
+	mod.rec.playback.replay_hook(CLASS.UnitSpawnerManager, "mark_for_deletion", function(func, self, unit, ...)
 		if WL.refuses_removal(unit) then
 			return
 		end

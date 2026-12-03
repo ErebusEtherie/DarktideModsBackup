@@ -1,0 +1,48 @@
+{
+  "version": "1.1.0",
+  "revision": "20261120-public-audit-1",
+  "date": "2026-11-20",
+  "languages": [
+    "en",
+    "pt-br",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pl",
+    "ru",
+    "ja",
+    "ko",
+    "zh-cn",
+    "zh-tw"
+  ],
+  "keys": 134,
+  "cells": 1608,
+  "metadata_intentionally_empty": [
+    "mod_description"
+  ],
+  "checks": [
+    "Strict UTF-8; no duplicate localization IDs or replacement characters",
+    "Exact 12-language coverage for every ID",
+    "string.format succeeds in every locale",
+    "Balanced native color markup",
+    "All 12 menus build with the same control IDs using native DMF",
+    "Step-specific help; accurate global-fire fallback; distinct movement/Warp/general-ability descriptions"
+  ],
+  "reviewed_description_keys": 22,
+  "manual_semantic_review": "Reviewed English/Portuguese against runtime semantics and revised parallel translations for all supported locales. Not an independent native-speaker certification.",
+  "untranslated_equal_text_review": [
+    {
+      "key": "mod_name",
+      "reason": "Product name"
+    },
+    {
+      "key": "general_settings",
+      "language": "es",
+      "reason": "General is the same word in Spanish and English"
+    }
+  ],
+  "limitations": [
+    "No new in-game screenshot/render verification in this audit; native DMF builder was tested."
+  ]
+}

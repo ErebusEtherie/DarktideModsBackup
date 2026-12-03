@@ -9,11 +9,10 @@ local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local Session = mod:core(mod.hud_studio_session, "document/session")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local Geometry = mod:core(mod.hud_studio_editor_geometry, "hud/editor/geometry")
-local CloseButton = mod:core(mod.hud_studio_close_button_component, "hud/editor/elements/button/close_button")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
 
-local node_label = Geometry.node_label
+local node_label = NodeRow.label
 
-local EXIT_EDIT_TOOLTIP = { id = "exit_node_edit_tooltip" }
 local node_bounds = Geometry.node_bounds
 local group_bounds = Geometry.group_bounds
 local node_resizable = Geometry.node_resizable
@@ -23,7 +22,6 @@ local rotate_handle_bounds = Geometry.rotate_handle_bounds
 local block_bounds = Geometry.block_bounds
 local block_scalable = Geometry.block_scalable
 local block_scale_handle_bounds = Geometry.block_scale_handle_bounds
-local exit_node_edit_rect = Geometry.exit_node_edit_rect
 
 local FONT = mod.dl.fonts.validated("proxima_nova_bold")
 local LABEL_FONT_SIZE = 15
@@ -219,7 +217,6 @@ end
 ---@field hover_node integer|nil
 ---@field hover_row table|nil     the hovered tree row; previews its block / node on the canvas
 ---@field box_select table|nil    the open BoxSelectDrag
----@field on_exit_edit fun()      the exit X's click
 ---@field on_canvas (fun(block: Block): boolean)|nil  false for a block kept off the canvas
 
 ---@param d Draw
@@ -412,14 +409,6 @@ function Outlines.draw(d, ctx, dcx, dcy, z, scale)
 		)
 
 		local editing = editing_block == ob
-		if editing and on == selected_node then
-			local r = exit_node_edit_rect(ob, on, dcx, dcy, scale)
-			CloseButton.draw(d, r, z + 2, {
-				id = "exit_node_edit",
-				on_click = ctx.on_exit_edit,
-				tooltip = EXIT_EDIT_TOOLTIP,
-			})
-		end
 
 		local show_handles = editing and node_hovered
 		if show_handles and node_resizable(on) then

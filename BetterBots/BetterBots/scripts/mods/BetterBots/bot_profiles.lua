@@ -91,6 +91,29 @@ local function _warn_resolution(key, message)
 	end
 end
 
+-- MasterItems._validate_overrides (master_items.lua:92) drops trait and perk ids the
+-- item catalog lacks without a word, so a misspelled blessing ships a bot without it.
+local function _warn_missing_overrides(item_definitions, class_name, slot_name, overrides)
+	for _, kind in ipairs({ "traits", "perks" }) do
+		for _, entry in ipairs(overrides[kind]) do
+			if rawget(item_definitions, entry.id) == nil then
+				_warn_resolution(
+					"override_missing:" .. class_name .. ":" .. slot_name .. ":" .. tostring(entry.id),
+					"dropped "
+						.. kind:sub(1, -2)
+						.. " id "
+						.. tostring(entry.id)
+						.. " from "
+						.. slot_name
+						.. " on "
+						.. class_name
+						.. " (not in the item catalog)"
+				)
+			end
+		end
+	end
+end
+
 local function _get_slot_profile_choice(slot_index)
 	if not _mod then
 		return "none"
@@ -334,6 +357,7 @@ local function _resolve_profile_template(class_name)
 				traits = _copy_item_overrides(overrides.traits),
 				perks = _copy_item_overrides(overrides.perks),
 			}
+			_warn_missing_overrides(item_definitions, class_name, slot_name, master_overrides)
 			local is_weapon_slot = slot_name == "slot_primary" or slot_name == "slot_secondary"
 
 			if is_weapon_slot then
@@ -581,7 +605,7 @@ local function resolve_profile(profile)
 	-- Mutate the vanilla profile in-place rather than replacing it entirely.
 	-- The vanilla profile has cosmetic slots, body data, and visual_loadout already
 	-- set up correctly. We swap class identity fields (archetype, level, gender, voice,
-	-- weapons, talents, gestalts) and cosmetics. Other vanilla fields (trinkets, etc.)
+	-- weapons, talents, gestalts, companion) and cosmetics. Other vanilla fields (trinkets, etc.)
 	-- are preserved. Weapon item objects are MasterItems cache references — no copying.
 	profile.archetype = resolved.archetype
 	profile.current_level = resolved.current_level or 30
@@ -593,8 +617,23 @@ local function resolve_profile(profile)
 	for k, v in pairs(resolved.bot_gestalts or {}) do
 		profile.bot_gestalts[k] = v
 	end
-	profile.loadout_item_ids = profile.loadout_item_ids or {}
-	profile.loadout_item_data = profile.loadout_item_data or {}
+	-- Vanilla bot profiles have no companion; HumanPlayer.companion_name reads its name for
+	-- the dog's nameplate, which shows "<Missing Name>" without one.
+	profile.companion = resolved.companion and _deep_copy_profile(resolved.companion) or nil
+	-- ProfileUtils.get_bot_profile (utilities/profile_utils.lua:596-604) only
+	-- shallow-copies the cached profile from settings/bot_character_profiles.lua,
+	-- so these nested tables belong to the engine cache. Copy them before writing,
+	-- or later bots reusing the same identifier inherit this bot's gear.
+	local item_ids = {}
+	for k, v in pairs(profile.loadout_item_ids or {}) do
+		item_ids[k] = v
+	end
+	profile.loadout_item_ids = item_ids
+	local item_data_by_slot = {}
+	for k, v in pairs(profile.loadout_item_data or {}) do
+		item_data_by_slot[k] = v
+	end
+	profile.loadout_item_data = item_data_by_slot
 	profile.visual_loadout = profile.visual_loadout or {}
 
 	for slot_name, item in pairs(resolved.loadout or {}) do
@@ -632,10 +671,21 @@ local function resolve_profile(profile)
 	_last_resolve_t = os.clock()
 
 	if _debug_enabled() then
+		local companion_gear = profile.visual_loadout.slot_companion_gear_full
 		_debug_log(
 			"bot_profiles:swap:" .. tostring(slot_index),
 			0,
-			"bot slot " .. tostring(slot_index) .. " → " .. tostring(choice)
+			"bot slot "
+				.. tostring(slot_index)
+				.. " → "
+				.. tostring(choice)
+				.. (
+					profile.companion
+						and (" (companion " .. tostring(profile.companion.name) .. ", gear " .. tostring(
+							companion_gear and companion_gear.name
+						) .. ")")
+					or ""
+				)
 		)
 	end
 

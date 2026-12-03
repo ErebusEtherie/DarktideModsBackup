@@ -119,6 +119,11 @@ local function load()
 	end
 end
 
+function Controller.reset()
+	_tabs = {}
+	mod:set(SETTING, nil)
+end
+
 ---@param frame integer?  the editor's frame counter
 ---@return IdeScriptTab[]
 function Controller.tabs(frame)

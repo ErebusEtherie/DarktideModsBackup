@@ -1,6 +1,6 @@
 local mod = get_mod("Maintenance")
 
-mod.version = "1.0.0"
+mod.version = "1.0.1"
 
 local DangerSettings = require("scripts/settings/difficulty/danger_settings")
 local MatchmakingConstants = require("scripts/settings/network/matchmaking_constants")
@@ -40,7 +40,6 @@ end
 
 mod._menu = nil
 mod._menu_seen = 0
-mod._tick_failed = false
 mod._return_pending = false
 mod._grinder_for = nil
 
@@ -139,17 +138,7 @@ local function _own_character()
 	return character_id, profile.name
 end
 
-local function _remember(id)
-	if _mission(id) then
-		return
-	end
-
-	local character_id, name = _own_character()
-
-	if not character_id then
-		return
-	end
-
+local function _note(id, character_id, name)
 	local mission = {
 		id = id,
 		character_id = character_id,
@@ -159,6 +148,18 @@ local function _remember(id)
 	S.mission = mission
 
 	mod:set(MISSION_SETTING, mission)
+end
+
+local function _remember(id)
+	if _mission(id) then
+		return
+	end
+
+	local character_id, name = _own_character()
+
+	if character_id then
+		_note(id, character_id, name)
+	end
 end
 
 local function _at_menu()
@@ -319,15 +320,11 @@ local function _replaces_leave(session_manager, reason)
 		return false
 	end
 
-	local ok, solo = pcall(_solo)
-
-	return not (ok and solo)
+	return not _solo()
 end
 
 local function _mark_return()
-	local ok, in_mission = pcall(_in_mission)
-
-	mod._return_pending = ok and in_mission and mod:get("return_to") == RETURN_TO_GRINDER
+	mod._return_pending = _in_mission() and mod:get("return_to") == RETURN_TO_GRINDER
 end
 
 local function _grinder_challenge()
@@ -340,13 +337,13 @@ local function _grinder_challenge()
 end
 
 local function _enter_grinder()
-	local ok, challenge = pcall(_grinder_challenge)
+	local challenge = _grinder_challenge()
 	local mechanism_manager = Managers.mechanism
 
 	Managers.multiplayer_session:boot_singleplayer_session()
 	mechanism_manager:change_mechanism(Missions[GRINDER_MISSION].mechanism_name, {
 		mission_name = GRINDER_MISSION,
-		challenge_level = ok and challenge or nil,
+		challenge_level = challenge,
 	})
 
 	return mechanism_manager:wanted_transition()
@@ -498,13 +495,21 @@ local function _note_menu(menu)
 end
 
 mod:hook("PartyImmateriumManager", "game_session_in_progress", function(func, self)
-	local ok, parked = pcall(_parked_id, self)
-
-	if ok and parked then
+	if _parked_id(self) then
 		return false
 	end
 
 	return func(self)
+end)
+
+mod:hook_safe("Matchmaker", "fetch_queue_ticket_mission_hotjoin", function(self, game_session_id, character_id)
+	if not _mission(game_session_id) then
+		return
+	end
+
+	local profile = Managers.player:local_player_backend_profile()
+
+	_note(game_session_id, character_id, profile and profile.name)
 end)
 
 mod:hook_safe("MultiplayerSessionManager", "party_immaterium_join_server", function(self, game_session_id)
@@ -518,9 +523,7 @@ mod:hook_safe("MultiplayerSessionManager", "party_immaterium_join_server", funct
 end)
 
 mod:hook("MultiplayerSessionManager", "leave", function(func, self, reason)
-	local ok, replace = pcall(_replaces_leave, self, reason)
-
-	if ok and replace then
+	if _replaces_leave(self, reason) then
 		_mark_return()
 
 		return func(self, LEAVE_REASON)
@@ -549,7 +552,7 @@ mod:hook("MechanismLeftSession", "wanted_transition", function(func, self)
 end)
 
 mod:hook("StateMainMenu", "update", function(func, self, ...)
-	pcall(_note_menu, self)
+	_note_menu(self)
 
 	return func(self, ...)
 end)
@@ -593,16 +596,8 @@ function mod.disconnect_pressed()
 end
 
 function mod.update()
-	if not mod:is_enabled() then
-		return
-	end
-
-	local ok, err = pcall(_tick)
-
-	if not ok and not mod._tick_failed then
-		mod._tick_failed = true
-
-		mod:error("%s", tostring(err))
+	if mod:is_enabled() then
+		_tick()
 	end
 end
 

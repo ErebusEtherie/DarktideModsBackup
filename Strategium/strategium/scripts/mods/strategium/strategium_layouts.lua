@@ -35,10 +35,11 @@ local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 
 local Layouts = {}
 
-local Rooms, Deck, Hints, Board, Flow, Panel
+local Rooms, Deck, Hints, Board, Flow, Panel, People, Editor
 
 Layouts.set_deps = function (deps)
 	Rooms, Deck, Hints, Board, Flow, Panel = deps.rooms, deps.deck, deps.hints, deps.board, deps.flow, deps.panel
+	People, Editor = deps.people, deps.editor
 end
 
 Layouts.NAMES = {
@@ -256,7 +257,9 @@ Layouts.CORNERS = {
 	past 16:9 on that side, what sits on the right goes right, the middle
 	stays. The brass corners and the button hints belong to the window, so
 	every gap to them stays what it is on 16:9. Two wings carry the sides:
-	1920x1080 frames over the canvas, slid out as the screen asks.
+	1920x1080 frames over the canvas, slid out as the screen asks (and as
+	far as the Spread option says; Height slides them up or down, see
+	"Spread and Height" below).
 --]]
 Layouts.WING_PREFIX = "stratwide_"
 Layouts.WING_LEFT = "stratwide_left"
@@ -654,18 +657,10 @@ local function build_specs()
 				horizontal_alignment = "left",
 				x = 100,
 			},
-			-- From the top of the panel: the tabs 138-176, where the
-			-- operative list shows Friends and Strike Team (both tabs hide
-			-- those), wallet 182-214, rooms 220-540, event 548-620,
+			-- From the top of the panel: the tabs 138-176 (the people
+			-- panel's, where the operative list shows Friends and Strike
+			-- Team), wallet 182-214, rooms 220-540, event 548-620,
 			-- difficulty 626-666.
-			tabs = {
-				x = 24,
-				y = 138,
-				w = 552,
-				h = 38,
-				gap = 6,
-				font = 15,
-			},
 			idle_status = "status_idle",
 			tile = {
 				icon = 24,
@@ -752,32 +747,79 @@ end
 
 -- ------------------------------------------------------------------ drawing
 
--- The operative list's own background: terminal_basic and its brass frames
--- (main_menu_view_definitions' character_list_background).
-local function panel_background_passes(H)
+-- The shade under a big panel (Panels: Smoked): a flat black over exactly
+-- what the panel's material covers (geometry: that pass's style), first, so
+-- the material sits on it. Hidden until the theme's panels are smoked
+-- (strategium_theme shows it in their black); a box inside a panel has none.
+Layouts.shade_pass = function (geometry)
+	local style = {
+		strategium_smoke = true,
+		visible = false,
+		horizontal_alignment = geometry.horizontal_alignment,
+		vertical_alignment = geometry.vertical_alignment,
+		color = {
+			0,
+			0,
+			0,
+			0,
+		},
+		offset = {
+			geometry.offset and geometry.offset[1] or 0,
+			geometry.offset and geometry.offset[2] or 0,
+			geometry.offset and geometry.offset[3] or 0,
+		},
+	}
+
+	if geometry.size then
+		style.size = {
+			geometry.size[1],
+			geometry.size[2],
+		}
+	end
+
+	if geometry.size_addition then
+		style.size_addition = {
+			geometry.size_addition[1],
+			geometry.size_addition[2],
+		}
+	end
+
 	return {
+		pass_type = "rect",
+		style_id = "smoke",
+		style = style,
+	}
+end
+
+-- The operative list's own background: terminal_basic and its brass frames
+-- (main_menu_view_definitions' character_list_background), on its shade.
+local function panel_background_passes(H)
+	local background = {
+		horizontal_alignment = "center",
+		scale_to_material = true,
+		vertical_alignment = "top",
+		size_addition = {
+			10,
+			30,
+		},
+		offset = {
+			0,
+			112,
+			0,
+		},
+		size = {
+			600,
+			580,
+		},
+		color = Color.terminal_grid_background(nil, true),
+	}
+
+	return {
+		Layouts.shade_pass(background),
 		{
 			pass_type = "texture",
 			value = "content/ui/materials/backgrounds/terminal_basic",
-			style = {
-				horizontal_alignment = "center",
-				scale_to_material = true,
-				vertical_alignment = "top",
-				size_addition = {
-					10,
-					30,
-				},
-				offset = {
-					0,
-					112,
-					0,
-				},
-				size = {
-					600,
-					580,
-				},
-				color = Color.terminal_grid_background(nil, true),
-			},
+			style = background,
 		},
 		{
 			pass_type = "texture",
@@ -816,25 +858,29 @@ local function panel_background_passes(H)
 	}
 end
 
+Layouts.panel_background_passes = panel_background_passes
+
 -- A terminal box: the screen's terminal background with the frame and
--- corner art.
-local function box_passes(H, alpha)
-	return {
+-- corner art; shaded: a box straight over the room (a bar, a menu, a card),
+-- with the big panels' shade under it.
+local function box_passes(H, alpha, shaded)
+	local background = {
+		horizontal_alignment = "center",
+		vertical_alignment = "center",
+		scale_to_material = true,
+		color = Color.terminal_grid_background(alpha or 255, true),
+		offset = {
+			0,
+			0,
+			0,
+		},
+	}
+	local passes = {
 		{
 			pass_type = "texture",
 			style_id = "background",
 			value = "content/ui/materials/backgrounds/terminal_basic",
-			style = {
-				horizontal_alignment = "center",
-				vertical_alignment = "center",
-				scale_to_material = true,
-				color = Color.terminal_grid_background(alpha or 255, true),
-				offset = {
-					0,
-					0,
-					0,
-				},
-			},
+			style = background,
 		},
 		{
 			pass_type = "texture",
@@ -867,7 +913,15 @@ local function box_passes(H, alpha)
 			},
 		},
 	}
+
+	if shaded then
+		table.insert(passes, 1, Layouts.shade_pass(background))
+	end
+
+	return passes
 end
+
+Layouts.box_passes = box_passes
 
 local function hotspot_pass(content)
 	return {
@@ -1011,7 +1065,7 @@ local function status_pass(H, t, x, y, w, h, h_align, v_align)
 		}),
 		change_function = function (content, style)
 			if content.waiting and not content.locked then
-				H.paint("text")(content, style)
+				H.paint(content.bright and "edge" or "text")(content, style)
 			else
 				H.tile_color("text")(content, style)
 			end
@@ -1243,6 +1297,9 @@ local function tile_art_passes(H)
 	}
 end
 
+-- (the people panel's operatives are drawn with it too)
+Layouts.tile_art_passes = tile_art_passes
+
 local function slot_passes(H, t, w, h)
 	local passes = {
 		hotspot_pass(),
@@ -1401,7 +1458,7 @@ local function tab_passes(H, tb)
 			}),
 			change_function = function (content, style)
 				if content.waiting then
-					H.paint("text")(content, style)
+					H.paint(content.bright and "edge" or "text")(content, style)
 				else
 					H.color_copy(style.default_color, style.text_color)
 				end
@@ -1504,7 +1561,7 @@ BUILD.dock = function (scenegraph, widgets, spec, H)
 	}
 	scenegraph[p .. "bar"] = H.node(spec.parent, bar.x, bar.y, bar.w, bar.h, nil, nil, 1)
 
-	local bar_passes = box_passes(H, 235)
+	local bar_passes = box_passes(H, 235, true)
 
 	-- (named: on a wide screen the last one moves out with Quickplay)
 	for i, x in ipairs(bar.splits) do
@@ -1585,7 +1642,7 @@ BUILD.header = function (scenegraph, widgets, spec, H)
 		},
 	}
 	scenegraph[p .. "bar"] = H.node(spec.parent, bar.x, bar.y, bar.w, bar.h, nil, nil, 1)
-	widgets[p .. "bar"] = UIWidget.create_definition(box_passes(H, 240), p .. "bar")
+	widgets[p .. "bar"] = UIWidget.create_definition(box_passes(H, 240, true), p .. "bar")
 	scenegraph[p .. "title"] = H.node(spec.parent, tl.x, tl.y, tl.w, tl.h, nil, nil, 3)
 	widgets[p .. "title"] = UIWidget.create_definition({
 		{
@@ -1617,7 +1674,7 @@ BUILD.header = function (scenegraph, widgets, spec, H)
 	-- whichever tab is open; above everything else on the screen.
 	scenegraph[p .. "dropdown"] = H.node(spec.parent, dd.min_x, dd.y, dd.w, dd.pad * 2 + dd.row_h, nil, nil, 100)
 
-	local dropdown_passes = box_passes(H, 250)
+	local dropdown_passes = box_passes(H, 250, true)
 
 	table.insert(dropdown_passes, 1, hotspot_pass({}))
 	widgets[p .. "dropdown"] = UIWidget.create_definition(dropdown_passes, p .. "dropdown")
@@ -1636,14 +1693,13 @@ BUILD.header = function (scenegraph, widgets, spec, H)
 	local qp = spec.qp_panel
 
 	scenegraph[p .. "qp_panel"] = H.node(spec.parent, qp.x, qp.y, qp.w, qp.h, nil, nil, 1)
-	widgets[p .. "qp_panel"] = UIWidget.create_definition(box_passes(H, 235), p .. "qp_panel")
+	widgets[p .. "qp_panel"] = UIWidget.create_definition(box_passes(H, 235, true), p .. "qp_panel")
 end
 
 BUILD.cells = function (scenegraph, widgets, spec, H)
 	local p = spec.prefix
 	local r = spec.room
 	local t = spec.tile
-	local tb = spec.tabs
 	local cell_w = math.floor((r.w - (r.cols - 1) * r.gap) / r.cols)
 
 	scenegraph[spec.parent] = {
@@ -1662,15 +1718,7 @@ BUILD.cells = function (scenegraph, widgets, spec, H)
 	}
 	widgets[p .. "background"] = UIWidget.create_definition(panel_background_passes(H), spec.parent)
 
-	local tab_w = math.floor((tb.w - tb.gap) / 2)
-
-	for i, id in ipairs({ "operatives", "mourningstar" }) do
-		local tab = p .. "tab_" .. id
-
-		scenegraph[tab] = H.node(spec.parent, tb.x + (i - 1) * (tab_w + tb.gap), tb.y, tab_w, tb.h, nil, nil, 60)
-		widgets[tab] = H.button_definition(tab, tb.font)
-	end
-
+	-- (its tabs are the people panel's: Operatives, Mourningstar, Strike Team)
 	local passes = cell_passes(H, t, cell_w, r.cell_h)
 
 	for i, id in ipairs(Rooms.GROUPED) do
@@ -1695,7 +1743,7 @@ Layouts.info_passes = function (spec, passes)
 	end
 
 	local H = Deck.H
-	local card = box_passes(H, 250)
+	local card = box_passes(H, 250, true)
 	local pad = spec.info.pad or 0
 
 	for _, pass in ipairs(passes) do
@@ -1733,8 +1781,6 @@ local TAB_NAMES = {
 	requisition = "group_requisition",
 	personal = "group_personal",
 	event = "group_event",
-	operatives = "tab_operatives",
-	mourningstar = "tab_mourningstar",
 }
 
 local function open_header(ctrl, id, pinned)
@@ -1761,21 +1807,6 @@ Layouts.wire = function (ctrl)
 				end
 			end
 		end
-	elseif spec.kind == "cells" then
-		ctrl._panel_tab = mod:get("panel_tab") == "operatives" and "operatives" or "mourningstar"
-
-		for _, id in ipairs({ "operatives", "mourningstar" }) do
-			local tab = ctrl:_w("tab_" .. id)
-
-			if tab then
-				tab.content.original_text = Deck.upper(mod:localize(TAB_NAMES[id]))
-				tab.content.hotspot.pressed_callback = function ()
-					ctrl._panel_tab = id
-
-					mod:set("panel_tab", id)
-				end
-			end
-		end
 	end
 end
 
@@ -1796,14 +1827,20 @@ local LIST_WIDGETS = {
 Layouts.LIST_WIDGETS = LIST_WIDGETS
 
 -- Shows or hides the operative list, less whatever the current layout puts
--- away for good (its vanilla.hide: the dock's slot count, the panel's
--- Friends / Strike Team row).
+-- away for good (its vanilla.hide: the dock's slot count), and its Friends /
+-- Strike Team row while the people panel's tabs stand in its place.
 Layouts.show_vanilla_list = function (view, shown)
 	local spec = view._strategium_layout and Layouts.spec(view._strategium_layout)
 	local put_away = {}
 
 	for _, name in ipairs(spec and spec.vanilla and spec.vanilla.hide or {}) do
 		put_away[name] = true
+	end
+
+	if People and People.active(view) then
+		put_away.counts_background = true
+		put_away.friends_online = true
+		put_away.strike_team = true
 	end
 
 	view._strategium_hide_list = not shown
@@ -1834,20 +1871,28 @@ local function hide(widget)
 	end
 end
 
+-- line, waiting, bright: the first waiting line in the group (a god roll's
+-- before any other), else its first line.
 local function first_status(group)
-	local fallback
+	local fallback, waiting_line
 
 	for _, id in ipairs(group.rooms) do
-		local line, waiting = Hints.get(Rooms.by_id[id].hint, true)
+		local line, waiting, bright = Hints.get(Rooms.by_id[id].hint, true)
 
-		if line and waiting then
-			return line, true
+		if line and bright then
+			return line, true, true
+		elseif line and waiting then
+			waiting_line = waiting_line or line
 		end
 
 		fallback = fallback or line
 	end
 
-	return fallback or "", false
+	if waiting_line then
+		return waiting_line, true, false
+	end
+
+	return fallback or "", false, false
 end
 
 -- A group with nothing to report says what is in it: its rooms' short
@@ -1905,6 +1950,17 @@ UPDATE.header = function (ctrl, dt)
 		open = ctrl._header_pinned
 	end
 
+	-- (a menu is above everything on character select, the brass included,
+	-- so above a view opened on top of it too: shut while one is)
+	local ui = Managers.ui
+	local top = ui and ui:active_top_view()
+
+	if top and top ~= "main_menu_view" then
+		open = nil
+		ctrl._header_pinned = nil
+		ctrl._header_grace = 0
+	end
+
 	if not open and ctrl._header_open then
 		ctrl._header_grace = (ctrl._header_grace or 0) - dt
 
@@ -1924,7 +1980,7 @@ UPDATE.header = function (ctrl, dt)
 		local tab = ctrl:_w("tab_" .. group.id)
 
 		if tab then
-			local line, waiting = first_status(group)
+			local line, waiting, bright = first_status(group)
 
 			if line == "" then
 				line = group_contents(group, spec.tabs)
@@ -1932,6 +1988,7 @@ UPDATE.header = function (ctrl, dt)
 
 			tab.content.sub = line
 			tab.content.waiting = waiting
+			tab.content.bright = bright
 			tab.content.open = open == group.id
 		end
 	end
@@ -2039,21 +2096,15 @@ Layouts.card_x = function (spec, room_id, extra)
 	return math.clamp(math.floor(center - card.w / 2), zone[1] - e, zone[2] + e - card.w)
 end
 
+-- One panel: the Strategium on the people panel's Mourningstar tab; on its
+-- other tabs, nothing of it shows (the people panel has the frame).
 UPDATE.cells = function (ctrl, dt)
-	local mine = ctrl._panel_tab ~= "operatives"
 	local view = ctrl._view
-
-	for _, id in ipairs({ "operatives", "mourningstar" }) do
-		local tab = ctrl:_w("tab_" .. id)
-
-		if tab then
-			tab.content.hotspot.is_selected = (id == "mourningstar") == mine
-		end
-	end
+	local mine = People.tab(view) == "mourningstar"
 
 	if not mine then
 		for name, widget in pairs(view._widgets_by_name) do
-			if string.sub(name, 1, #ctrl._prefix) == ctrl._prefix and not string.find(name, "^" .. ctrl._prefix .. "tab_") then
+			if string.sub(name, 1, #ctrl._prefix) == ctrl._prefix then
 				hide(widget)
 			end
 		end
@@ -2065,10 +2116,6 @@ UPDATE.cells = function (ctrl, dt)
 				widget.content.layout_hidden = false
 			end
 		end
-	end
-
-	if view._strategium_hide_list ~= mine then
-		Layouts.show_vanilla_list(view, not mine)
 	end
 end
 
@@ -2096,6 +2143,155 @@ local SELECTED_DEFAULT = {
 	-100,
 	-160,
 }
+
+--[[
+	Spread and Height (Mod Options > Scene, and Customise's Scene tab) move
+	the screen's two sides, each as one piece: on the left the people panel,
+	the game's list (or another mod's) under it, and Customise; on the right
+	the layout's panel, or what it keeps at the right edge (the dock's
+	Quickplay end with the name and Start over it, the header's Quickplay
+	box). The edges stay: the bars, the brass corners, the button hints, the
+	name and Start under the operative.
+	  Spread  how far out the sides go on a screen wider than 16:9: 100 at
+	          the window's edges, 0 where 16:9 has them (the layout together
+	          in the middle), in a straight line between. The sides mirror
+	          each other. A 16:9 screen has no room to give.
+	  Height  the side panels up (below 0) or down (above 0) together, as far
+	          as the layout has room at -100 and 100. A layout with a bar
+	          keeps its ends on it: there Height moves the list alone.
+--]]
+local CLEAR = 8
+
+Layouts.spread = function ()
+	return math.clamp(tonumber(mod:get("spread")) or 100, 0, 100)
+end
+
+-- How far each side goes out: the window's run past 16:9, as far as Spread
+-- takes it.
+Layouts.side_extra = function (view)
+	return math.floor(Layouts.wide_extra(view) * Layouts.spread() / 100 + 0.5)
+end
+
+Layouts.height = function ()
+	return math.clamp(tonumber(mod:get("height")) or 0, -100, 100)
+end
+
+-- Whether a layout puts one of the screen's own pieces away for good.
+local function hides(spec, piece)
+	for _, name in ipairs(spec and spec.vanilla and spec.vanilla.hide or {}) do
+		if name == piece then
+			return true
+		end
+	end
+
+	return false
+end
+
+-- How far the operative list reaches from a place of it (h, v, x, y), in
+-- canvas units: its top, and its lowest piece (the node, the game's bottom
+-- frame hanging 114 under it, and the Create Operative and slot count the
+-- layout keeps, wherever another mod has put them: CharacterGrid's Create
+-- Operative ends 400 under its list).
+local function list_reach(view, spec, place)
+	local sg = view._ui_scenegraph
+	local node = sg and sg.character_list_background
+	local h = node and node.size and node.size[2] or 700
+	local top = place[4] + (place[2] == "top" and 0 or place[2] == "bottom" and 1080 - h or 540 - h / 2)
+	local lowest = top + h + 114
+
+	for _, id in ipairs({
+		"create_button",
+		"slots_count",
+	}) do
+		local piece = sg and sg[id]
+
+		if piece and piece.parent == "character_list_background" and not hides(spec, id) then
+			local ph, py = piece.size and piece.size[2] or 0, piece.position and piece.position[2] or 0
+			local v = piece.vertical_alignment
+			local at = v == "bottom" and top + h - ph + py or v == "center" and top + (h - ph) / 2 + py or top + py
+
+			lowest = math.max(lowest, at + ph)
+		end
+	end
+
+	return top, lowest
+end
+
+-- How far a layout lifts the operative list: by its own amount (the dock's
+-- 40, which takes the game's list CLEAR of its bar), and over a bar below,
+-- further if another mod's list reaches lower.
+local function list_lift(view, spec, place)
+	local vanilla = spec and spec.vanilla or {}
+	local lift = vanilla.list_y and vanilla.list_y - LIST_DEFAULT[4] or 0
+	local bar = spec and spec.bar
+
+	if bar and bar.y >= 540 and place then
+		local _, lowest = list_reach(view, spec, place)
+
+		lift = math.min(lift, bar.y - CLEAR - lowest)
+	end
+
+	return lift
+end
+
+-- The room a layout's sides have, up and down, in UI units: from the
+-- tallest thing that ever stands on a side (a 700 frame, its brass hanging
+-- 114 below it, the line under it, the slot count or the status, ending
+-- 150 below; another mod's list of its own shape, as the layout lifts it)
+-- to the brass corners' top (or a bar above) and the button hints (or a bar
+-- below), CLEAR from each. The same on every screen: the interface is
+-- always 1080 tall.
+Layouts.room = function (name, view)
+	local spec = Layouts.spec(name)
+	local vanilla = spec and spec.vanilla or {}
+	local top = 540 + (vanilla.list_y or LIST_DEFAULT[4]) - 350
+	local bottom = top + 700 + (hides(spec, "slots_count") and 114 or 150)
+	local place = view and view._strategium_home and view._strategium_home.character_list_background
+
+	if place then
+		local list_top, lowest = list_reach(view, spec, place)
+		local lift = list_lift(view, spec, place)
+
+		top, bottom = math.min(top, list_top + lift), math.max(bottom, lowest + lift)
+	end
+
+	local ceiling, floor = Layouts.CORNERS[1][4], Layouts.HINTS_TOP
+	local bar = spec and spec.bar
+
+	if bar and bar.y < 540 then
+		ceiling = math.max(ceiling, bar.y + bar.h)
+	elseif bar then
+		floor = math.min(floor, bar.y)
+	end
+
+	return math.max(0, top - ceiling - CLEAR), math.max(0, floor - CLEAR - bottom)
+end
+
+-- How far Height moves a layout's sides, in UI units down (up below 0).
+Layouts.height_y = function (name, view)
+	local up, down = Layouts.room(name, view)
+	local height = Layouts.height()
+
+	if height < 0 then
+		return -math.floor(up * -height / 100 + 0.5)
+	end
+
+	return math.floor(down * height / 100 + 0.5)
+end
+
+-- Where the left side's own frame stands (the people panel, Customise):
+-- the game's list's place as the game defines it, raised as the layout
+-- raises the list, out by Spread, up or down by Height.
+Layouts.frame_place = function (view, name)
+	local spec = name and Layouts.spec(name)
+	local y = spec and spec.vanilla and spec.vanilla.list_y or LIST_DEFAULT[4]
+
+	if not name then
+		return LIST_DEFAULT[3], y
+	end
+
+	return LIST_DEFAULT[3] - Layouts.side_extra(view), y + Layouts.height_y(name, view)
+end
 
 -- Where the screen has them this visit, read before anything of ours moves
 -- them: the game's definition, or another mod's reshaping of it
@@ -2141,15 +2337,7 @@ end
 
 -- Whether the layout puts one of the screen's own pieces away for good.
 Layouts.puts_away = function (view, piece)
-	local spec = view and view._strategium_layout and Layouts.spec(view._strategium_layout)
-
-	for _, name in ipairs(spec and spec.vanilla and spec.vanilla.hide or {}) do
-		if name == piece then
-			return true
-		end
-	end
-
-	return false
+	return hides(view and view._strategium_layout and Layouts.spec(view._strategium_layout), piece)
 end
 
 -- The dock's bar spans the corners' gap on any screen: wider by both sides'
@@ -2176,14 +2364,15 @@ end
 -- Where the operative list and the name and Start go for a layout, or back
 -- where the screen had them (layout nil: the panel is off). Name and Start
 -- under the operative (centre bottom) go wherever the operative stands. The
--- list stays where the screen has it, but for the dock's lift and, on a
--- wide screen, going out to the window's edge (the game's own screen, with
--- the panel off, keeps its pieces where they were).
+-- list stays where the screen has it, but for the dock's lift (more for a
+-- longer list), Height and, on a wide screen, going out by Spread (the
+-- game's own screen, with the panel off, keeps its pieces where they were).
 Layouts.place = function (view, name)
 	local spec = name and Layouts.spec(name)
 	local vanilla = spec and spec.vanilla or {}
-	local extra = name and Layouts.wide_extra(view) or 0
 	local list = home(view, "character_list_background", LIST_DEFAULT)
+	local extra = name and Layouts.side_extra(view) or 0
+	local height = name and Layouts.height_y(name, view) or 0
 	local selected_home = home(view, "character_selected_background", SELECTED_DEFAULT)
 	local selected = vanilla.selected or (name and {
 		"center",
@@ -2191,7 +2380,7 @@ Layouts.place = function (view, name)
 		0,
 		-140,
 	} or selected_home)
-	local lift = vanilla.list_y and vanilla.list_y - LIST_DEFAULT[4] or 0
+	local lift = name and list_lift(view, spec, list) or 0
 	local list_x = list[3]
 
 	if list[1] == "left" then
@@ -2222,24 +2411,24 @@ Layouts.place = function (view, name)
 	view._strategium_wide = extra
 
 	put(view, "character_selected_background", selected[1], selected[2], selected[3], selected[4])
-	put(view, "character_list_background", list[1], list[2], list_x, list[4] + lift)
+	put(view, "character_list_background", list[1], list[2], list_x, list[4] + lift + height)
 
 	if view._ui_scenegraph[Layouts.WING_LEFT] then
-		view:_set_scenegraph_position(Layouts.WING_LEFT, -extra, 0)
-		view:_set_scenegraph_position(Layouts.WING_RIGHT, extra, 0)
+		-- (a layout with a bar keeps its sides' ends on it: Height moves its
+		-- list alone)
+		local wing_y = spec and spec.bar and 0 or height
+
+		view:_set_scenegraph_position(Layouts.WING_LEFT, -extra, wing_y)
+		view:_set_scenegraph_position(Layouts.WING_RIGHT, extra, wing_y)
 	end
 
 	Layouts.stretch(view, spec, extra)
 
-	if view._strategium_editing then
-		-- the editor has the list's place
-		Layouts.show_vanilla_list(view, false)
-	elseif spec and spec.kind == "cells" then
-		-- The panel's tabs decide the list; only re-apply what it puts away.
-		Layouts.show_vanilla_list(view, not view._strategium_hide_list)
-	else
-		Layouts.show_vanilla_list(view, true)
-	end
+	-- The people panel decides the game's list: its style and tab, and the
+	-- editor, which has the list's place while it's open.
+	Layouts.show_vanilla_list(view, People.wants_vanilla_list(view))
+	People.place(view)
+	Editor.place(view, name)
 end
 
 -- Where the layout has the operative stand, in UI units right of the

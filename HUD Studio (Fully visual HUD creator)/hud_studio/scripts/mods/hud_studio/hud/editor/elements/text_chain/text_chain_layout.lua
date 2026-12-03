@@ -77,10 +77,8 @@ end
 
 TextChainLayout.CELL_GAP = CELL_GAP
 
-TextChainLayout.COLOR_MODE_W = 120 
-TextChainLayout.COLOR_W = 290
+TextChainLayout.COLOR_MODE_W = 120
 
-TextChainLayout.COLOR_BINDING_W = 200
 TextChainLayout.NUMBER_W = 84
 TextChainLayout.HIDE_ZERO_W = 110
 TextChainLayout.DELETE_W = 130

@@ -6,13 +6,17 @@ local pm = Managers.player
 local toggle = true
 local hastalent = mod.hastalent
 local FI_talent = mod.noteworthy_talents.veteran[1][1]
+local FI_players = {}
 local function has_FI(player)
 	return hastalent(player,FI_talent)
 end
 local function FI_avilible()
-	local men = pm:human_players()
-	for id,man in pairs(men) do
-		if has_FI(man) and man:unit_is_alive() then
+	local players = pm:players()
+	for uid,_ in pairs(FI_players) do
+		local player = players[uid]
+		if not player or not has_FI(player) then
+			FI_players[uid] = nil
+		elseif player:unit_is_alive() then
 			return FI_color
 		end
 	end
@@ -25,7 +29,7 @@ end
 local function correct_color(c1,c2)
 	return c1[2] == c2[2] and c1[3] == c2[3] and c1[4] == c2[4]
 end
-local function crate_color(self, dt, t, player, ui_renderer)
+local function crate_color(self, dt, t, ui_renderer)
 	if not toggle or self._slot_name ~= "slot_pocketable" then return end
 	
 	local icon_widget = self._widgets_by_name.icon
@@ -46,5 +50,23 @@ mod.register_cb("init",function()
 	FI_color = mod:get("FI_color")
 end)
 mod.register_cb("PlayerWeapon_update",crate_color)
-
+mod.register_cb("maingame_get_player_intel",function(player)
+	local uid = player:unique_id()
+	if not uid then return end
+	if has_FI(player) and not FI_players[uid] then
+		FI_players[uid] = true
+	end
+	local players = pm:players()
+	for id,_ in pairs(FI_players) do
+		local player = players[id]
+		if not player or not has_FI(player) then
+			FI_players[id] = nil
+		end
+	end
+end)
+mod.register_cb("game_state_changed",function(status, state_name)
+	if state_name == "StateGameplay" then
+		table.clear(FI_players)
+	end
+end)
 return true

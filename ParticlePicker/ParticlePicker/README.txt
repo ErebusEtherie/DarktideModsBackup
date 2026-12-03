@@ -116,6 +116,18 @@ mod_load_order.txt. Requires DML + DMF.
 Changelog / 更新记录
 --------------------
 
+1.0.38
+- Fixed power sword charge effects lingering after switching to a shotgun or plasma gun.
+- 修复动力剑充能后切到狩猎霰弹枪或等离子枪时，电光还挂在枪上的问题。
+
+1.0.37
+- Mod page description shortened to one line, author line unified.
+- 简介压成一句话，作者信息统一。
+
+1.0.36
+- Smoke range circle: fixed the circle disappearing when its last-5-second pulse starts.
+- 烟雾范围圈：修复最后 5 秒脉冲开始时整圈消失的问题。
+
 1.0.35
 - New: "Hive Scum chem grenade cloud" in Toxic & Poison. Turn it off to hide
   the poison cloud a chem grenade leaves on the ground. The grenade in hand,

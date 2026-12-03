@@ -2,16 +2,16 @@ local mod = get_mod("markers_aio")
 
 local HudElementWorldMarkers = require("scripts/ui/hud/elements/world_markers/hud_element_world_markers")
 local Pickups = require("scripts/settings/pickup/pickups")
-local HUDElementInteractionSettings = require("scripts/ui/hud/elements/interaction/hud_element_interaction_settings")
 local WorldMarkerTemplateInteraction =
 	require("scripts/ui/hud/elements/world_markers/templates/world_marker_template_interaction")
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local fs = mod.frame_settings
-local function string_starts(String, Start)
-	return string.sub(String, 1, string.len(Start)) == Start
-end
 
 mod.update_stolenrations_markers = function(self, marker)
+	if not fs.mod_enabled then
+		return
+	end
+
 	if marker and self then
 		local unit = marker.unit
 
@@ -21,7 +21,7 @@ mod.update_stolenrations_markers = function(self, marker)
 			local pickup = Pickups.by_name[pickup_type]
 
 			if pickup then
-				if pickup.name and string_starts(pickup.name, "stolen_rations") then
+				if pickup.name and string.find(pickup.name, "stolen_rations", 1, true) == 1 then
 					marker.widget.alpha_multiplier = 0
 					marker.draw = false
 

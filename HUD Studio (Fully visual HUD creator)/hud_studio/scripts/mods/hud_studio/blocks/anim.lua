@@ -19,7 +19,7 @@ local Context = mod:core(mod.hud_studio_context, "engine/context")
 ---@field ease fun(k: number, name: string?): number                             shape a 0..1 progress: linear | in_quad | out_quad | in_out | out_back
 ---@field remap fun(v: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number, clamp: boolean?): number  rescale v from one range to another
 ---@field osc fun(period: number, lo: number?, hi: number?, phase: number?): number  sine oscillation over `period` seconds, in lo..hi (default 0..1)
----@field mix fun(a: table, b: table, k: number, out: table?): table             blend two { r, g, b, a } / { x, y } arrays; pass `out` to reuse a table
+---@field mix fun(a: table, b: table, k: number, out: table?): table             blend two { a, r, g, b } / { x, y } arrays; pass `out` to reuse a table
 ---@field every fun(state: table, key: string, period: number): boolean       true on one update per `period` seconds; a repeating tick, no maths on t
 ---@field shake fun(amp : number, out: table?): number[] | number, number       smooth sine shake for amplitude 'amp', reuses 'out' if passed
 ---@field play fun(state: table, key: string, trigger: any, sequence_length: (number|(string|number)[])?): number  seconds since `trigger` last turned on; -1 if it never has. Pass a length (seconds or a step list) to ignore re-triggers until it has run
@@ -32,6 +32,9 @@ local exp = math.exp
 local sin = math.sin
 local pi = math.pi
 local math_sin = math.sin
+local type = type
+local tostring = tostring
+local tonumber = tonumber
 
 local function live()
 	return Context.current()

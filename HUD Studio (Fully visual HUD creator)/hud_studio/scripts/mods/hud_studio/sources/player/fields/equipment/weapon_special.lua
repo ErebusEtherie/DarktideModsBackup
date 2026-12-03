@@ -14,6 +14,40 @@ local math_max = math.max
 
 local gameplay_now = mod.dl.time.gameplay
 
+---@param weapon_extension table | nil
+---@param weapon_slot string
+---@return number
+local function max_extra_activations(weapon_extension, weapon_slot)
+	local buff_extension = weapon_extension and weapon_extension._buff_extension
+	local buffs = buff_extension and buff_extension._buffs
+
+	if not buffs then
+		return 0
+	end
+
+	local extra = 0
+
+	for i = 1, #buffs do
+		local buff = buffs[i]
+		local template = buff._template
+		local conditional = template and template.conditional_stat_buffs
+		local per_step = conditional and conditional.weapon_special_max_activations
+		local context = per_step and buff._template_context
+
+		if context and context.item_slot_name == weapon_slot then
+			local override = buff._template_override_data
+			local override_data = override and override.buff_data
+			local steps = override_data and override_data.extra_hits_max
+				or template.buff_data and template.buff_data.extra_hits_max
+				or 1
+
+			extra = extra + per_step * steps
+		end
+	end
+
+	return extra
+end
+
 ---@param weapon_slot string
 ---@param weapon_component table
 ---@param visual_loadout_system table
@@ -55,6 +89,17 @@ local function read_special_charges(weapon_slot, weapon_component, visual_loadou
 					break
 				end
 				threshold_current = i - 1
+			end
+		end
+
+		local base_activations = not tweak.max_charges and tweak.num_activations
+
+		if base_activations then
+			local activations = base_activations + max_extra_activations(weapon_extension, weapon_slot)
+
+			if activations > 1 then
+				max_charges = activations
+				charges = special_active and math_max(activations - charges, 0) or 0
 			end
 		end
 	end

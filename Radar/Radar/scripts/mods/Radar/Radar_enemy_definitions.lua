@@ -491,6 +491,83 @@ return function(env)
         misc = "show_enemy_misc_vertical_arrows",
     }
 
+    --- Facing direction settings for the boss kinds and for each enemy category.
+    local ENEMY_RADAR_FACING_SETTING_BY_KIND = {
+        enemy_daemonhost = "show_enemy_boss_facing",
+        enemy_monstrosity = "show_enemy_boss_facing",
+        enemy_captain = "show_enemy_boss_facing",
+        enemy_karnak_twin = "show_enemy_boss_facing",
+    }
+
+    local ENEMY_RADAR_FACING_SETTING_BY_CATEGORY = {
+        special = "show_enemy_special_facing",
+        elite = "show_enemy_elite_facing",
+        shooter = "show_enemy_shooter_facing",
+        common = "show_enemy_common_facing",
+        horde = "show_enemy_horde_facing",
+        misc = "show_enemy_misc_facing",
+    }
+
+    --- Threat awareness settings for the boss kinds and for each enemy category but Misc.
+    -- Misc holds only the Ritualists, who target their ritual and never a player, so it has no setting.
+    local ENEMY_RADAR_THREAT_SETTING_BY_KIND = {
+        enemy_daemonhost = "show_enemy_boss_threat",
+        enemy_monstrosity = "show_enemy_boss_threat",
+        enemy_captain = "show_enemy_boss_threat",
+        enemy_karnak_twin = "show_enemy_boss_threat",
+    }
+
+    local ENEMY_RADAR_THREAT_SETTING_BY_CATEGORY = {
+        special = "show_enemy_special_threat",
+        elite = "show_enemy_elite_threat",
+        shooter = "show_enemy_shooter_threat",
+        common = "show_enemy_common_threat",
+        horde = "show_enemy_horde_threat",
+    }
+
+    --- Elevation fade toggle of each marker category, by kind, by enemy category and by settings group.
+    -- A category is a settings section. The players group holds two sections, teammates and player
+    -- tags, so their kinds are listed by kind, as are the boss kinds; every other enemy follows its
+    -- definition's category, and every other kind its settings group. Unknown pickups, the debug
+    -- group's only kind, fade with the common pickups.
+    local ELEVATION_FADE_SETTING_BY_KIND = {
+        player_teammate = "elevation_fade_teammates",
+        location_attention = "elevation_fade_player_tags",
+        location_ping = "elevation_fade_player_tags",
+        location_threat = "elevation_fade_player_tags",
+        enemy_daemonhost = "elevation_fade_enemy_boss",
+        enemy_monstrosity = "elevation_fade_enemy_boss",
+        enemy_captain = "elevation_fade_enemy_boss",
+        enemy_karnak_twin = "elevation_fade_enemy_boss",
+    }
+
+    local ELEVATION_FADE_SETTING_BY_ENEMY_CATEGORY = {
+        special = "elevation_fade_enemy_special",
+        elite = "elevation_fade_enemy_elite",
+        shooter = "elevation_fade_enemy_shooter",
+        common = "elevation_fade_enemy_common",
+        horde = "elevation_fade_enemy_horde",
+        misc = "elevation_fade_enemy_misc",
+    }
+
+    local ELEVATION_FADE_SETTING_BY_GROUP = {
+        common_pickups_group = "elevation_fade_common_pickups",
+        materials_group = "elevation_fade_materials",
+        environment_group = "elevation_fade_environment",
+        deployables_group = "elevation_fade_deployables",
+        mission_objective_group = "elevation_fade_mission_objective",
+        primary_objective_group = "elevation_fade_primary_objective",
+        secondary_objective_group = "elevation_fade_secondary_objective",
+        martyr_s_skull_group = "elevation_fade_martyr_s_skull",
+        event_group = "elevation_fade_event",
+        expeditions_location_group = "elevation_fade_expeditions_location",
+        expeditions_specific_group = "elevation_fade_expeditions_specific",
+        player_companions_group = "elevation_fade_player_companions",
+        respawn_group = "elevation_fade_respawn",
+        saferoute_group = "elevation_fade_saferoute",
+        debug_group = "elevation_fade_common_pickups",
+    }
+
     --- Selection priority and render layer per enemy priority group and for other special kinds.
     -- Targets with a higher selection priority are drawn first when the radar sorts its
     -- targets, and so survive the marker limit; a higher render layer draws above lower ones.
@@ -1277,10 +1354,10 @@ return function(env)
     end
 
     --- Tracks every live enemy with a radar definition from the unit data system.
-    -- An enemy is tracked while its kind is enabled or while an ability of the local player
-    -- outlines it (when that option is on); otherwise it is removed from tracking. The meta
-    -- records the breed, the player slot that tagged it (when only tagged enemies are shown)
-    -- and the ability outline state.
+    -- An enemy is tracked while its kind is enabled or while an ability outlines it in the
+    -- Radar player's context (when that option is on); otherwise it is removed from tracking.
+    -- The meta records the breed, the player slot that tagged it (when only tagged enemies are
+    -- shown) and the ability outline state.
     function _scan_minions()
         local unit_data_map = _safe_unit_to_extension_map("unit_data_system")
         if not unit_data_map then
@@ -1290,9 +1367,9 @@ return function(env)
         local track_enemy_tags = mod:get_show_only_tagged_enemies()
         local show_ability_marked_enemies = mod:get_show_ability_marked_enemies()
         local outline_extension_map = show_ability_marked_enemies and _safe_outline_extension_data_map() or nil
-        local local_player_unit = show_ability_marked_enemies and _player_unit() or nil
-        local local_combat_ability_name = show_ability_marked_enemies
-            and _safe_unit_ability_name(local_player_unit, "combat_ability")
+        local radar_player_unit = show_ability_marked_enemies and _radar_player().unit or nil
+        local radar_combat_ability_name = show_ability_marked_enemies
+            and _safe_unit_ability_name(radar_player_unit, "combat_ability")
             or nil
         local kind_enabled_cache = _scratch_minion_kind_enabled_cache
         table_clear(kind_enabled_cache)
@@ -1323,8 +1400,8 @@ return function(env)
                                 ability_marker_bracket_color = _supported_ability_marker_state_for_unit(
                                         unit,
                                         outline_extension_map,
-                                        local_player_unit,
-                                        local_combat_ability_name
+                                        radar_player_unit,
+                                        radar_combat_ability_name
                                     )
                             end
 
@@ -1496,6 +1573,80 @@ return function(env)
         local setting_id = category and rawget(ENEMY_RADAR_VERTICAL_ARROW_SETTING_BY_CATEGORY, category) or nil
 
         return setting_id ~= nil and self:get(setting_id) == true
+    end
+
+    --- Returns whether the facing direction setting of an enemy's category is on.
+    -- Boss kinds use the boss setting; every other enemy uses its definition's category.
+    -- param: kind_or_breed marker kind or breed name
+    -- treturn: bool
+    function mod:show_enemy_facing(kind_or_breed)
+        local direct_setting_id = rawget(ENEMY_RADAR_FACING_SETTING_BY_KIND, kind_or_breed)
+
+        if direct_setting_id ~= nil then
+            return self:get(direct_setting_id) == true
+        end
+
+        local definition = self:get_enemy_radar_definition(kind_or_breed)
+
+        if not definition then
+            return false
+        end
+
+        local category = definition.category
+        local setting_id = category and rawget(ENEMY_RADAR_FACING_SETTING_BY_CATEGORY, category) or nil
+
+        return setting_id ~= nil and self:get(setting_id) == true
+    end
+
+    --- Returns whether the threat awareness setting of an enemy's category is on.
+    -- Boss kinds use the boss setting; every other enemy uses its definition's category, so each
+    -- kind follows its category's checkbox. Misc enemies, which have none, never show it.
+    -- param: kind_or_breed marker kind or breed name
+    -- treturn: bool
+    function mod:show_enemy_threat(kind_or_breed)
+        local direct_setting_id = rawget(ENEMY_RADAR_THREAT_SETTING_BY_KIND, kind_or_breed)
+
+        if direct_setting_id ~= nil then
+            return self:get(direct_setting_id) == true
+        end
+
+        local definition = self:get_enemy_radar_definition(kind_or_breed)
+
+        if not definition then
+            return false
+        end
+
+        local category = definition.category
+        local setting_id = category and rawget(ENEMY_RADAR_THREAT_SETTING_BY_CATEGORY, category) or nil
+
+        return setting_id ~= nil and self:get(setting_id) == true
+    end
+
+    --- Returns the elevation fade toggle of a marker kind's category.
+    -- Teammates, player tags and bosses are matched by kind, other enemies by their definition's
+    -- category and every other kind by its settings group.
+    -- ?string: kind marker kind
+    -- treturn: ?string setting id, nil for kinds no category covers
+    function mod:get_elevation_fade_setting(kind)
+        if kind == nil then
+            return nil
+        end
+
+        local setting_id = rawget(ELEVATION_FADE_SETTING_BY_KIND, kind)
+
+        if setting_id ~= nil then
+            return setting_id
+        end
+
+        local definition = rawget(ENEMY_RADAR_DEFINITION_BY_KIND, kind)
+
+        if definition ~= nil then
+            return ELEVATION_FADE_SETTING_BY_ENEMY_CATEGORY[definition.category]
+        end
+
+        local group_name = MARKER_SCALE_GROUP_BY_KIND[kind]
+
+        return group_name and ELEVATION_FADE_SETTING_BY_GROUP[group_name] or nil
     end
 
     --- Returns the display mode of an enemy marker kind.

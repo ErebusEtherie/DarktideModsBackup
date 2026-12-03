@@ -30,16 +30,15 @@ local UIWidget = require("scripts/managers/ui/ui_widget")
 
 local Panel = {}
 
-local Deck, Flow, Services, Hints, Rooms, Layouts, Theme, Backdrop, Editor
+local Deck, Flow, Services, Hints, Rooms, Layouts, Theme, Backdrop, Editor, People
 
 Panel.set_deps = function (deps)
 	Deck, Flow, Services, Hints, Rooms, Layouts = deps.deck, deps.flow, deps.services, deps.hints, deps.rooms, deps.layouts
-	Theme, Backdrop, Editor = deps.theme, deps.backdrop, deps.editor
+	Theme, Backdrop, Editor, People = deps.theme, deps.backdrop, deps.editor, deps.people
 end
 
 local PREFIX = "strategium_"
 local BACKGROUND = PREFIX .. "background"
-local PRELOAD_AFTER = 1.5
 local PRELOAD_FIRST = {
 	"mission_board",
 	"inventory",
@@ -195,32 +194,36 @@ end
 
 Panel.enabled = enabled
 
--- The same three passes as the operative list's character_list_background.
+-- The same three passes as the operative list's character_list_background,
+-- on the big panels' shade (Panels: Smoked).
 local function background_definition()
+	local background = {
+		horizontal_alignment = "center",
+		scale_to_material = true,
+		vertical_alignment = "top",
+		size_addition = {
+			10,
+			30,
+		},
+		offset = {
+			0,
+			112,
+			0,
+		},
+		size = {
+			600,
+			580,
+		},
+		color = Color.terminal_grid_background(nil, true),
+	}
+
 	return UIWidget.create_definition({
+		Layouts.shade_pass(background),
 		{
 			pass_type = "texture",
 			style_id = "background",
 			value = "content/ui/materials/backgrounds/terminal_basic",
-			style = {
-				horizontal_alignment = "center",
-				scale_to_material = true,
-				vertical_alignment = "top",
-				size_addition = {
-					10,
-					30,
-				},
-				offset = {
-					0,
-					112,
-					0,
-				},
-				size = {
-					600,
-					580,
-				},
-				color = Color.terminal_grid_background(nil, true),
-			},
+			style = background,
 		},
 		{
 			pass_type = "texture",
@@ -276,6 +279,7 @@ Panel.add_definitions = function (definitions)
 	prefixes[#prefixes + 1] = Editor.PREFIX
 	prefixes[#prefixes + 1] = Backdrop.ATMOSPHERE
 	prefixes[#prefixes + 1] = Layouts.WING_PREFIX
+	prefixes[#prefixes + 1] = People.PREFIX
 
 	for _, table_ in ipairs({ scenegraph, widgets }) do
 		for name in pairs(table_) do
@@ -318,11 +322,13 @@ Panel.add_definitions = function (definitions)
 	end
 
 	-- The backdrop's glow and vignette and the theme's particles, under
-	-- everything; the editor, in the operative list's frame.
+	-- everything; the people panel and the editor, in the operative list's
+	-- place.
 	scenegraph[Backdrop.ATMOSPHERE] = Backdrop.atmosphere_node()
 	widgets[Backdrop.ATMOSPHERE] = Backdrop.atmosphere_definition()
 	widgets[Backdrop.PARTICLES] = Backdrop.particles_definition()
 
+	People.add_definitions(scenegraph, widgets)
 	Editor.add_definitions(scenegraph, widgets)
 
 	-- While the editor is open the screen's own hints (Menu, Delete
@@ -469,6 +475,18 @@ local function update_look(view, dt)
 		view._strategium_framing = key
 	end
 
+	-- Where the sides sit (Spread and Height): when it changes, place them
+	-- again; the operative's framing stays as it is.
+	local sides = Layouts.spread() .. "|" .. Layouts.height()
+
+	if sides ~= view._strategium_sides then
+		if view._strategium_sides then
+			Layouts.place(view, view._strategium_layout)
+		end
+
+		view._strategium_sides = sides
+	end
+
 	local facing = mod:get("operative_facing")
 
 	if facing ~= view._strategium_facing then
@@ -522,18 +540,22 @@ Panel.install = function ()
 	end)
 
 	mod:hook_safe(CLASS.MainMenuView, "on_enter", function (self)
-		self._strategium_t = 0
+		-- nothing of ours loads until your operative and portraits are in
+		self._strategium_settle_t = 0
+		self._strategium_settled = false
+		Services.hold_preloads(true)
+
 		self._strategium_controllers = {}
 		self._strategium_editor = Editor.new(self)
 		self._strategium_editing = nil
 		self._strategium_framing = nil
 		self._strategium_facing = nil
 
+		People.on_enter(self)
 		Panel.switch(self, enabled() and Layouts.active() or nil)
 
 		if enabled() then
 			make_room(self)
-			Services.load_icons()
 		end
 	end)
 
@@ -569,6 +591,10 @@ Panel.install = function ()
 			Panel.switch(self, wanted)
 		end
 
+		-- the people panel (with the Strategium off too: it gives the
+		-- game's list back)
+		People.update(self, dt)
+
 		local controller = self._strategium
 
 		if not controller then
@@ -579,15 +605,43 @@ Panel.install = function ()
 
 		lock_menu_while_queued(self)
 
-		-- The two screens people open most: warm them up once the menu settles.
-		local before = self._strategium_t or 0
+		-- Nothing of ours loads while character select loads yours: on
+		-- arrival (your operative and every portrait), and again while an
+		-- operative you pick streams in. The wait adds up over the visit and
+		-- stops at Services.SETTLE_LIMIT. The first time it's all in: the
+		-- room icons (if the start of the game didn't get them), the two
+		-- screens people open most, then whatever was pointed at meanwhile.
+		local busy = not Services.menu_settled(self, self._strategium_settle_t)
 
-		self._strategium_t = before + (dt or 0)
+		if busy then
+			self._strategium_settle_t = (self._strategium_settle_t or 0) + (dt or 0)
+			busy = not Services.menu_settled(self, self._strategium_settle_t)
+		end
 
-		if before < PRELOAD_AFTER and self._strategium_t >= PRELOAD_AFTER then
-			for _, id in ipairs(PRELOAD_FIRST) do
-				Services.preload(Rooms.by_id[id])
+		if busy then
+			if not Services.state.holding then
+				Services.hold_preloads(true)
 			end
+		elseif Services.state.holding then
+			if not self._strategium_settled then
+				self._strategium_settled = true
+
+				Services.load_icons()
+
+				local waiting = Services.state.waiting or {}
+
+				Services.state.waiting = {}
+
+				for _, id in ipairs(PRELOAD_FIRST) do
+					Services.state.waiting[#Services.state.waiting + 1] = Rooms.by_id[id]
+				end
+
+				for _, room in ipairs(waiting) do
+					Services.state.waiting[#Services.state.waiting + 1] = room
+				end
+			end
+
+			Services.hold_preloads(false)
 		end
 	end)
 
@@ -622,6 +676,23 @@ Panel.install = function ()
 			return func(self, input_service, dt, t)
 		end
 
+		-- With a strike team, Enter is the chat's, as in the Mourningstar: it
+		-- opens the Strike Team tab, and the game's chat (shown there from
+		-- this frame on) takes the same Enter to start typing. Start and the
+		-- gamepad's A still play.
+		if People.chat_takes_enter(self) and input_service:get("show_chat") then
+			People.set_tab(self, "team")
+			controller:set_pad_focus(false)
+
+			return func(self, input_service:null_service(), dt, t)
+		end
+
+		-- The people panel: its tabs (the shoulders, Z and C) and the
+		-- operatives' grid (the D-pad or the arrow keys).
+		if People.handle_input(self, input_service, controller) then
+			return func(self, input_service:null_service(), dt, t)
+		end
+
 		if not enabled() or self._is_main_menu_open or self._using_cursor_navigation then
 			controller:set_pad_focus(false)
 
@@ -649,6 +720,7 @@ Panel.install = function ()
 		self._strategium_editor = nil
 		self._strategium_editing = nil
 
+		People.on_exit(self)
 		Services.release_preloads()
 	end)
 
@@ -718,11 +790,22 @@ Panel.install = function ()
 			end
 		end
 
-		legend:add_entry("loc_strategium_pad_deck", "navigate_right_pressed", pad(false), function ()
-			if self._strategium then
-				self._strategium:set_pad_focus(true)
-			end
-		end, "right_alignment")
+		-- The people panel's tabs, on a gamepad (the shoulders step them in
+		-- _handle_input; the hint only names the button).
+		legend:add_entry("loc_strategium_people_tab", "navigate_primary_right_pressed", function ()
+			return People.shown(self) and not self._using_cursor_navigation
+		end, nil, "right_alignment")
+
+		-- With a strike team: the chat's key (named only: Enter is taken in
+		-- _handle_input, and the chat takes it too)
+		legend:add_entry("loc_strategium_chat", "show_chat", function ()
+			return People.chat_takes_enter(self) and not self._strategium_editing
+		end, nil, "right_alignment")
+		-- (named only: right goes into the deck plan in _handle_input, and
+		-- only where the operatives' grid has no column left to walk into)
+		legend:add_entry("loc_strategium_pad_deck", "navigate_right_pressed", function ()
+			return pad(false)() and People.right_enters_deck(self)
+		end, nil, "right_alignment")
 		legend:add_entry("loc_strategium_open_room", "confirm_pressed", pad(true), function ()
 			if self._strategium then
 				self._strategium:open_focused()

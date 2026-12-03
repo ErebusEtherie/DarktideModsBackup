@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/ZipIt2_localization.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 return {

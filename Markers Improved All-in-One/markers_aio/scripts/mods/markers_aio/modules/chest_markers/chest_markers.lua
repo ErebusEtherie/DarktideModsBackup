@@ -4,7 +4,6 @@ local MarkerTemplate =
 
 local HudElementWorldMarkers = require("scripts/ui/hud/elements/world_markers/hud_element_world_markers")
 local Pickups = require("scripts/settings/pickup/pickups")
-local HUDElementInteractionSettings = require("scripts/ui/hud/elements/interaction/hud_element_interaction_settings")
 local WorldMarkerTemplateInteraction =
 	require("scripts/ui/hud/elements/world_markers/templates/world_marker_template_interaction")
 local UIWidget = require("scripts/managers/ui/ui_widget")
@@ -13,13 +12,7 @@ local ChestExtension = require("scripts/extension_systems/chest/chest_extension"
 local fs = mod.frame_settings
 
 local get_max_distance = function()
-	local max_distance = fs.chest_max_distance
-
-	if max_distance == nil then
-		max_distance = fs.chest_max_distance
-	end
-
-	return max_distance
+	return fs.chest_max_distance
 end
 
 HudElementWorldMarkers._get_templates = function(self)
@@ -29,14 +22,20 @@ end
 mod.active_chests = {}
 
 mod.check_if_marker_exists_at_pos = function(pos, marker_list)
+	if not pos or not marker_list then
+		return false
+	end
+
 	for _, marker in pairs(marker_list) do
-		if marker.world_position then
-			if tostring(marker.world_position:unbox()) == tostring(pos) then
-				return marker
-			end
-		elseif marker.position then
-			if tostring(marker.position:unbox()) == tostring(pos) then
-				return marker
+		if marker then
+			if marker.world_position then
+				if tostring(marker.world_position:unbox()) == tostring(pos) then
+					return marker
+				end
+			elseif marker.position then
+				if tostring(marker.position:unbox()) == tostring(pos) then
+					return marker
+				end
 			end
 		end
 	end
@@ -44,25 +43,28 @@ mod.check_if_marker_exists_at_pos = function(pos, marker_list)
 end
 
 mod.remove_chest_markers = function(chest_unit, marker_list)
-	for _, marker in pairs(marker_list) do
-		-- if Unit.alive(chest_unit) then
-		--    if marker.data and marker.data.chest_unit and marker.data.chest_unit == chest_unit then
-		--    Managers.event:trigger("remove_world_marker", marker.id)
-		--    end
-		-- end
-	end
 	return false
 end
 
 mod.get_all_items_in_chest = function(self, chest_unit)
-	local unit = chest_unit
-	local pickup_spawner_extension = ScriptUnit.extension(unit, "pickup_system")
-	local containing_pickups = self._chest_extension._containing_pickups
+	if not chest_unit or not self or not self._chest_extension then
+		return {}
+	end
+
+	local pickup_spawner_extension = ScriptUnit.has_extension(chest_unit, "pickup_system")
+
+	if not pickup_spawner_extension or type(pickup_spawner_extension.spawner_count) ~= "function" then
+		return {}
+	end
+
+	local containing_pickups = self._chest_extension._containing_pickups or {}
 	local chest_size = pickup_spawner_extension:spawner_count()
 
 	local chest_items = {}
+	local can_request = type(pickup_spawner_extension.request_rubberband_pickup) == "function"
+
 	for i = 1, chest_size do
-		if containing_pickups[i] or pickup_spawner_extension:request_rubberband_pickup(i) then
+		if containing_pickups[i] or (can_request and pickup_spawner_extension:request_rubberband_pickup(i)) then
 			chest_items[#chest_items + 1] = containing_pickups[i]
 		end
 	end
@@ -71,6 +73,10 @@ mod.get_all_items_in_chest = function(self, chest_unit)
 end
 
 mod.update_chest_markers = function(self, marker)
+	if not fs.mod_enabled then
+		return
+	end
+
 	local frame = mod._aio_frame
 
 	if mod._chest_cleanup_frame ~= frame then
@@ -88,19 +94,23 @@ mod.update_chest_markers = function(self, marker)
 
 	if marker and self then
 		local unit = marker.unit
+
+		if not marker.widget or not marker.widget.style or not marker.widget.content then
+			return
+		end
+
 		if marker.data and marker.data._active_interaction_type == "chest" then
-			local max_distance = get_max_distance()
+			local max_distance = get_max_distance() or 0
 			self._chest_extension = ScriptUnit.has_extension(unit, "chest_system")
 
 			mod.active_chests[unit] = self._chest_extension
-			local chest_items = {}
 
 			-- Retrieve all items within chests, only works in private lobbies... Disabled for now
 			--[[if self._chest_extension then
 				chest_items = mod.get_all_items_in_chest(self, unit)
 
 				local local_player = Managers.player:local_player(1)
-				local local_player_unit = local_player.player_unit
+				local local_player_unit = mod.get_player_unit(local_player)
 
 				local chest_pos = POSITION_LOOKUP[unit]
 
@@ -127,9 +137,6 @@ mod.update_chest_markers = function(self, marker)
 						marker.draw = false
 						current_marker.widget.alpha_multiplier = 0
 						current_marker.draw = false
-
-						local max_spawn_distance_sq = max_distance * max_distance
-						HUDElementInteractionSettings.max_spawn_distance_sq = max_spawn_distance_sq
 
 						if self.fade_settings then
 							self.fade_settings.distance_max = max_distance
@@ -215,9 +222,6 @@ mod.update_chest_markers = function(self, marker)
 			marker.block_screen_clamp = false
 
 			-- marker.widget.content.is_clamped = false
-
-			local max_spawn_distance_sq = max_distance * max_distance
-			HUDElementInteractionSettings.max_spawn_distance_sq = max_spawn_distance_sq
 
 			if self.fade_settings then
 				self.fade_settings.distance_max = max_distance

@@ -266,7 +266,10 @@ History.ops = {
 		if rebinds and block then
 			block:recompile()
 		end
-		save_owner(block)
+
+		if not ctrl.no_save then
+			save_owner(block)
+		end
 	end,
 
 	checklist = function(ctrl, value, block)
@@ -473,6 +476,10 @@ History.ops = {
 
 	folder_create = function(name, variables, variable_values)
 		report("folder_create", session().folder_create(name, variables, variable_values))
+	end,
+
+	set_folder_row_mark = function(name, key, value)
+		report("set_folder_row_mark", session().set_folder_row_mark(name, key, value))
 	end,
 
 	set_folder_variables = function(name, variables)

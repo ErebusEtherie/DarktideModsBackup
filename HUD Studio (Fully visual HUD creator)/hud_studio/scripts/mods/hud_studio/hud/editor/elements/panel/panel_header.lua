@@ -8,6 +8,7 @@ end
 local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
 local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local CloseButton = mod:core(mod.hud_studio_close_button_component, "hud/editor/elements/button/close_button")
 
 local TITLE_FONT = mod.dl.fonts.validated("proxima_nova_bold")
@@ -15,6 +16,8 @@ local TITLE_FONT_SIZE = 16
 local TITLE_RIGHT_FONT_SIZE = 12
 
 local clip_top = mod.dl.uv.clip_top
+local math_max = math.max
+local math_min = math.min
 
 local COLOR = {
 	TITLE_BAR = { 255, 52, 52, 52 }, 
@@ -52,7 +55,16 @@ function PanelHeader.dragging(d, panel)
 	return d.active_id == panel
 end
 
+local function clamp_to_screen(panel, x, y)
+	local screen_w, screen_h = HudScale.screen()
+	local half_w = panel.w * 0.5
+	panel.x = math_max(-half_w, math_min(x, screen_w - half_w))
+	panel.y = math_max(0, math_min(y, screen_h - PanelHeader.TITLE_H))
+end
+
 function PanelHeader.drag(d, panel, ctx)
+
+	clamp_to_screen(panel, panel.x, panel.y)
 	if d.active_id ~= panel then
 		return
 	end
@@ -61,8 +73,7 @@ function PanelHeader.drag(d, panel, ctx)
 		ctx.on_press(panel)
 	end
 	if d.left_held then
-		panel.x = d.cx - grab_x
-		panel.y = d.cy - grab_y
+		clamp_to_screen(panel, d.cx - grab_x, d.cy - grab_y)
 		ctx.on_drag(panel)
 	else
 
@@ -89,12 +100,13 @@ function PanelHeader.draw(d, panel, z, dragging, opts)
 		clip_top(0.98)
 	)
 
-	local _, _, _, pressed = CursorState.test(d, panel, x, y, w, title_h, z + 1)
+	local owner = opts.drag_target or panel
+	local _, _, _, pressed = CursorState.test(d, owner, x, y, w, title_h, z + 1)
 	if pressed then
-		grab_x, grab_y = d.cx - panel.x, d.cy - panel.y
+		grab_x, grab_y = d.cx - owner.x, d.cy - owner.y
 		fresh_press = true
 	end
-	Scroll.claim(d, panel, x, y, w, title_h, z + 1)
+	Scroll.claim(d, owner, x, y, w, title_h, z + 1)
 
 	local title_w = w - PanelHeader.PAD * 2
 	if opts.close then

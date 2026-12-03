@@ -39,6 +39,7 @@ mod._stats_panel_scroll  = {}
 mod._stats_panel_template = {}
 mod._stats_panel_title  = {}
 mod._stats_panel_gen     = {}
+mod._stats_panel_peer    = {}
 
 local function fmt_num(n)
 	n = math.floor((n or 0) + 0.5)
@@ -144,6 +145,27 @@ local PER_TEMPLATE_SPECIAL_CONFIG = {
 		complement_label = mod:localize("wkc_sp_slayer_mode"),
 	},
 }
+
+do
+	local list, seen = {}, {}
+	local function add(damage_type)
+		if not seen[damage_type] then
+			seen[damage_type] = true
+			list[#list + 1] = damage_type
+		end
+	end
+	for _, spec_rows in ipairs({ DOT_STATUS_STAT_ROWS, SHELL_STAT_ROWS }) do
+		for i = 1, #spec_rows do
+			for _, damage_type in ipairs(spec_rows[i].types) do add(damage_type) end
+		end
+	end
+	add("arc_chain")
+	for _, cfg in pairs(PER_TEMPLATE_SPECIAL_CONFIG) do
+		if cfg.from_damage_type then add(cfg.from_damage_type) end
+	end
+	table.sort(list)
+	mod._DETAIL_DAMAGE_TYPES = list
+end
 
 local _flashlight_special = {}
 
@@ -353,9 +375,9 @@ local function build_stat_rows(template_name, source, ns, item)
 	return rows
 end
 
-local function weapon_has_havoc(template_name, item)
+local function weapon_has_havoc(template_name, item, bucket)
 	if mod:get("wkc_hide_havoc") then return false end
-	local s = mod._bucket_for(template_name, item)
+	local s = bucket or mod._bucket_for(template_name, item)
 	if not s then return false end
 	if (s.havoc_missions_played or 0) > 0 then return true end
 	if (s.havoc_kills or 0) > 0 then return true end
@@ -367,9 +389,9 @@ local function weapon_has_havoc(template_name, item)
 	return false
 end
 
-local function build_havoc_rows(template_name, item)
+local function build_havoc_rows(template_name, item, bucket)
 	local rows = {}
-	local s = mod._bucket_for(template_name, item) or {}
+	local s = bucket or mod._bucket_for(template_name, item) or {}
 
 	local hmp = s.havoc_missions_played or 0
 	if hmp > 0 then
@@ -1473,6 +1495,8 @@ local function reset_bucket_to_zero(template_name, item)
 		for gid, iw in pairs(inst) do
 			if type(iw) == "table" and iw.template == template_name then
 				inst[gid] = blank_bucket(iw, template_name)
+			elseif type(iw) == "table" and iw.marks then
+				iw.marks[template_name] = nil
 			end
 		end
 	end
@@ -1563,6 +1587,14 @@ local function build_panel_rows(template_name, item)
 end
 mod._build_panel_rows = build_panel_rows
 
+function mod._detail_rows_for_bucket(template_name, bucket)
+	local rows = build_stat_rows(template_name, { weapons = { [template_name] = bucket } }, "peer:")
+	if weapon_has_havoc(template_name, nil, bucket) then
+		append_section(rows, mod:localize("wkc_section_havoc"), build_havoc_rows(template_name, nil, bucket))
+	end
+	return rows
+end
+
 local function text_width_fn(view, font_type, font_size)
 	local style = { font_type = font_type, font_size = font_size }
 	return function(s)
@@ -1604,7 +1636,7 @@ local function apply_title(view, template_name, title)
 	local title_color = nil
 
 	if mod:get("wkc_honorific_title") then
-		local bucket = mod._bucket_for(template_name, mod._stats_panel_item[view])
+		local bucket = mod._stats_panel_peer[view] or mod._bucket_for(template_name, mod._stats_panel_item[view])
 		local tier = honorific_for_kills(bucket and bucket.kills or 0)
 		final_title = string.format("%s  %s", tier.name, final_title)
 		title_color = tier.color
@@ -1630,11 +1662,17 @@ local function apply_title(view, template_name, title)
 	widget.content.text = final_title
 end
 
+local function rows_for_view(view, template_name)
+	local peer = mod._stats_panel_peer[view]
+	if peer then return mod._detail_rows_for_bucket(template_name, peer) end
+	return build_panel_rows(template_name)
+end
+
 local function open_panel_for_template_with_title(view, template_name, title)
 	if not view or not template_name then return end
 
 	bind_row_callbacks(view)
-	set_panel_rows(view, build_panel_rows(template_name))
+	set_panel_rows(view, rows_for_view(view, template_name))
 	mod._stats_panel_scroll[view]   = 0
 	mod._stats_panel_template[view] = template_name
 	mod._stats_panel_title[view]    = title
@@ -1642,6 +1680,9 @@ local function open_panel_for_template_with_title(view, template_name, title)
 	hide_view_chrome(view)
 	mod._stats_panel_visible[view] = true
 	set_my_widget_visibility(view, true)
+	if mod._stats_panel_peer[view] and view._widgets_by_name.wkc_reset then
+		view._widgets_by_name.wkc_reset.visible = false
+	end
 	apply_chrome_layout(view)
 	apply_title(view, template_name, title)
 	apply_button_layout(view)
@@ -1659,6 +1700,69 @@ local function open_panel_for_item(view, item)
 	end
 	mod._stats_panel_item[view] = item
 	open_panel_for_template_with_title(view, template_name, display_title_for_item(item))
+end
+
+local function find_inventory_item(view, gear_id)
+	local items = view._inventory_items
+	if not (gear_id and type(items) == "table") then return nil end
+	local direct = items[gear_id]
+	if type(direct) == "table" then return direct end
+	for _, item in pairs(items) do
+		if type(item) == "table" and item.gear_id == gear_id then return item end
+	end
+	return nil
+end
+
+local function open_requested_details(view, request)
+	if request.peer then
+		mod._stats_panel_peer[view] = request.peer
+		mod._stats_panel_item[view] = request.item
+		open_panel_for_template_with_title(view, request.template, request.label)
+		return
+	end
+	local item = find_inventory_item(view, request.gear_id) or mod._class_item_for_gear(request.gear_id)
+	if item then
+		open_panel_for_item(view, item)
+		return
+	end
+	mod._stats_panel_item[view] = nil
+	open_panel_for_template_with_title(view, request.template, request.label)
+end
+
+function mod._open_weapon_details(parent, row)
+	local ui = Managers.ui
+	if not (ui and parent and row and row.slot) or ui:view_active("inventory_weapons_view") then return end
+	local slot = require("scripts/settings/item/item_slot_settings")[row.slot]
+	if not slot then return end
+	mod._details_request = { template = row.template, gear_id = row.gear_id, label = row.label }
+	ui:open_view("inventory_weapons_view", nil, nil, nil, nil, {
+		player = parent._preview_player,
+		preview_profile_equipped_items = parent._preview_profile_equipped_items,
+		current_profile_equipped_items = parent._current_profile_equipped_items,
+		selected_slot = slot,
+		parent = parent,
+		new_items_gear_ids = parent._new_items_gear_ids,
+	})
+end
+
+function mod._base_item(template_name)
+	local MasterItems = require("scripts/backend/master_items")
+	local info = mod._class_template_info()
+	local e = info and info[template_name]
+	local master = e and e.name_item and MasterItems.get_item(e.name_item)
+	return master and MasterItems.get_ui_item_instance(master)
+end
+
+function mod._open_peer_weapon_details(parent, row, bucket, item)
+	local ui = Managers.ui
+	if not (ui and parent and row and bucket) or ui:view_active("inventory_weapons_view") then return end
+	mod._details_request = { template = row.template, label = row.label, peer = bucket, item = item }
+	ui:open_view("inventory_weapons_view", nil, nil, nil, nil, {
+		player = parent._preview_player,
+		preview_profile_equipped_items = parent._preview_profile_equipped_items,
+		current_profile_equipped_items = parent._current_profile_equipped_items,
+		parent = parent,
+	})
 end
 
 mod:hook_safe(CLASS.InventoryWeaponsView, "on_enter", function(self)
@@ -1680,6 +1784,7 @@ mod:hook_safe(CLASS.InventoryWeaponsView, "on_enter", function(self)
 end)
 
 mod:hook_safe(CLASS.InventoryWeaponsView, "on_exit", function(self)
+	mod._details_request = nil
 	hide_preview(self)
 	mod._stats_panel_visible[self]   = nil
 	mod._stats_panel_rows[self]      = nil
@@ -1695,9 +1800,16 @@ mod:hook_safe(CLASS.InventoryWeaponsView, "on_exit", function(self)
 	mod._preview_settle[self]        = nil
 	mod._scroll_fade[self]           = nil
 	mod._stats_panel_gen[self]       = nil
+	mod._stats_panel_peer[self]      = nil
 end)
 
 mod:hook_safe(CLASS.InventoryWeaponsView, "update", function(self, dt, t, input_service)
+	local request = mod._details_request
+	if request and (request.peer or self._inventory_items ~= nil) then
+		mod._details_request = nil
+		open_requested_details(self, request)
+	end
+
 	local gen = mod._layout_gen or 0
 	local layout_changed = mod._stats_panel_gen[self] ~= gen
 	mod._stats_panel_gen[self] = gen
@@ -1710,7 +1822,7 @@ mod:hook_safe(CLASS.InventoryWeaponsView, "update", function(self, dt, t, input_
 		apply_chrome_layout(self)
 		local template_name = mod._stats_panel_template[self]
 		if template_name then
-			mod._set_panel_rows(self, mod._build_panel_rows(template_name))
+			mod._set_panel_rows(self, rows_for_view(self, template_name))
 			mod._apply_title(self, template_name, mod._stats_panel_title[self])
 		end
 		apply_button_layout(self)
@@ -1918,148 +2030,5 @@ mod:hook_safe(CLASS.CraftingMechanicusModifyView, "_preview_item", function(self
 	scrub_name_it_prefill(item)
 end)
 
-local _all_view_registered = false
-
-local function register_all_view()
-	if _all_view_registered then return true end
-	mod:add_require_path("wkc/scripts/mods/wkc/wkc_allview")
-	_all_view_registered = mod:register_view({
-		view_name = "wkc_all_view",
-		view_settings = {
-			init_view_function = function() return true end,
-			class = "WeaponKillCounterAllView",
-			disable_game_world = false,
-			display_name = "wkc",
-			game_world_blur = 1.1,
-			load_always = true,
-			load_in_hub = true,
-			package = "packages/ui/views/options_view/options_view",
-			path = "wkc/scripts/mods/wkc/wkc_allview",
-			state_bound = true,
-			use_transition_ui = false,
-			wwise_states = { options = "ingame_menu" },
-		},
-		view_transitions = {},
-		view_options = {
-			close_all = false,
-			close_previous = false,
-			close_transition_time = nil,
-			transition_time = nil,
-		},
-	}) == true
-	return _all_view_registered
-end
-
-local function weapon_list_label(w, template_name)
-	local family = w.display_family or ""
-	local mark   = w.display_mark or ""
-	local label = family
-	if mark ~= "" then
-		label = (label ~= "" and (label .. " ") or "") .. mark
-	end
-	if label == "" then
-		label = template_name
-	end
-	return label
-end
-
-local function instance_list_label(w)
-	local label = w.label
-	if type(label) ~= "string" or label == "" then
-		label = weapon_list_label(w, w.template or "")
-	end
-	if type(w.rating) == "number" then
-		label = label .. " (" .. tostring(w.rating) .. ")"
-	end
-	return label
-end
-
-local function open_all_weapons_view()
-	if not register_all_view() then
-		mod:echo(mod:localize("wkc_msg_view_unavailable"))
-		return
-	end
-	local entries = {}
-	local per_instance = mod._per_instance()
-	if per_instance then
-		for gear_id, w in pairs(mod._stats.instances or {}) do
-			entries[#entries + 1] = {
-				template_name = w.template,
-				gear_id = gear_id,
-				label = instance_list_label(w),
-				kills = w.kills or 0,
-				kills_text = fmt_num(w.kills or 0),
-			}
-		end
-	else
-		for template_name, w in pairs(mod._stats.weapons or {}) do
-			entries[#entries + 1] = {
-				template_name = template_name,
-				label = weapon_list_label(w, template_name),
-				kills = w.kills or 0,
-				kills_text = fmt_num(w.kills or 0),
-			}
-		end
-	end
-	if per_instance then
-		table.sort(entries, function(a, b)
-			return (a.gear_id or "") < (b.gear_id or "")
-		end)
-		local collisions = {}
-		for i = 1, #entries do
-			local l = entries[i].label
-			collisions[l] = (collisions[l] or 0) + 1
-		end
-		local nth = {}
-		for i = 1, #entries do
-			local l = entries[i].label
-			if collisions[l] > 1 then
-				nth[l] = (nth[l] or 0) + 1
-				entries[i].label = l .. " #" .. tostring(nth[l])
-			end
-		end
-	end
-	table.sort(entries, function(a, b)
-		if a.kills == b.kills then return a.label < b.label end
-		return a.kills > b.kills
-	end)
-	local total = (mod._stats.totals and mod._stats.totals.kills) or 0
-	if per_instance then
-		total = 0
-		for i = 1, #entries do total = total + entries[i].kills end
-	end
-	local context = {
-		entries = entries,
-		total_kills = total,
-		total_kills_text = fmt_num(total),
-		get_rows = function(entry)
-			return mod._tree_indent_labels(
-				build_stat_rows(entry.template_name, nil, nil, entry.gear_id))
-		end,
-		get_havoc_rows = function(entry)
-			return build_havoc_rows(entry.template_name, entry.gear_id)
-		end,
-		has_havoc = function(entry)
-			return weapon_has_havoc(entry.template_name, entry.gear_id)
-		end,
-	}
-	local ui = Managers.ui
-	if not ui then return end
-	if ui.view_active and ui:view_active("wkc_all_view") then
-		ui:close_view("wkc_all_view", true)
-	end
-	ui:open_view("wkc_all_view", nil, false, false, nil, context, {
-		use_transition_ui = false,
-	})
-end
-
-register_all_view()
-
-mod:command("wkc_all", mod:localize("wkc_cmd_all_desc"), function()
-	open_all_weapons_view()
-end)
-
-mod:command("wkc", mod:localize("wkc_cmd_wkc_desc"), function()
-	mod:echo(mod:localize("wkc_cmd_overview"))
-end)
-
+mod._fmt_num = fmt_num
+mod._fmt_damage = fmt_damage

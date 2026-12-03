@@ -16,10 +16,8 @@ mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/weapon_catalog
 -- One host-authoritative transaction now owns equipment, local item catalog,
 -- native talents and custom talents as a single committed BD.
 mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/loadout_transaction")
--- Display-only patch for the Realms preparation page (local row shows the
--- saved Realms loadout instead of the live profile that temporarily holds the
--- official loadout). Never touches the profile pipeline.
-mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/realms_preparation_loadout")
+-- The preparation view displays the locally committed equipment.
+local preparation_display = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/realms_preparation_loadout")
 disable_release_debug()
 mod:add_require_path("realms_loadout/scripts/mods/realms_loadout/talents/workspace_stimm_view")
 mod:register_view({ view_name = "realms_loadout_stimm_view", view_settings = {
@@ -34,16 +32,9 @@ local function sync(widgets)
         end
     end
 end
-component.update = function(dt)
-    if mod:is_enabled() then
-        mod.update_custom_talents(dt)
-        if mod.update_loadout_transaction then mod.update_loadout_transaction(dt) end
-        if mod.update_weapon_catalog_sync then mod.update_weapon_catalog_sync(dt) end
-        if mod.update_preparation_loadout_display then mod.update_preparation_loadout_display(dt) end
-        if mod._realms_inspect_update then mod._realms_inspect_update(dt) end
-    end
-end
 component.on_all_mods_loaded = function()
+    mod.set_realms_compat_tag(mod:is_enabled())
+    preparation_display.install()
     sync(data.options.widgets)
     mod.custom_talents_on_all_mods_loaded()
     disable_release_debug()
@@ -80,12 +71,15 @@ component.on_game_state_changed = function(status, state_name)
     end
 end
 component.on_disabled = function()
+    mod.set_realms_compat_tag(false)
     if mod.cleanup_loadout_transaction then mod.cleanup_loadout_transaction(true) end
     mod.cleanup_custom_talents(true)
     mod.weapon_catalog_sync_cleanup(true)
 end
 component.on_unload = component.on_disabled
 component.on_enabled = function()
+    mod.set_realms_compat_tag(true)
+    preparation_display.install()
     sync(data.options.widgets)
     mod.resume_custom_talents()
     mod.weapon_catalog_sync_resume()

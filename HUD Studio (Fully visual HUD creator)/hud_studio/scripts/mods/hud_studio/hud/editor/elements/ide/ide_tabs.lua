@@ -71,7 +71,7 @@ local TABS = {
 	{ id = "scope", press_id = "ide_tab/scope", label = mod:localize("ide_tab_scope") },
 	{ id = "globals", press_id = "ide_tab/globals", label = mod:localize("ide_tab_globals") },
 	{ id = "types", press_id = "ide_tab/types", label = mod:localize("ide_tab_types") },
-	{ id = "vibe_code", press_id = "ide_tab/vibe_code", label = mod:localize("ide_tab_vibe_code") },
+
 	{ id = "hotkeys", press_id = "ide_tab/hotkeys", label = mod:localize("ide_hotkeys_button_text") },
 }
 for i = 2, #TABS do
@@ -141,6 +141,7 @@ local MODELS = {
 	problems = { id = "problems", always_open = true, empty_text = mod:localize("ide_problems_empty") },
 	scope = { id = "scope", columns = DOCS_COLUMNS, hide_headings = true, searchable = true },
 	globals = { id = "globals", columns = DOCS_COLUMNS, hide_headings = true, searchable = true },
+	types = { id = "types", columns = DOCS_COLUMNS, hide_headings = true, searchable = true },
 	hotkeys = {
 		id = "hotkeys",
 		columns = {
@@ -312,8 +313,8 @@ function IdeTabs.prepare(model, x, y, w, ui_renderer)
 	set(content, x + CONTENT_PAD_X, y + TAB_H + CONTENT_PAD_Y, w - CONTENT_PAD_X * 2, content_h)
 
 	local table_model = active and MODELS[active]
-	if active == "scope" or active == "globals" then
-		table_model.rows = DocsTree.rows(model, active == "globals" and "globals" or nil)
+	if active == "scope" or active == "globals" or active == "types" then
+		table_model.rows = DocsTree.rows(model, active ~= "scope" and active or nil)
 	end
 	L.search = nil
 	if table_model and table_model.searchable then
@@ -353,6 +354,11 @@ end
 ---@field on_pick_script fun(row: table)  a problem was pressed
 ---@field press_textbox fun(ctrl: table, box: table, cx: number, cy: number, is_numeric: boolean)
 
+local TABLE_OPTS = {
+	scroll_thumb_color = { 255, 55, 60, 71 },
+	scroll_thumb_track_color = { 0, 0, 0, 0 },
+}
+
 ---@param d Draw
 ---@param lay IdeTabsLayout
 ---@param z number
@@ -382,8 +388,8 @@ function IdeTabs.draw(d, lay, z, ctx)
 	end
 
 	if lay.table then
-		Table.draw(d, lay.table, z)
-	elseif active == "types" or active == "vibe_code" then
+		Table.draw(d, lay.table, z, TABLE_OPTS)
+	elseif active == "vibe_code" then
 		local box = lay.content
 		d:text_left(PLACEHOLDER_LABEL, FONT_SIZE, box.x, box.y, z + 1, box.w, Table.ROW_H, COLOR.TAB)
 	end

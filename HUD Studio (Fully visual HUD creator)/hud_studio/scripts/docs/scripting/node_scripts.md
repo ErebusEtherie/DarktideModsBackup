@@ -4,15 +4,15 @@ A node script is a field set to `Code` mode. It runs every time the node updates
 
 The field's name is already a local. Assign it. There is no `return`.
 
-| Field (row)        | Assign      | Type                              |
-| ------------------ | ----------- | --------------------------------- |
-| Visibility         | `visible`   | boolean; nil counts as visible    |
-| Position           | `shift`     | `{ dx, dy }`, added to the node's position |
-| Opacity            | `opacity`   | 0 .. 1                            |
-| Colour             | `color`     | `{ a, r, g, b }`, 0 .. 255        |
-| Size               | `size`      | `{ width, height }`               |
-| Text               | `text`      | string                            |
-| Bar current / max  | `current`, `max` | number                       |
+| Field (row)       | Assign           | Type                                       |
+| ----------------- | ---------------- | ------------------------------------------ |
+| Visibility        | `visible`        | boolean; nil counts as visible             |
+| Position          | `shift`          | `{ dx, dy }`, added to the node's position |
+| Opacity           | `opacity`        | 0 .. 1                                     |
+| Colour            | `color`          | `{ a, r, g, b }`, 0 .. 255                 |
+| Size              | `size`           | `{ width, height }`                        |
+| Text              | `text`           | string                                     |
+| Bar current / max | `current`, `max` | number                                     |
 
 Other fields follow the same rule, in lower case with underscores: `bg_color`, `font_size`, `rotation`.
 
@@ -87,7 +87,7 @@ local team_in_trouble = block.state.team_in_trouble
 visible = team_in_trouble
 ```
 
-The block script runs first, so a node always sees this tick's `block.state`, unless the node runs between block ticks (see _Update rate_).
+The block script runs first, so a node always sees this tick's `block.state`, unless the node runs between block ticks (see [Update rate](#update-rate)).
 
 ## Reading other nodes
 
@@ -104,10 +104,10 @@ text = title_text .. " (copy)"
 
 ## became_visible
 
-| Script            | `became_visible` is true when                         |
-| ----------------- | ----------------------------------------------------- |
-| `visible`         | it did not run on the node's last update              |
-| every other field | the node was not drawn on its last update             |
+| Script            | `became_visible` is true when             |
+| ----------------- | ----------------------------------------- |
+| `visible`         | it did not run on the node's last update  |
+| every other field | the node was not drawn on its last update |
 
 It is also true on the first run after the block recompiles.
 
@@ -125,14 +125,14 @@ text = string.format("%.1f", state.shown_for)
 
 ## Update rate
 
-A node's _Update Rate_ sets how often its scripts run.
+A node's [Update Rate](../concepts/rates.md) sets how often its scripts run.
 
-| Rate        | Runs                                         |
-| ----------- | -------------------------------------------- |
-| `Automatic` | `Animation` with code, `Data` without        |
-| `Data`      | at the data rate (slow)                      |
-| `Animation` | at the animation rate                        |
-| `Frame`     | every frame                                  |
+| Rate        | Runs                                  |
+| ----------- | ------------------------------------- |
+| `Automatic` | `Animation` with code, `Data` without |
+| `Data`      | at the data rate (slow)               |
+| `Animation` | at the animation rate                 |
+| `Frame`     | every frame                           |
 
 `dt` is the time since **this node** last ran. `anim` uses it on its own, so its functions look the same at any rate.
 
@@ -149,4 +149,4 @@ A `Frame` node runs between block ticks. `block.state` it reads may be one block
 - Always use `local`. A global without one is seen by every script on the block until the document reloads.
 - Don't build a new table every update when you can reuse one in `state`.
 - A field that errors uses its static value; the Code Editor shows the error.
-- See _For Modders & Coders_ for every global and rule.
+- See [For Modders & Coders](../scripting/index.md) for every global and rule.

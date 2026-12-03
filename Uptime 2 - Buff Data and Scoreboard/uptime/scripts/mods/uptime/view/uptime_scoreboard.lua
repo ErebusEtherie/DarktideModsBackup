@@ -1,4 +1,3 @@
-
 -- File: uptime/scripts/mods/uptime/view/uptime_scoreboard.lua
 local mod = get_mod("uptime"); if not mod then return end
 
@@ -387,5 +386,3 @@ local function get_scoreboard_widgets(uptime_view, damage_data, width)
 end
 
 return get_scoreboard_widgets
-
-

@@ -7,13 +7,11 @@ Use one when several blocks need the same code: a colour lookup, a time formatte
 text = workspace.format_time(my.ability.cooldown_remaining)
 ```
 
-A workspace function is `#include`, not `require`. There is one definition, and every block that calls it gets its own copy: its own setup run, its own locals, its own results. Nothing is shared between blocks unless the function is set to **Shared** (see below).
+A workspace function works like `#include`: there is one definition, and every block that calls it gets its own copy, with its own setup run, locals and results. Nothing is shared between blocks unless the function is set to **Shared** (see below).
 
 ## Making one
 
 In the Code Editor's Explorer, press **+** on a workspace's heading (**Add Function**). Give it a name: lowercase letters, digits and single `_` between them, no leading digit. The name is what callers write after `workspace.`, so it must be unique in the workspace.
-
-The function opens as one tab with two editable regions.
 
 Setup region:
 
@@ -52,7 +50,7 @@ Press the header to open it.
 | Parameter N | `name  type  description` | `unit Unit?  the player's unit` |
 | Return N    | `type  description`       | `string  the colour`            |
 
-- Up to 8 parameters and 4 returns. The next box shows once the one above holds something.
+- Up to 8 parameters and 4 returns.
 - Types are LuaLS text (`number`, `Unit?`, `string|nil`, `fun(a: number): string`). They feed the editor's hints and autocomplete. They are never checked at runtime.
 - Parameter names follow the Lua identifier rule. `_unused` is allowed. `...` is allowed as the last parameter only.
 - Renaming a parameter does not rewrite the body. The old name then reads nil.
@@ -60,7 +58,7 @@ Press the header to open it.
 - **Call sites** lists every block, node and field that calls it, on the canvas, in the trash or in the library.
 - **Delete** is refused while anything calls it, or once it has been exported. The button says why.
 
-Creating, editing, renaming and deleting a function are all undone with Ctrl+Z. An undo step for a workspace that has since been hidden does nothing and says so.
+Creating, editing, renaming and deleting a function are all undone with Ctrl+Z.
 
 ## What a function can read
 
@@ -88,7 +86,7 @@ return (t - state.flash_started) % 0.5 < 0.25 and 1 or 0.3
 
 `setup()` is not allowed in a function. Saving one that calls it is refused.
 
-## Setup box or body?
+## Setup box and body
 
 The body runs on every call, every tick, for every block that calls it. Anything built once belongs in the setup box.
 
@@ -159,7 +157,7 @@ Prefer Data Rate or Animation Rate. They follow each player's own rate settings,
 
 Every caller agrees on where a period starts and ends, whatever its own update rate. A caller that updates slower than the function's rate reads whatever return is current when it asks.
 
-Rate is for skipping repeat work, not for timing. To change something every 2 seconds, time it in the body:
+Rate only controls how long a return is reused. To change something every 2 seconds, time it in the body:
 
 ```lua
 -- setup box (shared)
@@ -176,8 +174,6 @@ if t >= next_change then
 end
 return index
 ```
-
-The header's first line shows the rate in force: `Runs at most once every 33ms (Data Rate) per argument set; calls with the same arguments share its result`.
 
 ### Arguments are the cache key
 
@@ -275,4 +271,4 @@ If the mod is missing or disabled, its blocks' calls fail with `workspace functi
 - A block in a hidden workspace calls My workspace's functions.
 - Editing a function recompiles every block that calls it.
 
-See _For Modders & Coders_ for every global and the full rules.
+See [For Modders & Coders](../scripting/index.md) for every global and the full rules.

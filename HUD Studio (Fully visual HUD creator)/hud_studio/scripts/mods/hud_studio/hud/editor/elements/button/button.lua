@@ -103,6 +103,8 @@ Button.styles = {
 
 local DEFAULT = Button.styles.default
 
+Button.tweak = Field.tweak
+
 local STATE = {}
 
 local FIELD = { backing = {}, text = {} }

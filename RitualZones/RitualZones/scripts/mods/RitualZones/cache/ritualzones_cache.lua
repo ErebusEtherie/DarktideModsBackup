@@ -2163,7 +2163,6 @@ return {
         start = {
         },
       },
-      updated_at = 1773772585,
       version = 1,
     },
     fm_armoury = {

@@ -16,17 +16,28 @@ local ProfileUtils = require("scripts/utilities/profile_utils")
 local Promise = require("scripts/foundation/utilities/promise")
 local Text = require("scripts/utilities/ui/text")
 local UISettings = require("scripts/settings/ui/ui_settings")
+local setup_item_grid = require("realms_loadout/scripts/mods/realms_loadout/official_ui/private_item_grid")
+local init_grid = require("realms_loadout/scripts/mods/realms_loadout/official_ui/private_grid_init")
 local WeaponCatalog = require("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
 local AttachmentCatalog = require("realms_loadout/scripts/mods/realms_loadout/attachment_catalog")
 local mod = get_mod("realms_loadout")
 local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 local UIWorldSpawner = require("scripts/managers/ui/ui_world_spawner")
-local ViewElementDiscardItems = require("scripts/ui/view_elements/view_element_discard_items/view_element_discard_items")
+require("scripts/ui/view_elements/view_element_discard_items/view_element_discard_items")
 local ViewElementGrid = require("scripts/ui/view_elements/view_element_grid/view_element_grid")
 local ViewElementInputLegend = require("scripts/ui/view_elements/view_element_input_legend/view_element_input_legend")
 local ViewElementWeaponActions = require("scripts/ui/view_elements/view_element_weapon_actions/view_element_weapon_actions")
 local InventoryWeaponStatsViewElement = require("realms_loadout/scripts/mods/realms_loadout/official_ui/inventory_weapons_view/inventory_weapon_stats_view_element")
 local RealmsInventoryWeaponsView = class("RealmsInventoryWeaponsView", "ItemGridViewBase")
+local RealmsDiscardItems = class("RealmsDiscardItems", "ViewElementDiscardItems")
+
+function RealmsDiscardItems:_update_selected_items_by_rarity()
+	local items = {}
+	for _, item in ipairs(self._items) do
+		if self:_can_discard_item(item) then items[#items + 1] = item end
+	end
+	return self:_sort_items_by_rarity(items)
+end
 
 Definitions.scenegraph_definition.grid_tab_panel = {
 	parent = "item_grid_pivot",
@@ -94,12 +105,10 @@ end
 
 function RealmsInventoryWeaponsView:init(settings, context)
 	self._selected_slot = context.selected_slot
-	self._preview_player = context.player or Managers.player:local_player(1)
 	self._preview_profile_equipped_items = context.preview_profile_equipped_items
-	self._is_own_player = self._preview_player == Managers.player:local_player(1)
 	self.item_type = context.item_type
 
-	RealmsInventoryWeaponsView.super.init(self, Definitions, settings, context)
+	init_grid(self, Definitions, settings, context)
 
 	self._parent = context.parent
 	self._pass_input = false
@@ -107,7 +116,7 @@ function RealmsInventoryWeaponsView:init(settings, context)
 end
 
 function RealmsInventoryWeaponsView:_setup_item_grid(optional_grid_settings)
-	RealmsInventoryWeaponsView.super._setup_item_grid(self, optional_grid_settings)
+	setup_item_grid(self, optional_grid_settings)
 
 	if is_local_weapon_slot(self._selected_slot.name) and self:_uses_local_weapon_catalog() and mod:get("allow_same_type_weapons") then
 		-- Move the common parent: entries, mask, input, scrollbar and footer move together.
@@ -129,16 +138,13 @@ function RealmsInventoryWeaponsView:on_enter()
 		self:_fetch_inventory_items(selected_slot)
 	end
 
-	self:_register_event("event_replace_list_item", "event_replace_list_item")
-	self:_register_event("event_switch_mark_complete", "event_switch_mark_complete")
-	self:_register_event("event_discard_items", "event_discard_items")
 	self:_register_button_callbacks()
 	self:_setup_input_legend()
 	self:_setup_background_world()
 	self:_setup_item_grid_materials()
 	self:_setup_weapon_options()
 
-	local profile = self._preview_player:profile()
+	local profile = self._presentation_profile
 
 	self:_setup_background_frames_by_archetype(profile)
 end
@@ -167,7 +173,53 @@ function RealmsInventoryWeaponsView:_present_layout_by_slot_filter(slot_filter, 
 	return RealmsInventoryWeaponsView.super._present_layout_by_slot_filter(self, slot_filter, item_type_filter, optional_display_name)
 end
 
-function RealmsInventoryWeaponsView:present_grid_layout(layout, on_present_callback)
+local function discard_candidates(self, offers, choosing)
+	local equipped = {}
+	for slot in pairs(self._preview_profile_equipped_items) do
+		local item = self:equipped_item_in_slot(slot)
+		if item and item.gear_id then equipped[item.gear_id] = true end
+	end
+
+	local layout, items, selected = {}, {}, {}
+	for _, entry in ipairs(offers) do
+		local item = entry.item
+		if item and not equipped[item.gear_id] then
+			local marked = self._selected_items[item.gear_id]
+			if marked then selected[item.gear_id] = true end
+			if choosing or marked then
+				layout[#layout + 1] = entry
+				items[#items + 1] = item
+			end
+		end
+	end
+	return layout, items, selected
+end
+
+local function discard_grid_layout(self, offers, opening)
+	local panel = self._discard_items_element
+	local choosing = opening or panel:visible()
+	local layout, items, selected = discard_candidates(self, offers, choosing)
+	self._selected_items = selected
+	if opening then
+		panel = self:_add_element(RealmsDiscardItems, "discard_items", 1, {
+			items = items,
+			selection_callback = callback(self, "_mark_items_to_sell"),
+			unselection_callback = callback(self, "_unmark_items_to_sell"),
+		})
+		self._discard_items_element = panel
+		local position = self:_scenegraph_world_position("weapon_discard_pivot")
+		panel:set_pivot_offset(position[1], position[2])
+	elseif choosing then
+		panel:refresh(items)
+	end
+
+	if self._sort_options then
+		table.sort(layout, self._sort_options[self._selected_sort_option_index or 1].sort_function)
+	end
+	return layout
+end
+
+function RealmsInventoryWeaponsView:present_grid_layout(layout, on_present_callback, opening_discard)
 	if self._tab_menu_element then
 		local category_type = WEAPON_CATEGORY_TABS[self._tab_menu_element:selected_index()].item_types[1]
 		local filtered_layout = {}
@@ -185,6 +237,9 @@ function RealmsInventoryWeaponsView:present_grid_layout(layout, on_present_callb
 		self._grid_display_name = self._selected_slot.display_name
 	end
 
+	if opening_discard or self._discard_items_element then
+		layout = discard_grid_layout(self, layout, opening_discard)
+	end
 	return RealmsInventoryWeaponsView.super.present_grid_layout(self, layout, on_present_callback)
 end
 
@@ -333,9 +388,10 @@ function RealmsInventoryWeaponsView:_setup_input_legend()
 
 	for i = 1, #legend_inputs do
 		local legend_input = legend_inputs[i]
-		local on_pressed_callback = legend_input.on_pressed_callback and callback(self, legend_input.on_pressed_callback)
-
-		self._input_legend_element:add_entry(legend_input.display_name, legend_input.input_action, legend_input.visibility_function, on_pressed_callback, legend_input.alignment, nil, legend_input.use_mouse_hold)
+		if legend_input.on_pressed_callback ~= "cb_on_favorite_pressed" then
+			local on_pressed_callback = legend_input.on_pressed_callback and callback(self, legend_input.on_pressed_callback)
+			self._input_legend_element:add_entry(legend_input.display_name, legend_input.input_action, legend_input.visibility_function, on_pressed_callback, legend_input.alignment, nil, legend_input.use_mouse_hold)
+		end
 	end
 end
 
@@ -432,48 +488,10 @@ function RealmsInventoryWeaponsView:cb_on_discard_pressed()
 
 		self:_play_sound(UISoundEvents.weapons_discard_exit)
 	else
-		local new_layout = {}
-		local items = {}
-
-		for index, layout in ipairs(self._offer_items_layout) do
-			local item = layout.item
-
-			if item then
-				local slots = item.slots
-				local item_equipped = self:is_item_equipped_in_any_slot(item, slots)
-
-				if not item_equipped then
-					new_layout[#new_layout + 1] = layout
-					items[#items + 1] = layout.item
-				end
-			end
-		end
-
-		self._discard_items_element = self:_add_element(ViewElementDiscardItems, "discard_items", 1, {
-			items = items,
-			selection_callback = callback(self, "_mark_items_to_sell"),
-			unselection_callback = callback(self, "_unmark_items_to_sell")
-		})
-
-		local discard_items_position = self:_scenegraph_world_position("weapon_discard_pivot")
-
-		self._discard_items_element:set_pivot_offset(discard_items_position[1], discard_items_position[2])
-
-		local sort_options = self._sort_options
-
-		if sort_options then
-			local sort_index = self._selected_sort_option_index or 1
-			local selected_sort_option = sort_options[sort_index]
-			local selected_sort_function = selected_sort_option.sort_function
-
-			table.sort(new_layout, selected_sort_function)
-		end
-
 		self._preselected_item = self._previewed_item
-
-		self:present_grid_layout(new_layout, function()
+		self:present_grid_layout(self._offer_items_layout, function()
 			self:_stop_previewing()
-		end)
+		end, true)
 
 		self._widgets_by_name.discard_button.content.visible = true
 		self._widgets_by_name.equip_button.content.visible = false
@@ -500,27 +518,8 @@ function RealmsInventoryWeaponsView:cb_on_discard_button_pressed()
 	end
 
 	if self._discard_items_element:visible() then
-		local new_layout = {}
-
-		for gear_id, _ in pairs(self._selected_items) do
-			local layout = self:_get_offer_item_layout_by_gear_id(gear_id)
-
-			if layout then
-				new_layout[#new_layout + 1] = layout
-			end
-		end
-
-		local sort_options = self._sort_options
-
-		if sort_options then
-			local sort_index = self._selected_sort_option_index or 1
-			local selected_sort_option = sort_options[sort_index]
-			local selected_sort_function = selected_sort_option.sort_function
-
-			table.sort(new_layout, selected_sort_function)
-		end
-
-		self:present_grid_layout(new_layout, function()
+		self._discard_items_element:set_visibility(false)
+		self:present_grid_layout(self._offer_items_layout, function()
 			self._item_grid:disable_input(false)
 			self._item_grid:select_first_index()
 
@@ -541,38 +540,34 @@ function RealmsInventoryWeaponsView:cb_on_discard_button_pressed()
 			self._discard_items_element:disable_input(false)
 		end
 
-		self._discard_items_element:set_visibility(false)
 		self:_play_sound(UISoundEvents.weapons_discard_continue)
 	else
-		local gear_ids = {}
-
-		for gear_id, item in pairs(self._selected_items) do
-			gear_ids[#gear_ids + 1] = gear_id
-		end
-
 		if self:_uses_local_weapon_catalog() then
-			local profile = self._preview_player and self._preview_player:profile()
+			local profile = self._presentation_profile
+			local _, items = discard_candidates(self, self._offer_items_layout, false)
 			local source_gear_ids = {}
 
-			for i = 1, #gear_ids do
-				local item = self._inventory_items and self._inventory_items[gear_ids[i]]
-				local catalog_entry = item and item.__weapon_catalog_entry
-				local source_gear_id = catalog_entry and catalog_entry.source_gear_id or item and item.source_gear_id
+			for i = 1, #items do
+				local item = self._inventory_items and self._inventory_items[items[i].gear_id]
+				local source_gear_id = item_source_gear_id(item)
 
 				if source_gear_id then
 					source_gear_ids[#source_gear_ids + 1] = source_gear_id
 				end
 			end
 
-			if profile then
-				WeaponCatalog.mark_local_weapons_removed(profile, source_gear_ids)
+			if not profile or #items == 0 or #source_gear_ids ~= #items then return end
+			local discard = is_attachment_slot(self._selected_slot.name) and AttachmentCatalog.mark_local_attachments_removed
+				or WeaponCatalog.mark_local_weapons_removed
+			local saved, reason = discard(profile, source_gear_ids)
+			if not saved then
+				mod:warning("Could not discard local items: %s", tostring(reason))
+				return
 			end
 
 			self._selected_items = {}
 			self:cb_on_discard_pressed()
 			self:_fetch_local_weapon_items(self._selected_slot)
-		else
-			Managers.event:trigger("event_discard_items", gear_ids)
 		end
 
 		self._selected_items = {}
@@ -650,30 +645,6 @@ function RealmsInventoryWeaponsView:_item_hover_update()
 	end
 end
 
-function RealmsInventoryWeaponsView:cb_on_favorite_pressed()
-	local widget
-
-	if self._discard_items_element and self._using_cursor_navigation then
-		widget = self._item_grid and self._item_grid:hovered_widget()
-	else
-		widget = self._item_grid and self._item_grid:selected_grid_widget()
-	end
-
-	local gear_id = widget and widget.content.element and widget.content.element.item and widget.content.element.item.gear_id
-	local is_favorite = Items.is_item_id_favorited(gear_id)
-
-	if self._discard_items_element and not is_favorite and widget.content.multi_selected then
-		local element = widget.content.element
-
-		self:cb_on_grid_entry_left_pressed(widget, element)
-	end
-
-	Items.set_item_id_as_favorite(gear_id, not is_favorite)
-
-	if self._discard_items_element then
-		self._discard_items_element:refresh()
-	end
-end
 
 function RealmsInventoryWeaponsView:cb_on_grid_entry_left_pressed(widget, element)
 	if self._discard_items_element then
@@ -682,12 +653,6 @@ function RealmsInventoryWeaponsView:cb_on_grid_entry_left_pressed(widget, elemen
 		end
 
 		local item = element.item
-		local is_favorite = Items.is_item_id_favorited(element.item.gear_id)
-
-		if is_favorite then
-			return
-		end
-
 		if not self._selected_items[item.gear_id] then
 			self._selected_items[item.gear_id] = true
 			widget.content.multi_selected = true
@@ -730,18 +695,6 @@ function RealmsInventoryWeaponsView:is_selected_item_equipped()
 	end
 end
 
-function RealmsInventoryWeaponsView:is_selected_item_favorited()
-	local selected_grid_widget = self:selected_grid_widget()
-
-	if selected_grid_widget then
-		local content = selected_grid_widget.content
-		local element = content.element
-		local item = element and element.item
-		local gear_id = item and item.gear_id
-
-		return gear_id and Items.is_item_id_favorited(gear_id)
-	end
-end
 
 function RealmsInventoryWeaponsView:cb_on_close_pressed()
 	self:_handle_back_pressed()
@@ -839,32 +792,8 @@ function RealmsInventoryWeaponsView:_handle_back_pressed()
 	elseif self._discard_items_element:visible() then
 		self:cb_on_discard_pressed()
 	else
-		local new_layout = {}
-		local new_items = {}
-		local selected_slot = self._selected_slot
-		local selected_slot_name = selected_slot.name
-		local equipped_item = self:equipped_item_in_slot(selected_slot_name)
-
-		for index, layout in ipairs(self._offer_items_layout) do
-			local item = layout.item
-
-			if not equipped_item or equipped_item and item and item.gear_id ~= equipped_item.gear_id then
-				new_layout[#new_layout + 1] = layout
-				new_items[#new_items + 1] = item
-			end
-		end
-
-		local sort_options = self._sort_options
-
-		if sort_options then
-			local sort_index = self._selected_sort_option_index or 1
-			local selected_sort_option = sort_options[sort_index]
-			local selected_sort_function = selected_sort_option.sort_function
-
-			table.sort(new_layout, selected_sort_function)
-		end
-
-		self:present_grid_layout(new_layout, function()
+		self._discard_items_element:set_visibility(true)
+		self:present_grid_layout(self._offer_items_layout, function()
 			local widgets = self._item_grid:widgets()
 
 			for i = 1, #widgets do
@@ -879,22 +808,20 @@ function RealmsInventoryWeaponsView:_handle_back_pressed()
 
 		self._widgets_by_name.discard_button.content.original_text = Utf8.upper(Localize("loc_alias_view_hotkey_item_discard"))
 
-		self._discard_items_element:refresh(new_items)
-		self._discard_items_element:set_visibility(true)
 		self:_play_sound(UISoundEvents.weapons_discard_back)
 	end
 end
 
 function RealmsInventoryWeaponsView:cb_on_customize_pressed()
-	if not Managers.ui:view_active("inventory_weapon_cosmetics_view") then
+	if not Managers.ui:view_active("realms_inventory_weapon_cosmetics_view") then
 		self._customize_view_opened = true
 
-		Managers.ui:open_view("inventory_weapon_cosmetics_view", nil, nil, nil, nil, {
-			player = self._preview_player,
+		Managers.ui:open_view("realms_inventory_weapon_cosmetics_view", nil, nil, nil, nil, {
+			player = self._rl_player,
 			preview_item = self._previewed_item,
 			selected_slot = self._selected_slot,
 			parent = self._parent,
-			new_items_gear_ids = self._parent and self._parent._new_items_gear_ids
+			weapon_selector = self
 		})
 	end
 end
@@ -912,127 +839,6 @@ function RealmsInventoryWeaponsView:cb_on_options_pressed()
 	end
 end
 
-function RealmsInventoryWeaponsView:cb_on_sync_official_weapon_pressed()
-	if not self._is_own_player then
-		return
-	end
-
-	if not self:_uses_local_weapon_catalog() then
-		return
-	end
-
-	if self._sync_official_weapon_pending then
-		return
-	end
-
-	local previewed_item = self._previewed_item
-
-	if not previewed_item then
-		return
-	end
-
-	local catalog_entry = previewed_item.__weapon_catalog_entry
-
-	if not catalog_entry or catalog_entry.origin ~= "official" then
-		mod:notify(mod:localize("sync_official_weapon_unsupported"))
-
-		return
-	end
-
-	local source_gear_id = catalog_entry.source_gear_id
-	local selected_slot = self._selected_slot
-
-	if not source_gear_id or not selected_slot then
-		mod:notify(mod:localize("sync_official_weapon_error"))
-
-		return
-	end
-
-	local player = self._preview_player
-	local profile = player and player:profile()
-	local slot_name = selected_slot.name
-	local gear_service = Managers.data_service and Managers.data_service.gear
-
-	if not profile or not gear_service or type(gear_service.fetch_inventory) ~= "function" then
-		mod:notify(mod:localize("sync_official_weapon_error"))
-
-		return
-	end
-
-	self._sync_official_weapon_pending = true
-
-	local ok, promise = pcall(function ()
-		return gear_service:fetch_inventory(player:character_id(), catalog_entry.slots)
-	end)
-
-	if not ok or not promise or type(promise.next) ~= "function" then
-		self._sync_official_weapon_pending = false
-		mod:notify(mod:localize("sync_official_weapon_error"))
-
-		return
-	end
-
-	promise:next(function (items)
-		if self._destroyed then
-			self._sync_official_weapon_pending = false
-
-			return
-		end
-
-		local official_item
-
-		for _, item in pairs(items or {}) do
-			if type(item) == "table" and item.gear_id == source_gear_id then
-				official_item = item
-
-				break
-			end
-		end
-
-		if not official_item then
-			self._sync_official_weapon_pending = false
-			mod:notify(mod:localize("sync_official_weapon_missing"))
-
-			return
-		end
-
-		local new_entry = WeaponCatalog.sync_weapon_from_official(profile, source_gear_id, official_item)
-
-		if not new_entry then
-			self._sync_official_weapon_pending = false
-			mod:notify(mod:localize("sync_official_weapon_error"))
-
-			return
-		end
-
-		local new_item = WeaponCatalog.make_local_weapon_instance(new_entry, slot_name)
-
-		if not new_item then
-			self._sync_official_weapon_pending = false
-			mod:notify(mod:localize("sync_official_weapon_error"))
-
-			return
-		end
-
-		self._sync_official_weapon_pending = false
-
-		-- Refresh the currently previewed item immediately. Replacing only the
-		-- grid entry left the old preview/stats on screen until the view was
-		-- reopened and the list was rebuilt from disk.
-		self._previewed_item = new_item
-		self:event_replace_list_item(new_item)
-
-		local equipped_item = self:equipped_item_in_slot(slot_name)
-
-		if equipped_item and equipped_item.gear_id == new_item.gear_id then
-			Managers.event:trigger("event_inventory_view_equip_item", slot_name, new_item, true)
-		end
-
-		mod:notify(mod:localize("sync_official_weapon_success"))
-	end):catch(function ()
-		self._sync_official_weapon_pending = false
-	end)
-end
 
 function RealmsInventoryWeaponsView:_on_navigation_input_changed()
 	if self._using_cursor_navigation then
@@ -1081,6 +887,7 @@ function RealmsInventoryWeaponsView:cb_on_inspect_pressed()
 		self._inpect_view_opened = true
 
 		Managers.ui:open_view("realms_inventory_weapon_details_view", nil, nil, nil, nil, {
+			parent = self._parent,
 			player = self._preview_player,
 			preview_item = self._previewed_item
 		})
@@ -1092,7 +899,9 @@ function RealmsInventoryWeaponsView:cb_on_marks_pressed()
 		self._marks_view_opened = true
 
 		Managers.ui:open_view("realms_inventory_weapon_marks_view", nil, nil, nil, nil, {
-			player = self._preview_player,
+			weapon_selector = self,
+			parent = self._parent,
+			player = self._rl_player,
 			preview_item = self._previewed_item
 		})
 	end
@@ -1176,8 +985,8 @@ function RealmsInventoryWeaponsView:on_exit()
 	if self._customize_view_opened then
 		self._customize_view_opened = nil
 
-		if Managers.ui:view_active("inventory_weapon_cosmetics_view") then
-			Managers.ui:close_view("inventory_weapon_cosmetics_view")
+		if Managers.ui:view_active("realms_inventory_weapon_cosmetics_view") then
+			Managers.ui:close_view("realms_inventory_weapon_cosmetics_view")
 		end
 	end
 
@@ -1189,7 +998,7 @@ function RealmsInventoryWeaponsView:on_exit()
 			local item_slot_settings = ItemSlotSettings[selected_slot_name]
 
 			if item_slot_settings.slot_type == "weapon" then
-				Managers.event:trigger("event_change_wield_slot", selected_slot_name)
+				self._parent:event_change_wield_slot(selected_slot_name)
 			end
 		end
 	end
@@ -1199,92 +1008,18 @@ function RealmsInventoryWeaponsView:on_exit()
 end
 
 function RealmsInventoryWeaponsView:_fetch_inventory_items(selected_slot)
-	if self:_uses_local_weapon_catalog() then
-		return Promise.resolved():next(function ()
-			self:_fetch_local_weapon_items(selected_slot)
-		end)
-	end
-	local local_player_id = 1
-	local player = Managers.player:local_player(local_player_id)
-	local character_id = player:character_id()
-	local slot_name = selected_slot.name
-	local slot_filter = {
-		slot_name
-	}
-
-	Managers.data_service.gear:fetch_inventory(character_id, slot_filter):next(function(items)
-		if self._destroyed then
-			return
-		end
-
-		self._inventory_items = items
-
-		local layout = {}
-
-		for gear_id, item in pairs(items) do
-			if self:_item_valid_by_current_profile(item) then
-				local slots = item.slots
-				local item_gear_id = item.gear_id
-				local is_new = self._context and self._context.new_items_gear_ids and self._context.new_items_gear_ids[item_gear_id]
-				local remove_new_marker_callback
-
-				if is_new then
-					remove_new_marker_callback = self._parent and callback(self._parent, "remove_new_item_mark")
-				end
-
-				local widget_type = "item"
-				local valid_item = not not slots
-
-				if valid_item then
-					for ii = 1, #slots do
-						if slots[ii] == slot_name then
-							layout[#layout + 1] = {
-								item = item,
-								slot = selected_slot,
-								widget_type = widget_type,
-								new_item_marker = is_new,
-								remove_new_marker_callback = remove_new_marker_callback
-							}
-						end
-					end
-				end
-			end
-		end
-
-		self._offer_items_layout = layout
-
-		local slot_display_name = selected_slot and selected_slot.display_name
-		local start_index = #layout > 0 and 1
-		local equipped_item = start_index and self:equipped_item_in_slot(slot_name)
-
-		if equipped_item then
-			start_index = self:item_grid_index(equipped_item) or start_index
-
-			if start_index then
-				self._selected_gear_id = equipped_item and equipped_item.gear_id
-			end
-		else
-			local first_item = self:first_grid_item()
-
-			if first_item then
-				self._selected_gear_id = first_item and first_item.gear_id
-			end
-		end
-
-		self:_present_layout_by_slot_filter(nil, nil, slot_display_name)
+	return Promise.resolved():next(function()
+		if not self._destroyed then self:_fetch_local_weapon_items(selected_slot) end
 	end)
 end
 
 function RealmsInventoryWeaponsView:_fetch_local_weapon_items(selected_slot)
-	local player = self._preview_player or Managers.player:local_player(1)
-	local profile = player and player:profile()
+	local profile = self._presentation_profile
 	local slot_name = selected_slot.name
 	local local_items = {}
-	local selected_slot_empty = true
 
 	if profile and is_local_weapon_slot(slot_name) then
 		local_items = WeaponCatalog.local_instances(profile, slot_name)
-		selected_slot_empty = #local_items == 0
 
 		if self._tab_menu_element then
 			local other_slot = slot_name == "slot_primary" and "slot_secondary" or "slot_primary"
@@ -1298,39 +1033,6 @@ function RealmsInventoryWeaponsView:_fetch_local_weapon_items(selected_slot)
 		local_items = AttachmentCatalog.local_instances(profile, slot_name)
 	end
 
-	if (is_attachment_slot(slot_name) or selected_slot_empty and is_local_weapon_slot(slot_name)) and not self._local_weapon_catalog_refresh_pending and player then
-		local gear_service = Managers.data_service and Managers.data_service.gear
-
-		if gear_service and type(gear_service.fetch_inventory) == "function" then
-			self._local_weapon_catalog_refresh_pending = true
-
-			local ok, promise = pcall(function ()
-				return gear_service:fetch_inventory(player:character_id())
-			end)
-
-			if ok and promise and type(promise.next) == "function" then
-				promise:next(function (official_items)
-					if self._destroyed then
-						return
-					end
-
-					if is_attachment_slot(slot_name) then
-						AttachmentCatalog.sync_from_official(profile, official_items)
-					else
-						WeaponCatalog.sync_from_official(profile, official_items)
-					end
-
-					self:_fetch_local_weapon_items(selected_slot)
-				end):catch(function ()
-					if not self._destroyed then self:_fetch_local_weapon_items(selected_slot) end
-				end)
-
-				return
-			end
-
-			self._local_weapon_catalog_refresh_pending = false
-		end
-	end
 	local items = {}
 
 	for i = 1, #local_items do
@@ -1425,28 +1127,6 @@ function RealmsInventoryWeaponsView:_setup_weapon_options()
 				callback = callback(self, "cb_on_inspect_pressed")
 			}
 		}
-
-		if self:_uses_local_weapon_catalog() then
-			local sync_button = {
-				widget_type = "button",
-				display_name = mod:localize("sync_official_weapon"),
-				callback = callback(self, "cb_on_sync_official_weapon_pressed"),
-				mod_source = "realms_loadout_sync_official_weapon"
-			}
-			local exists = false
-
-			for i = 1, #layout do
-				if layout[i].mod_source == sync_button.mod_source then
-					exists = true
-
-					break
-				end
-			end
-
-			if not exists then
-				table.insert(layout, 1, sync_button)
-			end
-		end
 
 		local button_count = #layout
 		local grid_size = {
@@ -1591,8 +1271,7 @@ function RealmsInventoryWeaponsView:_get_item_from_inventory(wanted_item)
 end
 
 function RealmsInventoryWeaponsView:_item_valid_by_current_profile(item)
-	local player = self._preview_player
-	local profile = player:profile()
+	local profile = self._presentation_profile
 	local archetype = profile.archetype
 	local archetype_name = archetype.name
 	local breed_name = archetype.breed
@@ -1656,7 +1335,7 @@ function RealmsInventoryWeaponsView:_fetch_item_compare_slot_name(item)
 end
 
 function RealmsInventoryWeaponsView:_equip_item(slot_name, item)
-	if self._equip_button_disabled then
+	if self._equip_button_disabled or self._parent._destroyed or self._rl_preset_id ~= self._parent._rl_preset_id then
 		return
 	end
 
@@ -1691,7 +1370,7 @@ function RealmsInventoryWeaponsView:_equip_item(slot_name, item)
 			self:_play_sound(UISoundEvents.apparel_equip)
 		end
 
-		Managers.event:trigger("event_inventory_view_equip_item", slot_name, item)
+		self._parent:event_inventory_view_equip_item(slot_name, item)
 
 		self._is_equipped_weapon_changed = true
 	end
@@ -1709,12 +1388,16 @@ function RealmsInventoryWeaponsView:has_equipped_item_in_any_slot(slots)
 	return false
 end
 
+local function equipped_in_slot(view, item, slot_name)
+	local equipped = view._preview_profile_equipped_items[slot_name]
+	if not equipped then return false end
+	local source = item_source_gear_id(item)
+	return item.gear_id and equipped.gear_id == item.gear_id or source and item_source_gear_id(equipped) == source
+end
+
 function RealmsInventoryWeaponsView:is_item_equipped_in_any_slot(item, slots)
 	for i = 1, #slots do
-		local slot_name = slots[i]
-		local equipped_item = self:equipped_item_in_slot(slot_name)
-
-		if equipped_item and equipped_item.gear_id == item.gear_id then
+		if equipped_in_slot(self, item, slots[i]) then
 			return true
 		end
 	end
@@ -1729,25 +1412,6 @@ function RealmsInventoryWeaponsView:equipped_item_in_slot(slot_name)
 	return item
 end
 
-function RealmsInventoryWeaponsView:event_discard_items(gear_ids)
-	local inventory_items = self._inventory_items
-
-	for ii = 1, #gear_ids do
-		local gear_id = gear_ids[ii]
-
-		if inventory_items[gear_id] then
-			inventory_items[gear_id] = nil
-		end
-
-		local _, index = self:_get_offer_item_layout_by_gear_id(gear_id)
-
-		if index then
-			table.remove(self._offer_items_layout, index)
-		end
-	end
-
-	self:cb_on_close_pressed()
-end
 
 function RealmsInventoryWeaponsView:_stop_previewing()
 	RealmsInventoryWeaponsView.super._stop_previewing(self)
@@ -1824,9 +1488,7 @@ function RealmsInventoryWeaponsView:_update_equip_button_status()
 				disable_button = true
 			end
 		else
-			local equipped_item = self:equipped_item_in_slot(selected_slot_name)
-
-			disable_button = equipped_item and equipped_item.gear_id == previewed_item.gear_id
+			disable_button = equipped_in_slot(self, previewed_item, selected_slot_name)
 		end
 
 		if not disable_button then

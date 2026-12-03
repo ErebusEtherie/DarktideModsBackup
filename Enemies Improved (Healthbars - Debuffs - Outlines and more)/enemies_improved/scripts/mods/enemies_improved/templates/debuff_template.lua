@@ -69,10 +69,6 @@ compute_layout()
 
 local active_pool = {}
 
-if mod.DEBUG then
-	mod.mem_profile.track("debuff.active_pool", active_pool)
-end
-
 template.size = size
 template.name = "enemy_debuff"
 
@@ -612,7 +608,7 @@ local function layout_rows(widget, scale, dt, ctx)
 	if show_on_body then
 		local camera = parent and parent._parent and parent._parent:player_camera()
 		local head_pos = marker and marker.world_position and marker.world_position:unbox()
-		if camera and breed and breed.base_height and head_pos and unit then
+		if camera and breed and breed.base_height and head_pos and unit and Unit.alive(unit) then
 			local root_pos = Unit.world_position(unit, 1)
 			if root_pos then
 				local body_center = Vector3(root_pos.x, root_pos.y, root_pos.z + (breed.base_height * 0.8))
@@ -620,9 +616,8 @@ local function layout_rows(widget, scale, dt, ctx)
 				local body_screen = Camera.world_to_screen(camera, body_center)
 				local _ui_scale = ctx.inverse_scale or 1
 				if head_screen and body_screen and scale and scale > 0.001 then
-					-- scale^2 in the divisor makes the icon drift further down as distance increases
 					_body_screen_offset_y = ((body_screen.y - head_screen.y) * _ui_scale) / (scale * scale)
-					-- clamp so it never reaches the ground
+
 					local _max_body_offset = 90 * fs.text_scale
 					if _body_screen_offset_y > _max_body_offset then
 						_body_screen_offset_y = _max_body_offset
@@ -1241,8 +1236,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	local is_alive = mod.detect_alive(unit)
 
-	-- dead enemies only keep their debuffs for the widget removal delay,
-	-- show dps should not hold them on screen until the dps number is gone
 	if not is_alive and t - (content._ei_dead_at or t) >= (fs.widget_removal_delay or 0) then
 		content.dbf_built = false
 		return

@@ -1,0 +1,78 @@
+Havoc Tally v0.3.3 — Install Notes / 安装说明
+(English first / 英文在前，中文见下半部分)
+
+==================================================
+[EN] Installation
+==================================================
+1. Prerequisites, in this order (skip any you already have):
+   - Darktide Mod Loader    https://www.nexusmods.com/warhammer40kdarktide/mods/19
+   - Darktide Mod Framework https://www.nexusmods.com/warhammer40kdarktide/mods/8
+   - True Level             https://www.nexusmods.com/warhammer40kdarktide/mods/156
+
+2. Extract the havoc_tally folder from this archive into:
+   <game folder>\mods\
+   (Steam default: ...\steamapps\common\Warhammer 40,000 DARKTIDE\mods\)
+
+3. Open mods\mod_load_order.txt in Notepad and add a new line at the end:
+   havoc_tally
+   Then save. (Keep the file UTF-8 without BOM; do NOT add "dmf" or "base"
+   lines to this file.)
+
+4. Launch the game — "Havoc Tally" should appear in the mod manager,
+   version 0.3.3.
+
+==================================================
+[EN] Testing (two players, both running this mod)
+==================================================
+- Hub / social menu / group finder: look for the tally marker "· N x"
+  after each other's names.
+- Your own number should match the penance page
+  (Penances -> completed Havoc missions).
+- Settings: symbol and color are configurable; turning off "Share my count"
+  hides your number from other players.
+- If anything breaks, send the newest log from:
+  %APPDATA%\Fatshark\Darktide\console_logs\
+
+==================================================
+[EN] Notes
+==================================================
+- Read-only display. No game data is modified, and no network requests are
+  made in normal operation.
+- Your count is visible to yourself; counts of other players are exchanged
+  only between players running this mod, via the game's presence channel.
+- This mod contains no True Level code; it only calls its public display
+  interface.
+
+==================================================
+[中文] 安装
+==================================================
+1. 前置（按顺序装好，装过的跳过）：
+   - Darktide Mod Loader（N网 #19）
+   - Darktide Mod Framework（N网 #8）
+   - True Level（N网 #156）
+
+2. 把压缩包里的 havoc_tally 文件夹整个解压到：
+   <游戏目录>\mods\
+   （Steam 默认在 ...\steamapps\common\Warhammer 40,000 DARKTIDE\mods\）
+
+3. 用记事本打开 mods\mod_load_order.txt，在文件末尾另起一行写上：
+   havoc_tally
+   然后保存。注意：保持 UTF-8 无 BOM；不要往这个文件里写 dmf 或 base。
+
+4. 进游戏：模组列表应出现 "Havoc Tally"，版本 0.3.3。
+
+[中文] 测试要点（两名玩家都装本 mod）
+- 大厅 / 社交界面 / 组队界面：看彼此名字后面是否出现 "· N ×" 场次标记。
+- 自己的数字应与游戏内 苦修 → 浩劫完成场数 一致。
+- 设置里可以改符号与颜色；关掉「分享我的场数」后，对方应看不到你的数字。
+- 出问题就把这个文件夹里最新一份日志发回来：
+  %APPDATA%\Fatshark\Darktide\console_logs\
+
+[中文] 说明
+- 场数 = 游戏苦修统计里的「浩劫完成场数」。只读显示，不改任何游戏数据，
+  正常运行时零网络请求。
+- 自己的场数自己可见；其他玩家只有装了本 mod 才互相可见（走游戏自带
+  在线状态通道）。
+- 本 mod 不包含 True Level 的任何代码，只调用它公开的显示接口。
+
+（对外文字：英文段为 AI 起草草稿；中文段以作者 2026-11-11 定稿为准。）

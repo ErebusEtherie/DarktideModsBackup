@@ -18,6 +18,7 @@ LS.period = 1 / 30
 LS.index = nil
 LS.groups = {}
 LS.applied = {}
+LS.flows = {}
 LS.holding = false
 LS.play_count = { tick = nil, n = 0 }
 
@@ -430,6 +431,12 @@ function LS.index_sink(index_state)
 		LS.fx_stopped(index_state, pid)
 	end
 
+	function sink.on_level_flow(_, level_id, name)
+		if name then
+			LS.flows[#LS.flows + 1] = { index_state.tick, level_id, name }
+		end
+	end
+
 	local function touched(_, pid)
 		LS.fx_touched(index_state, pid)
 	end
@@ -502,6 +509,7 @@ function LS.reset()
 	LS.index = nil
 	LS.groups = {}
 	LS.applied = {}
+	LS.flows = {}
 	LS.fx = LS.fx_new()
 	LS.holding = false
 	LS.play_count = { tick = nil, n = 0 }
@@ -927,6 +935,28 @@ function LS.set_platform(p, time, speed, state, direction)
 	return true
 end
 
+function LS.show_platform_parts(p)
+	local unit = rawget(p.extension, "_unit")
+
+	if not unit or not Unit.alive(unit) then
+		return 0
+	end
+
+	local shown = 0
+
+	for i = 1, Unit.data_table_size(unit, "attached_items") or 0 do
+		local part = Unit.get_data(unit, "attached_items", i)
+
+		if part and Unit.alive(part) then
+			Unit.set_unit_visibility(part, true)
+
+			shown = shown + 1
+		end
+	end
+
+	return shown
+end
+
 LS.platform_direction = { "none", "forward", "backward" }
 
 function LS.platform_at(group, last, target_tick, length, speed_forward, speed_backward)
@@ -987,6 +1017,8 @@ function LS.apply_platform(group, last, target_tick)
 	if not time then
 		return LS.set_platform(p, baseline.time, baseline.speed, baseline.state, baseline.direction)
 	end
+
+	LS.show_platform_parts(p)
 
 	return LS.set_platform(p, time, speed, state, direction)
 end

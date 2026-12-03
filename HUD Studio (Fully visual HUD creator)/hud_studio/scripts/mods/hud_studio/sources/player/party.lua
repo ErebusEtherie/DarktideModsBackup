@@ -7,6 +7,9 @@ end
 
 local Player = mod.dl.player
 
+local get_account_id, get_local_player, get_players = Player.account_id, Player.local_player, Player.players
+local _G, pairs, pcall, table_sort, type = _G, pairs, pcall, table.sort, type
+
 local Party = {}
 
 local member_peers = {}
@@ -68,6 +71,19 @@ local function current_composition()
 	return hud_settings.player_composition
 end
 
+---@param player DL_PlayerObject
+---@return boolean
+local function matches_member(player)
+	local peer_id = peer_id_of(player)
+	if peer_id and member_peers[peer_id] then
+		return true
+	end
+	local account_ok, account_id = pcall(get_account_id, player)
+	return account_ok and type(account_id) == "string" and member_accounts[account_id] == true
+end
+
+Party.matches_member = matches_member
+
 local function build()
 	built = true
 	clear(member_peers)
@@ -107,16 +123,16 @@ local function build()
 		end
 	end
 
-	local local_player = Player.local_player()
+	local local_player = get_local_player()
 	local players_by_member = {}
-	for _, player in pairs(Player.players()) do
-		if player ~= local_player and Party.matches_member(player) then
+	for _, player in pairs(get_players()) do
+		if player ~= local_player and matches_member(player) then
 			matched_count = matched_count + 1
 			local peer_id = peer_id_of(player)
 			if peer_id then
 				players_by_member[peer_id] = player
 			end
-			local account_ok, account_id = pcall(Player.account_id, player)
+			local account_ok, account_id = pcall(get_account_id, player)
 			if account_ok and type(account_id) == "string" and account_id ~= "" then
 				players_by_member[account_id] = player
 			end
@@ -142,24 +158,24 @@ local function build()
 	for i = #occupants, count + 1, -1 do
 		occupants[i] = nil
 	end
-	table.sort(occupants, by_member_id)
+	table_sort(occupants, by_member_id)
 end
 
----@param player DL_PlayerObject
----@return boolean
-function Party.matches_member(player)
-	local peer_id = peer_id_of(player)
-	if peer_id and member_peers[peer_id] then
-		return true
+---@param frame_id number|nil  nil simply means no memoization, never a stale answer
+local function refresh(frame_id)
+	if built and frame_id ~= nil and frame_id == built_frame then
+		return
 	end
-	local account_ok, account_id = pcall(Player.account_id, player)
-	return account_ok and type(account_id) == "string" and member_accounts[account_id] == true
+	built_frame = frame_id
+	build()
 end
+
+Party.refresh = refresh
 
 ---@param frame_id number|nil
 ---@return table[]|nil
 function Party.other_occupants(frame_id)
-	Party.refresh(frame_id)
+	refresh(frame_id)
 	if not party_filtered then
 		return nil
 	end
@@ -177,15 +193,6 @@ function Party.excludes_strangers()
 	return member_count == 0 or matched_count > 0
 end
 
----@param frame_id number|nil  nil simply means no memoization, never a stale answer
-function Party.refresh(frame_id)
-	if built and frame_id ~= nil and frame_id == built_frame then
-		return
-	end
-	built_frame = frame_id
-	build()
-end
-
 ---@param player DL_PlayerObject | nil
 ---@return boolean
 function Party.is_in_party(player)
@@ -193,7 +200,7 @@ function Party.is_in_party(player)
 		return false
 	end
 
-	if player == Player.local_player() then
+	if player == get_local_player() then
 		return true
 	end
 	local human_ok, human_controlled = pcall(player.is_human_controlled, player)
@@ -206,7 +213,7 @@ function Party.is_in_party(player)
 	end
 
 	if party_filtered then
-		return Party.matches_member(player)
+		return matches_member(player)
 	end
 
 	if composition_name == "game_session_players" then

@@ -1,7 +1,8 @@
 local mod = get_mod("enemies_improved")
 mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/enemies_improved_localization")
 
--- Cache frequently used globals
+local HitZone = require("scripts/utilities/attack/hit_zone")
+
 local Managers = Managers
 local Unit = Unit
 local World = World
@@ -16,9 +17,8 @@ local Unit_node = Unit.node
 local Unit_world_position = Unit.world_position
 local Actor_unit = Actor.unit
 local ScriptUnit_has_extension = ScriptUnit.has_extension
-local Managers_ui = Managers.ui
+local Unit_set_vector3_for_material = Unit.set_vector3_for_material
 
--- Cached systems
 local _outline_system = nil
 local _outline_system_checked = false
 local _cached_physics_world = nil
@@ -26,16 +26,10 @@ local _physics_world_checked = false
 local _smart_tag_system = nil
 local _smart_tag_checked = false
 
--- the players head node never changes for a given player unit
 local _los_origin_unit = nil
 local _los_origin_node = nil
-local _los_origin_pos = Vector3.zero()
-local _los_head_pos = Vector3.zero()
-local _los_spine_pos = Vector3.zero()
-
 local fs = mod.frame_settings
 
--- Central priority table for all outlines (lower number = higher priority)
 local OUTLINE_PRIORITY = {
 	special_target = 3,
 	psyker_marked_target = 2,
@@ -62,7 +56,8 @@ local function get_outline_system()
 		return _outline_system
 	end
 
-	local extension_manager = Managers.state.extension
+	local state = Managers and Managers.state
+	local extension_manager = state and state.extension
 
 	if not extension_manager then
 		return nil
@@ -82,7 +77,8 @@ local function get_physics_world()
 		return _cached_physics_world
 	end
 
-	local world = Managers.world:world("level_world")
+	local world_manager = Managers and Managers.world
+	local world = world_manager and world_manager:world("level_world")
 	_cached_physics_world = world and World.get_data(world, "physics_world") or nil
 	_physics_world_checked = true
 	return _cached_physics_world
@@ -93,14 +89,16 @@ local function get_smart_tag_system()
 		return _smart_tag_system
 	end
 
-	local extension_manager = Managers.state.extension
+	local state = Managers and Managers.state
+	local extension_manager = state and state.extension
+
 	if extension_manager then
 		_smart_tag_system = extension_manager:has_system("smart_tag_system")
 				and extension_manager:system("smart_tag_system")
 			or nil
+		_smart_tag_checked = true
 	end
 
-	_smart_tag_checked = true
 	return _smart_tag_system
 end
 
@@ -124,6 +122,48 @@ end
 mod.add_outline = function(unit, outline, outline_system)
 	if unit and outline and outline_system and Unit.alive(unit) then
 		outline_system:add_outline(unit, outline)
+		if
+			outline == "psyker_marked_target"
+			or outline == "enemies_improved_alert"
+			or outline == "enemies_improved_staggered"
+			or string.find(outline, "psyker")
+		then
+			local ext = outline_system._unit_extension_data and outline_system._unit_extension_data[unit]
+			if ext and ext.outlines then
+				for i = 1, #ext.outlines do
+					local o = ext.outlines[i]
+					if o.name == outline and o.material_layers and o.color then
+						local color = Vector3(o.color[1] or 0, o.color[2] or 0, o.color[3] or 0)
+
+						for ii = 1, #o.material_layers do
+							Unit_set_vector3_for_material(unit, o.material_layers[ii], "outline_color", color)
+						end
+
+						local vis_ext = ScriptUnit_has_extension(unit, "visual_loadout_system")
+						if vis_ext then
+							for slot_name, slot in pairs(vis_ext:inventory_slots()) do
+								if slot and slot.use_outline then
+									local slot_unit = vis_ext:slot_unit(slot_name)
+
+									if slot_unit and Unit_alive(slot_unit) then
+										for ii = 1, #o.material_layers do
+											Unit_set_vector3_for_material(
+												slot_unit,
+												o.material_layers[ii],
+												"outline_color",
+												color
+											)
+										end
+									end
+								end
+							end
+						end
+
+						break
+					end
+				end
+			end
+		end
 	end
 end
 
@@ -382,7 +422,7 @@ mod.get_los_origin = function(player_unit)
 		_los_origin_node = Unit_has_node(player_unit, "j_head") and Unit_node(player_unit, "j_head") or 0
 	end
 
-	return Unit_world_position(player_unit, _los_origin_node, _los_origin_pos)
+	return Unit_world_position(player_unit, _los_origin_node)
 end
 
 local function _get_los_nodes(unit, entry)
@@ -423,7 +463,7 @@ mod.has_line_of_sight = function(player_unit, enemy_unit, physics_world, player_
 	local entry = mod.enemy_cache and mod.enemy_cache[enemy_unit]
 	local head_node, spine_node = _get_los_nodes(enemy_unit, entry)
 
-	local head_pos = Unit_world_position(enemy_unit, head_node, _los_head_pos)
+	local head_pos = Unit_world_position(enemy_unit, head_node)
 
 	if _los_raycast_hits_enemy(physics_world, player_pos, head_pos, enemy_unit) then
 		return true
@@ -433,18 +473,13 @@ mod.has_line_of_sight = function(player_unit, enemy_unit, physics_world, player_
 		return false
 	end
 
-	return _los_raycast_hits_enemy(
-		physics_world,
-		player_pos,
-		Unit_world_position(enemy_unit, spine_node, _los_spine_pos),
-		enemy_unit
-	)
+	return _los_raycast_hits_enemy(physics_world, player_pos, Unit_world_position(enemy_unit, spine_node), enemy_unit)
 end
 
 mod.get_camera_forward = function()
-	local ui_manager = Managers_ui
+	local ui_manager = Managers and Managers.ui
 	local hud = ui_manager and ui_manager:get_hud()
-	local world_markers = hud and hud:element("HudElementWorldMarkers")
+	local world_markers = hud and hud._elements and hud:element("HudElementWorldMarkers")
 	if not world_markers then
 		return nil
 	end
@@ -518,24 +553,21 @@ mod.update_enemy_outlines = function(entry, player_unit)
 
 	local breed = entry.breed
 	local breed_name = breed and breed.name
-	if breed_name then
-		local dist_enabled = fs.breed_outline_dist_enabled[breed_name]
-		if dist_enabled then
-			local max_dist = fs.breed_outline_dist_value[breed_name] or 30
-			local player_pos = POSITION_LOOKUP[player_unit]
-			local unit_pos = POSITION_LOOKUP[unit]
-			if player_pos and unit_pos then
-				local dx = player_pos.x - unit_pos.x
-				local dy = player_pos.y - unit_pos.y
-				local dz = player_pos.z - unit_pos.z
-				local dist_sq = dx * dx + dy * dy + dz * dz
-				if dist_sq > max_dist * max_dist then
-					mod.disable_enemy_outlines(unit, entry)
-					mod.remove_alert_outline(entry)
-					mod.remove_stagger_outline(entry)
-					return
-				end
-			end
+	local max_dist = mod.resolved_outline_distance(breed_name)
+	local player_pos = POSITION_LOOKUP[player_unit]
+	local unit_pos = POSITION_LOOKUP[unit]
+
+	if player_pos and unit_pos then
+		local dx = player_pos.x - unit_pos.x
+		local dy = player_pos.y - unit_pos.y
+		local dz = player_pos.z - unit_pos.z
+		local dist_sq = dx * dx + dy * dy + dz * dz
+
+		if dist_sq > max_dist * max_dist then
+			mod.disable_enemy_outlines(unit, entry)
+			mod.remove_alert_outline(entry)
+			mod.remove_stagger_outline(entry)
+			return
 		end
 	end
 
@@ -582,7 +614,6 @@ mod.default_outline_enabled = {
 	shield = false,
 }
 
--- some base game breeds are missing the use_outline tag on their gear slots, so the outline colour never reaches it
 local breeds_missing_outline_tag = {
 	cultist_ritualist = true,
 	cultist_assault = true,
@@ -603,7 +634,6 @@ local function fix_missing_outline_tag(unit, breed)
 	end
 
 	for slot_name, slot in pairs(visual_loadout_extension:inventory_slots()) do
-		-- only slots that spawned a unit, material override slots have none and the outline system errors on them
 		if slot.use_outline == nil and visual_loadout_extension:slot_unit(slot_name) then
 			slot.use_outline = true
 		end
@@ -822,8 +852,6 @@ mod.apply_enemy_outlines = function(settings)
 	}
 
 	-- VANILLA OUTLINE COLOUR OVERRIDES
-
-	-- Enable toggles for the vanilla outline overrides (default on)
 	local outline_override_toggles = {
 		"outline_tagged_enable",
 		"outline_tagged_passive_enable",
@@ -967,7 +995,8 @@ mod.apply_enemy_outlines = function(settings)
 		settings.MinionOutlineExtension.psyker_marked_target = {
 			color = { tr / 255 * (ta / 255), tg / 255 * (ta / 255), tb / 255 * (ta / 255) },
 			material_layers = {
-				"minion_outline_psyker",
+				"minion_outline",
+				"minion_outline_reversed_depth",
 			},
 			priority = OUTLINE_PRIORITY.psyker_marked_target,
 			override_global_visibility = nil,

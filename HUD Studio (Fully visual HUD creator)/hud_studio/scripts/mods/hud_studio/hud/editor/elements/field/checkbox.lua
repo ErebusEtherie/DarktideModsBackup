@@ -12,8 +12,13 @@ local COLOR = C.COLOR
 local FONT = mod.dl.fonts.validated("proxima_nova_medium")
 local CLEAR = { 0, 0, 0, 0 }
 
-local INSET = 6
-local GAP = 6
+local INSET = 5
+local GAP = 4
+
+local CHECK_GLYPH = mod.dl.icons.icons.check
+local CHECK_SCALE = 1.6
+local CHECK_NUDGE_Y = 0.4
+local CHECK_COLOR = { 255, 70, 60, 60 }
 
 ---@class CheckboxTextStyles
 ---@field neutral? FieldTextOpts  size / color / font / align / offsets are read
@@ -123,7 +128,18 @@ function Checkbox.draw(d, ctrl, parts, z, opts)
 	_box_backing.offsets = Field.style(styles, DEFAULT_STYLES, "box", box_state, "offsets")
 	Field.draw(d, box_x, box_y, z + 1, side, side, _box_opts)
 
-	_text.value = on and (ctrl.on_text or "On") or (ctrl.off_text or "Off")
+	if on then
+		local check_size = side * CHECK_SCALE
+		local check_y = box_y - side * CHECK_NUDGE_Y
+		d:text(CHECK_GLYPH, check_size, box_x - 0.5, check_y, z + 3, check_size, check_size, { 255, 100, 100, 100 })
+	end
+
+	local unset = ctrl.unset_text
+	if unset and ctrl.get() == nil then
+		_text.value = unset
+	else
+		_text.value = on and (ctrl.on_text or "On") or (ctrl.off_text or "Off")
+	end
 	_text.size = Field.style(styles, DEFAULT_STYLES, "text", state_name, "size")
 	_text.color = Field.style(styles, DEFAULT_STYLES, "text", state_name, "color")
 	_text.font = Field.style(styles, DEFAULT_STYLES, "text", state_name, "font")

@@ -1,5 +1,9 @@
 ---@class mod : DL_Mod
 local mod = get_mod("hud_studio")
+local math_min = math.min
+local math_floor = math.floor
+local tonumber = tonumber
+local type = type
 
 if mod.hud_studio_thresholds then
 	return mod.hud_studio_thresholds
@@ -140,7 +144,7 @@ function Thresholds.bar_pair(count, position, reach)
 	reach = reach or 0.5
 	local along = position * count
 
-	local segment = math.min(math.floor(along), count - 1)
+	local segment = math_min(math_floor(along), count - 1)
 	local within = along - segment
 	if within >= 1 - reach and segment < count - 1 then
 		return segment + 1, (within - (1 - reach)) / (reach * 2)

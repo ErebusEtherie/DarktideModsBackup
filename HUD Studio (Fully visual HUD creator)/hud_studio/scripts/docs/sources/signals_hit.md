@@ -1,51 +1,57 @@
-Sources: `signals_player_1`
+Sources: `signals`
 
 ### Armour Blocked Hit
-`hit.armor_blocked_hit` · boolean · **true | false**
+`hit.armor_blocked_hit` · `boolean` · `true | false`
 
-once per update in which armour negated a hit of yours
+Armor negated your hit?
 
 ### Companion Hit
-`hit.companion_hit` · boolean · **true | false**
+`hit.companion_hit` · `boolean` · `true | false`
 
-once per update in which your companion damaged or killed something
+Your companion damaged or killed?
 
 ### Critical Hit
-`hit.critical_hit` · boolean · **true | false**
+`hit.critical_hit` · `boolean` · `true | false`
 
-once per update in which a hit of yours, of any kind, was a critical strike
+Your hit was a critical strike?
+
+Hit of any kind
 
 ### Damaged Enemy
-`hit.damaged_enemy` · boolean · **true | false**
+`hit.damaged_enemy` · `boolean` · `true | false`
 
-once per update in which a direct hit of yours damaged or killed something
+Your direct hit damaged or killed?
 
 ### DoT Hit
-`hit.dot_hit` · boolean · **true | false**
+`hit.dot_hit` · `boolean` · `true | false`
 
-once per update in which a damage-over-time effect of yours (bleed, burn) ticked
+Your damage-over-time effect ticked?
+
+e.g. bleed|burn
 
 ### Explosion Hit
-`hit.explosion_hit` · boolean · **true | false**
+`hit.explosion_hit` · `boolean` · `true | false`
 
-once per update in which an explosion of yours damaged or killed something
+Your explosion damaged or killed?
 
 ### Melee Hit
-`hit.melee_hit` · boolean · **true | false**
+`hit.melee_hit` · `boolean` · `true | false`
 
-once per update in which a melee hit of yours damaged or killed something
+Your melee hit damaged or killed?
 
 ### Ranged Hit
-`hit.ranged_hit` · boolean · **true | false**
+`hit.ranged_hit` · `boolean` · `true | false`
 
-once per update in which a ranged hit of yours damaged or killed something
+Your ranged hit damaged or killed?
 
 ### Special Hit
-`hit.special_hit` · boolean · **true | false**
+`hit.special_hit` · `boolean` · `true | false`
 
-once per update in which a melee or ranged hit of yours landed with the weapon special active, damage or not
+Your hit landed with weapon special active?
+
+Melee or ranged; damage or not
 
 ### Weakspot Hit
-`hit.weakspot_hit` · boolean · **true | false**
+`hit.weakspot_hit` · `boolean` · `true | false`
 
-once per update in which a hit of yours landed on a weakspot
+Your hit landed on a weakspot?

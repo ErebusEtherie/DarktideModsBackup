@@ -113,6 +113,27 @@ local function is_hunting_grounds_condition(condition_id)
 	return string.find(name, "hunt", 1, true) ~= nil or string.find(name, "hound", 1, true) ~= nil
 end
 
+local function campaign_progress_allowed()
+	local realms = mod._realms_integration
+	if realms and type(realms.track_campaign_players) == "function" then realms.track_campaign_players() end
+	if mod._solo_warrior_campaign_had_multiple_players == true then return false end
+	local player_manager = Managers and Managers.player
+	local players = player_manager and player_manager.human_players and player_manager:human_players()
+	local count = 0
+	for _, player in pairs(players or {}) do
+		if player then
+			count = count + 1
+			if count > 1 then
+				mod._solo_warrior_campaign_had_multiple_players = true
+				return false
+			end
+		end
+	end
+	return true
+end
+
+Director.campaign_progress_allowed = campaign_progress_allowed
+
 -- Persist campaign progress only on a completed win from a Solo Warrior
 -- campaign launch. Normal Solo Play remains outside this state machine.
 mod:hook_require("scripts/managers/game_mode/game_mode_manager", function(GameModeManager)
@@ -135,6 +156,7 @@ mod:hook_require("scripts/managers/game_mode/game_mode_manager", function(GameMo
 			and mod._solo_warrior_run_active == true
 			and mod._solo_warrior_campaign_active == true and mod._solo_warrior_campaign_node_id
 			and mod._solo_warrior_debug_campaign_run ~= true and not debug_mode_enabled()
+			and campaign_progress_allowed()
 			and mod._solo_warrior_campaign_node_id or nil
 		local result = func(self, outcome, ...)
 		if campaign_node_id then Campaign.record_completion(campaign_node_id) end
@@ -368,7 +390,72 @@ local prime_display_name_keys = {
 	loc_breed_display_name_blessed_champion = "blessed_champion",
 	loc_breed_display_name_blight_herald = "blight_herald",
 	loc_breed_display_name_pestilent_reaver = "pestilent_reaver",
+	loc_breed_display_name_solo_warrior_scab_grenadier = "scab_grenadier",
+	loc_breed_display_name_solo_warrior_dreg_grenadier = "dreg_grenadier",
+	loc_breed_display_name_solo_warrior_rampart = "rampart",
+	loc_breed_display_name_solo_warrior_destructor = "destructor",
+	loc_breed_display_name_solo_warrior_elite_sniper = "elite_sniper",
+	loc_breed_display_name_solo_warrior_incinerator = "incinerator",
+	loc_breed_display_name_solo_warrior_elite_burster = "elite_burster",
 }
+local function refresh_blessed_champion_markers(unit, breed)
+	local ui_manager = Managers.ui
+	local hud = ui_manager and ui_manager.get_hud and ui_manager:get_hud()
+	local world_markers = hud and hud.element and hud:element("HudElementWorldMarkers")
+	if not world_markers then return end
+	local function refresh(marker)
+		if not marker or marker.unit ~= unit then return end
+		local content = marker.widget and marker.widget.content
+		if not content then return end
+		content.breed = breed or content.breed
+		content.enemy_name_text = mod:localize("blessed_champion")
+		content.header_text = content.breed and content.breed.name or content.header_text
+	end
+	for _, markers in pairs(world_markers._markers_by_type or {}) do
+		for _, marker in ipairs(markers) do refresh(marker) end
+	end
+	for _, marker in pairs(world_markers._markers_by_id or {}) do refresh(marker) end
+end
+
+mod:hook_safe("HudElementWorldMarkers", "update", function()
+	for unit, breed in pairs(mod._blessed_breed_overrides or {}) do
+		if ALIVE[unit] then refresh_blessed_champion_markers(unit, breed) end
+	end
+end)
+
+function Director._mark_blessed_champion(unit, personal_name_key, display_name_key)
+	if not unit then return end
+	mod._blessed_champion_units = mod._blessed_champion_units or {}
+	mod._blessed_champion_units[unit] = true
+	mod._blessed_spawn_name_keys = mod._blessed_spawn_name_keys or {}
+	if personal_name_key then mod._blessed_spawn_name_keys[unit] = personal_name_key end
+	local boss = ScriptUnit.has_extension(unit, "boss_system")
+	local blessed_breed
+	if boss then
+		boss._solo_warrior_blessed_champion = true
+		if display_name_key or personal_name_key then boss._display_name = display_name_key or personal_name_key end
+		if display_name_key and type(boss._breed) == "table" then
+			boss._breed = table.clone(boss._breed)
+			boss._breed.display_name = display_name_key
+			boss._breed.boss_display_name = display_name_key
+			blessed_breed = boss._breed
+		end
+	end
+	local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
+	if display_name_key and unit_data then
+		local current_breed = type(unit_data.breed) == "function" and unit_data:breed() or unit_data._breed
+		if type(current_breed) == "table" and current_breed.name == RISING_CAPTAIN then
+			blessed_breed = blessed_breed or table.clone(current_breed)
+			blessed_breed.name = RISING_CAPTAIN
+			blessed_breed.display_name = display_name_key
+			blessed_breed.boss_display_name = display_name_key
+			unit_data._breed = blessed_breed
+			mod._blessed_breed_overrides = mod._blessed_breed_overrides or {}
+			mod._blessed_breed_overrides[unit] = blessed_breed
+		end
+	end
+	refresh_blessed_champion_markers(unit, blessed_breed)
+end
 function Director._rising_personal_name(name_key)
 	if not name_key then return nil end
 	local name = Localize(name_key)
@@ -377,6 +464,9 @@ function Director._rising_personal_name(name_key)
 	name = string.gsub(name, "^Капитан%s+", "")
 	name = string.gsub(name, "^капитан%s+", "")
 	name = string.gsub(name, "^КАПИТАН%s+", "")
+	local blessed_title = mod:localize("blessed_champion")
+	local rising_title = mod:localize("rising_champion")
+	if name == blessed_title or name == rising_title then return nil end
 	return name
 end
 function Director._twin_personal_name(name_key)
@@ -470,25 +560,31 @@ mod:hook_require("scripts/ui/hud/elements/boss_health/hud_element_boss_health", 
 	end)
 	if type(HudElementBossHealth.update) == "function" then
 		mod:hook(HudElementBossHealth, "update", function(func, self, ...)
+			local result = func(self, ...)
 			for unit, target in pairs(self._active_targets_by_unit or {}) do
 				local state = mod._rising_champions and mod._rising_champions[unit]
-				if state and state.phase == "empowered" and not target._solo_warrior_blessed_name then
+				local blessed = state and state.phase == "empowered"
+					or mod._blessed_champion_units and mod._blessed_champion_units[unit]
+					or target.breed and target.breed.name == BLESSED_SPAWN
+				if blessed and not target._solo_warrior_blessed_name then
 					local key = state.name_key or target._solo_warrior_original_name_key
+					local personal_name = key and Director._rising_personal_name(key)
 					target.localized_display_name = " " .. mod:localize("blessed_champion")
-						.. (key and " — " .. Director._rising_personal_name(key) or "")
+						.. (personal_name and " — " .. personal_name or "")
 					target._solo_warrior_blessed_name = true
 					self._force_update = true
 				elseif target.breed and target.breed.name == BLESSED_SPAWN then
 					local key = mod._blessed_spawn_name_keys and mod._blessed_spawn_name_keys[unit]
 					if key and target._solo_warrior_original_name_key ~= key then
+						local personal_name = Director._rising_personal_name(key)
 						target.localized_display_name = " " .. mod:localize("blessed_champion")
-							.. " — " .. Director._rising_personal_name(key)
+							.. (personal_name and " — " .. personal_name or "")
 						target._solo_warrior_original_name_key = key
 						self._force_update = true
 					end
 				end
 			end
-			return func(self, ...)
+			return result
 		end)
 	end
 end)
@@ -501,7 +597,13 @@ mod:hook_require("scripts/extension_systems/boss/boss_extension", function(BossE
 		if not custom_name then return func(self, ...) end
 		local unit = self._unit
 		local state = mod._rising_champions and mod._rising_champions[unit]
-		local title = mod:localize(custom_name.localization_key)
+		local title_key = custom_name.localization_key
+		if state and state.phase == "empowered"
+			or mod._blessed_champion_units and mod._blessed_champion_units[unit]
+			or self._solo_warrior_blessed_champion then
+			title_key = "blessed_champion"
+		end
+		local title = mod:localize(title_key)
 		local name_key = state and state.name_key
 			or mod._blessed_spawn_name_keys and mod._blessed_spawn_name_keys[unit]
 			or self._display_name
@@ -521,6 +623,29 @@ mod:hook_require("scripts/extension_systems/boss/boss_extension", function(BossE
 			return personal_name and title .. " — " .. personal_name or title
 		end
 		return title
+	end)
+end)
+-- UnitDataExtension is the source used by world markers and other enemy-name
+-- consumers. Give an empowered captain a per-unit breed view with the Blessed
+-- display keys while keeping the Rising breed name and behavior intact.
+mod:hook_require("scripts/extension_systems/unit_data/unit_data_extension", function(UnitDataExtension)
+	if UnitDataExtension._solo_warrior_blessed_breed_hooked then return end
+	UnitDataExtension._solo_warrior_blessed_breed_hooked = true
+	mod:hook(UnitDataExtension, "breed", function(func, self, ...)
+		local breed = func(self, ...)
+		local unit = self._unit
+		local blessed = unit and mod._blessed_champion_units and mod._blessed_champion_units[unit]
+		if not blessed or not breed or breed.name ~= RISING_CAPTAIN then return breed end
+		mod._blessed_breed_overrides = mod._blessed_breed_overrides or {}
+		local override = mod._blessed_breed_overrides[unit]
+		if not override then
+			override = table.clone(breed)
+			override.name = RISING_CAPTAIN
+			override.display_name = "loc_breed_display_name_blessed_champion"
+			override.boss_display_name = "loc_breed_display_name_blessed_champion"
+			mod._blessed_breed_overrides[unit] = override
+		end
+		return override
 	end)
 end)
 -- DifficultyManager indexes health by the exact breed name. A cloned breed
@@ -771,14 +896,24 @@ local spawned_groups = {
 		elite = { "renegade_berzerker", "renegade_executor", "renegade_gunner", "renegade_plasma_gunner", "renegade_radio_operator", "renegade_shocktrooper", "renegade_vanguard" },
 		armored = { "renegade_berzerker", "renegade_executor", "renegade_vanguard" },
 		shooter = { "renegade_gunner", "renegade_plasma_gunner", "renegade_rifleman", "renegade_shocktrooper" },
-		specialist = { "renegade_flamer", "renegade_grenadier", "renegade_sniper" },
+		specialist = { "renegade_flamer", "renegade_grenadier", "renegade_sniper", "solo_warrior_scab_grenadier" },
 		trapper = { "renegade_netgunner" },
 		captain = { "renegade_captain" },
 	},
 }
 
 local function difficulty_tier()
-	return math.max(1, math.min(3, math.floor(tonumber(mod._active_difficulty_tier or mod:get("difficulty_tier")) or 1)))
+	return math.max(0, math.min(3, math.floor(tonumber(mod._active_difficulty_tier or mod:get("difficulty_tier")) or 1)))
+end
+
+local function active_human_player_count()
+	local player_manager = Managers.player
+	local players = player_manager and player_manager.human_players and player_manager:human_players()
+	local count = 0
+	for _, player in pairs(players or {}) do
+		if player then count = count + 1 end
+	end
+	return math.max(1, count)
 end
 
 local function current_mission_name()
@@ -883,28 +1018,23 @@ local function is_solo_warrior_prologue()
 		and current_mission_name() == "prologue"
 end
 
--- Some DLC-class loadouts reference a visual unit that is unavailable when
--- the prologue cutscene profile is assembled. Skip only that missing visual
--- item in Solo Warrior's prologue; preserve the cutscene and all other modes.
-mod:hook_require("scripts/extension_systems/visual_loadout/utilities/visual_loadout_customization", function(VisualLoadoutCustomization)
-	if VisualLoadoutCustomization._solo_warrior_prologue_missing_unit_guard then return end
-	VisualLoadoutCustomization._solo_warrior_prologue_missing_unit_guard = true
-	mod:hook(VisualLoadoutCustomization, "spawn_base_unit", function(func, item_data, attach_settings, parent_unit, optional_mission_template, optional_equipment)
-		if not is_solo_warrior_prologue() then
-			return func(item_data, attach_settings, parent_unit, optional_mission_template, optional_equipment)
-		end
-		local ok, spawned_unit, bind_pose = pcall(func, item_data, attach_settings, parent_unit, optional_mission_template, optional_equipment)
-		if ok then return spawned_unit, bind_pose end
-		local error_text = tostring(spawned_unit)
-		if not string.find(error_text, "Unit not found", 1, true) then error(spawned_unit) end
-		if not mod._prologue_missing_visual_warning then
-			mod._prologue_missing_visual_warning = true
-			debug_warning("Skipped a missing cutscene visual unit in the Solo Warrior prologue: "
-				.. tostring(item_data and item_data.name or "unknown item") .. " (" .. error_text .. ")")
-		end
-		return nil, nil
-	end)
-end)
+-- The shared visual-loadout hook owns the engine method. Register the prologue
+-- guard as a wrapper so custom enemy visuals do not rehook spawn_base_unit.
+mod._solo_warrior_spawn_base_unit_wrapper = function(func, item_data, attach_settings, parent_unit, ...)
+	if not is_solo_warrior_prologue() then
+		return func(item_data, attach_settings, parent_unit, ...)
+	end
+	local results = { pcall(func, item_data, attach_settings, parent_unit, ...) }
+	if results[1] then return unpack(results, 2) end
+	local error_text = tostring(results[2])
+	if not string.find(error_text, "Unit not found", 1, true) then error(results[2], 0) end
+	if not mod._prologue_missing_visual_warning then
+		mod._prologue_missing_visual_warning = true
+		debug_warning("Skipped a missing cutscene visual unit in the Solo Warrior prologue: "
+			.. tostring(item_data and item_data.name or "unknown item") .. " (" .. error_text .. ")")
+	end
+	return nil, nil
+end
 
 	-- Onboarding's GameModePrologue only ends for _completed; GameModeManager's
 -- fail_game_mode sets _failed but the stock prologue evaluator ignores it.
@@ -921,6 +1051,7 @@ mod:hook_require("scripts/managers/game_mode/game_modes/game_mode_prologue", fun
 				and mod._solo_warrior_mission_id == "prologue"
 				and mod._solo_warrior_campaign_active == true
 				and mod._solo_warrior_debug_campaign_run ~= true and not debug_mode_enabled()
+				and campaign_progress_allowed()
 				and mod._solo_warrior_campaign_node_id == "prologue" then
 			Campaign.record_completion("prologue")
 		end
@@ -1232,6 +1363,10 @@ end
 -- ordinary Solo Warrior pacing and spawn changes.
 function Director.player_mechanics_active()
 	return Director.active() or Director.wave_runtime_active()
+end
+
+function Director.solo_warrior_waves_enabled()
+	return difficulty_tier() > 0
 end
 
 Director._authored_champion_events = {
@@ -1747,6 +1882,8 @@ local function reset_state()
 	end
 	mod._rising_champions = {}
 	mod._blessed_spawn_name_keys = {}
+	mod._blessed_champion_units = {}
+	mod._blessed_breed_overrides = {}
 	mod._scripted_blessed_spawns = {}
 	for _, entry in ipairs(mod._rising_lightning_units or {}) do
 		if Unit.alive(entry.unit) and Managers.state and Managers.state.unit_spawner then
@@ -1845,6 +1982,48 @@ function Director.on_solo_warrior_gameplay_enter(mission_name)
 	end
 end
 
+function Director.prepare_multiplayer_run(mission_name, tier, condition_id, expedition_event_id, _is_host)
+	if type(mission_name) ~= "string" or not MissionTemplates[mission_name]
+		or type(tier) ~= "number" or tier % 1 ~= 0 or tier < 0 or tier > 3
+		or type(condition_id) ~= "string" or #condition_id == 0
+		or type(expedition_event_id) ~= "string" then
+		return false, "Invalid multiplayer run settings"
+	end
+	local mission_template = MissionTemplates[mission_name]
+	local external_expedition = mission_name == "exp_wastes" and mission_template.mechanism_name == "expedition"
+	if is_excluded_mission(mission_name)
+		or not is_supported_operation(mission_template, mission_name) and not external_expedition then
+		return false, "Unsupported Solo Warrior mission"
+	end
+	if mission_name == "op_train" or mission_name == "mission_op_train"
+		or string.find(string.lower(mission_name), "rolling_steel", 1, true) then
+		if not set_rolling_steel_timer_disabled(true) then
+			return false, "Rolling Steel timer preparation failed"
+		end
+	else
+		set_rolling_steel_timer_disabled(false)
+	end
+	Director.on_mission_launch_requested(mission_name)
+	mod:set("difficulty_tier", tier)
+	mod._active_difficulty_tier = tier
+	mod._menu_circumstance_id = condition_id
+	mod._menu_expedition_event_id = expedition_event_id
+	mod._menu_mission_id = mission_name
+	mod._menu_mode = "custom"
+	mark_solo_warrior_run(mission_name)
+	mod._solo_warrior_multiplayer_active = true
+	mod._solo_warrior_multiplayer_run_active = true
+	mod._active_expedition_event_id = expedition_event_id ~= "none" and expedition_event_id or nil
+	-- Keep each local participant from backfilling bots, even if a non-host
+	-- client path or another bot mod attempts to spawn them locally.
+	if mission_name == "prologue" then
+		remove_prologue_training_modifiers()
+	else
+		disable_solo_bots(mission_name)
+	end
+	return true
+end
+
 function Director.on_mission_launch_requested(mission_name)
 	if mission_name ~= "prologue"
 		or not mod._solo_warrior_launch_pending and not is_solo_warrior_prologue() then
@@ -1866,6 +2045,8 @@ function Director.restore_bot_restrictions()
 		saved_solo_play_brief_setting = nil
 	end
 	mod._solo_warrior_no_bots = nil
+	mod._solo_warrior_multiplayer_active = nil
+	mod._solo_warrior_multiplayer_run_active = nil
 	mod._solo_warrior_run_active = nil
 	mod._solo_warrior_mission_id = nil
 	mod._solo_warrior_gameplay_entered = nil
@@ -1933,6 +2114,10 @@ local function local_player_unit()
 end
 
 local function apply_coherency_buffs()
+	if not Director.solo_only_mechanics_active() then
+		remove_coherency_buffs()
+		return
+	end
 	local unit = local_player_unit()
 	if not unit or not ALIVE[unit] then return end
 	if mod._coherency_player_unit ~= unit then
@@ -1965,11 +2150,44 @@ local function apply_coherency_buffs()
 	end
 end
 
+-- Keep the root helper as the single source of truth for host and client
+-- detection; attach this method to Director to avoid increasing its top-level
+-- local count.
+Director.multiplayer_session_active = function()
+	return type(mod._is_multiplayer_session_active) == "function"
+		and mod._is_multiplayer_session_active() == true
+end
+
+-- Solo-only bonuses remain active in a one-person Realms-hosted Solo Play
+-- session. Suppress them only when this run actually has remote players.
+Director.solo_only_mechanics_active = function()
+	if not Director.player_mechanics_active() then return false end
+	local realms = mod._realms_integration
+	local realms_active = realms and type(realms.is_active) == "function" and realms.is_active() == true
+	if (mod._solo_warrior_multiplayer_active == true or mod._solo_warrior_multiplayer_run_active == true)
+		and not realms_active then
+		mod._hound_escape_qte = nil
+		mod._self_rescue_requested = nil
+		mod._self_rescue_medpack_shout = nil
+		return false
+	end
+	local has_remote_players = realms_active and type(realms.has_remote_players) == "function"
+		and realms.has_remote_players() == true
+	if has_remote_players then
+		mod._hound_escape_qte = nil
+		mod._self_rescue_requested = nil
+		mod._self_rescue_medpack_shout = nil
+		return false
+	end
+	return true
+end
+
 -- Keep the real proximity graph intact. Solo Warrior adds virtual teammates
 -- only to this count for the local player after idols are destroyed.
 mod:hook(UnitCoherencyExtension, "num_units_in_coherency", function(func, self)
 	local count = func(self)
-	if Director.player_mechanics_active() and self._unit == local_player_unit() then
+	if Director.solo_only_mechanics_active()
+		and self._unit == local_player_unit() then
 		return count + (mod._coherency_idol_count or 0)
 	end
 	return count
@@ -1994,6 +2212,7 @@ end
 -- Keep this on the mod table so the Expedition module can call it without
 -- replacing the root Solo Warrior lifecycle or adding more director locals.
 mod._grant_cwo_relic_coherency = function(amount)
+	if not Director.solo_only_mechanics_active() then return false end
 	amount = tonumber(amount)
 	if not amount or amount < 1 or amount ~= math.floor(amount) then return false end
 	mod._coherency_idol_count = (mod._coherency_idol_count or 0) + amount
@@ -2004,7 +2223,8 @@ end
 
 local CollectiblesManager = require("scripts/managers/collectibles/collectibles_manager")
 mod:hook(CollectiblesManager, "collectible_destroyed", function(func, self, data, attacking_unit, ...)
-	local is_local_idol = Director.player_mechanics_active() and data and data.section_id and data.id
+	local is_local_idol = Director.solo_only_mechanics_active()
+		and data and data.section_id and data.id
 		and attacking_unit == local_player_unit()
 	if not is_local_idol then return func(self, data, attacking_unit, ...) end
 	local key = tostring(data.section_id) .. ":" .. tostring(data.id)
@@ -2139,7 +2359,7 @@ local function use_self_rescue_item(player_unit, t)
 end
 
 local function apply_medpack_shout(state, unit, t, next_state)
-	local should_shout = mod._self_rescue_medpack_shout and next_state == "walking" and Director.player_mechanics_active()
+	local should_shout = mod._self_rescue_medpack_shout and next_state == "walking" and Director.solo_only_mechanics_active()
 	mod._self_rescue_medpack_shout = nil
 	mod._self_rescue_requested = nil
 	mod._self_rescue_prompt_at = nil
@@ -2163,7 +2383,7 @@ local function apply_medpack_shout(state, unit, t, next_state)
 end
 
 local function request_rescue_from_input(action_name, value)
-	if action_name ~= "combat_ability_pressed" or not Director.player_mechanics_active() or not value then return false end
+	if action_name ~= "combat_ability_pressed" or not Director.solo_only_mechanics_active() or not value then return false end
 	local player_unit = local_player_unit()
 	if not player_unit then return false end
 	local ok, component = pcall(function()
@@ -2201,7 +2421,7 @@ mod:hook("InputService", "_get_simulate", handle_self_rescue_simulated_input)
 local advance_escape_qte_marker
 
 local function start_hound_escape_qte(state, t, state_kind, target_successes)
-	if not Director.player_mechanics_active() or not state._is_local_unit then return false end
+	if not Director.solo_only_mechanics_active() or not state._is_local_unit then return false end
 	mod._hound_escape_qte = {
 		active = true,
 		state_kind = state_kind or "pounced",
@@ -2256,7 +2476,7 @@ end)
 
 mod:hook(PlayerCharacterStateConsumed, "fixed_update", function(func, self, unit, dt, t, next_state_params, fixed_frame)
 	local qte = mod._hound_escape_qte
-	if qte and qte.state_kind == "consumed" and Director.player_mechanics_active() and self._is_local_unit then
+	if qte and qte.state_kind == "consumed" and Director.solo_only_mechanics_active() and self._is_local_unit then
 		if qte.active then advance_escape_qte_marker(qte, dt) end
 		if qte.completed then request_nurgle_beast_spit_out(self, qte) end
 	end
@@ -2275,7 +2495,7 @@ mod:hook_require("scripts/extension_systems/character_state_machine/character_st
 	PlayerCharacterStateVortexGrabbed._solo_warrior_vortex_safety_hooked = true
 	mod:hook(PlayerCharacterStateVortexGrabbed, "on_enter", function(func, self, unit, dt, t, previous_state, params)
 		local result = func(self, unit, dt, t, previous_state, params)
-		if Director.player_mechanics_active() and self._is_local_unit then
+		if Director.solo_only_mechanics_active() and self._is_local_unit then
 			local disabled_state_input = self._disabled_state_input
 			local vortex_unit = disabled_state_input and disabled_state_input.disabling_unit
 			if vortex_unit then mod._solo_warrior_vortex_grabbed_unit = vortex_unit end
@@ -2283,7 +2503,7 @@ mod:hook_require("scripts/extension_systems/character_state_machine/character_st
 		return result
 	end)
 	mod:hook(PlayerCharacterStateVortexGrabbed, "fixed_update", function(func, self, unit, dt, t, next_state_params, fixed_frame)
-		if Director.player_mechanics_active() and self._is_local_unit then
+		if Director.solo_only_mechanics_active() and self._is_local_unit then
 			local disabled_state_input = self._disabled_state_input
 			local vortex_unit = disabled_state_input and disabled_state_input.disabling_unit
 			local unit_data_extension = vortex_unit and HEALTH_ALIVE[vortex_unit]
@@ -2333,7 +2553,7 @@ end)
 
 mod:hook(PlayerCharacterStateNetted, "fixed_update", function(func, self, unit, dt, t, next_state_params, fixed_frame)
 	local qte = mod._hound_escape_qte
-	if qte and qte.state_kind == "netted" and qte.active and Director.player_mechanics_active() and self._is_local_unit then
+	if qte and qte.state_kind == "netted" and qte.active and Director.solo_only_mechanics_active() and self._is_local_unit then
 		advance_escape_qte_marker(qte, dt)
 	end
 	return func(self, unit, dt, t, next_state_params, fixed_frame)
@@ -2341,7 +2561,7 @@ end)
 
 mod:hook(PlayerCharacterStateNetted, "_check_transition", function(func, self, unit, t, next_state_params, assist_done)
 	local qte = mod._hound_escape_qte
-	if qte and qte.state_kind == "netted" and Director.player_mechanics_active() and self._is_local_unit then
+	if qte and qte.state_kind == "netted" and Director.solo_only_mechanics_active() and self._is_local_unit then
 		-- Use the stock walking exit only after five QTE hits; its on_exit calls
 		-- Netted.try_exit to remove the net and restore the player correctly.
 		assist_done = qte.completed == true
@@ -2385,7 +2605,7 @@ end)
 
 mod:hook(PlayerCharacterStateLedgeHanging, "fixed_update", function(func, self, unit, dt, t, next_state_params, fixed_frame)
 	local qte = mod._hound_escape_qte
-	if qte and qte.state_kind == "ledge_hanging" and qte.active and Director.player_mechanics_active() and self._is_local_unit then
+	if qte and qte.state_kind == "ledge_hanging" and qte.active and Director.solo_only_mechanics_active() and self._is_local_unit then
 		advance_escape_qte_marker(qte, dt)
 		local ledge_state = self._ledge_hanging_character_state_component
 		if ledge_state then ledge_state.time_to_fall_down = ledge_state.time_to_fall_down + dt end
@@ -2395,7 +2615,7 @@ end)
 
 mod:hook(PlayerCharacterStateLedgeHanging, "_check_transition", function(func, self, unit, t, next_state_params, assist_done)
 	local qte = mod._hound_escape_qte
-	if qte and qte.state_kind == "ledge_hanging" and qte.active and Director.player_mechanics_active()
+	if qte and qte.state_kind == "ledge_hanging" and qte.active and Director.solo_only_mechanics_active()
 		and self._is_local_unit and self._current_state == "ledge_loop" then
 		-- Do not allow a stock/bot assist to bypass the Solo Warrior QTE.
 		assist_done = qte.completed == true
@@ -2474,12 +2694,12 @@ mod:hook(PlayerCharacterStatePounced, "fixed_update", function(func, self, unit,
 		end
 		if qte then qte.active = false end
 	end
-	if not prophet_launch and (not qte or qte.state_kind ~= "pounced") and Director.player_mechanics_active() and self._is_local_unit then
+	if not prophet_launch and (not qte or qte.state_kind ~= "pounced") and Director.solo_only_mechanics_active() and self._is_local_unit then
 		start_hound_escape_qte(self, t, "pounced", 10)
 		qte = mod._hound_escape_qte
 	end
 	if not prophet_launch and qte and qte.state_kind == "pounced" and qte.active
-		and Director.player_mechanics_active() and self._is_local_unit then
+		and Director.solo_only_mechanics_active() and self._is_local_unit then
 		advance_escape_qte_marker(qte, dt)
 		if qte.completed then
 			local disabled_state_input = self._disabled_state_input
@@ -2535,7 +2755,7 @@ end)
 
 mod:hook(PlayerCharacterStateKnockedDown, "on_enter", function(func, self, unit, dt, t, previous_state, params)
 	local result = func(self, unit, dt, t, previous_state, params)
-	if Director.player_mechanics_active() then
+	if Director.solo_only_mechanics_active() then
 		local has_item = log_self_rescue_loadout("knocked_down", unit)
 		if has_item then show_self_rescue_prompt(t) end
 	end
@@ -2543,12 +2763,12 @@ mod:hook(PlayerCharacterStateKnockedDown, "on_enter", function(func, self, unit,
 end)
 
 mod:hook(PlayerCharacterStateKnockedDown, "fixed_update", function(func, self, unit, dt, t, next_state_params, fixed_frame)
-	if Director.player_mechanics_active() and rescue_item_slot(unit) then show_self_rescue_prompt(t) end
+	if Director.solo_only_mechanics_active() and rescue_item_slot(unit) then show_self_rescue_prompt(t) end
 	return func(self, unit, dt, t, next_state_params, fixed_frame)
 end)
 
 mod:hook(PlayerCharacterStateKnockedDown, "_check_transition", function(func, self, unit, dt, t, next_state_params, assist_done)
-	if Director.player_mechanics_active() and mod._self_rescue_requested then
+	if Director.solo_only_mechanics_active() and mod._self_rescue_requested then
 		local natural_next_state = func(self, unit, dt, t, next_state_params, assist_done)
 		if natural_next_state then
 			mod._self_rescue_requested = nil
@@ -2579,6 +2799,20 @@ mod:hook(PickupSystem, "spawn_pickup", function(func, self, pickup_name, ...)
 end)
 
 local function block_optional_cheats()
+	function Director.optional_cheats_allowed()
+		if not Director.multiplayer_session_active() then
+			return mod._solo_warrior_run_active ~= true or debug_mode_enabled()
+		end
+		local connection_manager = Managers.connection
+		if connection_manager and connection_manager._connection_client then
+			return false
+		end
+		local host_connection = connection_manager and connection_manager._connection_host
+		if not host_connection or host_connection.__class_name ~= "ConnectionHost" then
+			return false
+		end
+		return mod._solo_warrior_run_active ~= true or debug_mode_enabled()
+	end
 	local spawner = get_mod("creature_spawner")
 	if spawner and not mod._creature_spawner_guarded then
 		mod._creature_spawner_guarded = true
@@ -2587,14 +2821,16 @@ local function block_optional_cheats()
 			"despawn_units", "heal_player", "add_toughness", "assist_player", "reset_combat_ability_cooldown",
 			"toggle_invisibility", "toggle_invulnerability", "previous_trial", "next_trial", "set_trial",
 		}) do
-			if type(spawner[name]) == "function" then
-				mod:hook(spawner, name, function(func, self, ...)
-					if mod._solo_warrior_run_active == true and not debug_mode_enabled() then
+			-- Each wrapper needs its own name for the debug-spawn exception below.
+			local method_name = name
+			if type(spawner[method_name]) == "function" then
+				mod:hook(spawner, method_name, function(func, self, ...)
+					if not Director.optional_cheats_allowed() then
 						mod:echo(mod:localize("cheats_disabled"))
 						return
 					end
-					local is_debug_spawn = name == "spawn_breed_at_cursor" or name == "spawn_selected_unit"
-						or name == "spawn_saved_unit_one" or name == "spawn_saved_unit_two" or name == "spawn_saved_unit_three"
+					local is_debug_spawn = method_name == "spawn_breed_at_cursor" or method_name == "spawn_selected_unit"
+						or method_name == "spawn_saved_unit_one" or method_name == "spawn_saved_unit_two" or method_name == "spawn_saved_unit_three"
 					if is_debug_spawn and mod._solo_warrior_run_active == true and debug_mode_enabled() then
 						local previous = mod._solo_warrior_debug_spawner_spawn
 						mod._solo_warrior_debug_spawner_spawn = true
@@ -2616,7 +2852,7 @@ local function block_optional_cheats()
 		if ok then mod._freeflight_data = freeflight_data end
 		if type(camera_mod.toggle_freeflight) == "function" then
 			mod:hook(camera_mod, "toggle_freeflight", function(func, self, ...)
-				if mod._solo_warrior_run_active == true and not debug_mode_enabled() then
+				if not Director.optional_cheats_allowed() then
 					if mod._freeflight_data then mod._freeflight_data.enable_freeflight = false end
 					mod:echo(mod:localize("cheats_disabled"))
 					return
@@ -2686,6 +2922,21 @@ local function shuffle(queue)
 	end
 end
 
+local function choose_wave_profile(candidates, tier)
+	local total_weight = 0
+	for _, profile_id in ipairs(candidates) do
+		local weight = profile_id == "captains" and (Plan.captain_wave_weight[tier] or 1) or 1
+		total_weight = total_weight + weight
+	end
+	local roll = math.random() * total_weight
+	for _, profile_id in ipairs(candidates) do
+		local weight = profile_id == "captains" and (Plan.captain_wave_weight[tier] or 1) or 1
+		roll = roll - weight
+		if roll < 0 then return profile_id end
+	end
+	return candidates[#candidates]
+end
+
 local function next_wave_profile(tier, mission_name)
 	local profiles = Plan.eligible_wave_profiles(tier, mission_name)
 	if mod._wave_profile_mission ~= mission_name then
@@ -2721,12 +2972,19 @@ local function next_wave_profile(tier, mission_name)
 	end
 	if tier == 2 and #prime_candidates > 0 and #ordinary_candidates > 0 then
 		-- Halve each Prime profile's baseline chance while redistributing the
-		-- removed probability evenly across ordinary profiles.
-		local prime_probability = 0.5 * #prime_candidates / #candidates
+		-- removed probability evenly across ordinary profiles. Use weighted pool
+		-- totals so tier-specific Captain odds remain multiplied by their weight.
+		local prime_weight, total_weight = 0, 0
+		for _, profile_id in ipairs(candidates) do
+			local weight = profile_id == "captains" and (Plan.captain_wave_weight[tier] or 1) or 1
+			total_weight = total_weight + weight
+			if is_prime_boss_wave(profile_id) then prime_weight = prime_weight + weight end
+		end
+		local prime_probability = 0.5 * prime_weight / total_weight
 		local pool = math.random() < prime_probability and prime_candidates or ordinary_candidates
-		selected = pool[math.random(1, #pool)]
+		selected = choose_wave_profile(pool, tier)
 	else
-		selected = candidates[math.random(1, #candidates)]
+		selected = choose_wave_profile(candidates, tier)
 	end
 	mod._last_wave_profile = selected
 	mod._used_wave_profiles[selected] = true
@@ -2772,7 +3030,7 @@ local function build_packet(pacing, stage)
 		local minimum = math.max(1, math.floor(per_type_average * 0.75))
 		local maximum = math.max(minimum, math.ceil(per_type_average * 1.25))
 		trapper_count = math.random(minimum, maximum)
-	elseif math.random() < ({ 0.12, 0.18, 0.24 })[tier] then
+	elseif math.random() < ({ 0.12, 0.18, 0.24 })[math.max(1, tier)] then
 		trapper_count = 1
 	end
 	add_random_breeds(breeds, trapper_candidates, trapper_count)
@@ -2831,6 +3089,20 @@ local function build_packet(pacing, stage)
 	end
 	add_random_breeds(breeds, { "renegade_plasma_gunner" }, packet.plasma_gunners or 0)
 	if packet.bonus_monster then add_random_breeds(breeds, { packet.bonus_monster }, 1) end
+	if tier == 0 and #breeds > 1 then
+		local target_count = math.max(1, math.floor(#breeds / 3))
+		local principal_index
+		for index, breed_name in ipairs(breeds) do
+			if is_principal_encounter_breed(breed_name) then principal_index = index; break end
+		end
+		local reduced = {}
+		if principal_index then reduced[#reduced + 1] = breeds[principal_index] end
+		for index, breed_name in ipairs(breeds) do
+			if #reduced >= target_count then break end
+			if index ~= principal_index then reduced[#reduced + 1] = breed_name end
+		end
+		breeds = reduced
+	end
 	return breeds, wave_profile, packet
 end
 
@@ -3103,12 +3375,27 @@ local function queue_route_stage(pacing, stage, route_distance)
 			-- Sniper Gauntlet's stock special pacing is unreliable in Solo Warrior.
 			-- Add a small, predictable sniper contingent to each finite route packet;
 			-- the spawn filter still suppresses every unrelated ambient specialist.
-			for _ = 1, 2 + difficulty_tier() do
+			for _ = 1, difficulty_tier() == 0 and 1 or 2 + difficulty_tier() do
 				breeds[#breeds + 1] = "renegade_sniper"
 			end
 		end
 		prepared.breeds = breeds
 		prepared.condition_breeds_added = true
+	end
+	if not prepared.player_count_scaled then
+		local player_count = active_human_player_count()
+		local base_count = #breeds
+		local support_only_scaling = wave_profile == "captains" or is_prime_boss_wave(wave_profile)
+		for _ = 2, player_count do
+			for index = 1, base_count do
+				local breed_name = breeds[index]
+				if not support_only_scaling or not is_principal_encounter_breed(breed_name) then
+					breeds[#breeds + 1] = breed_name
+				end
+			end
+		end
+		prepared.breeds = breeds
+		prepared.player_count_scaled = true
 	end
 	local position_groups
 	if #breeds > 0 then
@@ -3166,7 +3453,7 @@ local function queue_route_stage(pacing, stage, route_distance)
 			end
 		end
 		wave_triggers[#wave_triggers + 1] = now
-		if #wave_triggers >= 3 and Breeds.chaos_ogryn_houndmaster then
+		if difficulty_tier() > 0 and #wave_triggers >= 3 and Breeds.chaos_ogryn_houndmaster then
 			breeds[#breeds + 1] = "chaos_ogryn_houndmaster"
 			speedrun_packmaster_added = true
 			prepared.breeds = breeds
@@ -3199,11 +3486,8 @@ local function queue_route_stage(pacing, stage, route_distance)
 	local prime_boss_wave = is_prime_boss_wave(wave_profile)
 	local captain_style_wave = wave_profile == "captains" or prime_boss_wave
 	local phase_delay = captain_style_wave and 45 or 28
-	local accelerated_spawns = difficulty_tier() >= 2
-	local spawn_interval = captain_style_wave
-		and (accelerated_spawns and 0.55 or 1.1)
-		or (accelerated_spawns and 0.475 or 0.95)
-	local support_batch_size = accelerated_spawns and 6 or 3
+	local spawn_interval = captain_style_wave and 1.1 or 0.95
+	local support_batch_size = 3
 	-- Ordinary route marks start their encounter and Horde together. CWO uses
 	-- the same encounter timing but leaves Expedition Horde pacing untouched.
 	local start_at = mod._mission_clock or 0
@@ -3236,15 +3520,8 @@ local function queue_route_stage(pacing, stage, route_distance)
 			spawn_at = start_at + (principal_index - 1) * spawn_interval
 		else
 			support_index = support_index + 1
-			if accelerated_spawns then
-				local batch_index = (support_index - 1) % support_batch_size
-				spawn_at = start_at + math.floor(batch_index / 2) * phase_delay
-					+ math.floor((support_index - 1) / support_batch_size) * spawn_interval
-					+ (batch_index % 2) * spawn_interval
-			else
-				spawn_at = start_at + ((support_index - 1) % support_batch_size) * phase_delay
-					+ math.floor((support_index - 1) / support_batch_size) * spawn_interval
-			end
+			spawn_at = start_at + ((support_index - 1) % support_batch_size) * phase_delay
+				+ math.floor((support_index - 1) / support_batch_size) * spawn_interval
 		end
 		latest_spawn_at = math.max(latest_spawn_at, spawn_at)
 		mod._pending_breeds[#mod._pending_breeds + 1] = {
@@ -3267,7 +3544,7 @@ local function queue_route_stage(pacing, stage, route_distance)
 			stage = stage,
 			repeats = 0,
 			prime_boss = prime_boss_wave,
-		max_hordes = mod._objective_pressure_mode == "work" and 1 or nil,
+		max_hordes = mod._objective_pressure_mode == "work" and 1 or difficulty_tier() == 0 and 1 or nil,
 		})
 	end
 	-- The Hunting Grounds trickle template cannot be assumed to contain the
@@ -3284,7 +3561,7 @@ local function queue_route_stage(pacing, stage, route_distance)
 	if captain_style_wave then
 		scheduled_duration = latest_spawn_at - start_at + 2
 	elseif wave_profile == "demonic" then
-		scheduled_duration = #breeds * (accelerated_spawns and 0.375 or 0.75) + 2
+		scheduled_duration = #breeds * 0.75 + 2
 	else
 		scheduled_duration = 2 * phase_delay + math.ceil(#support_breeds / support_batch_size) * spawn_interval + 12
 	end
@@ -3328,6 +3605,9 @@ end
 function Director.request_finite_encounter(max_hordes)
 	if not Director.wave_runtime_active() and not Director.active() then
 		return false, "Chaos Wastes Outside is not the active Solo Warrior run"
+	end
+	if not Director.solo_warrior_waves_enabled() then
+		return false, "Baby difficulty disables Solo Warrior waves"
 	end
 	local pacing = mod._pacing_manager
 	if not pacing or type(pacing.get_mission_progression) ~= "function" then
@@ -3839,37 +4119,24 @@ local function append_rising_replacement_to_cohort(old_unit, replacement)
 	end
 end
 
-function Director._start_rising_visuals(unit, state)
+function Director._start_maul_flame_particles(unit, slot_name, state, visual_override, world_override)
 	local spawn = BLACKBOARDS[unit] and BLACKBOARDS[unit].spawn
-	local fx = Managers.state and Managers.state.extension
-	fx = fx and fx:system("fx_system")
-	local visual = ScriptUnit.has_extension(unit, "visual_loadout_system")
-	if not spawn or not fx or not visual then return end
-	local maul = visual:slot_item("slot_powermaul")
-	local template = Director._effect_templates.green_stimmed
-	if template then
-		local ok, effect_id = pcall(fx.start_template_effect, fx, template, unit)
-		if ok then
-			state.visual_effect_id = effect_id
-			local green = Vector3(0.025, 0.28, 0.015)
-			pcall(Unit.set_vector3_for_materials, unit, "stimmed_color", green, true)
-		end
-	end
-	local weapon_item = maul or visual:slot_item("slot_power_sword") or visual:slot_item("slot_melee_weapon")
-	if not weapon_item then return end
-	local source_name = maul and "fx_impact_01" or "fx_shaft"
+	local visual = visual_override or ScriptUnit.has_extension(unit, "visual_loadout_system")
+	local weapon_item = visual and visual:slot_item(slot_name)
+	local world = world_override or spawn and spawn.world
+	if not world then return false, "spawn world unavailable" end
+	if not weapon_item then return false, "power-maul slot unavailable" end
 	local attachment, node = Director._minion_visual_loadout.attachment_unit_and_node_from_node_name(
-		weapon_item, source_name, false)
-	if not attachment or not node then return end
-	local world = spawn.world
+		weapon_item, "fx_impact_01", false)
+	if not attachment or not node then return false, "power-maul impact node unavailable" end
 	state.visual_world = world
 	state.weapon_particle_ids = {}
 	local flame = "content/fx/particles/enemies/cultist_flamer/cultist_flamer_fuse_loop"
 	local candidates = { flame, "content/fx/particles/enemies/buff_stimmed" }
 	local tilt = math.pi / 10
-	local directions = maul and {
+	local directions = {
 		{ 0, 0 }, { tilt, 0 }, { 0, tilt }, { -tilt, 0 }, { 0, -tilt },
-	} or { { 0, 0 } }
+	}
 	for _, direction in ipairs(directions) do
 		local rotation = Quaternion.from_euler_angles_xyz(direction[1], direction[2], 0)
 		local relative_pose = Matrix4x4.from_quaternion_position(rotation, Vector3.zero())
@@ -3891,6 +4158,29 @@ function Director._start_rising_visuals(unit, state)
 		end
 	end
 	pcall(Unit.set_scalar_for_materials, attachment, "emissive_multiplier", 6, true)
+	if #state.weapon_particle_ids == 0 then return false, "flamer particle resource unavailable" end
+	return true
+end
+
+function Director._start_rising_visuals(unit, state)
+	local spawn = BLACKBOARDS[unit] and BLACKBOARDS[unit].spawn
+	local fx = Managers.state and Managers.state.extension
+	fx = fx and fx:system("fx_system")
+	local visual = ScriptUnit.has_extension(unit, "visual_loadout_system")
+	if not spawn or not fx or not visual then return end
+	local maul = visual:slot_item("slot_powermaul")
+	local template = Director._effect_templates.green_stimmed
+	if template then
+		local ok, effect_id = pcall(fx.start_template_effect, fx, template, unit)
+		if ok then
+			state.visual_effect_id = effect_id
+			local green = Vector3(0.025, 0.28, 0.015)
+			pcall(Unit.set_vector3_for_materials, unit, "stimmed_color", green, true)
+		end
+	end
+	if mod._rising_champions and mod._rising_champions[unit] and maul then
+		Director._start_maul_flame_particles(unit, "slot_powermaul", state, visual, spawn.world)
+	end
 end
 
 local function finish_rising_champion(unit, state)
@@ -3917,12 +4207,7 @@ local function finish_rising_champion(unit, state)
 						spawn_source = "Solo Warrior Rising Champion transformation" })
 			end
 			if ok and replacement then
-				if state.name_key then
-					mod._blessed_spawn_name_keys = mod._blessed_spawn_name_keys or {}
-					mod._blessed_spawn_name_keys[replacement] = state.name_key
-					local boss = ScriptUnit.has_extension(replacement, "boss_system")
-					if boss then boss._display_name = state.name_key end
-				end
+				Director._mark_blessed_champion(replacement, state.name_key)
 				if state.scripted_objective_id then
 					mod._scripted_blessed_spawns = mod._scripted_blessed_spawns or {}
 					mod._scripted_blessed_spawns[state.scripted_objective_id] = replacement
@@ -3944,12 +4229,13 @@ local function finish_rising_champion(unit, state)
 	end
 	local scale_ok, scale_error = pcall(Unit.set_local_scale, unit, 1, Vector3(1.5, 1.5, 1.5))
 	if not scale_ok then debug_warning("Rising Champion scale failed: " .. tostring(scale_error)) end
+	if health and health.set_invulnerable then health:set_invulnerable(false) end
+	if behavior and behavior.set_brain_enabled then behavior:set_brain_enabled(true) end
 	if health and health.set_health_instant and health.max_health then
 		health:set_health_instant(health:max_health())
 	end
-	if health and health.set_invulnerable then health:set_invulnerable(false) end
-	if behavior and behavior.set_brain_enabled then behavior:set_brain_enabled(true) end
 	state.phase = "empowered"
+	Director._mark_blessed_champion(unit, state.name_key, "loc_breed_display_name_blessed_champion")
 	local visuals_ok, visuals_err = pcall(Director._start_rising_visuals, unit, state)
 	if not visuals_ok then debug_warning("Blessed Champion visual effect unavailable: " .. tostring(visuals_err)) end
 end
@@ -4009,6 +4295,7 @@ local function update_rising_champions(now)
 					if health and health.set_invulnerable then pcall(health.set_invulnerable, health, false) end
 					if behavior and behavior.set_brain_enabled then pcall(behavior.set_brain_enabled, behavior, true) end
 					state.phase = "empowered"
+					Director._mark_blessed_champion(unit, state.name_key, "loc_breed_display_name_blessed_champion")
 				end
 			end
 		end
@@ -4044,9 +4331,9 @@ if not MinionBehaviorExtension._solo_warrior_beast_of_nurgle_prime_vomit_hooked 
 	end)
 end
 
-function Director._rising_maul_impact_position(unit, physics_world, action_data)
+function Director._rising_maul_impact_position(unit, physics_world, action_data, slot_name)
 	local loadout = ScriptUnit.has_extension(unit, "visual_loadout_system")
-	local item = loadout and loadout:slot_item("slot_powermaul")
+	local item = loadout and loadout:slot_item(slot_name or "slot_powermaul")
 	local template = action_data and action_data.ground_impact_fx_template
 	if not item or not template then return POSITION_LOOKUP[unit] end
 	local attachment, node = Director._minion_visual_loadout.attachment_unit_and_node_from_node_name(
@@ -4057,6 +4344,23 @@ function Director._rising_maul_impact_position(unit, physics_world, action_data)
 	local ok, hit, _, ground = pcall(Director._material_query.query_material, physics_world, from,
 		from - Vector3(0, 0, 10), "ground_impact_fx")
 	return ok and hit and ground or source
+end
+
+function Director._create_poxburster_maul_explosion(unit, scratchpad, action_data, slot_name)
+	local position_action = action_data
+	if slot_name and (not position_action or not position_action.ground_impact_fx_template) then
+		position_action = Director._destructor_maul_impact_action or position_action
+	end
+	local position = Director._rising_maul_impact_position(unit, scratchpad.physics_world, position_action, slot_name)
+	local spawn = BLACKBOARDS[unit] and BLACKBOARDS[unit].spawn
+	local bomber = Breeds.chaos_poxwalker_bomber
+	if not position then error("impact position unavailable") end
+	if not spawn or not spawn.world or not spawn.physics_world then error("spawn world unavailable") end
+	if not bomber then error("Poxburster breed unavailable") end
+	if not ExplosionTemplates.poxwalker_bomber then error("Poxburster explosion template unavailable") end
+	local power = Managers.state.difficulty:get_minion_attack_power_level(bomber, "melee")
+	Explosion.create_explosion(spawn.world, spawn.physics_world, position, Quaternion.identity(),
+		unit, ExplosionTemplates.poxwalker_bomber, power, 1, AttackSettings.attack_types.explosion)
 end
 
 function Director._rising_shock_player(target_unit)
@@ -4153,34 +4457,189 @@ end)
 -- melee hit result. Trigger once per action even if the attack misses.
 mod:hook_require("scripts/extension_systems/behavior/nodes/actions/bt_melee_attack_action", function(MeleeAttack)
 	if MeleeAttack._solo_warrior_rising_maul_impact_hooked then return end
-	if type(MeleeAttack.run) ~= "function" then return end
+	if type(MeleeAttack.enter) ~= "function" or type(MeleeAttack.run) ~= "function"
+		or type(MeleeAttack.leave) ~= "function" then return end
 	MeleeAttack._solo_warrior_rising_maul_impact_hooked = true
+	local captain_actions = require("scripts/settings/breed/breed_actions/renegade/renegade_captain_actions")
+	local stationary_maul_action = captain_actions and captain_actions.powermaul_ground_slam
+	Director._destructor_maul_impact_action = stationary_maul_action
+	local executor_actions = require("scripts/settings/breed/breed_actions/chaos/chaos_ogryn_executor_actions")
+	local destructor_overhead_action = executor_actions and executor_actions.melee_attack
+		and table.clone(executor_actions.melee_attack)
+	if destructor_overhead_action then
+		local cleave_action = executor_actions.moving_melee_attack_cleave
+		destructor_overhead_action.damage_profile = cleave_action and cleave_action.damage_profile
+		destructor_overhead_action.damage_type = cleave_action and cleave_action.damage_type
+		destructor_overhead_action.attack_type = cleave_action and cleave_action.attack_type
+		-- The stationary action supplies animation timings, while the selected
+		-- moving cleave supplies the OOBB hitbox dimensions required by MinionAttack.
+		if cleave_action then
+			destructor_overhead_action.width = cleave_action.width
+			destructor_overhead_action.range = cleave_action.range
+			destructor_overhead_action.height = cleave_action.height
+			destructor_overhead_action.dodge_width = cleave_action.dodge_width
+			destructor_overhead_action.dodge_range = cleave_action.dodge_range
+			destructor_overhead_action.dodge_height = cleave_action.dodge_height
+			destructor_overhead_action.oobb_node = cleave_action.oobb_node
+			destructor_overhead_action.oobb_use_unit_rotation = cleave_action.oobb_use_unit_rotation
+			destructor_overhead_action.offset_bwd = cleave_action.offset_bwd
+			destructor_overhead_action.collision_filter = cleave_action.collision_filter
+		end
+		destructor_overhead_action.ground_impact_fx_template = stationary_maul_action
+			and stationary_maul_action.ground_impact_fx_template
+		-- Keep the stationary Executor action's own animation events and matching
+		-- durations. Forcing attack_01 here selected an event with no duration,
+		-- crashing BtMeleeAttackAction._start_attack_anim on the next Destructor swing.
+	end
+	local function use_stationary_maul_action(unit, breed, action_data)
+		local state = mod._rising_champions and mod._rising_champions[unit]
+		return stationary_maul_action and state and state.phase == "empowered" and rising_boss_active()
+			and breed and breed.name == RISING_CAPTAIN and action_data and action_data.moving_attack
+			and action_data.damage_profile == Director._damage_profile_templates.renegade_captain_powermaul_melee_cleave
+	end
+	local function use_destructor_overhead_action(breed, action_data)
+		return destructor_overhead_action and breed and breed.name == "solo_warrior_destructor"
+			and action_data and action_data.moving_attack and action_data.attack_type == "oobb"
+	end
+	mod:hook(MeleeAttack, "enter", function(func, self, unit, breed, blackboard, scratchpad, action_data, t, ...)
+		local replacement_action = use_stationary_maul_action(unit, breed, action_data) and stationary_maul_action
+			or use_destructor_overhead_action(breed, action_data) and destructor_overhead_action
+		if replacement_action then
+			scratchpad._solo_warrior_stationary_maul_action_data = replacement_action
+			local result = func(self, unit, breed, blackboard, scratchpad, replacement_action, t, ...)
+			if breed and breed.name == "solo_warrior_destructor" and debug_mode_enabled()
+				and not mod._destructor_overhead_logged then
+				mod._destructor_overhead_logged = true
+				mod:info("Destructor overhead selected: event=" .. tostring(scratchpad.attack_event)
+					.. ", impact_t=" .. tostring(scratchpad.attack_timing))
+			end
+			return result
+		end
+		local result = func(self, unit, breed, blackboard, scratchpad, action_data, t, ...)
+		return result
+	end)
 	mod:hook(MeleeAttack, "run", function(func, self, unit, breed, blackboard, scratchpad, action_data, dt, t)
 		local state = mod._rising_champions and mod._rising_champions[unit]
-		local maul_impact_contact = state and state.phase == "empowered" and rising_boss_active()
-			and scratchpad and action_data
-			and (action_data.damage_profile == Director._damage_profile_templates.renegade_captain_powermaul_ground_slam
-				or action_data.damage_profile == Director._damage_profile_templates.renegade_captain_powermaul_melee_cleave)
+		local effective_action_data = scratchpad and scratchpad._solo_warrior_stationary_maul_action_data or action_data
+		local destructor_overhead = breed and breed.name == "solo_warrior_destructor"
+			and scratchpad and scratchpad._solo_warrior_stationary_maul_action_data
+		if destructor_overhead and debug_mode_enabled() and not scratchpad._solo_warrior_destructor_run_logged then
+			scratchpad._solo_warrior_destructor_run_logged = true
+			mod:info("Destructor overhead run: event=" .. tostring(scratchpad.attack_event)
+				.. ", attack_type=" .. tostring(scratchpad.attack_type)
+				.. ", impact_t=" .. tostring(scratchpad.attack_timing)
+				.. ", duration_t=" .. tostring(scratchpad.attack_duration) .. ", t=" .. tostring(t))
+		end
+		local champion_maul = state and state.phase == "empowered" and rising_boss_active()
+		local maul_impact_contact = champion_maul
+			and scratchpad and effective_action_data
+			and (effective_action_data.damage_profile == Director._damage_profile_templates.renegade_captain_powermaul_ground_slam
+				or effective_action_data.damage_profile == Director._damage_profile_templates.renegade_captain_powermaul_melee_cleave)
 			and not scratchpad._solo_warrior_maul_impact_done
 			and scratchpad.attack_timing and scratchpad.attack_timing < t
-			and action_data and action_data.ground_impact_fx_template
-		local result = func(self, unit, breed, blackboard, scratchpad, action_data, dt, t)
+			and effective_action_data.ground_impact_fx_template
+		local result = func(self, unit, breed, blackboard, scratchpad, effective_action_data, dt, t)
+		local destructor_maul_impact = breed and breed.name == "solo_warrior_destructor"
+			and scratchpad and scratchpad.attack_type == "oobb"
+			and scratchpad.attack_timing and scratchpad.attack_timing < t
+			and not scratchpad._solo_warrior_destructor_impact_done
+		if destructor_maul_impact then
+			scratchpad._solo_warrior_destructor_impact_done = true
+			local ok, err = pcall(Director._create_poxburster_maul_explosion,
+				unit, scratchpad, effective_action_data, "slot_melee_weapon")
+			if ok and debug_mode_enabled() then
+				mod:info("Destructor Poxburster maul explosion created at oobb impact timing")
+			elseif not ok and not mod._destructor_impact_warning then
+				mod._destructor_impact_warning = true
+				mod:warning("Destructor maul impact failed: " .. tostring(err))
+			end
+		end
 		if maul_impact_contact then
 			scratchpad._solo_warrior_maul_impact_done = true
 			local ok, err = pcall(function()
-				local position = Director._rising_maul_impact_position(unit, scratchpad.physics_world, action_data)
-				local spawn = BLACKBOARDS[unit] and BLACKBOARDS[unit].spawn
-				local bomber = Breeds.chaos_poxwalker_bomber
-				if not position or not spawn or not bomber then return end
-				local power = Managers.state.difficulty:get_minion_attack_power_level(bomber, "melee")
-				Explosion.create_explosion(spawn.world, spawn.physics_world, position, Quaternion.identity(),
-					unit, ExplosionTemplates.poxwalker_bomber, power, 1,
-					AttackSettings.attack_types.explosion)
+				Director._create_poxburster_maul_explosion(unit, scratchpad, effective_action_data)
 			end)
-			if not ok then debug_warning("Blessed Champion maul impact failed: " .. tostring(err)) end
+			if not ok then
+				debug_warning("Blessed Champion maul impact failed: " .. tostring(err))
+			end
 		end
 		if Director._twin_bosses then
 			Director._twin_bosses.after_melee_attack(unit, scratchpad, action_data, t)
+		end
+		return result
+	end)
+	if type(MeleeAttack._attack) == "function" then
+		mod:hook(MeleeAttack, "_attack", function(func, self, unit, breed, blackboard, scratchpad, action_data, ...)
+			local is_destructor = breed and breed.name == "solo_warrior_destructor" and scratchpad
+			local result = func(self, unit, breed, blackboard, scratchpad, action_data, ...)
+			if is_destructor and debug_mode_enabled() and not scratchpad._solo_warrior_destructor_dispatch_logged then
+				scratchpad._solo_warrior_destructor_dispatch_logged = true
+				mod:info("Destructor attack dispatch: path=melee, selected="
+					.. tostring(scratchpad._solo_warrior_stationary_maul_action_data ~= nil)
+					.. ", event=" .. tostring(scratchpad.attack_event)
+					.. ", attack_type=" .. tostring(scratchpad.attack_type))
+			end
+			if is_destructor and scratchpad.attack_type == "oobb"
+				and not scratchpad._solo_warrior_destructor_impact_done then
+				scratchpad._solo_warrior_destructor_impact_done = true
+				local ok, err = pcall(Director._create_poxburster_maul_explosion,
+					unit, scratchpad, action_data, "slot_melee_weapon")
+				if ok and debug_mode_enabled() then
+					mod:info("Destructor Poxburster maul explosion created on melee impact")
+				elseif not ok and not mod._destructor_impact_warning then
+					mod._destructor_impact_warning = true
+					mod:warning("Destructor maul impact failed: " .. tostring(err))
+				end
+			end
+			return result
+		end)
+	end
+	if type(MeleeAttack._attack_sweep) == "function" then
+		mod:hook(MeleeAttack, "_attack_sweep", function(func, self, unit, breed, blackboard, scratchpad, action_data, ...)
+			local is_destructor = breed and breed.name == "solo_warrior_destructor" and scratchpad
+			local result = func(self, unit, breed, blackboard, scratchpad, action_data, ...)
+			if is_destructor and debug_mode_enabled() and not scratchpad._solo_warrior_destructor_dispatch_logged then
+				scratchpad._solo_warrior_destructor_dispatch_logged = true
+				mod:info("Destructor attack dispatch: path=sweep, selected="
+					.. tostring(scratchpad._solo_warrior_stationary_maul_action_data ~= nil)
+					.. ", event=" .. tostring(scratchpad.attack_event)
+					.. ", attack_type=" .. tostring(scratchpad.attack_type))
+			end
+			if is_destructor and scratchpad.attack_type == "oobb"
+				and not scratchpad._solo_warrior_destructor_impact_done then
+				scratchpad._solo_warrior_destructor_impact_done = true
+				local ok, err = pcall(Director._create_poxburster_maul_explosion,
+					unit, scratchpad, action_data, "slot_melee_weapon")
+				if ok and debug_mode_enabled() then
+					mod:info("Destructor Poxburster maul explosion created on sweep impact")
+				elseif not ok and not mod._destructor_impact_warning then
+					mod._destructor_impact_warning = true
+					mod:warning("Destructor maul impact failed: " .. tostring(err))
+				end
+			end
+			return result
+		end)
+	end
+	mod:hook(MeleeAttack, "leave", function(func, self, unit, breed, blackboard, scratchpad, action_data, t, reason, destroy, ...)
+		local effective_action_data = scratchpad and scratchpad._solo_warrior_stationary_maul_action_data or action_data
+		local result = func(self, unit, breed, blackboard, scratchpad, effective_action_data, t, reason, destroy, ...)
+		if scratchpad then
+			if breed and breed.name == "solo_warrior_destructor"
+				and scratchpad._solo_warrior_stationary_maul_action_data
+				and not scratchpad._solo_warrior_destructor_impact_done
+				and debug_mode_enabled()
+				and not scratchpad._solo_warrior_destructor_exit_logged then
+				scratchpad._solo_warrior_destructor_exit_logged = true
+				mod:warning("Destructor overhead left before impact: event=" .. tostring(scratchpad.attack_event)
+					.. ", attack_type=" .. tostring(scratchpad.attack_type)
+					.. ", impact_t=" .. tostring(scratchpad.attack_timing)
+					.. ", duration_t=" .. tostring(scratchpad.attack_duration) .. ", reason=" .. tostring(reason))
+			end
+			scratchpad._solo_warrior_stationary_maul_action_data = nil
+			scratchpad._solo_warrior_destructor_impact_done = nil
+			scratchpad._solo_warrior_destructor_run_logged = nil
+			scratchpad._solo_warrior_destructor_dispatch_logged = nil
+			scratchpad._solo_warrior_destructor_exit_logged = nil
 		end
 		return result
 	end)
@@ -5122,8 +5581,21 @@ mod:hook_require("scripts/extension_systems/behavior/nodes/actions/bt_wizard_sho
 			and scratchpad._solo_warrior_prophet_tooth_attack then
 			if scratchpad._solo_warrior_prophet_tooth_created then return end
 			local target = throw_data and throw_data.target_unit or scratchpad.perception_component.target_unit
-			local ok, queued = pcall(Director._queue_prophet_tooth_attack, unit, target, t)
-			if ok and queued then
+			local created = false
+			if Director.multiplayer_session_active() then
+				local players = Managers.player and Managers.player:human_players()
+				for _, player in pairs(players or {}) do
+					local player_unit = player.player_unit
+					if HEALTH_ALIVE[player_unit] then
+						local ok, queued = pcall(Director._queue_prophet_tooth_attack, unit, player_unit, t)
+						if ok and queued then created = true end
+					end
+				end
+			else
+				local ok, queued = pcall(Director._queue_prophet_tooth_attack, unit, target, t)
+				created = ok and queued
+			end
+			if created then
 				scratchpad._solo_warrior_prophet_tooth_created = true
 				return
 			end
@@ -5537,6 +6009,9 @@ if type(MinionSpawnManager.despawn_minion) == "function"
 			end
 			return
 		end
+		if unit and mod._stop_destructor_maul_flames then
+			pcall(mod._stop_destructor_maul_flames, unit)
+		end
 		local is_mega_ogryn = unit and mod._mega_ogryn_units and mod._mega_ogryn_units[unit]
 		if not is_mega_ogryn and not vortex_data then
 			if Director._twin_bosses then Director._twin_bosses.on_despawn(unit) end
@@ -5545,6 +6020,8 @@ if type(MinionSpawnManager.despawn_minion) == "function"
 			if unit and mod._prime_boss_units then mod._prime_boss_units[unit] = nil end
 			if unit and mod._rising_champions then mod._rising_champions[unit] = nil end
 			if unit and mod._blessed_spawn_name_keys then mod._blessed_spawn_name_keys[unit] = nil end
+			if unit and mod._blessed_champion_units then mod._blessed_champion_units[unit] = nil end
+			if unit and mod._blessed_breed_overrides then mod._blessed_breed_overrides[unit] = nil end
 			for objective, replacement in pairs(mod._scripted_blessed_spawns or {}) do
 				if replacement == unit then mod._scripted_blessed_spawns[objective] = nil end
 			end
@@ -5570,6 +6047,48 @@ end
 
 mod:hook(MinionSpawnManager, "spawn_minion", function(func, self, breed_name, position, rotation, side_id, optional_params)
 	breed_name = prologue_replacement_breed(breed_name)
+	if breed_name == "chaos_poxwalker_bomber" and (Director.active() or Director.wave_runtime_active()) then
+		local elite_burster = mod._elite_burster_breed
+		if elite_burster and Breeds[elite_burster] and math.random() < 0.20 then
+			breed_name = elite_burster
+		end
+	end
+	if breed_name == "renegade_grenadier" and (Director.active() or Director.wave_runtime_active()) then
+		local scab_grenadier = mod._scab_grenadier_breed
+		if scab_grenadier and Breeds[scab_grenadier] and math.random() < 0.20 then
+			breed_name = scab_grenadier
+		end
+	end
+	if breed_name == "cultist_grenadier" and (Director.active() or Director.wave_runtime_active()) then
+		local dreg_grenadier = mod._dreg_grenadier_breed
+		if dreg_grenadier and Breeds[dreg_grenadier] and math.random() < 0.20 then
+			breed_name = dreg_grenadier
+		end
+	end
+	if breed_name == "chaos_ogryn_bulwark" and (Director.active() or Director.wave_runtime_active()) then
+		local rampart = mod._custom_enemy_variants and mod._custom_enemy_variants.rampart
+		if rampart and Breeds[rampart] and math.random() < 0.30 then
+			breed_name = rampart
+		end
+	end
+	if breed_name == "chaos_ogryn_executor" and (Director.active() or Director.wave_runtime_active()) then
+		local destructor = mod._destructor_breed
+		if destructor and Breeds[destructor] and math.random() < 0.20 then
+			breed_name = destructor
+		end
+	end
+	if breed_name == "renegade_sniper" and (Director.active() or Director.wave_runtime_active()) then
+		local elite_sniper = mod._elite_sniper_breed
+		if elite_sniper and Breeds[elite_sniper] and math.random() < 0.20 then
+			breed_name = elite_sniper
+		end
+	end
+	if breed_name == "chaos_ogryn_gunner" and (Director.active() or Director.wave_runtime_active()) then
+		local incinerator = mod._incinerator_breed
+		if incinerator and Breeds[incinerator] and math.random() < 0.25 then
+			breed_name = incinerator
+		end
+	end
 	if mod._solo_warrior_portal_daemonhost_spawn and breed_name == "chaos_daemonhost" then
 		optional_params = table.clone(optional_params or {})
 		optional_params.optional_aggro_state = "aggroed"
@@ -5606,7 +6125,8 @@ mod:hook(MinionSpawnManager, "spawn_minion", function(func, self, breed_name, po
 		or (string.find(condition, "burster", 1, true) or string.find(condition, "pox", 1, true)
 			or string.find(condition, "bubonic", 1, true) or string.find(condition, "mutated", 1, true))
 			and (string.find(name, "poxwalker_bomber", 1, true) or string.find(name, "poxburster", 1, true)
-				or string.find(name, "mutated_poxwalker", 1, true))
+				or string.find(name, "mutated_poxwalker", 1, true)
+				or breed_name == mod._elite_burster_breed)
 		or string.find(condition, "plasma", 1, true) and string.find(name, "plasma_gunner", 1, true)
 		or (string.find(condition, "toxic", 1, true) or string.find(condition, "gas", 1, true))
 			and (string.find(name, "tox", 1, true) or string.find(name, "grenadier", 1, true))
@@ -5638,6 +6158,10 @@ mod:hook(MinionSpawnManager, "spawn_minion", function(func, self, breed_name, po
 		optional_params.optional_init_toughness = true
 	end
 	local unit = func(self, breed_name, position, rotation, side_id, optional_params)
+	if unit and breed_name == mod._elite_sniper_breed then
+		mod._elite_sniper_units = mod._elite_sniper_units or setmetatable({}, { __mode = "k" })
+		mod._elite_sniper_units[unit] = true
+	end
 	local voice_parent = Director._custom_boss_voice_parents[breed_name]
 	if unit and voice_parent then
 		if not ScriptUnit.has_extension(unit, "dialogue_system") and not mod._custom_boss_dialogue_missing_warned then
@@ -5703,7 +6227,9 @@ mod:hook(MinionSpawnManager, "spawn_minion", function(func, self, breed_name, po
 		elseif Director._twin_bosses and Director._twin_bosses.is_boss_breed(breed_name) then
 			Director._twin_bosses.on_spawn(unit, breed_name)
 		elseif breed_name ~= BLESSED_SPAWN then
-			local scale_ok, scale_error = pcall(Unit.set_local_scale, unit, 1, Vector3(1.5, 1.5, 1.5))
+			local scale = (breed_name == MEGA_OGRYN_BREED or breed_name == PLAGUE_OGRYN_PRIME_BREED
+				or breed_name == BEAST_OF_NURGLE_PRIME_BREED) and 1.3 or 1.5
+			local scale_ok, scale_error = pcall(Unit.set_local_scale, unit, 1, Vector3(scale, scale, scale))
 			if not scale_ok and not mod._prime_boss_scale_warned then
 				mod._prime_boss_scale_warned = true
 				debug_warning("Could not enlarge a Prime boss: " .. tostring(scale_error))
@@ -5795,7 +6321,7 @@ mod:hook(PacingManager, "update", function(func, self, dt, t)
 		if mod._spawn_timer <= 0 and mod._pending_breeds and #mod._pending_breeds > 0
 			and mod._pending_breeds[1].spawn_at <= mod._mission_clock then
 			spawn_one(self)
-			mod._spawn_timer = difficulty_tier() >= 2 and 0.375 or 0.75
+			mod._spawn_timer = 0.75
 		end
 		update_temporary_minions(self)
 		mod._route_distance = route_distance
@@ -5872,7 +6398,7 @@ mod:hook(PacingManager, "update", function(func, self, dt, t)
 	if mod._spawn_timer <= 0 and mod._pending_breeds and #mod._pending_breeds > 0
 		and mod._pending_breeds[1].spawn_at <= mod._mission_clock then
 		spawn_one(self)
-		mod._spawn_timer = difficulty_tier() >= 2 and 0.375 or 0.75
+		mod._spawn_timer = 0.75
 	end
 	mod._route_distance = route_distance
 	return result
@@ -6076,6 +6602,18 @@ local function is_solo_warrior_mission()
 		and mod._solo_warrior_mission_id == current_mission_name()
 end
 
+local function realms_allows_preparation_loadout_changes()
+	local realms = type(get_mod) == "function" and get_mod("Realms")
+	local preparation = realms and realms._preparation
+	if not preparation or type(preparation.allows_profile_changes) ~= "function" then
+		return false
+	end
+
+	local ok, allowed = pcall(preparation.allows_profile_changes)
+
+	return ok and allowed == true
+end
+
 function Director.notify_mission_options_locked()
 	if mod._mission_options_lock_notified then return end
 	mod._mission_options_lock_notified = true
@@ -6093,11 +6631,13 @@ local function is_blocked_operative_view(view_name)
 end
 
 mod:hook(UIManager, "open_view", function(func, self, view_name, ...)
-	if Director.is_mission_active() and view_name == "solo_warrior_mission_menu" then
+	if Director.is_mission_active() and view_name == "solo_warrior_mission_menu"
+		and not mod._is_multiplayer_session_active() then
 		Director.notify_mission_options_locked()
 		return false
 	end
-	if is_solo_warrior_mission() and not debug_mode_enabled() and is_blocked_operative_view(view_name) then
+	if is_solo_warrior_mission() and not debug_mode_enabled() and is_blocked_operative_view(view_name)
+		and not realms_allows_preparation_loadout_changes() then
 		if not mod._warned_operative_view_blocked then
 			mod._warned_operative_view_blocked = true
 			mod:echo(mod:localize("operative_menu_disabled"))
@@ -6429,6 +6969,12 @@ if SoloPlay then
 		mod._solo_warrior_campaign_active = mod._solo_warrior_campaign_launch_pending == true
 		mod._solo_warrior_campaign_node_id = mod._solo_warrior_campaign_active
 			and mod._solo_warrior_campaign_launch_node_id or nil
+		mod._solo_warrior_campaign_had_multiple_players = false
+		local realms = mod._realms_integration
+		if mod._solo_warrior_campaign_active and realms
+			and type(realms.reset_campaign_player_history) == "function" then
+			realms.reset_campaign_player_history()
+		end
 		mod._solo_warrior_debug_campaign_run = mod._solo_warrior_campaign_active
 			and mod._solo_warrior_campaign_debug_launch == true or nil
 		mod._solo_warrior_campaign_launch_pending = nil
@@ -6460,7 +7006,7 @@ if SoloPlay then
 				context.pacing_control = context.pacing_control or {}
 				context.pacing_control.activate_twins = true
 			end
-			local tier = math.max(1, math.min(3, math.floor(tonumber(mod:get("difficulty_tier")) or 1)))
+			local tier = math.max(0, math.min(3, math.floor(tonumber(mod:get("difficulty_tier")) or 1)))
 			mod._active_difficulty_tier = tier
 			if context.mission_name == "prologue" then
 				-- The game's dedicated prologue launcher sets these onboarding fields.
@@ -6509,6 +7055,7 @@ function Director.reset()
 	reset_state()
 	mod._active_special_condition_id = nil
 	mod._active_difficulty_tier = nil
+	mod._solo_warrior_multiplayer_active = nil
 	mod._solo_warrior_campaign_active = nil
 	mod._solo_warrior_campaign_node_id = nil
 	mod._solo_warrior_debug_campaign_run = nil

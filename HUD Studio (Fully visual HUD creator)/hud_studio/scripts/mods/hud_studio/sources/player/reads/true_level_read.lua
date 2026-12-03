@@ -6,6 +6,7 @@ if mod.hud_studio_player_tl_read then
 end
 
 local External = mod:core(mod.hud_studio_player_external_read, "sources/player/reads/external_read")
+local read = External.read
 
 local REFERENCE = "team_panel"
 
@@ -35,8 +36,7 @@ local TL = {}
 ---@param time_now number
 ---@return string
 function TL.read(character_id, player_name, time_now)
-	return External.read(HANDLE, character_id, player_name, time_now, format_name, character_id, player_name)
-		or player_name
+	return read(HANDLE, character_id, player_name, time_now, format_name, character_id, player_name) or player_name
 end
 
 mod.hud_studio_player_tl_read = TL

@@ -128,6 +128,9 @@ local function log_pick(pick)
 	if pick.kind == "patrol" then
 		fields[#fields + 1] = { "dD", distance_delta }
 	end
+	if pick.fill then
+		fields[#fields + 1] = { "fill", true }
+	end
 	modules.Log.line("truth_pick", fields)
 end
 
@@ -143,12 +146,15 @@ function Truth.log_picks()
 	end
 end
 
--- The hook body for MonsterPacing.fill_spawns_by_travel_distance: the captains the fill placed, each a
--- _monsters entry of spawn_type "captains". They replace any captain picks kept from an earlier fill.
-function Truth.on_fill(monster_pacing)
+-- The hook body for MonsterPacing.fill_spawns_by_travel_distance: the picks the fill placed, each a
+-- _monsters entry of its spawn_type ("captains", or "monsters" and "witches" for the modifiers that fill
+-- those). The fill deletes every rolled pick of that type first, so they replace every pick of it kept so
+-- far. A non-captain fill pick is marked fill = true.
+function Truth.on_fill(monster_pacing, spawn_type)
+	spawn_type = spawn_type or "captains"
 	local kept = {}
 	for i = 1, #picks do
-		if picks[i].spawn_type ~= "captains" then
+		if picks[i].spawn_type ~= spawn_type or picks[i].kind == "patrol" then
 			kept[#kept + 1] = picks[i]
 		end
 	end
@@ -157,15 +163,45 @@ function Truth.on_fill(monster_pacing)
 	if type(monsters) == "table" then
 		for i = 1, #monsters do
 			local m = monsters[i]
-			if m.spawn_type == "captains" then
+			if m.spawn_type == spawn_type then
 				picks[#picks + 1] = {
-					kind = KIND.captains,
+					kind = KIND[spawn_type] or tostring(spawn_type),
 					spawn_type = m.spawn_type,
 					breed = m.breed_name,
 					section = m.section,
 					line = m.travel_distance,
+					fill = spawn_type ~= "captains" or nil,
 				}
 			end
+		end
+	end
+	if modules.Candidates.is_resolved() then
+		Truth.log_picks()
+	end
+end
+
+-- The hook body for MonsterPacing.fill_boss_patrols_by_travel_distance: the fill clears the rolled patrols
+-- and lays its own, so they replace every patrol pick.
+function Truth.on_patrol_fill(monster_pacing)
+	local kept = {}
+	for i = 1, #picks do
+		if picks[i].kind ~= "patrol" then
+			kept[#kept + 1] = picks[i]
+		end
+	end
+	picks = kept
+	local patrols = monster_pacing and monster_pacing._boss_patrols
+	if type(patrols) == "table" then
+		for i = 1, #patrols do
+			local p = patrols[i]
+			picks[#picks + 1] = {
+				kind = "patrol",
+				spawn_type = "monsters",
+				section = p.section,
+				line = p.travel_distance,
+				D = p.spawn_point_travel_distance,
+				fill = true,
+			}
 		end
 	end
 	if modules.Candidates.is_resolved() then

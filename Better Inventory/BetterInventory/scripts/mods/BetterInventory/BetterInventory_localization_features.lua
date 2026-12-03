@@ -2,7 +2,7 @@ local localization = {
 	sort_options_visibility_group = { en = "Visible sorting choices", ["zh-cn"] = "显示的排序选项" },
 	sort_options_visibility_tooltip = {
 		en = "All choices are on by default. Turn off choices to hide them from sorting panels and skip them with the equipment sort button. Reopen the item view to update the active sort. If every choice is off, Name A-Z remains available (or the first choice if absent). Unknown third-party choices remain visible. ItemSorting choices require that mod.",
-		["zh-cn"] = "????????????????????????????????????????????????????????????????? A-Z??????????????????????????ItemSorting ??????????",
+		["zh-cn"] = "所有选项默认开启。关闭选项可在排序面板中隐藏它们，并在装备排序按钮中跳过。重新打开物品界面以更新当前排序。若所有选项均关闭，仍保留“名称 A-Z”（若不存在则保留第一个选项）。未知的第三方选项保持可见。ItemSorting 选项需要该模组。",
 	},
 	sort_option_level_desc = { en = "Power: highest to lowest", ["zh-cn"] = "强度：从高到低" },
 	sort_option_level_asc = { en = "Power: lowest to highest", ["zh-cn"] = "强度：从低到高" },
@@ -328,7 +328,7 @@ local localization = {
 		en = "Curio acquisition targets",
 	},
 	automatic_curio_target_mode_tooltip = {
-		en = "Characters is the default and lets each discovered operative be enabled independently. Classes applies each class checkbox to every operative of that class. New characters are enabled automatically; a confirmed empty character scan safely falls back to Classes.",
+		en = "Characters is the default and lets each discovered operative be enabled independently. Classes applies each class checkbox to every operative of that class. New characters are enabled automatically; an empty character scan buys nothing and keeps your chosen mode.",
 	},
 	automatic_curio_target_mode_classes = {
 		en = "Classes",
@@ -791,6 +791,12 @@ local localization = {
 	auto_crafter_cap_by_dockets_tooltip = {
 		en = "Enable the Ordo dockets cap for the perfect-roll weapon acquisition search. The numeric cap stays saved when this option is disabled.",
 	},
+	auto_crafter_docket_cap_includes_mastery = {
+		en = "Include mastery leveling purchases in Ordo dockets cap",
+	},
+	auto_crafter_docket_cap_includes_mastery_tooltip = {
+		en = "Also stop buying mastery fodder once the Ordo dockets cap is reached, even after the target weapon was found. Off: the cap bounds only the target weapon search.",
+	},
 	auto_crafter_docket_cap = {
 		en = "Ordo dockets cap",
 	},
@@ -1045,6 +1051,9 @@ local localization = {
 	auto_crafter_panel_custom_stat_total = {
 		en = "Total stat sum",
 	},
+	auto_crafter_panel_active_queue = {
+		en = "Active Queue",
+	},
 	auto_crafter_panel_docket_cap = {
 		en = "Ordo dockets cap",
 	},
@@ -1129,7 +1138,7 @@ local localization = {
 	auto_crafter_reuse_inventory_base = { en = "Resume matching dump stat weapon from inventory" },
 	auto_crafter_reuse_inventory_base_tooltip = { en = "Before buying, use the best matching weapon already in inventory. Favorited weapons remain protected unless explicitly included." },
 	auto_crafter_include_favorite_inventory_bases = { en = "Include favorited inventory weapons when resuming" },
-	auto_crafter_include_favorite_inventory_bases_tooltip = { en = "Allow an already-favorited matching weapon to become the final crafting base." },
+	auto_crafter_include_favorite_inventory_bases_tooltip = { en = "Allow an already-favorited matching weapon to become the final crafting base. Favorited Transcendent level-500 weapons count as finished builds; only this session's interrupted run or a Games Lantern queue job resumes them." },
 	auto_crafter_craft_duplicate_completed_queued_weapons = { en = "Craft duplicates of already completed queued weapons" },
 	auto_crafter_craft_duplicate_completed_queued_weapons_tooltip = { en = "When no incomplete weapon can be resumed, craft a new copy instead of skipping a completed family-equivalent queued weapon." },
 	auto_crafter_show_status_hud = { en = "Show top crafting HUD" },

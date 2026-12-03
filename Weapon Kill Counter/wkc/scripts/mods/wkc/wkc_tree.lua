@@ -281,18 +281,3 @@ function mod._tree_toggle_all(rows, state)
 	return not any_open
 end
 
-function mod._tree_indent_labels(rows)
-	local out = {}
-	for i = 1, #rows do
-		local row = rows[i]
-		if row.spacer or row.section then
-			out[#out + 1] = row
-		else
-			out[#out + 1] = {
-				label = string.rep("    ", row.depth or 0) .. (row.label or ""),
-				value = row.value,
-			}
-		end
-	end
-	return out
-end

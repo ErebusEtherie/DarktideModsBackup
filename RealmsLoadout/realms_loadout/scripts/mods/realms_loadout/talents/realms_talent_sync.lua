@@ -1,17 +1,11 @@
--- Transport-independent host-rules protocol. Complete player builds are owned
--- by loadout_transaction_v2; this channel only negotiates talent limits and
--- retains rejection behavior for pre-v2 clients.
+-- Room rules for the loadout transaction.
 local Sync = {}
 Sync.__index = Sync
 -- v9 supports the full 103-point native Stimm Lab recipe.
 -- Older editors/hosts enforce a narrower policy and must not acknowledge it.
 Sync.RPC = "loadout_rules_v1"
 Sync.VERSION = 9
-Sync.DEPLOYMENT_VERSION = "0.7.1"
-local RETRY = 1
-local REFRESH = 5
-local LEASE = 15
-
+Sync.DEPLOYMENT_VERSION = "0.8.1"
 local function integer(value, minimum)
 	return type(value) == "number" and value % 1 == 0 and value >= minimum and value < 2147483647
 end
@@ -21,8 +15,8 @@ local function token(value)
 end
 
 function Sync.new(adapter)
-	return setmetatable({ a = adapter, role = "local", peers = {}, now = 0,
-		serial = 0, retired_hosts = {}, departed = {}, next_hello = 0, next_build = 0, status = "local" }, Sync)
+	return setmetatable({ a = adapter, role = "local", peers = {},
+		serial = 0, retired_hosts = {}, departed = {}, status = "local" }, Sync)
 end
 
 function Sync:nonce()
@@ -30,9 +24,17 @@ function Sync:nonce()
 	return tostring(self.a.generation) .. ":" .. tostring(self.connection) .. ":" .. self.serial
 end
 
-function Sync:hello_message()
-	return { type = "hello", client_session = self.client_token, version = Sync.DEPLOYMENT_VERSION,
-		ready = not self.a.local_ready or self.a.local_ready() == true }
+function Sync:refresh_local_ready(force)
+	if self.role ~= "client" or not self.ready or not self.host_present then return end
+	local ready = not self.a.local_ready or self.a.local_ready() == true
+	if not force and self.local_ready == ready then return end
+	self.local_ready = ready
+	self:send(self.host, { type = "hello", client_session = self.client_token,
+		version = Sync.DEPLOYMENT_VERSION, ready = ready })
+end
+
+function Sync:status_changed(peer)
+	if self.a.status_changed then self.a.status_changed(peer) end
 end
 
 function Sync:context(context)
@@ -43,17 +45,22 @@ function Sync:context(context)
 	if changed then
 		local old_peers = self.peers
 		self.connection, self.role, self.host = context.connection, role, context.host
-		self.peers, self.rules, self.pending, self.retired_hosts, self.departed = {}, nil, nil, {}, {}
+		self.peers, self.rules, self.retired_hosts, self.departed = {}, nil, {}, {}
 		self.host_present = false
 		self.client_token, self.host_token = self:nonce(), self:nonce()
-		self.remote_host_token, self.last_rules_at = nil, nil
-		self.build_sequence, self.last_signature = 0, nil
-		self.next_hello, self.next_build = self.now, self.now
+		self.remote_host_token, self.local_ready = nil, nil
 		self.status = role == "client" and "connecting" or role
 		self.a.reset(old_peers, role)
 		self.a.rules_changed(nil, true)
 	end
-	if became_ready and role == "client" then self.next_hello = self.now end
+	if became_ready then
+		if self.host_present then self:refresh_local_ready(true) end
+		if self.role == "host" then
+			for peer, member in pairs(self.peers) do
+				if member.client_token then self:publish(peer) else self:send(peer, { type = "hello_request" }) end
+			end
+		end
+	end
 	return changed
 end
 
@@ -62,8 +69,12 @@ function Sync:send(peer, message)
 	message.protocol = Sync.VERSION
 	local ok, reason = self.a.send(peer, message)
 	if not ok and reason == "target_rpc_unsupported" then
-		if self.role == "client" then self.status = "incompatible"
-		elseif self.peers[peer] then self.peers[peer].status = "incompatible" end
+		local member = self.role == "client" and self or self.peers[peer]
+		if member and member.status ~= "incompatible" then
+			member.status = "incompatible"
+			self:status_changed(peer)
+			if self.role == "host" and self.a.warn_peer then self.a.warn_peer(peer, member.status) end
+		end
 	end
 	return ok, reason
 end
@@ -72,12 +83,13 @@ function Sync:joined(peer)
 	if not peer then return end
 	if self.role == "host" then
 		if not self.peers[peer] then
-			self.peers[peer] = { status = "connecting", joined_at = self.now, next_rules = self.now, retired = self.departed[peer] or {} }
+			self.peers[peer] = { status = "connecting", retired = self.departed[peer] or {} }
+			self:status_changed(peer)
 			self:send(peer, { type = "hello_request" })
 		end
-	elseif self.role == "client" and peer == self.host then
+	elseif self.role == "client" and peer == self.host and not self.host_present then
 		self.host_present = true
-		self.next_hello = self.now
+		self:refresh_local_ready(true)
 	end
 end
 
@@ -91,12 +103,12 @@ function Sync:left(peer)
 		self.peers[peer] = nil
 		self.a.peer_left(peer, false)
 		if self.a.member_left then self.a.member_left(peer) end
+		self:status_changed(peer)
 	elseif self.role == "client" and peer == self.host then
 		self.host_present = false
-		self.rules, self.pending, self.remote_host_token = nil, nil, nil
+		self.rules, self.remote_host_token = nil, nil
 		self.client_token = self:nonce()
-		self.status, self.last_signature = "disconnected", nil
-		self.next_hello = self.now
+		self.status = "disconnected"
 		self.a.rules_changed(nil, true)
 	end
 end
@@ -108,16 +120,15 @@ function Sync:publish(peer)
 	self:send(peer, { type = "rules", host_session = self.host_token, client_session = member.client_token,
 		revision = rules.revision, enabled = rules.enabled, points = rules.realms_player_points,
 		auras = rules.unlock_all_auras, keystones = rules.unlock_all_keystones, stimm_points = rules.stimm_points or -1 })
-	member.next_rules = self.now + RETRY
 end
 
 function Sync:rules_updated(target)
 	for peer, member in pairs(self.peers) do
 		if not target or target == peer then
-		member.ack_revision = nil
-		member.status = member.status == "incompatible" and member.status or "syncing"
-		member.build_status = nil
-		member.next_rules = self.now
+			member.ack_revision = nil
+			member.status = member.status == "incompatible" and member.status or "syncing"
+			self:status_changed(peer)
+			self:publish(peer)
 		end
 	end
 end
@@ -136,52 +147,36 @@ function Sync:receive(peer, message)
 		if not member then return end
 		if kind == "hello" and token(message.client_session) then
 			if member.retired[message.client_session] then return end
-			member.last_seen = self.now
+			local old_version, old_ready, old_token = member.version, member.client_ready, member.client_token
 			member.version = type(message.version) == "string" and #message.version <= 40 and message.version or nil
 			member.client_ready = message.ready ~= false -- Older v6 clients omit this diagnostic field.
 			if member.client_token ~= message.client_session then
 				if member.client_token then member.retired[member.client_token] = true end
-				member.client_token, member.latest_request, member.last_result = message.client_session, 0, nil
+				member.client_token = message.client_session
 				member.ack_revision, member.status = nil, "syncing"
-				member.build_status = nil
 				self.a.peer_left(peer)
 			end
+			if old_version ~= member.version or old_ready ~= member.client_ready or old_token ~= member.client_token then self:status_changed(peer) end
 			self:publish(peer)
 			return
 		end
 		if message.client_session ~= member.client_token or not member.client_token
 			or message.host_session ~= self.host_token then return end
-		member.last_seen = self.now
-		local current = self.a.host_rules(peer)
-		if kind == "rules_ack" and message.revision == current.revision then
+		if kind == "rules_ack" and message.revision == self.a.host_rules(peer).revision then
+			if member.ack_revision == message.revision and member.status == "synced" then return end
 			member.ack_revision, member.status = message.revision, "synced"
+			self:status_changed(peer)
 		elseif kind == "leave" then
 			self.a.peer_left(peer)
 			member.retired[member.client_token] = true
-			member.client_token, member.last_result, member.ack_revision = nil, nil, nil
+			member.client_token, member.ack_revision = nil, nil
 			member.status = "disabled"
-			member.build_status = nil
-		elseif kind == "build" and integer(message.request_id, 1) then
-			if message.revision ~= current.revision then self:publish(peer); return end
-			if message.request_id < (member.latest_request or 0) then return end
-			if message.request_id == member.latest_request and member.last_result then
-				self:send(peer, member.last_result)
-				return
-			end
-			local result = { accepted = false, reason = "transaction_required" }
-			local response = { type = "build_result", host_session = self.host_token,
-				client_session = member.client_token, request_id = message.request_id, revision = current.revision,
-				accepted = result.accepted == true, retry = result.retry == true, reason = result.reason }
-			member.latest_request = message.request_id
-			-- A retryable result is re-evaluated when the same request comes back.
-			member.last_result = not response.retry and response or nil
-			member.build_status = response.retry and "loading" or response.accepted and "accepted" or "rejected"
-			self:send(peer, response)
+			self:status_changed(peer)
+			if self.a.warn_peer then self.a.warn_peer(peer, member.status) end
 		end
 	elseif self.role == "client" then
 		if kind == "hello_request" and peer == self.host and self.host_present then
-			self:send(self.host, self:hello_message())
-			self.next_hello = self.now + RETRY
+			self:refresh_local_ready(true)
 			return
 		end
 		if not self:valid_host_message(peer, message) then return end
@@ -193,63 +188,19 @@ function Sync:receive(peer, message)
 			local previous = self.rules
 			if message.host_session ~= self.remote_host_token then
 				if self.remote_host_token then self.retired_hosts[self.remote_host_token] = true end
-				self.remote_host_token, self.pending, self.last_signature = message.host_session, nil, nil
+				self.remote_host_token = message.host_session
 				previous = nil
 			end
 			if previous and message.revision < previous.revision then return end
-			self.last_rules_at = self.now
 			self:send(peer, { type = "rules_ack", host_session = self.remote_host_token,
 				client_session = self.client_token, revision = message.revision })
 			if not previous or previous.revision ~= message.revision then
 				self.rules = { enabled = message.enabled, revision = message.revision,
 					realms_player_points = message.points, unlock_all_auras = message.auras,
 					unlock_all_keystones = message.keystones, stimm_points = message.stimm_points }
-				self.pending, self.last_signature = nil, nil
 				self.status = message.enabled and "synced" or "disabled"
-				self.next_build = self.now
 				self.a.rules_changed(self.rules, not previous)
 			end
-		elseif kind == "build_result" and self.pending and self.rules
-			and message.host_session == self.remote_host_token and message.revision == self.rules.revision
-			and message.request_id == self.pending.request_id and type(message.accepted) == "boolean" then
-			if message.retry == true then
-				self.status, self.next_build = "loading", self.now + RETRY
-			else
-				self.status = message.accepted and "accepted" or "rejected"
-				self.last_signature, self.pending = self.pending.signature, nil
-			end
-		end
-	end
-end
-
-function Sync:update(dt)
-	self.now = self.now + math.max(0, dt or 0)
-	-- Expiry still runs while the transport is unavailable.
-	if self.role == "client" and self.rules and self.now - self.last_rules_at > LEASE then
-		self.rules, self.pending, self.last_signature = nil, nil, nil
-		self.status = "disconnected"
-		self.a.rules_changed(nil, false)
-	end
-	if not self.ready then return end
-	if self.role == "host" then
-		for peer, member in pairs(self.peers) do
-			local status = self:deployment(peer).status
-			if status == "synced" or status == "accepted" then member.warned = nil
-			elseif self.a.warn_peer and (status == "incompatible" or status == "unavailable" or status == "disconnected" or status == "disabled"
-				or status == "loading" and self.now - member.joined_at > 8)
-				and member.warned ~= status then
-				member.warned = status; self.a.warn_peer(peer, status)
-			end
-			if member.client_token and member.status ~= "incompatible" and not member.ack_revision
-				and self.now >= member.next_rules then self:publish(peer) end
-		end
-	elseif self.role == "client" then
-		if not self.host_present then return end
-		local ready = not self.a.local_ready or self.a.local_ready() == true
-		if ready ~= self.local_ready then self.local_ready = ready; self.next_hello = self.now end
-		if self.now >= self.next_hello then
-			self:send(self.host, self:hello_message())
-			self.next_hello = self.now + ((self.rules or self.status == "incompatible") and REFRESH or RETRY)
 		end
 	end
 end
@@ -261,19 +212,13 @@ function Sync:close()
 		-- The adapter marks host rules disabled before close, so guests receive the withdrawal.
 		for peer in pairs(self.peers) do self:publish(peer) end
 	end
-	self.pending = nil
 end
 
 function Sync:deployment(peer)
 	local member = self.peers[peer]
 	if not member then return { status = "connecting" } end
 	local status = member.status
-	if status ~= "disabled" and status ~= "incompatible" then
-		if member.last_seen and self.now - member.last_seen > LEASE then status = "disconnected"
-		elseif not member.last_seen and self.now - (member.joined_at or self.now) > 8 then status = "unavailable"
-		elseif member.client_ready == false then status = "loading"
-		end
-	end
+	if status ~= "disabled" and status ~= "incompatible" and member.client_ready == false then status = "loading" end
 	return { status = status, version = member.version }
 end
 

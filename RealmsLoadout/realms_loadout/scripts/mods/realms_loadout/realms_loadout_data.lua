@@ -16,6 +16,16 @@ local data = {
         title = "open_view_bind", tooltip = "open_view_bind_description"
       },
       {
+        setting_id = "use_local_cosmetic_catalog",
+        type = "checkbox",
+        default_value = true
+      },
+      {
+        setting_id = "allow_all_archetype_cosmetics",
+        type = "checkbox",
+        default_value = false
+      },
+      {
         setting_id = "allow_all_archetype_weapons",
         type = "checkbox",
         default_value = false

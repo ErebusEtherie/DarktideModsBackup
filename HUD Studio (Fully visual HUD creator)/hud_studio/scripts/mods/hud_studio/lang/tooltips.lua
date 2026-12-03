@@ -214,6 +214,13 @@ return {
 	dictionary_open_tooltip = {
 		en = "Pick ID…",
 	},
+	side_panel_open_tooltip = {
+		en = "Look up…",
+	},
+
+	option_buff_id_tooltip = {
+		en = "Buff ID",
+	},
 	text_chain_hidden_tooltip = {
 		en = "Currently Hidden",
 	},
@@ -282,6 +289,24 @@ return {
 	b_form_scale_anchor_tooltip_description = {
 		en = "Dictates from which direction does the block grow\n\nUseful for animating.\n\nThere are issues with dragging if anchor is not Origin and scale is above or below 1",
 	},
+	field_size_anchor_tooltip = {
+		en = "Where the size grows from",
+	},
+	field_size_anchor_tooltip_description = {
+		en = "The point of the box that stays put while your code changes the size.",
+	},
+	field_size_delta_tooltip = {
+		en = "Add to the Static size",
+	},
+	field_size_delta_tooltip_description = {
+		en = "On: your code sets `size_delta`, which is added to the Static size, so { -15, -15 } shrinks the box by 15 each way.\n\nOff: your code sets `size`, the whole size.",
+	},
+	field_size_static_tooltip = {
+		en = "Static size",
+	},
+	field_size_static_tooltip_disabled = {
+		en = "Edited in Static mode. Your code works from it under Delta, and the anchor holds it in place.",
+	},
 	b_form_scale_anchor_frozen_tooltip = {
 		en = "Dynamic Scale",
 	},
@@ -339,6 +364,151 @@ return {
 	toolbar_help_tooltip_description = {
 		en = "Guides to the editor",
 	},
+	toolbar_profiler_tooltip = {
+		en = "Profiler",
+	},
+	toolbar_profiler_tooltip_description = {
+		en = "What your HUD costs per frame",
+	},
+
+	profiler_canvas_blocks_tooltip = {
+		en = "Work not tied to any one block",
+	},
+	profiler_canvas_blocks_tooltip_description = {
+		en = "Evaluate + Draw, minus every block's own time. This is looping over blocks, draw setup and the profiler's own timers.",
+	},
+	profiler_canvas_draw_tooltip = {
+		en = "Draw time outside the node draws",
+	},
+	profiler_canvas_draw_tooltip_description = {
+		en = "Walking blocks and nodes, working out positions, and the profiler's own timers.",
+	},
+	profiler_block_visible_tooltip = {
+		en = "Deciding if the block shows",
+	},
+	profiler_block_visible_tooltip_description = {
+		en = "Its visibility rules and events. A hidden block's cleanup counts here too.",
+	},
+	profiler_block_script_tooltip = {
+		en = "Running the block script and variables",
+	},
+	profiler_block_script_tooltip_description = {
+		en = "Runs ahead of the block's visibility rules and nodes. Skipped while the block is off at the eye or filtered out.",
+	},
+	profiler_block_nodes_tooltip = {
+		en = "Evaluating the block's nodes",
+	},
+	profiler_block_nodes_tooltip_description = {
+		en = "Bindings and rules, plus any data source they are first to read this frame.",
+	},
+	profiler_block_transform_tooltip = {
+		en = "Resolving the block's zoom and offset",
+	},
+	profiler_block_draw_tooltip = {
+		en = "Submitting the block's nodes to draw",
+	},
+	profiler_block_draw_tooltip_description = {
+		en = "CPU time only. GPU cost is not in this table.",
+	},
+	profiler_block_updates_tooltip = {
+		en = "How often this block's nodes update",
+	},
+	profiler_block_updates_tooltip_description = {
+		en = "Counted across all its nodes. Lower update rates reduce it.",
+	},
+	profiler_overview_eval_tooltip = {
+		en = "Working out what the HUD shows",
+	},
+	profiler_overview_eval_tooltip_description = {
+		en = "Visibility, bindings and data reads, averaged over every frame.",
+	},
+	profiler_overview_evaluated_tooltip = {
+		en = "Share of frames that did evaluate work",
+	},
+	profiler_overview_evaluated_tooltip_description = {
+		en = "The rest redraw the last result, thanks to update rates.",
+	},
+	profiler_overview_nodes_tooltip = {
+		en = "Nodes in an average evaluate",
+	},
+	profiler_overview_us_per_node_tooltip = {
+		en = "Evaluate time per node, in microseconds",
+	},
+	profiler_overview_providers_tooltip = {
+		en = "Data sources refreshed per frame",
+	},
+	profiler_overview_providers_tooltip_description = {
+		en = "A source only runs when something reads it.",
+	},
+	profiler_overview_binding_calls_tooltip = {
+		en = "Bindings run per frame",
+	},
+	profiler_overview_us_per_call_tooltip = {
+		en = "Average time per binding, in microseconds",
+	},
+	profiler_overview_draw_tooltip = {
+		en = "Submitting the HUD to draw",
+	},
+	profiler_overview_draw_tooltip_description = {
+		en = "CPU time only. GPU cost shows in the HUD Studio line at the top.",
+	},
+	profiler_overview_quads_tooltip = {
+		en = "Draw primitives submitted per frame",
+	},
+	profiler_overview_text_draws_tooltip = {
+		en = "Text draws submitted per frame",
+	},
+	profiler_overview_text_chars_tooltip = {
+		en = "Characters in those draws",
+	},
+	profiler_overview_text_shadowed_tooltip = {
+		en = "Text draws that have a shadow",
+	},
+	profiler_overview_text_formats_tooltip = {
+		en = "Numbers turned into text per frame",
+	},
+	profiler_overview_text_formats_tooltip_description = {
+		en = "Only happens when the number changes.",
+	},
+	profiler_overview_text_fits_tooltip = {
+		en = "Shrink-to-fit text draws per frame",
+	},
+	profiler_overview_text_fit_misses_tooltip = {
+		en = "Shrink-to-fit sizes not in the cache",
+	},
+	profiler_overview_text_fit_misses_tooltip_description = {
+		en = "A miss measures the text again. Text that keeps changing misses often.",
+	},
+	profiler_overview_eval_kb_tooltip = {
+		en = "Lua memory Evaluate allocates per frame",
+	},
+	profiler_overview_eval_kb_tooltip_description = {
+		en = "More allocation means more garbage collection.",
+	},
+	profiler_overview_draw_kb_tooltip = {
+		en = "Lua memory Draw allocates per frame",
+	},
+	profiler_overview_draw_kb_tooltip_description = {
+		en = "More allocation means more garbage collection.",
+	},
+	profiler_overview_canvas_ticks_tooltip = {
+		en = "Share of frames on a canvas update tick",
+	},
+	profiler_overview_canvas_ticks_tooltip_description = {
+		en = "Set by the update rates.",
+	},
+	profiler_overview_animation_ticks_tooltip = {
+		en = "Animation-rate block updates per frame",
+	},
+	profiler_overview_data_ticks_tooltip = {
+		en = "Data-rate block updates per frame",
+	},
+	profiler_overview_between_tooltip = {
+		en = "Blocks with nodes due between their ticks",
+	},
+	profiler_overview_between_tooltip_description = {
+		en = "Faster nodes in a slower block still update. Counted on canvas ticks.",
+	},
 	panel_library_title_tooltip = {
 		en = "Block Library",
 	},
@@ -358,14 +528,29 @@ return {
 	close_button_tooltip = {
 		en = "Close",
 	},
-	exit_node_edit_tooltip = {
-		en = "Exit node editing",
-	},
 	search_clear_tooltip = {
 		en = "Clear search",
 	},
+	ide_sidebar_explorer = {
+		en = "Explorer (Ctrl+Shift+E)",
+	},
+	ide_sidebar_search = {
+		en = "Search (Ctrl+Shift+F)",
+	},
+	ide_sidebar_search_description = {
+		en = "Find scripts by name or contents",
+	},
 	help_code_copy_tooltip = {
 		en = "Click to copy",
+	},
+	help_link_tooltip = {
+		en = "Open in Help",
+	},
+	help_link_tooltip_disabled = {
+		en = "No such article",
+	},
+	help_link_copy_tooltip = {
+		en = "Copy link",
 	},
 
 	field_position_pinned_tooltip = {
@@ -398,6 +583,16 @@ return {
 	field_variable_alpha_tooltip_description = {
 		en = "Multiplies the original color's alpha channel.\n\nIf the color is already at 150 alpha, an opacity of 50%% will bring it down to 75",
 	},
+	field_variable_lightness_tooltip = {
+		en = "Tweak this variable's lightness",
+	},
+	field_variable_lightness_tooltip_description = {
+		en = lines(
+			"100 is the variable's color, 0 is black, 200 is twice as bright.",
+			"",
+			"Each channel is multiplied, so black stays black, and bright colors shift toward white."
+		),
+	},
 	variable_read_tooltip = {
 		en = "Which variable to read",
 	},
@@ -405,16 +600,16 @@ return {
 		en = "Lists the variables above this one of the same type.",
 	},
 	variable_read_toggle_tooltip = {
-		en = "Value, variable or data source",
+		en = "Value, image, variable or data source",
 	},
 	variable_read_toggle_tooltip_description = {
-		en = "Click to switch between a typed value, a variable above, and a data source field. The typed value is kept as the fallback.",
+		en = "Click to switch between:\n- a typed value\n- value from variable above\n- value from a data source\n- value from an image file (materials only)",
 	},
 	variable_read_toggle_tooltip_disabled = {
 		en = "No variable above or data source of this type",
 	},
 	variable_add_tooltip = {
-		en = "Add a variable",
+		en = "Pick a type to add a variable",
 	},
 	variable_case_add_tooltip = {
 		en = "Add a case",
@@ -441,10 +636,22 @@ return {
 		en = important("WARNING: This variable is used in %d fields.") .. "\n\nDelete this variable",
 	},
 	variable_copy_tooltip = {
-		en = "Copy every variable of this block",
+		en = "Copy the selected variables",
+	},
+	variable_copy_select_tooltip = {
+		en = "Variables to copy",
+	},
+	variable_copy_select_tooltip_disabled = {
+		en = "This block has no variables",
+	},
+	variable_paste_select_tooltip = {
+		en = "Variables to paste",
+	},
+	variable_paste_select_tooltip_disabled = {
+		en = "No variables copied",
 	},
 	variable_options_tooltip = {
-		en = "The choices, separated by commas",
+		en = "Choices, separated by commas",
 	},
 	variable_exposed_tooltip = {
 		en = "Which variables players can set",
@@ -468,26 +675,24 @@ return {
 		en = "The block's author lets you set this. It is kept when the block updates.",
 	},
 	variable_copy_tooltip_description = {
-		en = "Paste them on another block's Variables tab.",
+		en = "To copy a single variable, right click or CTRL+C over a variable row.",
 	},
 	variable_copy_tooltip_disabled = {
-		en = "This block has no variables",
+		en = "Select variables to copy",
 	},
 	variable_paste_tooltip = {
-		en = "Paste the copied variables",
+		en = "Paste the selected variables",
 	},
 	variable_paste_tooltip_description = {
-		en = "Replaces every variable of this block.",
+		en = "Adds them to the end of the list.",
 	},
 	variable_paste_tooltip_disabled = {
-		en = "No variables copied",
+		en = "Select variables to paste, with room left in the list",
 	},
 	variable_duplicate_tooltip = {
-		en = "Duplicate this variable",
+		en = "Duplicate Variable",
 	},
-	variable_duplicate_tooltip_description = {
-		en = "The copy goes right below, under an id of its own.",
-	},
+
 	variable_duplicate_tooltip_disabled = {
 		en = "This block has all the variables it can hold",
 	},
@@ -563,7 +768,7 @@ return {
 	field_clip_amount_y_tooltip_description = {
 		en = "Amount then sizes the width alone.",
 	},
-	field_uvs_tooltip = {
+	field_flip_tooltip = {
 		en = "Mirror horizontally, vertically or both",
 	},
 	field_fallback_tooltip = {
@@ -623,6 +828,38 @@ return {
 			"",
 			"Performance impact heavily depends on the number of letters visible."
 		),
+	},
+	field_shadow_mode_tooltip = {
+		en = "Where the shadow's color comes from",
+	},
+	field_shadow_mode_tooltip_description = {
+		en = lines(
+			"Engine: the game's own dark shadow.",
+			"Text color: follows the text, including its thresholds and bindings.",
+			"Static: one color you pick."
+		),
+	},
+	field_shadow_lightness_tooltip = {
+		en = "Shadow brightness, as a percent of the text color",
+	},
+	field_shadow_lightness_tooltip_description = {
+		en = lines(
+			"100 is the text color, 0 is black, 200 is twice as bright.",
+			"",
+			"Each channel is multiplied, so black text stays black, and bright colors shift toward white."
+		),
+	},
+	field_shadow_opacity_tooltip = {
+		en = "Shadow opacity, as a percent of the text's",
+	},
+	field_shadow_color_tooltip = {
+		en = "The shadow's color",
+	},
+	field_shadow_color_tooltip_description = {
+		en = "It still fades with the text.",
+	},
+	field_shadow_color_engine_disabled = {
+		en = "The engine's shadow is always this color",
 	},
 	field_shrink_to_fit_tooltip = {
 		en = "Shrink text to fit the node's width",
@@ -699,6 +936,19 @@ return {
 	},
 	field_ghost_color_tooltip_description = {
 		en = "Holds, then drains down to the fill. Gains snap.",
+	},
+	field_tint_lightness_tooltip = {
+		en = "Brightness, as a percent of the fill color",
+	},
+	field_tint_lightness_tooltip_description = {
+		en = lines(
+			"100 is the fill color, 0 is black, 200 is twice as bright.",
+			"",
+			"Each channel is multiplied, so black stays black, and bright colors shift toward white."
+		),
+	},
+	field_tint_opacity_tooltip = {
+		en = "Opacity, as a percent of the fill's",
 	},
 	field_ghost_speed_tooltip = {
 		en = "How fast the trail drains",
@@ -926,10 +1176,19 @@ return {
 		en = "Hide or move parts of the game's own HUD.",
 	},
 	toolbar_open_darktide_grid_description = {
-		en = "An alignment guide for the editor only: it is not drawn in game.",
+		en = "Alignment lines for the editor only: not drawn in game.",
 	},
-	grid_description = {
-		en = "An alignment guide for the editor only: it is not drawn in game.",
+	guides_generate_tooltip = {
+		en = "Replace every guide with an even grid",
+	},
+	guides_generate_tooltip_description = {
+		en = "Rows and Cols count cells: 3 makes two lines.",
+	},
+	guides_add_tooltip = {
+		en = "Add a guide",
+	},
+	guides_remove_tooltip = {
+		en = "Delete this guide",
 	},
 	cb_open_tooltip_description = {
 		en = "Build a list of rules joined by And / Or. The field is true while they hold.",
@@ -939,6 +1198,12 @@ return {
 	},
 	glyph_picker_open_tooltip_description = {
 		en = "Pick one of the game font's icon glyphs to add to the text.",
+	},
+	option_buff_id_tooltip_description = {
+		en = "The buff template to read, as the game names it. Pick the buff the buff bar shows, not the talent's own passive: that one is often a hidden controller that never stacks or times out. Search lists every buff, with the ones on you right now first.",
+	},
+	side_panel_open_tooltip_description = {
+		en = "Open a list to pick from, beside this panel.",
 	},
 	dictionary_open_tooltip_description = {
 		en = "Search the game's internal IDs by name.",
@@ -998,6 +1263,9 @@ return {
 	},
 	event_sound_logger_copy_tooltip = {
 		en = "Copy this sound's name",
+	},
+	event_sound_logger_clear_tooltip = {
+		en = "Forget the logged sounds",
 	},
 	event_sound_logger_play_tooltip = {
 		en = "Test this sound",
@@ -1145,5 +1413,11 @@ return {
 	},
 	event_when_stop_tooltip_description = {
 		en = "Blank: the sound's own stop event (play becomes stop), when the match is Is",
+	},
+	toolbar_profile_tooltip = {
+		en = "Profile",
+	},
+	toolbar_profile_tooltip_description = {
+		en = "Each profile is its own canvas. A profile tied to a class is picked when you play that class; Default is used for the rest.",
 	},
 }

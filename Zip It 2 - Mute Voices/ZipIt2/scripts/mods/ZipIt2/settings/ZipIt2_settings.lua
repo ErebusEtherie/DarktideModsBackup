@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/settings/ZipIt2_settings.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local type, string, tonumber, math = type, string, tonumber, math

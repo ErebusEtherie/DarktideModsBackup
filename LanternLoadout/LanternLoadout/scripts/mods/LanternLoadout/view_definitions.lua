@@ -256,7 +256,7 @@ D.button("close", 1466, 15, 110, 36, "Close", "secondary", 15, {hint = "ESC"})
 node("url", 24, 76, 1216, 44)
 -- No max_length: the native field then draws a "98/4096" counter over the text.
 D.widget_definitions.url = UIWidget.create_definition(table.clone(Input.simple_input_field), "url", {input_text = "",
-    placeholder_text = "Paste a darktide.gameslantern.com build link (Ctrl+V), then press Enter"}, nil,
+    placeholder_text = "Paste a darktide.gameslantern.com build link or a saved page's path (Ctrl+V), then press Enter"}, nil,
     {display_text = {font_size = 17}, active_placeholder = {font_size = 17}})
 D.button("paste", 1250, 76, 116, 44, "Paste", "secondary", 16)
 D.button("import", 1376, 76, 200, 44, "Import link", "primary", 17)

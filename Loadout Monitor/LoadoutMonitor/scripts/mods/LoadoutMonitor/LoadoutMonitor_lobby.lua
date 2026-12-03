@@ -7,6 +7,8 @@ local offset_gap = 35
 local offset_Key = {200,235}
 local font_size_W,font_size_Key = 17,17
 local show = {weapon = true,keystone = true}
+local check_selected_feat =  mod.check_selected_feat
+
 
 mod:hook_safe("LobbyView","init",function()
 	lobby_delay = 0
@@ -52,7 +54,7 @@ local lobby_loadout = function(self,dt)
 					local archetype = profile.archetype and profile.archetype.name
 					local talents = profile.talents
 					if archetype and talents then
-						panel_content.loadout_intel_Keystone = mod.check_selected_feat(talents,archetype,"Keystone","X")
+						panel_content.loadout_intel_Keystone = check_selected_feat(talents,archetype,"Keystone","X")
 						panel_style.loadout_intel_Keystone.offset[1] = offset_Key[1]
 						panel_style.loadout_intel_Keystone.offset[2] = offset_Key[2]
 						panel_style.loadout_intel_Keystone.font_size = font_size_Key
@@ -66,14 +68,7 @@ end
 mod:hook_safe("LobbyView","update",lobby_loadout)
 
 mod:hook_require(lobby_view_definition_path,function(instance)
-	local exist = false
-	for _,p in ipairs(instance.panel_definition.passes) do
-		if p.value_id and p.value_id:find("loadout_intel_") then
-			exist = true
-			break
-		end
-	end
-	if exist then return end
+	if instance.lm_lobby_ready then return end
 	local extra = {
 			{
 				pass_type = "text",
@@ -131,6 +126,7 @@ mod:hook_require(lobby_view_definition_path,function(instance)
 	for i = 1,#extra do
 		UIWidget.add_definition_pass(instance.panel_definition,extra[i])
 	end
+	instance.lm_lobby_ready = true
 end)
 
 mod.register_cb("init",function()

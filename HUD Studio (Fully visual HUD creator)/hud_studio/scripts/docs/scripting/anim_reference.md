@@ -147,7 +147,7 @@ sine oscillation over `period` seconds, in lo..hi (default 0..1)
 ## mix
 `anim.mix(a: table, b: table, k: number, out: table?): table`
 
-blend two { r, g, b, a } / { x, y } arrays; pass `out` to reuse a table
+blend two { a, r, g, b } / { x, y } arrays; pass `out` to reuse a table
 
 | Param | Type | Notes |
 |---|---|---|

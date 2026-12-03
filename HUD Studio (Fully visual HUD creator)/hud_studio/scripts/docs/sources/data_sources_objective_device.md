@@ -1,21 +1,23 @@
 Sources: `player_1`, `player_2`, `player_3`, `player_4`, `player_spectated`
 
 ### Held?
-`device.held` · boolean · **true | false**
+`device.held` · `boolean` · `true | false`
 
-whether an objective item is currently carried in the slot
+Any objective being carried?
 
 ### ID
-`device.id` · string · **string | nil** · id from `device`
+`device.id` · `string` · `string | nil` · id from `device`
 
-raw item key of the carried objective item, e.g. auspex_scanner
+Carried objective device ID
+
+e.g. auspex_scanner
 
 ### Icon
-`device.icon` · material · **string | nil**
+`device.icon` · `material` · `string | nil`
 
-path of material to the carried objective item's icon
+Carried objective device icon
 
 ### In Hand?
-`device.is_equipped` · boolean · **true | false**
+`device.is_equipped` · `boolean` · `true | false`
 
-whether the carried objective item is currently in hand
+Any objective device in hand?

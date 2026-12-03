@@ -153,6 +153,8 @@ return {
 					{ text = "assist_cone_narrow", value = "narrow" },
 					{ text = "assist_cone_wide", value = "wide" },
 					{ text = "assist_cone_very_wide", value = "very_wide" },
+					{ text = "assist_cone_extra_wide", value = "extra_wide" },
+					{ text = "assist_cone_absolutely_huge", value = "absolutely_huge" },
 				},
 			},
 			{
@@ -163,6 +165,7 @@ return {
 					{ text = "target_range_short", value = "short" },
 					{ text = "target_range_medium", value = "medium" },
 					{ text = "target_range_long", value = "long" },
+					{ text = "target_range_very_long", value = "very_long" },
 				},
 			},
 			{

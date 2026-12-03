@@ -4,6 +4,11 @@ local mod = get_mod("hud_studio")
 local DrawCalls = mod:core(mod.hud_studio_draw_calls, "hud/editor/elements/draw_calls")
 local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
 local Color = mod.dl.colors
+local math_max = math.max
+local math_min = math.min
+local math_ceil = math.ceil
+local math_clamp = math.clamp
+local tonumber = tonumber
 
 local MATERIAL = "content/ui/materials/effects/forcesword_bar"
 
@@ -368,10 +373,10 @@ end
 
 ---@return number  at least 1
 local function pass_count(red, green, blue, alpha)
-	local max_rgb = math.max(red, green, blue)
+	local max_rgb = math_max(red, green, blue)
 	local passes
 
-	if max_rgb - math.min(red, green, blue) <= max_rgb * 0.01 then
+	if max_rgb - math_min(red, green, blue) <= max_rgb * 0.01 then
 		passes = max_rgb >= 0.9 and 0 or max_rgb <= 0.15 and PASSES_BASE + PASSES_BLACK or PASSES_BASE + PASSES_NEUTRAL
 	else
 		passes = PASSES_BASE + (red <= RED_SOLID and ladder_passes(RED_LADDER, red) or 0)
@@ -389,7 +394,7 @@ local function pass_count(red, green, blue, alpha)
 		passes = passes - ladder_passes(ALPHA_LADDER, alpha)
 	end
 
-	passes = math.ceil(passes * OVERDRAW_SCALE)
+	passes = math_ceil(passes * OVERDRAW_SCALE)
 
 	if passes < 1 then
 		return 1
@@ -402,7 +407,7 @@ end
 ---@param intensity number
 local function write_color_slot(slot, argb, intensity)
 	for channel = 1, 3 do
-		local value = math.clamp(((argb[channel + 1] or 255) / 255) * intensity, MIN_RGB, 1)
+		local value = math_clamp(((argb[channel + 1] or 255) / 255) * intensity, MIN_RGB, 1)
 		slot[channel] = (value > INTENSITY_MAX) and INTENSITY_MAX or value
 	end
 	slot[4] = 1
@@ -476,7 +481,7 @@ function Curved.draw(ctx)
 	local fill_argb = ctx.fill_color
 	local outline_argb = Color.rgba(values.outline_color) or style.outline_color or DEFAULT_OUTLINE
 
-	local bg_argb = Color.rgba(values.bg_color) or style.bg_color
+	local bg_argb = ctx.bg_authored
 	if bg_argb and (bg_argb[1] or 255) <= 0 then
 		bg_argb = nil
 	end

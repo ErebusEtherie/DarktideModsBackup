@@ -1,10 +1,10 @@
 Fade In and Fade Out blend a block or node in and out instead of cutting it. They sit on the _Timing_ card in the Visibility section, with the easing on the card's title bar.
 
-| Setting  | Does                                               |
-| -------- | -------------------------------------------------- |
-| Fade In  | seconds to go from hidden to fully shown           |
-| Fade Out | seconds to go from fully shown to hidden           |
-| Easing   | `Linear`, or `Ease In-Out` (slow start and end)    |
+| Setting  | Does                                            |
+| -------- | ----------------------------------------------- |
+| Fade In  | seconds to go from hidden to fully shown        |
+| Fade Out | seconds to go from fully shown to hidden        |
+| Easing   | `Linear`, or `Ease In-Out` (slow start and end) |
 
 Each is up to 2 seconds. 0 snaps.
 
@@ -16,13 +16,13 @@ Each is up to 2 seconds. 0 snaps.
 
 ## What fades
 
-| Change                              | Fades |
-| ----------------------------------- | ----- |
-| Visibility rule turns true / false  | yes   |
-| Eye switched on / off               | yes   |
-| Gamemode / class filter             | yes   |
-| A group's eye                       | no, it cuts |
-| Selected or hovered in the editor   | no, shown at full |
+| Change                             | Fades             |
+| ---------------------------------- | ----------------- |
+| Visibility rule turns true / false | yes               |
+| Eye switched on / off              | yes               |
+| Gamemode / class filter            | yes               |
+| A group's eye                      | no, it cuts       |
+| Selected or hovered in the editor  | no, shown at full |
 
 ## With Linger and Delay
 
@@ -31,11 +31,11 @@ Linger and Delay decide when the fade starts:
 - Delay runs out, then Fade In.
 - Linger runs out, then Fade Out.
 
-See _Linger & Delay_.
+See [Linger & Delay](linger_delay.md).
 
 ## Opacity
 
-A block's or node's _Opacity_ changes at the same speeds: rising uses Fade In, falling uses Fade Out. With both at 0 it snaps.
+A block's or node's [Opacity](../reference/opacity.md) changes at the same speeds: rising uses Fade In, falling uses Fade Out. With both at 0 it snaps.
 
 The fade and the opacity multiply. A block at 0.5 opacity, halfway through fading in, draws at 0.25.
 

@@ -12,6 +12,7 @@ mod.hud_studio_ide_docs_data = DocsData
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
 local IdeRichText = mod:core(mod.hud_studio_ide_rich_text_component, "hud/editor/elements/ide/ide_rich_text")
+local try_localize = mod.dl.loc_helpers.try_localize
 
 IdeRichText.set_custom_classes({
 	"anim",
@@ -27,7 +28,10 @@ IdeRichText.set_custom_global_functions({
 	"setup",
 	"query_player",
 	"unit_from_player_slot",
+	"char_id_from_player_slot",
+	"account_id_from_player_slot",
 	"count_players",
+	"with_options",
 	"simple_asset",
 	"simple_asset_gif",
 })
@@ -137,7 +141,8 @@ local function source_field_entries(fields)
 		if DataTypes.is_leaf(shape) then
 			out[#out + 1] = { name = name, type = leaf_type(shape.type), note = shape.note or "", link = false }
 		else
-			out[#out + 1] = { name = name, type = "(group)", note = "", link = true, group = name }
+
+			out[#out + 1] = { name = name, type = "(group)", note = try_localize(name, ""), link = true, group = name }
 		end
 	end
 	return out
@@ -338,6 +343,18 @@ local function drill_entries(model, path)
 		return walk_classes(class_name, path, 3)
 	end
 
+	if head == "types" then
+		if #path > 1 then
+			return walk_classes(path[2], path, 3)
+		end
+		local out = {}
+		for i = 1, #DocsData.types do
+			local t = DocsData.types[i]
+			out[i] = { name = t.name, type = t.type, note = t.note or "", link = true, ref = t.ref }
+		end
+		return out
+	end
+
 	if head == "sources" then
 		if #path == 1 then
 			local out = {}
@@ -362,8 +379,8 @@ local function drill_entries(model, path)
 			return source_field_entries(src.fields)
 		end
 
-		local group = src.fields[path[3]]
-		if #path > 3 or type(group) ~= "table" or DataTypes.is_leaf(group) then
+		local group = DataTypes.shape_at(src.fields, table.concat(path, ".", 3))
+		if type(group) ~= "table" or DataTypes.is_leaf(group) then
 			return {}
 		end
 		return source_field_entries(group)
@@ -479,7 +496,7 @@ end
 local _built = {}
 
 ---@param model table  { scope: string[]|nil, node_type: table|nil, functions: WorkspaceFunctionRecord[]|nil }
----@param root "globals"|nil
+---@param root "globals"|"types"|nil
 ---@return TableRow[]
 function DocsTree.rows(model, root)
 	local slot = root or "scope"
@@ -493,11 +510,12 @@ function DocsTree.rows(model, root)
 		return built.rows
 	end
 	local path = root and { root } or {}
+	local copy_from = root == "types" and 3 or #path + 1
 	built = {
 		scope = model.scope,
 		node_type = model.node_type,
 		functions = model.functions,
-		rows = build_rows(model, path, root and 2 or 1, {}),
+		rows = build_rows(model, path, copy_from, {}),
 	}
 	_built[slot] = built
 	return built.rows

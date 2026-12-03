@@ -1,4 +1,3 @@
-
 -- File: uptime/scripts/mods/uptime/tracking/uptime_loadout_tracking.lua
 local mod = get_mod("uptime")
 if not mod then
@@ -83,7 +82,7 @@ local function get_archetype_settings(archetype_name, profile)
     return Archetypes and Archetypes[archetype_name]
 end
 
-local function get_profile_talent_data(profile)
+function mod.get_profile_talent_data(profile)
     local selected_nodes = type(profile.selected_nodes) == "table" and profile.selected_nodes or EMPTY_TABLE
     local selected_talents = type(profile.talents) == "table" and profile.talents or EMPTY_TABLE
     local talents_are_selected_nodes = false
@@ -262,7 +261,7 @@ local function category_order_for_archetype(archetype_settings)
     return archetype_has_companion(archetype_settings) and COMPANION_CATEGORIES or DEFAULT_CATEGORIES
 end
 
-function mod:capture_team_loadouts()
+function mod:capture_team_loadouts(include_weapons, include_bots)
     local player_manager = Managers.player
     if not player_manager then
         current_team_loadouts = {}
@@ -282,7 +281,7 @@ function mod:capture_team_loadouts()
     for _, player in pairs(players) do
         local is_human = get_is_human_controlled(player)
 
-        if is_human then
+        if is_human or include_bots then
             local profile = get_player_profile(player)
             local archetype_name = get_player_archetype_name(player, profile)
             local player_name = get_player_name(player)
@@ -290,7 +289,7 @@ function mod:capture_team_loadouts()
 
             if account_id and archetype_name and profile then
                 local archetype_settings = get_archetype_settings(archetype_name, profile)
-                local selected_nodes, selected_talents = get_profile_talent_data(profile)
+                local selected_nodes, selected_talents = mod.get_profile_talent_data(profile)
                 local arch_talents = archetype_settings and archetype_settings.talents or EMPTY_TABLE
 
                 -- 1. Get base loadout as fallback
@@ -389,14 +388,18 @@ function mod:capture_team_loadouts()
                     }
                 end
 
-                local weapons = {}
-                weapons[1] = get_weapon_data(profile, "slot_primary")
-                weapons[2] = get_weapon_data(profile, "slot_secondary")
+                local weapons
+                if include_weapons ~= false then
+                    weapons = {
+                        get_weapon_data(profile, "slot_primary"),
+                        get_weapon_data(profile, "slot_secondary"),
+                    }
+                end
 
                 loadouts[account_id] = {
                     name = player_name,
                     archetype = archetype_name,
-                    is_human = true,
+                    is_human = is_human,
                     icons = icons,
                     weapons = weapons,
                 }
@@ -408,5 +411,3 @@ function mod:capture_team_loadouts()
 
     return current_team_loadouts
 end
-
-

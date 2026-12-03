@@ -2,7 +2,7 @@
 
 ---@alias FormRowKind
 
----@alias FormModeId "fixed"|"localized"|"image"|"font"|"screen"|"source"|"controls"|"signals"|"code"|"variable"|"cases"|"thresholds"|"conditions"|"sound"
+---@alias FormModeId "fixed"|"fill"|"localized"|"image"|"font"|"screen"|"source"|"controls"|"signals"|"code"|"variable"|"cases"|"thresholds"|"conditions"|"sound"
 
 ---@alias ThresholdScale "percent"|"number"|"boolean"
 
@@ -12,6 +12,8 @@
 ---@field kind FormRowKind
 
 ---@field dictionary FormControl|nil
+
+---@field side_panel (fun(): SidePanelSpec|nil)|nil
 
 ---@field keep_open boolean|nil
 
@@ -25,7 +27,7 @@
 ---@field disabled boolean|nil
 ---@field text string|nil        button face text
 
----@field lead number|nil
+---@field lead number|(fun(): number)|nil
 
 ---@field action string|nil
 
@@ -36,6 +38,8 @@
 
 ---@field trailing boolean|nil
 ---@field trailing_w number|nil   a trailing control's width; default two field heights
+
+---@field outside_label boolean|nil
 ---@field token string|nil      focus id for text/numeric entry (unique per node)
 ---@field get fun():any|nil
 ---@field set fun(v:any)|nil
@@ -85,6 +89,8 @@
 ---@field rebinds boolean|nil
 
 ---@field no_undo boolean|nil
+
+---@field no_save boolean|nil
 
 ---@field undo_snapshot FormControl|nil
 
@@ -140,6 +146,8 @@
 
 ---@field width number|fun():number|nil
 
+---@field align_left boolean|nil
+
 ---@field height number|nil
 ---@field tab string|nil            tab strip button: the tab it selects (see FormTabs)
 ---@field tab_group string|nil      tab strip button: the strip's FormTabs.group
@@ -168,10 +176,11 @@
 ---@field disabled? boolean|fun(): boolean
 ---@field field? string            the carrier field: undo keys, hover keys, which slot a designer opens
 ---@field owner? Block|false
----@field lead? number
+---@field lead? number|(fun(): number)
 ---@field gap? number
 ---@field height? number
 ---@field width? number|fun(): number
+---@field align_left? boolean
 ---@field weight? number
 ---@field right_column? boolean
 ---@field trailing? boolean
@@ -180,6 +189,7 @@
 ---@field absorb_hidden_prev? boolean
 ---@field rebinds? boolean
 ---@field no_undo? boolean
+---@field preview? boolean         a read-only echo of a result (Code's Value Preview): names no row clipboard
 ---@field undo_snapshot? FormControl
 ---@field quick? table             a Filters row's entry in the section's Add Filter menu (blocks/visibility.lua)
 
@@ -192,6 +202,7 @@
 ---@field rows? integer            multiline: the box's height in rows, grown past only by text that needs more
 ---@field input_opts? TextInputOpts
 ---@field dictionary? FormControl
+---@field side_panel? fun(): SidePanelSpec|nil
 ---@field plain? boolean
 ---@field prefix? string
 ---@field suffix? string
@@ -210,6 +221,7 @@
 ---@field suffix? string
 ---@field prefix_color? number[]
 ---@field suffix_color? number[]
+---@field no_buttons? boolean  no -/+ caps: the whole cell is the typed value box (a narrow cell)
 ---@field tab_next? FormControl
 ---@field tab_prev? FormControl
 
@@ -219,7 +231,8 @@
 ---@field options FormOption[]|fun(): FormOption[]
 ---@field token? string
 ---@field searchable? boolean
----@field default_collapsed? boolean
+---@field default_collapsed? fun(options: FormOption[], current: any): table  first-open folds (Dropdown.default_collapsed)
+---@field open_value_group? boolean  false = first open shows only headers, the current value's group folded too (default true)
 ---@field dropdown_grid? table
 
 ---@class CheckboxSpec : ControlSpec
@@ -228,6 +241,7 @@
 ---@field checkbox_opts? CheckboxOpts
 ---@field on_text? string   shown in place of "On"
 ---@field off_text? string  shown in place of "Off"
+---@field unset_text? string  shown for a nil state; without it nil reads as Off
 
 ---@class ChecklistSpec : ControlSpec
 ---@field items ChecklistOption[]
@@ -241,7 +255,7 @@
 ---@field token string
 ---@field inline_picker? boolean
 ---@field prefix_color? number[]
----@field bare_channels? boolean   the channel boxes go without their A R G B prefix plates
+---@field bare_channels? boolean   the channel boxes' plates go without their A R G B letters (a thin tinted strip)
 
 ---@class FormReorder
 ---@field list fun(): table[]|nil         the live list
@@ -320,10 +334,8 @@
 ---@field duplicate? FormControl  the Duplicate chip button, on the head's label line after the "in use" chip
 ---@field uses? fun(): integer  how many things read the variable: above none, the card shows its "in use" chip
 
----@class VariablesAlertSpec : ControlSpec
----@field note string        what the tab is, on the second row
----@field copy FormControl   a button: the block's whole variables list to the stash
----@field paste FormControl  a button: the stash into the block's list
+---@class VariableSlotSpec : ControlSpec
+---@field type FormControl  the dropdown whose pick adds a variable of that type; `hidden` on all but the next slot
 
 ---@class FormSplit : FormControl[]
 ---@field hidden fun():boolean|nil  layout skips the whole row while this returns true
@@ -384,6 +396,8 @@
 
 ---@field disabled (fun(): boolean)|nil
 
+---@field code (fun(): string|nil)|nil
+
 ---@class FormSection
 ---@field key string
 ---@field title string
@@ -438,6 +452,7 @@
 ---@field hint string|true|nil  true = the box's own live count (TextInputOpts.count)
 
 ---@field label_rect table|nil
+---@field label_right boolean|nil  the label hugs label_rect's right end (an outside_label)
 ---@field ctrl_rect table|nil    "field": the control's own box
 
 ---@field parts table|nil
@@ -540,6 +555,16 @@
 ---@class FieldSpec
 ---@field type FieldType
 
+---@field row_fields string[]|nil
+
+---@field below_fields string[]|nil
+
+---@field companion boolean|nil
+
+---@field disabled_value any
+
+---@field tint ProgressBarTint|nil
+
 ---@field label string|nil
 
 ---@field tooltip string|TooltipSpec|nil
@@ -561,3 +586,5 @@
 ---@field default_mode FormModeId|nil
 
 ---@field screen boolean|nil
+
+---@field size_anchor boolean|nil

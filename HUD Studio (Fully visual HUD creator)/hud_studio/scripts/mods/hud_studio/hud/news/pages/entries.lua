@@ -14,6 +14,577 @@ end
 
 return {
 	Page.new({
+		version = "1.9.9.8",
+		date = "2026-11-14",
+		title = "Profiles",
+		features = {
+			{
+				name = "New: Profiles",
+				lines = {
+					"**Swap entire HUD setups in one click, or automatically per-class**",
+					bullet("`All work is saved per-profile`. Nothing is shared between them"),
+					bullet("A profile can only have 1 class assigned at a time (currently)"),
+					nbullet("When you load a game as that class, that profile is loaded for you"),
+					bullet("Create a profile at the top of the Blocks Panel"),
+				},
+			},
+			{
+				name = "Buff Picker: Show All",
+				lines = {
+					"The buff picker only shows important buffs by default",
+					"There is now a 'Show All' checkbox which bypasses these filters",
+					bullet("Useful if the filters exclude a buff you are interested in reading"),
+				},
+			},
+			{
+				name = "Talents: Time to Zero Stacks [%]",
+				lines = {
+					"Time left until every stack has dropped, 100 (full cap) to 0",
+				},
+			},
+		},
+		bug_fixes = {},
+	}),
+	Page.new({
+		version = "1.9.9.7",
+		date = "2026-11-13",
+		title = "Blocks Tree Row Tagging",
+		features = {
+			{
+				name = "Row Tagging",
+				lines = {
+					"Rows in the `Blocks Panel` can be **color** and **glyph** tagged",
+					bullet("Access both by right-clicking a row - at the bottom, two new menus are available"),
+					nbullet("**Color Tag**: Shows a `strip of color` (choose from 9) on the left"),
+					nbullet("**Glyph Tag**: Choose a `single in-game icon`, shown before the row name"),
+					"**Note:** Multiple rows can be tagged at once",
+					"**Note 2:** The tags are only visible to you - they are `excluded from exports` to mods",
+				},
+			},
+		},
+		bug_fixes = {},
+	}),
+	Page.new({
+		version = "1.9.9.6",
+		date = "2026-11-12",
+		title = "Any Buff as a Field, Size Delta, QoL",
+		features = {
+			{
+				name = "Use any Buff (any named or recent talent, ability, weapon blessing)",
+				lines = {
+					"**New**: The `Buffs` data source group, offering the same fields as the `Talents`",
+					"The Buff Picker groups all the game's non-passive buffs:",
+					bullet("**Recent Buffs > **"),
+					nbullet("`20 most recent` buffs, grouped by `on you now` and `class`"),
+					bullet("**Talents > Class > **"),
+					nbullet("`Ability`, `Keystone`, `Aura`, `Blitz`, and the rest"),
+					bullet("**Weapon Blessings**"),
+					nbullet("`Melee`, `Ranged`"),
+					bullet("**Stimms**"),
+				},
+			},
+			{
+				name = "Keystones",
+				lines = {
+					"**New:** Keystones can use `Effect Stacks` to see how many stacks were consumed for the active buff",
+					"**Updated:** `Adaptive %` fills with the number of stacks for Keystones which build up passive stacks with no timer and apply an active buff on consumption",
+					bullet("e.g. `Inexorable Judgement`, `Weapons Specialist`, `Terminus Warrant`"),
+					bullet(
+						"Useful in visualising how 'charged' your active buff will be if you were to consume it now"
+					),
+				},
+			},
+
+			{
+				name = "Code Mode, `Size` Delta",
+				lines = {
+					"In `Code` mode, the Size field for `Rect` and `Progress Bar` nodes has a **Delta** checkbox",
+					bullet(
+						"When ticked, the { w, h } set in the script will **add** to the `Static` size, **rather than replace it**"
+					),
+				},
+			},
+			{
+				name = "Copy & Paste QoL",
+				lines = {
+					"**General:** Fields with options copy the equivalent `with_options(leaf, name, options)` code to clipboard",
+					"**Variables:** Improved copy+paste handling in the forms",
+					bullet("Copy a `whole case row`, the `mode`, the `value alone`, or the `whole variable`"),
+					nbullet("Offered targer depends on where mouse is hovered/clicked"),
+					bullet("You can also paste a whole case row into the 'Add Case' button"),
+				},
+			},
+		},
+		lines = {
+			"1.9.9.6 Hotfix: Include talents like Disrupt Destiny in the buff picker",
+			"Cleaned up a few scrollbar visibility issues",
+			"Updated documentation",
+		},
+	}),
+	Page.new({
+		version = "1.9.9.4",
+		date = "2026-11-10",
+		title = "Equipment Icons, Variable Color Lightness, Text Chain Variable",
+		features = {
+			{
+				name = "Scroll Wheel steps Numeric Fields",
+				lines = {
+					"With a numeric input focused and hovered over, scroll up/down to step the value",
+					bullet("May be useful in making small adjustments to element size, or position"),
+				},
+			},
+			{
+				name = "Equipment Icon",
+				lines = {
+					"The two `Melee Icon` and `Ranged Icon` fields are replaced with one `Icon` with options",
+					bullet("**Options**: `Melee Icon`, `Ranged Icon`, `Most Recently Equipped`"),
+					bullet(
+						"`Most Recently Equipped` will read the current weapon and stick if switched to blitz/pocketables"
+					),
+				},
+			},
+			{
+				name = "Variable Color Lightness",
+				lines = {
+					"**New:** Wherever Variable Color is offered, a `Lightness` numeric appears",
+					bullet("Use it to make a variable color lighter/darker without making new variables"),
+				},
+			},
+			{
+				name = "Text Chain Variable Color",
+				lines = {
+					"Text chains can now use Variable mode for each segment's color",
+				},
+			},
+			{
+				name = "Texture Browser",
+				lines = {
+					"~80 new materials available in the texture browser",
+					"All found on the `Uncategorised` category",
+				},
+			},
+		},
+		bug_fixes = {
+			"Fixed a crash related to not waiting for editor icons to load",
+		},
+		lines = {},
+	}),
+	Page.new({
+		version = "1.9.9.2",
+		date = "2026-11-09",
+		title = "Auras, Material Options",
+		major = true,
+		features = {
+			{
+				name = "Aura Talents",
+				lines = {
+					"Every player's `talents` data source now includes auras",
+					bullet("`talents.aura_1` to `aura_4`: the auras on you right now; `aura_1` is always your own"),
+					nbullet("A teammate's aura fills the next slot while you are in coherency with them"),
+					nbullet("On teammates, `aura_1` is their build's aura (id, name, icon)"),
+					bullet("Every aura by name, e.g. `talents.veteran_increased_damage_coherency`"),
+					nbullet("`is_active` = on you now; Survivalist also reads its ammo proc cooldown"),
+					"Field dropdown: `Keystone`, `2nd Keystone`, `Aura` and `Coherency Aura 1-3`",
+					bullet("Talents by name are grouped into **All Keystones** and **All Auras** below them"),
+				},
+			},
+			{
+				name = "Material Options",
+				lines = {
+					"Data source materials can now be customised from one field, instead of behaviours split across many",
+					"**Choose a custom shape and color** for your `ability` and `talent` icons without any code",
+					"Currently used by:",
+					bullet("`Ability Icon`, `Keystone Icon`, `Aura Icon`"),
+					nbullet("Options: Fill Behaviour, Shape (New), Color (New)"),
+					bullet("`Blitz Icon`, `Stimm Icon`, `Pocketable Icon`"),
+					nbullet("Options: Variant (Small HUD icon, or Detailed version)"),
+					bullet("`Portrait`"),
+					nbullet("Options: Part (Head, Frame, Head + Frame)"),
+				},
+			},
+			{
+				name = "Progress Bar Any Material Fill",
+				lines = {
+					"When using `Straight` progress bar `Fill Material`, the dropdown grid shows a `...` button",
+					"This will open the Texture Browser, letting you pick any game material or texture for the fill",
+					bullet("Also applies to `Background Material`"),
+				},
+			},
+		},
+		bug_fixes = {
+			"Veteran Power Sword's `Special Charges` and `.. Max` fields now read the number of powered swings you can make until alt mode re-activation",
+		},
+		lines = {
+			"Added a 'Clear History' button to the Events wwise logger while it is open",
+			"Condition Builder: the left operand no longer offers `Static`; new rows start on `Source`",
+			bullet("Existing rules with a Static left side keep working and keep the option until switched"),
+		},
+	}),
+
+	Page.new({
+		version = "1.9.9",
+		date = "2026-11-06",
+		title = "Guides, Variables Refresh, Value Previews",
+		major = true,
+		features = {
+			{
+				name = "Guides",
+				lines = {
+					"Block and canvas grids are gone, superseded by **Guides**",
+					"**Hold Shift while dragging to snap blocks and nodes to nearby Guide(s)**",
+					"In the `Blocks Panel side toolbar`, the grid icon now opens the Guides properties panel",
+					bullet("Replace your current guides with a generated grid using the `Rows` and `Cols` section"),
+					bullet("`Each guide on the canvas is draggable`. Click on a guide to open the Guide properties"),
+				},
+			},
+			{
+				name = "Variables Form",
+				lines = {
+					"**New Features**:",
+					bullet("`SimpleAssets images` can be used as a variable value (cycle the ⌘ button)"),
+					bullet("Copy + Paste works on `single variable rows` (Right click, or hover and CTRL+C or CTRL+V)"),
+					bullet(
+						"You can `copy multiple variables` at once using the dropdown picker, then `choose which to paste`"
+					),
+					bullet("Increased max number of variables per form to 20, and max cases per variable to 12"),
+					"**UI Refresh**:",
+					bullet("Similar to the condition builder, available variable slots are rendered as blank plates"),
+					nbullet("Select a Type from the dropdown to add a new variable"),
+					bullet("Various small UI tweaks and alignment fixes"),
+				},
+			},
+			{
+				name = "Data Value Previews",
+				lines = {
+					"**Code Mode**:",
+					bullet("Similar to the variables form, Code mode fields show the evaluated value preview"),
+					nbullet("The preview follows the field type, e.g. Color shows a disabled ARGB set"),
+					"**Data Sources**:",
+					bullet("Hover over a data source field, and the current value will appear in the tooltip"),
+				},
+			},
+			{
+				name = "Condition Builder",
+				lines = {
+					"Removed redundant source field guards when copying conditions as code",
+					bullet("e.g. no more: `sources and sources.player_1 and sources.player_1.equipment`"),
+					"**New:** Copy single condition as code with right-click context menu",
+				},
+			},
+			{
+				name = "Help Panel",
+				lines = {
+					"All help articles are complete and updated to contain latest information",
+					"**New:** Links to other articles inside an article are clickable",
+				},
+			},
+		},
+		bug_fixes = {
+			"Fixed `Use Compact Layout` controls wrapping values and various alignment issues",
+		},
+		lines = {
+			"Minor performance improvements across the board",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.9",
+		date = "2026-11-04",
+		title = "Talents + Effects Under Players",
+		features = {
+			{
+				name = "Data Sources & Code migration",
+				lines = {
+					"`Effects` and `Talents` moved under the players: **Player 1** > **Effects** / **Talents**",
+					bullet(
+						"Teammates get **Talents** > **Keystone** / **Second Keystone** too: **Equipped?** **ID**, **Name**, **Icon**"
+					),
+					bullet(
+						"Stacks, timers and cooldowns stay yours only: a teammate's buffs are not sent to your game"
+					),
+					bullet("Saved blocks are converted on load, and `effects.` / `talents.` in code keep working"),
+					"`signals_player_1` is now just `signals`, old code is automatically migrated",
+					bullet("`signals_player_1` keeps working, but is undocumented"),
+					"The Field dropdown nests a level deeper, and a group's header sticks to the top while you scroll it",
+					"**Code and blocks should automatically migrate to these changes**",
+					bullet("If you experience issues, downgrade to 1.9.8.8 and report issues"),
+					bullet("Backups located at: `%appdata%\\Fatshark\\Darktide\\hud_studio\\blocks\\backups`"),
+					"Nested a few other data source groups that had a lot of rows for QoL:",
+					bullet("Equipment, Status, State"),
+				},
+			},
+			{
+				name = "Code Editor: uv helpers",
+				lines = {
+					"**New**: `uv` global containing UV helpers matching the `clip` and `flip` field options",
+					bullet("e.g. `clip = uv.clip_right(0.25)` or `flip = uv.flip_y()`"),
+					bullet("`flip` still stacks on top of `clip`"),
+				},
+			},
+		},
+		lines = {},
+	}),
+	Page.new({
+		version = "1.9.8.8",
+		date = "2026-11-03",
+		title = "Code Editor Search Panel",
+		features = {
+			{
+				name = "Code Editor",
+				lines = {
+					"**New**: Search for scripts by name or contents",
+					bullet("`CTRL+SHIFT+F` or click the search icon in the new sidebar to open search"),
+					bullet("Search query matches contents and script names loosely, tolerating typos/approximations"),
+					bullet(
+						"Matched contents are highlighted, grouped if more than 1 result is found in a single script"
+					),
+					"Also tidied up the script list:",
+					bullet("Smaller icons"),
+					bullet("Each script is collapsible for easier management"),
+					bullet("Added icons for workspace functions"),
+					bullet("Scripts are listed in block tree order (previously reversed)"),
+					"**Types** tab:",
+					bullet("Types and field lists now have a home in the Types tab"),
+					bullet("`BlockView` and `NodeView` show their available functions"),
+					bullet("`BlockFields` lists block-level fields, for `BlockView.get_value(...)`"),
+					bullet(
+						"`ProgressBarFields`, `TextFields`, `RectFields` list their respective fields, for `NodeView.get_value(...)`"
+					),
+				},
+			},
+		},
+		breaking_changes = {
+			"BlockView: `get_folder` is now `get_group`",
+			"BlockView: `get_name` is now `get_id`",
+			"BlockView: Removed `get_node_count`, `get_label`",
+			"NodeView: Removed `get_block`, `get_id`, `get_label`",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.7",
+		date = "2026-11-02",
+		major = true,
+		title = "Keystone Tracking",
+		features = {
+			{
+				name = "Keystones (Thanks, LucLeto!)",
+				lines = {
+					"**LucLeto**'s `Perfect Keystones` sped up development MASSIVELY (parts used with permission). Thanks!",
+					"New `Talents` data source: stacks, timers, cooldowns and more for all 25 keystones",
+					bullet("`Keystone` reads your keystone on any class"),
+					bullet("Available fields:"),
+					nbullet("1st Keystone: **Equipped?** **ID**, **Name**, **Icon**"),
+					nbullet("2nd Keystone: **Equipped?** **ID**, **Name**, **Icon**"),
+					nbullet("Active Status: **Is Active?** **Active Seconds**, **Active Progress %**"),
+					nbullet("Cooldown Status: **On Cooldown?** **Cooldown Seconds**, **Cooldown Progress %**"),
+					nbullet("Stack Info: **At Max Stacks?** **Stack Count**, **Max Stacks**, **Stack Count %**"),
+				},
+			},
+		},
+		lines = {
+			"Shortened field labels in code for readability, and improved keyword matching for searches",
+			"Minor performance improvements across the board",
+		},
+		bug_fixes = {
+			"Attempt to fix some rare crashes related to retained text IDs",
+			"Extended z range of canvas to avoid things falling apart when you have hundreds of blocks & nodes in your canvas",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.6",
+		title = "Update 1.9.8.6",
+		date = "2026-11-01",
+		bug_fixes = {
+			"Attempt to fix crashes related to UI teardown and retained text ids (e.g. Curve Your HUD)",
+		},
+		lines = {
+			"Minor UI adjustments",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.5",
+		date = "2026-10-30",
+		major = true,
+		title = "Profiler Panel, Text Shadows, Scrolling",
+		features = {
+			{
+				name = "Profiler",
+				lines = {
+					"**New**: Measure what your HUD costs in FPS, and find which `Blocks` cost the most",
+					"Press `Run` in the `Profiler` panel. The editor closes for about 30 seconds while it tests",
+					bullet("Your HUD turns off and on several times, so the result is a real on vs off comparison"),
+					bullet("Open the editor again when notified to browse the results"),
+					bullet("Results can be saved, copied, and re-opened later"),
+					"Pick a category from the dropdown:",
+					bullet(
+						"`Overview`: the totals, such as frame cost, nodes updated, text drawn and memory allocation"
+					),
+					bullet("`Blocks`: cost per block, split into visibility, scripts, node bindings and draw"),
+					bullet("`Bindings`: cost of every individual field that reads a source or runs code"),
+					bullet("`Draw by node type`: drawing cost of rects, text and progress bars"),
+					bullet("`Text`: cost per text node, and how often its text changed"),
+					bullet("`Providers`: cost of reading game data, per source"),
+					bullet("`Update tiers`: how many nodes update each frame, per update rate"),
+					bullet("`Visit drivers`: which blocks make the HUD update, and how often"),
+				},
+			},
+			{
+				name = "Text Improvements",
+				lines = {
+					"Text that isn't changing is now almost free to draw",
+					bullet("1000 text nodes with shadows went from 3.4 ms to 0.18 ms per frame in testing"),
+					bullet("The more static text in your HUD (labels, names), the bigger the gain"),
+					"**New**: `Shadow color` on Text nodes:",
+					bullet("`Engine`: the game's own dark shadow, as before"),
+					bullet("`Text color`: follows the text's color, with `Lightness` and `Opacity` options"),
+					bullet("`Static`: one color of your choice"),
+				},
+			},
+			{
+				name = "Scrolling",
+				lines = {
+					"`Events` and `Variables` cards in the Properties panel now scroll line by line",
+					bullet("Previously, a whole card vanished as soon as it touched the edge of the panel"),
+				},
+			},
+			{
+				name = "Documentation",
+				lines = {
+					"New articles:",
+					bullet("FAQ - For Mod Users, FAQ - General (Both will be extended)"),
+					bullet("Concepts: Blocks, Nodes, Groups, Blocks Tree, Variables"),
+					bullet("Sources: Intro, Data Sources > Intro, Signals > Intro, Controls > Intro"),
+					bullet("Nodes: Progress Bars, Rectangles, Text"),
+					bullet("Tutorials: Stamina Bar, Player name, Melee Icon, Custom Images, Sound Replacer"),
+				},
+			},
+		},
+		lines = {
+			"Added a `Single-Click Deselect` mod setting (on by default)",
+			bullet("One click on empty canvas goes from a node to its block, and another clears the selection"),
+			"Added a `Canvas Z Lift` mod setting (0 by default)",
+			bullet("This is useful if you find that the canvas is drawing behind markers, healthbars, etc."),
+			bullet("Raise this in small amounts - you want to find the smallest working number"),
+			bullet("**Raising this too high will cause the canvas to draw on top of editor panels**"),
+			bullet("`Requires hot-reload, or for you to re-enter a gamemode to apply`"),
+		},
+		bug_fixes = {
+			"Added a small Z lift to canvas elements, which should make them draw over markers",
+			"Fixed the `Health Damage Taken` signal only firing at 0 toughness",
+			bullet("It now fires on any hit that reaches your health, including hits that spill through toughness"),
+			bullet("`Corruption Taken` had the same issue, and is fixed too"),
+			"An unblockable attack that goes through your block now also counts as damage taken",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.4",
+		date = "2026-10-29",
+		features = {
+			{
+				name = "Textures in Material Browser",
+				lines = {
+					"The browser now lists all UI textures as well as materials",
+					"This includes:",
+					bullet("All **ability** icons"),
+					bullet("All **talent** icons"),
+					bullet("All **buff** icons"),
+					bullet("All **emotes**"),
+					bullet("All **insignias**"),
+					bullet("All **portrait** frames"),
+					bullet("All **achievements**"),
+					bullet("... and more (less useful, but interesting) textures"),
+				},
+			},
+			{
+				name = "Rect `Code` mode takes bare texture paths",
+				lines = {
+					"In `Code` mode, you can assign **any valid UI texture path**, instead of only materials",
+					'Example: `material = "content/ui/textures/icons/npc_portraits/mission_givers/hestia_a"`',
+				},
+			},
+		},
+		bug_fixes = {
+			"Added back the Curve Your HUD compatibility patch, which was mistakenly removed",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.3",
+		date = "2026-10-28",
+		lines = {
+			"Changed the drag-clone hotkey to from `Shift + Left-click` to `CTRL + Shift + Left-click`",
+			bullet(
+				"This is to not clash with the existing `Shift + Left-click` hotkey which is used to drag a single grouped node"
+			),
+		},
+		bug_fixes = {
+			"Fixed SimpleAssets not being added as a dependency to exported blocks when using Export All",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.2",
+		title = "Material Tracking, Copy+Paste multiple Nodes",
+		date = "2026-10-27",
+		features = {
+			{
+				name = "New Data: Player > Materials",
+				lines = {
+					"**New**: Track the amount of `scrap`, `loot`, `diamantine` and `plasteel` collected per player in a mission",
+					bullet("Amounts reset every mission start"),
+				},
+			},
+			{
+				name = "Copy, Paste & Duplicate Nodes",
+				lines = {
+					"`Ctrl+C` / `Ctrl+V` now copy and paste every selected Node, not just one",
+					bullet("Copied groups paste as a new group"),
+					"Right-click Context Menu on a multi-selection offers `Duplicate Nodes`",
+				},
+			},
+			{
+				name = "Group Actions",
+				lines = {
+					"`Ctrl+A` now has multiple behaviours:",
+					bullet("1st press inside a Node group: Select all in group"),
+					bullet("2nd press inside a Node group: Select all Nodes in Block"),
+					bullet("3rd press inside a Node group: Select all Nodes in Block + all `locked` Nodes"),
+					"Node Context Menu open with a new `Grouped Nodes` heading",
+					bullet("`Duplicate Group` clones a whole group (every member must be selected)"),
+					bullet("`Ungroup Nodes` only shows with the whole group selected"),
+					bullet(
+						"`Remove From Group` takes a group's first or last Node out, keeping the rest grouped (Blocks tree)"
+					),
+				},
+			},
+			{
+				name = "Size Anchor",
+				lines = {
+					"In `Code` mode, the `Size` field can use a Size anchor to grow or shrink a node from a set corner",
+				},
+			},
+			{
+				name = "Code Editor: `node` available in Node scripts",
+				lines = {
+					"Node field scripts can inspect their own properties by accessing the `node` global",
+					"This is equivalent to calling `local node = block.get_node_by_id(<this node's id>)`",
+				},
+			},
+		},
+		lines = {
+			"Various other minor QoL fixes",
+		},
+		bug_fixes = {
+			"Fixed `Ctrl+C` copying the selected Block / node while the cursor was over another panel",
+			"Fixed `Ctrl+V` pasting into the Blocks tree from its toolbar once the tree was scrolled",
+		},
+	}),
+	Page.new({
+		version = "1.9.8.1",
+		title = "Update 1.9.8.1",
+		date = "2026-10-26",
+		lines = {
+			"Compatibility patch for Curve Your HUD",
+		},
+	}),
+	Page.new({
 		version = "1.9.8",
 		title = "Update 1.9.8",
 		date = "2026-10-26",
@@ -105,7 +676,7 @@ return {
 					"Canvas:",
 					bullet("Hold **Alt** `while dragging` a Block or node on the canvas to `move it along one axis`"),
 					bullet("Hold **Ctrl** `while dragging` a Block or node on the canvas to `move it slower (3:1)`"),
-					bullet("Hold **Shift**, `then` drag a Block or node on the canvas to `drag off a duplicate`"),
+					bullet("Hold **Ctrl+Shift**, `then` drag a Block or node on the canvas to `drag off a duplicate`"),
 					bullet("Clicking a row in the Blocks panel now moves the Property panel off it if they overlap"),
 					bullet("Clicking a Block or node on the canvas now moves the Property panel off it"),
 					"Blocks Tree:",
@@ -824,7 +1395,7 @@ return {
 				},
 			},
 			{
-				name = "Data Sources: Effects (You)",
+				name = "Data Sources: Effects",
 				lines = {
 					"What is temporarily true of you, whichever talent, blessing or hazard caused it (reads from you, only)",
 					"      L  `Survival`: Unkillable, Invulnerable, Death Save Ready",

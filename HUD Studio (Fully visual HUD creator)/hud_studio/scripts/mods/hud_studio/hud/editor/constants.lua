@@ -14,29 +14,31 @@ local Constants = {
 
 	CLASS_NAME = "HudEditor",
 
-	VISIBILITY_GROUPS = { "alive" },
+	VISIBILITY_GROUPS = { "alive", "dead" },
 
 	Z = {
 
-		GRID = 299,
-		BLOCK = 300,
-		CANVAS = 300,
+		GUIDES = 0,
+		BLOCK = 1,
+		CANVAS = 755,
 
-		PANEL_BASE = 300,
-		PANEL_STEP = 50,
+		GUIDE_PLATES = 756,
 
-		MODAL = 850,
-		POPPER = 950,
+		PANEL_BASE = 745,
+		PANEL_STEP = 17,
+
+		MODAL = 950,
+		POPPER = 980,
 
 		TOOLTIP = 995,
 	},
 
 	PANEL = {
 
-		TITLE_H = 28, 
+		TITLE_H = 24, 
 		PAD = 12, 
 		BLOCKS_WIDTH = 325,
-		DESIGNER_WIDTH = 450,
+		DESIGNER_WIDTH = 475,
 
 		DESIGNER_WIDTH_LABELLED = 500,
 		MIN_H = 70,
@@ -60,7 +62,7 @@ local Constants = {
 		SECTION_GAP = 3, 
 		STEP_W = 22,
 
-		MODE_COL_W = 112, 
+		MODE_COL_W = 100, 
 		COL_GAP = 6,
 
 		LABEL_COL_W = 90,
@@ -68,17 +70,19 @@ local Constants = {
 		MULTILINE_LINE_H = 18, 
 		MULTILINE_PAD = 4,
 
-		IDE_WIDTH = 1240,
+		IDE_WIDTH = 1300,
 
 		BROWSER_WIDTH = 700,
 
 		HELP_WIDTH = 800,
 
-		THRESHOLD_WIDTH = 625,
+		PROFILER_WIDTH = 475,
 
-		CONDITION_WIDTH = 900,
+		THRESHOLD_WIDTH = 475,
 
-		TEXT_CHAIN_WIDTH = 792,
+		CONDITION_WIDTH = 800,
+
+		TEXT_CHAIN_WIDTH = 800,
 	},
 
 	BEGIN_DRAG_THRESHOLD = 1,
@@ -105,6 +109,18 @@ local Constants = {
 
 	NODE_EXTENT_DEFAULT = { 80, 24 },
 
+	ROW_COLORS = {
+		{ id = "red", color = { 255, 218, 64, 66 } },
+		{ id = "orange", color = { 255, 251, 147, 45 } },
+		{ id = "mint", color = { 255, 124, 254, 180 } },
+		{ id = "purple", color = { 255, 158, 43, 245 } },
+		{ id = "light_blue", color = { 255, 2, 210, 255 } },
+		{ id = "white", color = { 255, 235, 232, 232 } },
+		{ id = "black", color = { 255, 14, 14, 23 } },
+		{ id = "lime", color = { 255, 136, 222, 104 } },
+		{ id = "blue", color = { 255, 48, 128, 249 } },
+	},
+
 	COLOR = {
 		PANEL_RULE = { 255, 56, 56, 56 },
 		TITLE_TEXT = { 255, 255, 255, 255 },
@@ -124,9 +140,9 @@ local Constants = {
 		CTRL_TEXT_PLACEHOLDER = { 125, 200, 200, 200 },
 		CTRL_TEXT_HOVER = control_plt.text.hover, 
 		CHECK_ON = { 255, 240, 240, 240 }, 
-		CHECK_OFF = { 255, 110, 110, 110 }, 
+		CHECK_OFF = { 220, 110, 110, 110 }, 
 		STEP_BG = { 255, 69, 69, 69 }, 
-		SCROLL_THUMB = { 255, 40, 40, 40 },
+		SCROLL_THUMB = { 255, 46, 46, 46 },
 		STEP_BG_HOVER = { 245, 62, 64, 86 },
 		STEP_TEXT = { 255, 230, 230, 242 },
 		DROPDOWN_CARET = { 190, 230, 230, 242 },
@@ -139,6 +155,11 @@ local Constants = {
 		CTRL_PALETTE = control_plt,
 	},
 }
+
+Constants.ROW_COLOR = {}
+for _, entry in ipairs(Constants.ROW_COLORS) do
+	Constants.ROW_COLOR[entry.id] = entry.color
+end
 
 mod.hud_studio_editor_constants = Constants
 

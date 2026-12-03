@@ -1,60 +1,74 @@
 Sources: `subtitles`
 
 ## Lines Playing
-`count` · integer · **0 .. n**
+`count` · `integer` · `0 .. n`
 
-audible subtitled lines playing; may exceed the 2 exposed
+Audible subtitled lines playing
+
+May exceed the 2 exposed
 
 ## Main Line
 
 ### Active?
-`line_1.active` · boolean · **true | false**
+`line_1.active` · `boolean` · `true | false`
 
-a line is playing in this slot
+Line playing in this slot?
 
 ### Speaker
-`line_1.speaker` · string · **string | nil**
+`line_1.speaker` · `string` · `string | nil`
 
-speaker display name (player name or character); "" if speakerless
+Speaker display name
+
+Player name or character; "" if speakerless
 
 ### Speaker Is Player?
-`line_1.speaker_is_player` · boolean · **true | false**
+`line_1.speaker_is_player` · `boolean` · `true | false`
 
-the speaker is a human player
+Speaker is a human player?
 
 ### Speaker Player Slot
-`line_1.speaker_slot` · integer · **0 .. n**
+`line_1.speaker_slot` · `integer` · `0 .. 4`
 
-[1..4] the speaking player's slot (bots too); 0 for an NPC
+Speaking player's party slot
+
+Bots too; 0 for an NPC
 
 ### Text
-`line_1.text` · string · **string | nil**
+`line_1.text` · `string` · `string | nil`
 
-the localized line; "" while nothing plays
+Localized line
+
+"" while nothing plays
 
 ## Secondary Line
 
 ### Active?
-`line_2.active` · boolean · **true | false**
+`line_2.active` · `boolean` · `true | false`
 
-a line is playing in this slot
+Line playing in this slot?
 
 ### Speaker
-`line_2.speaker` · string · **string | nil**
+`line_2.speaker` · `string` · `string | nil`
 
-speaker display name (player name or character); "" if speakerless
+Speaker display name
+
+Player name or character; "" if speakerless
 
 ### Speaker Is Player?
-`line_2.speaker_is_player` · boolean · **true | false**
+`line_2.speaker_is_player` · `boolean` · `true | false`
 
-the speaker is a human player
+Speaker is a human player?
 
 ### Speaker Player Slot
-`line_2.speaker_slot` · integer · **0 .. n**
+`line_2.speaker_slot` · `integer` · `0 .. 4`
 
-[1..4] the speaking player's slot (bots too); 0 for an NPC
+Speaking player's party slot
+
+Bots too; 0 for an NPC
 
 ### Text
-`line_2.text` · string · **string | nil**
+`line_2.text` · `string` · `string | nil`
 
-the localized line; "" while nothing plays
+Localized line
+
+"" while nothing plays

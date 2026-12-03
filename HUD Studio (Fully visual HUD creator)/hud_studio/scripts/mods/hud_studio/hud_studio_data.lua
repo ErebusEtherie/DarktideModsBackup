@@ -31,6 +31,8 @@ mod.settings_widgets = {
 		d.checkbox("editor_duplicate_in_place", false),
 		d.checkbox("editor_keep_panels_open", true),
 		d.checkbox("editor_open_library_on_save", true),
+
+		d.checkbox("editor_single_click_deselect", true),
 		resize_mode_dropdown("editor_resize_default", "free"),
 		resize_mode_dropdown("editor_resize_ctrl", "square"),
 		resize_mode_dropdown("editor_resize_shift", "aspect"),
@@ -64,6 +66,9 @@ mod.settings_widgets = {
 			d.option("hud_rate_60", 60),
 		}, 30),
 	}),
+	d.group("canvas", {
+		d.numeric("canvas_z_lift"):range(0, 750):decimals(0):default(0),
+	}),
 	d.group("news", {
 
 		d.keybind("news_toggle"):call("toggle_news"),
@@ -73,6 +78,7 @@ mod.settings_widgets = {
 
 if mod:get("debug") then
 	mod.settings_widgets[#mod.settings_widgets + 1] = d.group("debug", {
+		d.checkbox("debug_show_panel_z", false),
 		d.checkbox("debug_auto_open_editor", false),
 		d.checkbox("debug_auto_open_library", false),
 		d.checkbox("debug_auto_open_help", false),
@@ -99,9 +105,6 @@ return {
 	name = mod:localize("mod_name"),
 	description = mod:localize("mod_description"),
 	is_togglable = true,
-	hot_reload = { "localization", "script" },
-
-	allow_rehooking = true,
 	options = {
 		widgets = mod.settings_widgets,
 	},

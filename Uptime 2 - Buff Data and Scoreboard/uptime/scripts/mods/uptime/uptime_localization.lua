@@ -1,5 +1,6 @@
 -- File: uptime\scripts\mods\uptime\uptime_localization.lua
 local mod = get_mod("uptime"); if not mod then return end
+local TextUtils = require("scripts/utilities/ui/text")
 local Localize = Localize
 mod:add_global_localize_strings({
     loc_scan_folder = {
@@ -30,20 +31,6 @@ mod:add_global_localize_strings({
         ko = "메모 편집",
         ["zh-tw"] = "編輯備註",
     },
-    loc_note_popup_description = {
-        en = "Enter a short note for this history entry. Leave blank to clear the note.",
-        fr = "Saisissez une courte note pour cette entrée d'historique. Laissez vide pour effacer la note.",
-        it = "Inserisci una breve nota per questa voce della cronologia. Lascia vuoto per cancellare la nota.",
-        de = "Gib eine kurze Notiz für diesen Verlaufseintrag ein. Leer lassen, um die Notiz zu löschen.",
-        es = "Introduce una nota breve para esta entrada del historial. Déjalo en blanco para borrar la nota.",
-        pl = "Wpisz krótką notatkę dla tego wpisu historii. Pozostaw puste, aby usunąć notatkę.",
-        ["pt-br"] = "Insira uma nota curta para esta entrada do histórico. Deixe em branco para limpar a nota.",
-        ru = "Введите короткую заметку для этой записи истории. Оставьте поле пустым, чтобы удалить заметку.",
-        ["zh-cn"] = "输入此记录的简短备注。留空可清除备注。",
-        ja = "この履歴項目の短いメモを入力します。空白のままにするとメモを消去します。",
-        ko = "이 기록 항목에 대한 짧은 메모를 입력하세요. 비워 두면 메모가 지워집니다.",
-        ["zh-tw"] = "輸入此記錄的簡短備註。留空可清除備註。",
-    },
 })
 
 return {
@@ -69,6 +56,20 @@ return {
         ja = "バフの稼働時間を記録します。",
         ko = "버프의 활성 시간을 추적합니다.",
         ["zh-tw"] = "追蹤增益效果的持續時間"
+    },
+    loc_proc_timeline_header = {
+        en = "Proc Timeline", fr = "Chronologie des procs", it = "Cronologia attivazioni",
+        de = "Auslösungsverlauf", es = "Cronología de activaciones", pl = "Oś czasu aktywacji",
+        ["pt-br"] = "Linha do tempo de ativações", ru = "Хронология срабатываний",
+        ["zh-cn"] = "触发时间线", ja = "発動タイムライン", ko = "발동 타임라인", ["zh-tw"] = "觸發時間軸",
+    },
+    loc_proc_and_uptime_timeline_header = {
+        en = "Combat Uptime by Stack / Proc Timeline", fr = "Temps actif par cumul / Chronologie des procs",
+        it = "Tempo in combattimento per carica / Cronologia attivazioni", de = "Kampfaktivzeit je Stapel / Auslösungsverlauf",
+        es = "Tiempo activo en combate por acumulación / Cronología de activaciones", pl = "Czas w walce wg ładunków / Oś aktywacji",
+        ["pt-br"] = "Tempo ativo em combate por acúmulo / Linha de ativações", ru = "Время в бою по зарядам / Хронология срабатываний",
+        ["zh-cn"] = "战斗持续时间（按层数）/ 触发时间线", ja = "戦闘稼働時間（スタック別）/ 発動タイムライン",
+        ko = "전투 활성 시간(중첩별) / 발동 타임라인", ["zh-tw"] = "戰鬥持續時間（按層數）/ 觸發時間軸",
     },
     loc_uptime_header = {
         en = "Uptime",
@@ -501,7 +502,6 @@ return {
     },
 
     -- Ingame loc keys
-    loc_note_empty_placeholder = { en = "--" },
     loc_uptime_save = { en = Localize("loc_confirm") },
     loc_note_save_failed = { en = Localize("loc_popup_header_error") },
 
@@ -538,6 +538,13 @@ return {
     loc_track_damage_view_and_tactical = { en = Localize("loc_achievement_mission_scripture_recovery_name") .. " + " .. Localize("loc_keyboard_input_tab") },
     loc_track_damage_view_end = { en = Localize("loc_achievement_mission_scripture_recovery_name") .. " + " .. Localize("loc_hud_presence_end_of_round") },
     loc_track_damage_view_tactical_end = { en = Localize("loc_achievement_mission_scripture_recovery_name") .. " + " .. Localize("loc_keyboard_input_tab") .. " + " .. Localize("loc_hud_presence_end_of_round") },
+
+    loading_overlay_hotkey = { en = Localize("loc_ingame_tactical_overlay") .. ": " .. Localize("loc_wait_reason_other_player") },
+    loc_loading_mission = { en = TextUtils.localize_to_upper("loc_eor_card_base_xp") },
+    loc_loading_difficulty = { en = TextUtils.localize_to_upper("loc_group_finder_category_option_difficulty") .. ":" },
+    loc_loading_circumstances = { en = TextUtils.localize_to_upper("loc_eor_card_circumstance_xp") },
+    loc_loading_none = { en = Localize("loc_setting_notification_type_none") },
+    loc_loading_unknown = { en = Localize("loc_redacted_generic") },
 
     end_view_scoreboard_position = { en = Localize("loc_hud_presence_end_of_round") .. ": " .. Localize("loc_setting_com_wheel_tap_ping") },
     loc_end_view_scoreboard_position_down = { en = Localize("loc_alias_view_navigate_down") },

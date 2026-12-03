@@ -7,6 +7,7 @@ end
 require("realms_loadout/scripts/mods/realms_loadout/official_ui/weapon_forge_view/weapon_forge_view")
 
 local ItemGridViewBase = require("scripts/ui/views/item_grid_view_base/item_grid_view_base")
+local init_grid = require("realms_loadout/scripts/mods/realms_loadout/official_ui/private_grid_init")
 local CraftingModifyView = require("scripts/ui/views/crafting_mechanicus_modify_view/crafting_mechanicus_modify_view")
 local CraftingDefinitions = require("scripts/ui/views/crafting_mechanicus_modify_view/crafting_mechanicus_modify_view_definitions")
 local ForgeDefinitions = require("scripts/ui/views/credits_goods_vendor_view/credits_goods_vendor_view_definitions")
@@ -52,11 +53,9 @@ local function set_save_button_text(view, localization_key)
 end
 
 function RealmsWeaponShrineView:init(settings, context)
-	self._preview_player = context.player or Managers.player:local_player(1)
-	self._is_own_player = self._preview_player == Managers.player:local_player(1)
 	self._is_readonly = context.is_readonly
 	self._parent = context.parent
-	ItemGridViewBase.init(self, ShrineDefinitions, settings, context)
+	init_grid(self, ShrineDefinitions, settings, context)
 end
 
 function RealmsWeaponShrineView:on_enter()
@@ -186,7 +185,8 @@ function RealmsWeaponShrineView:_preview_item(item)
 	local slot_count = uncapped and WeaponCatalog.MAX_MODIFIER_SLOTS
 		or is_attachment and math.max(3, #(preview_item.perks or {}))
 		or math.max(2, #(preview_item.perks or {}), #(preview_item.traits or {}))
-	local stat_cap = uncapped and 1 or 0.8
+	local innate_trait = is_attachment and preview_item.traits and preview_item.traits[1]
+	local stat_cap = math.max(uncapped and 1 or 0.8, innate_trait and tonumber(innate_trait.value) or 0)
 
 	for i = 1, #(preview_item.base_stats or {}) do
 		stat_cap = math.max(stat_cap, tonumber(preview_item.base_stats[i].value) or 0)

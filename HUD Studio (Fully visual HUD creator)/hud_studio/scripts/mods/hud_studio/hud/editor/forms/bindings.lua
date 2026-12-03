@@ -40,12 +40,7 @@ local function source_field_hint(source, field_path)
 	if not (source and source.fields and field_path) then
 		return nil
 	end
-	local group, leaf = field_path:match("^([^.]+)%.(.+)$")
-	if group then
-		local g = source.fields[group]
-		return (type(g) == "table" and g[leaf]) or nil
-	end
-	return source.fields[field_path]
+	return DataTypes.shape_at(source.fields, field_path)
 end
 
 ---@param binding Binding|nil
@@ -218,35 +213,58 @@ local function type_reads_variables(target_type)
 	return false
 end
 
----@param get_rec fun(): table|nil   the read record (a `variable` binding, or a slot's `read`)
----@param token string
----@param hidden fun(): boolean
----@return FormControl
-local function alpha_control(get_rec, token, hidden)
+---@param key "alpha"|"lightness"
+local function read_percent_control(key, label_id, tooltip_id, step, max, get_rec, token, hidden)
 	return Control.numeric({
-		label = mod:localize("field_label_variable_alpha"),
-		tooltip = { id = "field_variable_alpha_tooltip" },
+		label = mod:localize(label_id),
+		tooltip = { id = tooltip_id },
 		token = token,
-		step = 1,
+		step = step,
 		min = 0,
-		max = 100,
+		max = max,
 		decimals = 0,
 		unit = "%",
 		rebinds = true,
 		hidden = hidden,
 		get = function()
 			local rec = get_rec()
-			return rec and rec.alpha or 100
+			return rec and rec[key] or 100
 		end,
 		set = function(v)
 			local rec = get_rec()
 			if rec then
-				rec.alpha = v ~= 100 and v or nil
+				rec[key] = v ~= 100 and v or nil
 			end
 		end,
 	})
 end
+
+---@param get_rec fun(): table|nil   the read record (a `variable` binding, or a slot's `read`)
+---@param token string
+---@param hidden fun(): boolean
+---@return FormControl
+local function alpha_control(get_rec, token, hidden)
+	return read_percent_control("alpha", "field_label_variable_alpha", "field_variable_alpha_tooltip", 1, 100, get_rec, token, hidden)
+end
 Bindings.alpha_control = alpha_control
+
+---@param get_rec fun(): table|nil
+---@param token string
+---@param hidden fun(): boolean
+---@return FormControl
+local function lightness_control(get_rec, token, hidden)
+	return read_percent_control(
+		"lightness",
+		"field_label_shadow_lightness",
+		"field_variable_lightness_tooltip",
+		5,
+		400,
+		get_rec,
+		token,
+		hidden
+	)
+end
+Bindings.lightness_control = lightness_control
 
 ---@param cursor BindingCursor
 ---@param target_type string
@@ -300,7 +318,13 @@ local function variable_control(cursor, target_type, mode_get, scope, token)
 	if not (token and target_type == "color") then
 		return picker
 	end
-	return { picker, alpha_control(cursor.get, token, hidden), hidden = hidden }
+	picker.weight = 2
+	return {
+		picker,
+		lightness_control(cursor.get, token .. ".lightness", hidden),
+		alpha_control(cursor.get, token, hidden),
+		hidden = hidden,
+	}
 end
 
 ---@param stock_options fun(): table[]
@@ -421,6 +445,88 @@ local function code_control(node, field, slot, mode_get, block_opacity)
 	})
 end
 
+---@return fun(): any
+local function node_value(node, field)
+	return function()
+		local block = _form_block
+		local ev = block and block.last_eval and block.last_eval(node)
+		if not ev then
+			return nil
+		end
+		if field == "visible" then
+			return not ev.hidden
+		end
+		return ev.values and ev.values[field]
+	end
+end
+
+local NIL_SHAPE = {
+	vector = "{ ?, ? }",
+	clip = "{ { ?, ? }, { ?, ? } }",
+}
+
+local PREVIEW_LABEL = mod:localize("field_label_value_preview")
+local UNSET_TEXT = mod:localize("field_preview_unset")
+
+local function no_set() end
+
+local function read_as(read, lua_type)
+	return function()
+		local v = read()
+		return type(v) == lua_type and v or nil
+	end
+end
+
+---@param read fun(): any  the result, nil for none
+---@param target_type string
+---@param token string
+---@return FormControl
+local function code_preview(read, target_type, mode_get, token)
+	local spec = {
+		label = PREVIEW_LABEL,
+		token = token,
+		preview = true,
+		disabled = true,
+		no_undo = true,
+		set = no_set,
+		hidden = function()
+			return mode_get() ~= "code"
+		end,
+	}
+	if target_type == "number" then
+		spec.decimals = 2
+		spec.get = read_as(read, "number")
+		return Control.numeric(spec)
+	elseif target_type == "color" then
+
+		spec.get = read_as(read, "table")
+		spec.bare_channels = true
+		return Control.rgba(spec)
+	elseif target_type == "bool" then
+		spec.unset_text = UNSET_TEXT
+		spec.get = read
+		return Control.checkbox(spec)
+	end
+	local nil_shape = NIL_SHAPE[target_type] or ""
+	spec.get = function()
+		local v = read()
+		return v == nil and nil_shape or FieldOptions.value_text(v)
+	end
+	return Control.text(spec)
+end
+
+---@param ide FormControl  the binding's Rows.ide_button
+---@return FormControl[]   a split row
+local function code_row(ide, read, target_type, mode_get, token)
+	local preview = code_preview(read, target_type, mode_get, token)
+
+	if target_type == "color" then
+		ide.weight = 2
+		preview.weight = 3
+	end
+	return { ide, preview }
+end
+
 local function is_text_field(field)
 	return field == "text" or field:match("^text%d+$") ~= nil
 end
@@ -502,7 +608,8 @@ local function field_mode_spec(
 	variable_scope,
 	image_store,
 	has_screen,
-	image_mode
+	image_mode,
+	tint_key
 )
 
 	if node and is_text_field(field) then
@@ -554,6 +661,10 @@ local function field_mode_spec(
 
 			return has_src and "source" or "code"
 		end
+
+		if m == "fixed" and tint_key and node.style and node.style[tint_key] == "fill" then
+			return "fill"
+		end
 		if m == "fixed" and has_image and SimpleAssets.is_ref((image_slots() or {})[field]) then
 			return image_mode
 		end
@@ -566,6 +677,9 @@ local function field_mode_spec(
 				local ids = {}
 				if not no_fixed then
 					ids[#ids + 1] = "fixed"
+				end
+				if tint_key then
+					ids[#ids + 1] = "fill"
 				end
 				if has_image then
 					ids[#ids + 1] = image_mode
@@ -598,6 +712,16 @@ local function field_mode_spec(
 		),
 		get = mode_get,
 		set = function(v)
+			if tint_key then
+				local to_fill = v == "fill"
+				if to_fill or node.style then
+					node.style = node.style or {}
+					node.style[tint_key] = to_fill and "fill" or nil
+				end
+				if to_fill then
+					v = "fixed"
+				end
+			end
 			if has_image then
 
 				local values = image_slots(true)
@@ -650,6 +774,8 @@ Bindings.field_mode_spec = field_mode_spec
 Bindings.mode_control = mode_control
 Bindings.error = binding_error
 Bindings.code_control = code_control
+Bindings.code_row = code_row
+Bindings.node_value = node_value
 Bindings.variable_control = variable_control
 Bindings.mode_list = mode_list
 Bindings.type_reads_variables = type_reads_variables

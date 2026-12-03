@@ -35,11 +35,41 @@ local localization = {
     ["zh-tw"] = "領域配裝",
     ru = "Снаряжение Realms"
   },
+  inventory_local_initialization_failed = {
+    en = "RL local inventory initialization failed. Check the console log for the file or initialization error. Your saved loadouts have not been reset.",
+    ["zh-cn"] = "RL 本地库存初始化失败，请查看日志中的文件或初始化错误。未重置已保存的配装。",
+    ["zh-tw"] = "RL 本機庫存初始化失敗，請查看記錄中的檔案或初始化錯誤。未重設已儲存的配裝。",
+    ru = "Ошибка инициализации локального инвентаря RL. Подробности в журнале. Сохранённые комплекты не сброшены."
+  },
   loadout_preset_name = {
     en = "Official Loadout",
     ["zh-cn"] = "官方配装",
     ["zh-tw"] = "官方配裝",
     ru = "Официальный комплект"
+  },
+  use_local_cosmetic_catalog = {
+    en = "Unlock All Local Cosmetics",
+    ["zh-cn"] = "解锁全部本地装饰品",
+    ["zh-tw"] = "解鎖全部本機裝飾品",
+    ru = "Открыть всю косметику для локальных комплектов"
+  },
+  use_local_cosmetic_catalog_description = {
+    en = "Choose character cosmetics, weapon skins and trinkets from the full local catalog in RL. Turn off to show cosmetics owned when this character first imported its RL loadout.",
+    ["zh-cn"] = "在领域配装中从本地全量目录选择角色外观、武器皮肤和挂件。关闭后仅显示该角色首次导入时已拥有的外观。",
+    ["zh-tw"] = "在領域配裝中從完整的本機目錄選擇角色外觀、武器造型與吊飾。關閉後僅顯示該角色首次匯入時已擁有的外觀。",
+    ru = "Выбирать облики персонажа, раскраски и брелоки оружия из полного локального каталога RL. Отключите, чтобы показывать только косметику, доступную персонажу при первом импорте."
+  },
+  allow_all_archetype_cosmetics = {
+    en = "Allow All Career Cosmetics",
+    ["zh-cn"] = "允许全部职业装饰品",
+    ["zh-tw"] = "允許全部職業裝飾品",
+    ru = "Разрешить косметику всех классов"
+  },
+  allow_all_archetype_cosmetics_description = {
+    en = "Include cosmetics from other careers of the same breed in the local catalog.",
+    ["zh-cn"] = "允许装备同体型的全部职业装饰品。人类与欧格林装饰品仍不互通。",
+    ["zh-tw"] = "允許裝備同體型的全部職業裝飾品。人類與歐格林裝飾品仍不互通。",
+    ru = "Показывать в локальном каталоге косметику других классов того же телосложения."
   },
   allow_all_archetype_weapons = {
     en = "Remove Weapon Career Restrictions",
@@ -82,36 +112,6 @@ local localization = {
     ["zh-cn"] = "同步官方天赋",
     ["zh-tw"] = "同步官方天賦",
     ru = "Синхр. офиц. талантов"
-  },
-  sync_official_weapon = {
-    en = "Sync Official Weapon",
-    ["zh-cn"] = "同步官方武器",
-    ["zh-tw"] = "同步官方武器",
-    ru = "Синхр. офиц. оружия"
-  },
-  sync_official_weapon_success = {
-    en = "Official weapon data synced.",
-    ["zh-cn"] = "已同步官方武器数据。",
-    ["zh-tw"] = "已同步官方武器資料。",
-    ru = "Официальные данные оружия синхронизированы."
-  },
-  sync_official_weapon_missing = {
-    en = "This weapon no longer exists in the official inventory.",
-    ["zh-cn"] = "官服库存中已不存在该武器。",
-    ["zh-tw"] = "官方庫存中已不存在此武器。",
-    ru = "Этого оружия больше нет в официальном инвентаре."
-  },
-  sync_official_weapon_unsupported = {
-    en = "Realm-local weapons cannot be synced with official data.",
-    ["zh-cn"] = "领域服武器无法同步官方数据。",
-    ["zh-tw"] = "領域本地武器無法與官方資料同步。",
-    ru = "Локальное оружие Realms нельзя синхронизировать с официальными данными."
-  },
-  sync_official_weapon_error = {
-    en = "Failed to sync official weapon data.",
-    ["zh-cn"] = "同步官方武器数据失败。",
-    ["zh-tw"] = "同步官方武器資料失敗。",
-    ru = "Не удалось синхронизировать официальные данные оружия."
   },
   weapon_forge_view_display_name = {
     en = "Realm Forge",
@@ -186,34 +186,34 @@ local localization = {
     ru = "Фикс. +1"
   },
   forge_attachment_stamina_effect = {
-    en = "Fixed +3",
-    ["zh-cn"] = "固定 +3",
-    ["zh-tw"] = "固定 +3",
-    ru = "Фикс. +3"
+    en = "Default +3",
+    ["zh-cn"] = "默认 +3",
+    ["zh-tw"] = "預設 +3",
+    ru = "По умолчанию +3"
   },
   forge_attachment_health_effect = {
-    en = "Fixed +21%%",
-    ["zh-cn"] = "固定 +21%%",
-    ["zh-tw"] = "固定 +21%%",
-    ru = "Фикс. +21%%"
+    en = "Default +21%%",
+    ["zh-cn"] = "默认 +21%%",
+    ["zh-tw"] = "預設 +21%%",
+    ru = "По умолчанию +21%%"
   },
   forge_attachment_toughness_effect = {
-    en = "Fixed +17%%",
-    ["zh-cn"] = "固定 +17%%",
-    ["zh-tw"] = "固定 +17%%",
-    ru = "Фикс. +17%%"
+    en = "Default +17%%",
+    ["zh-cn"] = "默认 +17%%",
+    ["zh-tw"] = "預設 +17%%",
+    ru = "По умолчанию +17%%"
   },
   forge_attachment_health_uncapped_effect = {
-    en = "Fixed +25%%",
-    ["zh-cn"] = "固定 +25%%",
-    ["zh-tw"] = "固定 +25%%",
-    ru = "Фикс. +25%%"
+    en = "Default +25%%",
+    ["zh-cn"] = "默认 +25%%",
+    ["zh-tw"] = "預設 +25%%",
+    ru = "По умолчанию +25%%"
   },
   forge_attachment_toughness_uncapped_effect = {
-    en = "Fixed +20%%",
-    ["zh-cn"] = "固定 +20%%",
-    ["zh-tw"] = "固定 +20%%",
-    ru = "Фикс. +20%%"
+    en = "Default +20%%",
+    ["zh-cn"] = "默认 +20%%",
+    ["zh-tw"] = "預設 +20%%",
+    ru = "По умолчанию +20%%"
   },
   forge_attachment_obtain_success = {
     en = "Attachment acquired.",
@@ -304,6 +304,6 @@ for key, value in pairs(talents) do if localization[key] == nil then localizatio
 localization.mod_name = { en = "Realms Loadout", ["zh-cn"] = "Realms 配装与天赋", ["zh-tw"] = "Realms 配裝與天賦" }
 localization.mod_description = { en = "Local loadouts, forge, talent points and Scum stimms. Open /rl and select Talents. Optional DMF shortcuts; the original I-key inventory stays separate.", ["zh-cn"] = "统一管理本地配装、锻造、天赋点和渣滓兴奋剂。输入 /rl 打开后选择天赋标签；也可绑定快捷键。与原版 I 键配装独立保存。", ["zh-tw"] = "統一管理本地配裝、鍛造、天賦點和渣滓興奮劑。輸入 /rl 開啟後選擇天賦標籤；也可綁定快捷鍵。與原版 I 鍵配裝獨立儲存。" }
 localization.stimm_points = { en = "Scum stimm points", ["zh-cn"] = "渣滓兴奋剂点数", ["zh-tw"] = "渣滓興奮劑點數" }
-localization.stimm_points_desc = { en = "Set 0-103 points directly; default 30. All Stimm Lab nodes together cost 103 points. Used for local/SoloPlay and initial Realms rules. Hosts can adjust individual Scum players in Realms. Stimm branches can be combined, with native costs and prerequisites.", ["zh-cn"] = "直接设置 0–103 点，默认 30。点满兴奋剂树全部节点共需 103 点。用于本地／SoloPlay 及 Realms 初始规则；房主还可逐人调整渣滓点数。允许兴奋剂分支多选，仍消耗原版点数并遵循前置。", ["zh-tw"] = "直接設定 0–103 點，預設 30。點滿興奮劑樹全部節點共需 103 點。用於本地／SoloPlay 及 Realms 初始規則；房主還可逐人調整渣滓點數。允許興奮劑分支多選，仍消耗原版點數並遵循前置。" }
+localization.stimm_points_desc = { en = "Set 0-103 points directly; default 30. All Stimm Lab nodes together cost 103 points. Sets the budget for your RL presets. When hosting, it also sets the initial room budget for Scum players, which you can adjust per player. Stimm branches can be combined, with native costs and prerequisites.", ["zh-cn"] = "直接设置 0–103 点，默认 30。点满兴奋剂树全部节点共需 103 点。编辑自己 RL 预设时使用此额度。作为房主时，这也是渣滓的初始额度，可逐人调整本局生效点数。允许兴奋剂分支多选，仍消耗原版点数并遵循前置。", ["zh-tw"] = "直接設定 0–103 點，預設 30。點滿興奮劑樹全部節點共需 103 點。編輯自己 RL 預設時使用此額度。作為房主時，這也是渣滓的初始額度，可逐人調整本局生效點數。允許興奮劑分支多選，仍消耗原版點數並遵循前置。" }
 localization.rl_stimm_controls = { en = "Stimms", ["zh-cn"] = "兴奋剂点数", ["zh-tw"] = "興奮劑點數" }
 return localization

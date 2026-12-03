@@ -75,6 +75,7 @@ local function open_readonly_inventory(player)
 	local opened, open_result = pcall(function ()
 		return ui_manager:open_view(INVENTORY_VIEW_NAME, nil, nil, nil, nil, {
 			is_readonly = true,
+			realms_loadout_inspect = true,
 			parent = parent,
 			player = player,
 		})
@@ -87,7 +88,25 @@ local function open_readonly_inventory(player)
 		return false
 	end
 
+	local view = ui_manager:view_instance(INVENTORY_VIEW_NAME)
+	local catalog = mod._weapon_catalog_sync
+	if view and view._context and view._context.realms_loadout_inspect and not view._is_own_player and catalog then
+		local setup = view._setup_inventory
+		function view:_setup_inventory(...)
+			local result = setup(self, ...)
+			if mod:is_enabled() then
+				local ok, reason = pcall(catalog.apply_inspect_preview, self)
+				if not ok then mod:warning("Could not rebuild inspected equipment: %s", tostring(reason)) end
+			end
+			return result
+		end
+	end
 	return true
+end
+
+local function is_inspect_window(ui)
+	local view = ui:view_instance(INVENTORY_VIEW_NAME)
+	return view and view._context and view._context.realms_loadout_inspect
 end
 
 local function queue_inspect(player)
@@ -100,7 +119,9 @@ local function queue_inspect(player)
 	end
 
 	if ui_manager:view_active(INVENTORY_VIEW_NAME) then
+		if not is_inspect_window(ui_manager) then return false end
 		pending_inspect_player = player
+		if ui_manager:is_view_closing(INVENTORY_VIEW_NAME) then return true end
 
 		local closed, close_error = pcall(function ()
 			ui_manager:close_view(INVENTORY_VIEW_NAME)
@@ -113,11 +134,6 @@ local function queue_inspect(player)
 
 			return false
 		end
-
-		return true
-	end
-	if ui_manager:is_view_closing(INVENTORY_VIEW_NAME) then
-		pending_inspect_player = player
 
 		return true
 	end
@@ -167,14 +183,7 @@ local function trigger_peer(peer_id)
 end
 
 function Inspect.visible(content)
-	if not (content and content.tpm_visible) then
-		return false
-	end
-	if content._inspect_hidden or content._inspect_eye_overflow then
-		return false
-	end
-
-	return mod.realms_talent_controls_active()
+	return content and content.tpm_visible and not content._inspect_hidden and not content._inspect_eye_overflow
 end
 
 local function measure_status_width(grid, status)
@@ -207,24 +216,22 @@ local function measure_status_width(grid, status)
 	return max_width
 end
 
--- Called from Controls.blueprint(): appends the inspect button passes to the
--- existing control row pass list. The horizontal offset is updated at runtime
--- by Inspect.update_row() so it follows the measured status text width.
-function Inspect.add_passes(passes, width, geometry)
+-- The button follows the status text within the player's rules area.
+function Inspect.add_passes(passes, y, geometry)
 	local size = geometry.h
 	local x = geometry.status[1]
 
 	passes[#passes + 1] = {
 		pass_type = "rect",
 		style_id = "inspect_bg",
-		style = { color = { 255, 45, 66, 80 }, size = { size, size }, offset = { x, geometry.y, 1 } },
+		style = { color = { 255, 45, 66, 80 }, size = { size, size }, offset = { x, y, 1 } },
 		visibility_function = Inspect.visible,
 	}
 	passes[#passes + 1] = {
 		pass_type = "texture",
 		value = "content/ui/materials/frames/frame_tile_2px",
 		style_id = "inspect_frame",
-		style = { color = { 255, 117, 144, 159 }, size = { size, size }, offset = { x, geometry.y, 2 } },
+		style = { color = { 255, 117, 144, 159 }, size = { size, size }, offset = { x, y, 2 } },
 		visibility_function = Inspect.visible,
 	}
 	passes[#passes + 1] = {
@@ -233,7 +240,7 @@ function Inspect.add_passes(passes, width, geometry)
 		style_id = "inspect_icon",
 		style = { font_type = STATUS_FONT, font_size = 24, text_color = { 255, 230, 223, 191 },
 			text_horizontal_alignment = "center", text_vertical_alignment = "center",
-			size = { size, size }, offset = { x, geometry.y, 4 } },
+			size = { size, size }, offset = { x, y, 4 } },
 		visibility_function = Inspect.visible,
 	}
 	passes[#passes + 1] = {
@@ -241,7 +248,7 @@ function Inspect.add_passes(passes, width, geometry)
 		content_id = "inspect_hotspot",
 		content = {},
 		style_id = "inspect_hotspot",
-		style = { size = { size, size }, offset = { x, geometry.y, 5 } },
+		style = { size = { size, size }, offset = { x, y, 5 } },
 		visibility_function = function(content) return Inspect.visible(content.parent) end,
 	}
 end
@@ -254,7 +261,7 @@ local function set_pass_offset(widget, style_id, x)
 	end
 end
 
-function Inspect.update_row(grid, widget, content, geometry, dt)
+function Inspect.present_row(grid, widget, content, geometry)
 	if not content or not widget or not geometry then
 		return
 	end
@@ -277,37 +284,31 @@ function Inspect.update_row(grid, widget, content, geometry, dt)
 		set_pass_offset(widget, style_id, x)
 	end
 
+	content.inspect_hotspot.disabled = not Inspect.visible(content)
+end
+
+function Inspect.handle_input(content)
 	local hotspot = content.inspect_hotspot
-
-	if hotspot then
-		hotspot.disabled = not Inspect.visible(content)
-
-		if not hotspot.disabled and hotspot.on_pressed then
-			hotspot.on_pressed = nil
-			trigger_peer(content.element and content.element.tpm_peer_id)
-		end
+	if hotspot and not hotspot.disabled and hotspot.on_pressed then
+		hotspot.on_pressed = nil
+		trigger_peer(content.element.peer_id)
 	end
 end
 
-function Inspect.update(dt)
-	local player = pending_inspect_player
-
-	if not player then
-		return
-	end
-
-	local ui_manager = Managers.ui
-
-	if not ui_manager then
-		return
-	end
-	if ui_manager:view_active(INVENTORY_VIEW_NAME) or ui_manager:is_view_closing(INVENTORY_VIEW_NAME) then
-		return
-	end
-
+function Inspect.cancel()
 	pending_inspect_player = nil
+end
 
-	if not ui_manager:view_instance(REALMS_PREPARATION_VIEW_NAME) then
+mod._realms_inspect_view_closed = function(name, destroying)
+	if destroying or name == REALMS_PREPARATION_VIEW_NAME then Inspect.cancel(); return end
+	local player = pending_inspect_player
+	if not player or name ~= INVENTORY_VIEW_NAME then
+		return
+	end
+	pending_inspect_player = nil
+	local ui_manager = Managers.ui
+	if not mod:is_enabled() or not ui_manager or not ui_manager:view_instance(REALMS_PREPARATION_VIEW_NAME)
+		or ui_manager:view_active(INVENTORY_VIEW_NAME) then
 		return
 	end
 	if player.__deleted then
@@ -316,7 +317,5 @@ function Inspect.update(dt)
 
 	open_readonly_inventory(player)
 end
-
-mod._realms_inspect_update = Inspect.update
 
 return Inspect

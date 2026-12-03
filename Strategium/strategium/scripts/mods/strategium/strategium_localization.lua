@@ -4,7 +4,7 @@ return {
 		en = "Strategium",
 	},
 	mod_description = {
-		en = "The whole Mourningstar on the character select screen. Open every hub service, start Quickplay or the Psykhanium, without loading the hub. Five layouts, and themes for the whole screen.",
+		en = "The whole Mourningstar on the character select screen. Open every hub service, start Quickplay or the Psykhanium, without loading the hub. Your operatives as tiles, a list or portraits, your strike team and its chat. Five layouts, and themes for the whole screen.",
 	},
 	tab_panel = {
 		en = "Panel",
@@ -51,6 +51,115 @@ return {
 	tab_mourningstar = {
 		en = "Mourningstar",
 	},
+	-- %1: how many are in your strike team, you included; %2: how many fit
+	tab_team = {
+		en = "Strike Team %d/%d",
+	},
+	-- ------------------------------------------------------------ the people panel
+	operative_list = {
+		en = "Operative list",
+	},
+	operative_list_description = {
+		en = "How your operatives show on character select. Tiles, List and Portraits fit all ten at once, no scroll bar. Tiles: two columns, drawn like the deck plan. List: slim rows. Portraits: big portraits, four across. The game's list: the original, scroll bar and all, or the one another mod makes of it, like CharacterGrid. Automatic: another mod's list while one is on, Tiles otherwise. Applies at once.",
+	},
+	operatives_auto = {
+		en = "Automatic",
+	},
+	-- %s: the other mod's name
+	operatives_auto_other = {
+		en = "Automatic (%s's list)",
+	},
+	operatives_tiles = {
+		en = "Tiles",
+	},
+	operatives_list = {
+		en = "List",
+	},
+	operatives_portraits = {
+		en = "Portraits",
+	},
+	operatives_game = {
+		en = "The game's list",
+	},
+	-- %s: the other mod's name
+	operatives_game_other = {
+		en = "%s's list",
+	},
+	people_friends_online = {
+		en = "Friends online",
+	},
+	-- %d: how many
+	people_friends_count = {
+		en = "Friends online: %d",
+	},
+	people_you = {
+		en = "You",
+	},
+	-- %1: the operative's name, %2: class, %3: level
+	people_operative = {
+		en = "%s · %s %s",
+	},
+	people_open_slot = {
+		en = "Open slot",
+	},
+	people_invite = {
+		en = "Invite someone from Social",
+	},
+	people_social = {
+		en = "Social",
+	},
+	people_chat_solo = {
+		en = "The chat opens here once someone joins your strike team.",
+	},
+	people_chat_off = {
+		en = "Strike team chat is off in Strategium's options.",
+	},
+	team_chat = {
+		en = "Strike team chat",
+	},
+	team_chat_description = {
+		en = "With a strike team, the game's chat sits in the Strike Team tab on character select, and Enter opens it, as in the Mourningstar. Start and the gamepad's A still play. On your own, Enter plays as before.",
+	},
+	people_someone = {
+		en = "Someone",
+	},
+	people_create = {
+		en = "Create Operative",
+	},
+	-- %1: class and level, %2: title
+	people_class_title = {
+		en = "%s · %s",
+	},
+	where_here = {
+		en = "Here",
+	},
+	where_hub = {
+		en = "Mourningstar",
+	},
+	where_psykhanium = {
+		en = "Psykhanium",
+	},
+	where_mission = {
+		en = "In a mission",
+	},
+	where_mission_over = {
+		en = "Mission over",
+	},
+	where_searching = {
+		en = "Searching",
+	},
+	where_loading = {
+		en = "Loading",
+	},
+	where_cutscene = {
+		en = "Cutscene",
+	},
+	where_prologue = {
+		en = "Prologue",
+	},
+	where_title = {
+		en = "Title screen",
+	},
 	header_event_sub = {
 		en = "%s · %s",
 	},
@@ -68,7 +177,7 @@ return {
 		en = "Theme",
 	},
 	theme_description = {
-		en = "The base theme for the whole character select screen: the game's own panels, list, buttons and brass as well as the Strategium. Every setting below follows it unless you set it apart. Customise ([V] on character select) changes them on the screen itself.",
+		en = "The base theme for the whole character select screen: its room, and the game's own panels, list, buttons and brass as well as the Strategium. Every setting below (and the scene) follows it unless you set it apart. Customise ([V] on character select) changes them on the screen itself.",
 	},
 	preset_mourningstar = {
 		en = "Mourningstar",
@@ -91,8 +200,51 @@ return {
 	preset_ash = {
 		en = "Ash",
 	},
-	preset_heretic = {
-		en = "Heretic",
+	preset_shadow = {
+		en = "Shadow",
+	},
+	preset_arbites = {
+		en = "Arbites",
+	},
+	preset_underhive = {
+		en = "Underhive",
+	},
+	preset_skitarii = {
+		en = "Skitarii",
+	},
+	-- what each theme is (Customise, on the theme row)
+	theme_about_mourningstar = {
+		en = "The game's own look, on the Mourningstar.",
+	},
+	theme_about_shadow = {
+		en = "The game's look made dark and see-through, on the Mourningstar.",
+	},
+	theme_about_inquisition = {
+		en = "Crimson and silver in the creation chamber, where the Inquisition processes you.",
+	},
+	theme_about_mechanicus = {
+		en = "Rust and amber in the Mechanicus chamber, by forge light.",
+	},
+	theme_about_frost = {
+		en = "Ice and steel in the Veteran's room, with falling snow.",
+	},
+	theme_about_ecclesiarchy = {
+		en = "Ochre and gilt in the Zealot's shrine, by candlelight.",
+	},
+	theme_about_warp = {
+		en = "Violet and cyan in the Psyker's room, lit by the warp.",
+	},
+	theme_about_ash = {
+		en = "Ash grey in the Ogryn's room, with ash drifting down.",
+	},
+	theme_about_arbites = {
+		en = "Steel and blue in the Arbitrator's room, under precinct light.",
+	},
+	theme_about_underhive = {
+		en = "Blood red in the Hive Scum's den, with embers.",
+	},
+	theme_about_skitarii = {
+		en = "Teal and red in the Skitarius' room, by the machines' glow.",
 	},
 	theme_interface = {
 		en = "Interface colour",
@@ -146,7 +298,7 @@ return {
 		en = "Panels",
 	},
 	theme_panels_description = {
-		en = "How solid the panels are, from the game's glass to dark.",
+		en = "How solid the panels are, from the game's glass to dark. Smoked: near-black and see-through, with a light shade under each big panel, so the room shows dimmed behind it.",
 	},
 	theme_metal = {
 		en = "Metal",
@@ -355,6 +507,9 @@ return {
 	value_faint = {
 		en = "Faint",
 	},
+	value_smoked = {
+		en = "Smoked",
+	},
 	value_bronze = {
 		en = "Bronze",
 	},
@@ -388,6 +543,12 @@ return {
 	value_frost = {
 		en = "Frost",
 	},
+	value_precinct = {
+		en = "Precinct",
+	},
+	value_data = {
+		en = "Data glow",
+	},
 	value_off = {
 		en = "Off",
 	},
@@ -409,7 +570,7 @@ return {
 		en = "Scene",
 	},
 	scene_description = {
-		en = "The room behind the operative: the Mourningstar, or one of character creation's rooms (the game keeps them loaded on character select). If one can't be built, the Mourningstar is used.",
+		en = "The room behind the operative. From the theme: the theme's own room (each theme has one). Or set one apart: the Mourningstar, one of character creation's two chambers, or a class's room from the class pick (the game keeps them all loaded on character select, so none of them adds loading). If one can't be built, the Mourningstar is used.",
 	},
 	value_ship = {
 		en = "The Mourningstar",
@@ -419,6 +580,28 @@ return {
 	},
 	value_foundry = {
 		en = "Mechanicus chamber",
+	},
+	-- the class rooms from character creation's class pick
+	value_class_veteran = {
+		en = "Veteran's room",
+	},
+	value_class_zealot = {
+		en = "Zealot's room",
+	},
+	value_class_psyker = {
+		en = "Psyker's room",
+	},
+	value_class_ogryn = {
+		en = "Ogryn's room",
+	},
+	value_class_adamant = {
+		en = "Arbitrator's room",
+	},
+	value_class_broker = {
+		en = "Hive Scum's room",
+	},
+	value_class_cryptic = {
+		en = "Skitarius' room",
 	},
 	operative_across = {
 		en = "Operative's place",
@@ -461,6 +644,21 @@ return {
 	},
 	value_facing_right = {
 		en = "Turned right",
+	},
+	spread = {
+		en = "Spread",
+	},
+	spread_description = {
+		en = "How far out the two sides go on a screen wider than 16:9. 100: at the screen's edges. 0: where a 16:9 screen has them, the whole layout together in the middle. The sides mirror each other, so the operative stays centred. A 16:9 screen has no room to spread into.",
+	},
+	height = {
+		en = "Height",
+	},
+	height_description = {
+		en = "Moves the side panels up (below 0) or down (above 0) together, as far as the layout has room. 0 is the game's height. The bars, the button hints and the name and Start stay where they are. The command dock and header move only the operative list; the dock's list can only go up.",
+	},
+	unit_percent = {
+		en = "%%",
 	},
 
 	-- ------------------------------------------------------------ the editor
@@ -516,7 +714,41 @@ return {
 		en = "Scene",
 	},
 	editor_operative_across = {
-		en = "Operative",
+		en = "Place",
+	},
+	editor_pose = {
+		en = "Pose",
+	},
+	-- (whose pose the row sets: each operative keeps their own)
+	editor_pose_of = {
+		en = "%s's pose",
+	},
+	value_pose_game = {
+		en = "The game's",
+	},
+	value_pose_melee = {
+		en = "Melee weapon",
+	},
+	value_pose_ranged = {
+		en = "Ranged weapon",
+	},
+	value_pose_equipped = {
+		en = "Equipped pose",
+	},
+	editor_help_pose_game = {
+		en = "The game's own stance. Each operative keeps their own pose.",
+	},
+	editor_help_pose_weapon = {
+		en = "Holding their weapon, as the mission lobby shows them. Each operative keeps their own pose.",
+	},
+	editor_help_pose_equipped = {
+		en = "Their end-of-round pose from the Inventory: %s. Each operative keeps their own pose.",
+	},
+	editor_help_pose_owned = {
+		en = "An end-of-round pose they own, as the post-game screen shows it. Each operative keeps their own pose.",
+	},
+	editor_pose_fetching = {
+		en = "Their poses are on their way.",
 	},
 	editor_operative_distance = {
 		en = "Distance",
@@ -524,8 +756,14 @@ return {
 	editor_operative_facing = {
 		en = "Facing",
 	},
+	editor_spread = {
+		en = "Spread",
+	},
+	editor_height = {
+		en = "Height",
+	},
 	editor_help_theme = {
-		en = "The base theme. Every row below follows it unless you set it apart.",
+		en = "Every row below follows it unless you set it apart.",
 	},
 	editor_help_interface = {
 		en = "Every panel, frame, button and line of text.",
@@ -540,7 +778,7 @@ return {
 		en = "Text, if not the interface's colour.",
 	},
 	editor_help_panels = {
-		en = "How solid the panels are.",
+		en = "How solid the panels are. Smoked: near-black, the room dimmed behind.",
 	},
 	editor_help_metal = {
 		en = "The brass: frames, corners, Start.",
@@ -564,7 +802,7 @@ return {
 		en = "The line that sweeps the deck plan.",
 	},
 	editor_help_scene = {
-		en = "The room behind the operative.",
+		en = "The room behind the operative. Each theme has its own.",
 	},
 	editor_pose_taken = {
 		en = "Enhanced Character Selection poses the operatives while it's on.",
@@ -578,6 +816,15 @@ return {
 	editor_help_operative_facing = {
 		en = "Which way the operative faces.",
 	},
+	editor_help_spread = {
+		en = "How far out the sides go on a wide screen: 100%% at its edges, 0%% where 16:9 has them.",
+	},
+	editor_spread_narrow = {
+		en = "Wide screens only: on 16:9 the sides already sit where the game has them.",
+	},
+	editor_help_height = {
+		en = "The side panels up (below 0) or down (above 0), as far as the layout has room.",
+	},
 	editor_tab_colours = {
 		en = "Colours",
 	},
@@ -586,6 +833,9 @@ return {
 	},
 	editor_tab_scene = {
 		en = "Scene",
+	},
+	editor_tab_operative = {
+		en = "Operative",
 	},
 	editor_following_theme = {
 		en = "Following the theme.",
@@ -618,7 +868,7 @@ return {
 		en = "Live status on rooms",
 	},
 	live_status_description = {
-		en = "Shows things like Brunt's next stock, contract progress, penances to claim and new missions on the rooms, and the live event's challenge and your progress under the deck plan.",
+		en = "Shows things like Brunt's next stock, contract progress, penances to claim and new missions on the rooms, and the live event's challenge and your progress under the deck plan. Also shows god roll curios (+17%% Toughness, +21%% Max Health or +3 Stamina) at Brunt's and Melk's, for every operative.",
 	},
 	living_deck = {
 		en = "Breathing highlight",
@@ -636,7 +886,13 @@ return {
 		en = "Come back to character select",
 	},
 	return_to_select_description = {
-		en = "After a mission or a Psykhanium session you started from character select, come back here instead of the Mourningstar. With a strike team you still go to the Mourningstar, so your friends can queue with you.",
+		en = "After a mission or a Psykhanium session you started from character select, come back here instead of the Mourningstar. With a strike team too, unless you turn the option below off.",
+	},
+	return_with_team = {
+		en = "Come back with a strike team too",
+	},
+	return_with_team_description = {
+		en = "Come back to character select after missions with a strike team too, as Psych Ward did. Your strike team stays together. A teammate without Strategium lands in the Mourningstar, and their mission board won't start while you're on character select, so start the next mission from character select. Off: with a strike team you go to the Mourningstar.",
 	},
 	first_visit_videos = {
 		en = "Play first-visit videos",
@@ -813,9 +1069,6 @@ return {
 	hint_new_stock = {
 		en = "New stock in %s",
 	},
-	hint_plasteel = {
-		en = "%s plasteel",
-	},
 	hint_contract_reward = {
 		en = "Contract reward ready",
 	},
@@ -834,8 +1087,40 @@ return {
 	hint_contract_new_short = {
 		en = "New contract",
 	},
-	detail_new_marks_stock = {
+	detail_new_stock = {
 		en = "New stock in %s.",
+	},
+	-- god roll curios: a curio whose main stat is the shops' best
+	hint_god_roll = {
+		en = "God roll curio: %s",
+	},
+	hint_god_rolls = {
+		en = "God roll curios: %s",
+	},
+	hint_god_roll_short = {
+		en = "%s curio",
+	},
+	hint_god_rolls_short = {
+		en = "%d god roll curios",
+	},
+	god_roll_toughness = {
+		en = "+%d%% Toughness",
+	},
+	god_roll_health = {
+		en = "+%d%% Max Health",
+	},
+	god_roll_health_short = {
+		en = "+%d%% Health",
+	},
+	god_roll_stamina = {
+		en = "+%d Stamina",
+	},
+	-- an operative's one god roll, and where
+	people_god_roll_armoury = {
+		en = "%s at the Armoury",
+	},
+	people_god_roll_melk = {
+		en = "%s at Melk's",
 	},
 	hint_aquilas = {
 		en = "%s Aquilas",
@@ -1021,6 +1306,27 @@ return {
 	},
 	danger_auric = {
 		en = "Auric",
+	},
+	-- (the row shows the game's own word for it; this is the fallback)
+	danger_havoc = {
+		en = "Havoc",
+	},
+	-- %1: Havoc, %2: the rank
+	havoc_level = {
+		en = "%s %d",
+	},
+	havoc_rank = {
+		en = "Rank %d",
+	},
+	status_havoc = {
+		en = "Havoc can't be queued: the Meat Grinder runs it",
+	},
+	-- our circumstance card in the Meat Grinder (the tactical overlay reads it)
+	havoc_card = {
+		en = "The Meat Grinder at Havoc",
+	},
+	havoc_card_description = {
+		en = "This rank's enemy health, hit mass, attack speed and damage, and your health, toughness and venting debuffs, as a Havoc mission has them. A mission's random mutators stay out.",
 	},
 
 	-- ------------------------------------------------------------ full view

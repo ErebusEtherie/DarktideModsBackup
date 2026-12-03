@@ -1,11 +1,5 @@
 local mod = get_mod("markers_aio")
 
-local HudElementWorldMarkers = require("scripts/ui/hud/elements/world_markers/hud_element_world_markers")
-local Pickups = require("scripts/settings/pickup/pickups")
-local HUDElementInteractionSettings = require("scripts/ui/hud/elements/interaction/hud_element_interaction_settings")
-local WorldMarkerTemplateInteraction =
-	require("scripts/ui/hud/elements/world_markers/templates/world_marker_template_interaction")
-local UIWidget = require("scripts/managers/ui/ui_widget")
 local AchievementCategories = require("scripts/settings/achievements/achievement_categories")
 
 local last_walkthrough_update = 0
@@ -14,7 +8,10 @@ local walkthrough_update_interval = 0.1 -- throttle for walkthrough update in se
 local fs = mod.frame_settings
 
 mod.update_martyrs_skull_markers = function(self, marker)
-	local fs = mod.frame_settings
+	if not fs.mod_enabled then
+		return
+	end
+
 	local frame = mod._aio_frame
 
 	if
@@ -30,9 +27,7 @@ mod.update_martyrs_skull_markers = function(self, marker)
 		end
 	end
 
-	if marker and self then
-		local unit = marker.unit
-
+	if marker then
 		local pickup_type = mod.get_marker_pickup_type(marker)
 
 		if pickup_type == "collectible_01_pickup" then
@@ -58,12 +53,35 @@ mod.update_martyrs_skull_markers = function(self, marker)
 	end
 end
 
-local function round(num, n)
-	return math.floor(num * 10 ^ n + 0.5) / 10 ^ n
+local ROUND_FACTOR_4DP = 10 ^ 4
+
+local function round_4dp(num)
+	return math.floor(num * ROUND_FACTOR_4DP + 0.5) / ROUND_FACTOR_4DP
 end
 
 local function vector3_equals_4dp(v1, v2)
-	return round(v1.x, 4) == round(v2.x, 4) and round(v1.y, 4) == round(v2.y, 4) and round(v1.z, 4) == round(v2.z, 4)
+	return round_4dp(v1.x) == round_4dp(v2.x)
+		and round_4dp(v1.y) == round_4dp(v2.y)
+		and round_4dp(v1.z) == round_4dp(v2.z)
+end
+
+local function wmarker_position(wmarker)
+	return Vector3(wmarker.position[1], wmarker.position[2], wmarker.position[3])
+end
+
+local function wmarker_check_position(wmarker)
+	return Vector3(wmarker.position[1], wmarker.position[2], wmarker.position[3] + 1)
+end
+
+local function wmarker_guide_key(wmarker)
+	local key = wmarker.guide_key
+
+	if not key then
+		key = string.format("%.4f_%.4f_%.4f", wmarker.position[1], wmarker.position[2], wmarker.position[3] + 1)
+		wmarker.guide_key = key
+	end
+
+	return key
 end
 
 local maryrs_skull_walkthrough_markers = {
@@ -1840,16 +1858,14 @@ local maryrs_skull_walkthrough_markers = {
 }
 
 local need_skull_cache = {
-	time = -1,
+	time = 0,
 	value = false,
+	valid = false,
 }
 
 local function compute_player_needs_skull()
-	local characters_needing = {}
-
-	-- Grab current players in-game
-	local player_manager = Managers.player
-	local player = Managers.player:local_player(1)
+	local player_manager = Managers and Managers.player
+	local player = player_manager and player_manager:local_player(1)
 
 	-- only show players needing skull if players are detected
 	if player_manager and player then
@@ -1859,43 +1875,43 @@ local function compute_player_needs_skull()
 
 		if achievement_manager then
 			local definitions = achievement_manager:achievement_definitions()
-			local mission = Managers.state.mission
+			local state = Managers and Managers.state
+			local mission = state and state.mission
 			local current_mission = mission and mission:mission_name()
-			for _, config in pairs(definitions) do
-				local id = config.id
-				local category = config.category
-				local category_config = AchievementCategories[category]
-				local parent_name = category_config.parent_name or category_config.name
 
-				if parent_name == "exploration" then
-					if config.icon and config.icon:match("missions_achievement_puzzle") then
-						if current_mission and config.stat_name and config.stat_name:match(current_mission) then
-							current_mission_martyrskull_achievement_id = config.id
+			if definitions then
+				for _, config in pairs(definitions) do
+					local category_config = config and config.category and AchievementCategories[config.category]
+
+					if category_config then
+						local parent_name = category_config.parent_name or category_config.name
+
+						if parent_name == "exploration" then
+							if config.icon and config.icon:match("missions_achievement_puzzle") then
+								if current_mission and config.stat_name and config.stat_name:match(current_mission) then
+									current_mission_martyrskull_achievement_id = config.id
+								end
+							end
 						end
 					end
 				end
 			end
 		end
 
-		local player_id = player._local_player_id
-		local player_character_name = player._profile.name
+		local player_usable = mod.player_is_usable(player)
+		local player_id = player_usable and rawget(player, "_local_player_id") or nil
+		local player_profile = player_usable and rawget(player, "_profile") or nil
+		local player_character_name = player_profile and player_profile.name
 
 		local collected = false
 
 		if player_character_name then
-			-- set collected to achievement status
-
-			if player and current_mission_martyrskull_achievement_id then
+			if player_usable and current_mission_martyrskull_achievement_id then
 				if
 					Managers.achievements:_achievement_completed(player_id, current_mission_martyrskull_achievement_id)
 				then
 					collected = true
 				end
-			end
-
-			if collected == false then
-				-- need to collect
-				characters_needing[#characters_needing + 1] = player_character_name
 			end
 		end
 
@@ -1910,20 +1926,24 @@ end
 mod.does_player_need_skull = function()
 	local now = os.clock()
 
-	if now - need_skull_cache.time < 5 then
+	if need_skull_cache.valid and now - need_skull_cache.time < 5 then
 		return need_skull_cache.value
 	end
 
 	need_skull_cache.time = now
 	need_skull_cache.value = compute_player_needs_skull()
+	need_skull_cache.valid = true
 
 	return need_skull_cache.value
 end
 
 local guide_check_cache = {}
 
-mod.check_guide_marker_exists = function(self, guide_position)
-	local key = string.format("%.4f_%.4f_%.4f", guide_position.x, guide_position.y, guide_position.z)
+mod.check_guide_marker_exists = function(self, guide_position, key)
+	if not key then
+		key = string.format("%.4f_%.4f_%.4f", guide_position.x, guide_position.y, guide_position.z)
+	end
+
 	local cached = guide_check_cache[key]
 
 	if cached ~= nil then
@@ -1962,7 +1982,7 @@ mod.is_player_near_marker = function(self, marker, threshold)
 			return false
 		end
 
-		local player_unit = player.player_unit
+		local player_unit = mod.get_player_unit(player)
 		if not player_unit or not Unit.alive(player_unit) then
 			return false
 		end
@@ -2000,7 +2020,7 @@ mod.is_player_near_position = function(self, position, threshold)
 		return false
 	end
 
-	local player_unit = player.player_unit
+	local player_unit = mod.get_player_unit(player)
 	if not player_unit or not Unit.alive(player_unit) then
 		return false
 	end
@@ -2015,40 +2035,48 @@ mod.is_player_near_position = function(self, position, threshold)
 end
 
 local player_near_skull = false
+local MartyrsSkullMarkerTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/martyrs_skull/martyrs_skull_markers_template")
+local MartyrsSkullMarkerGuideTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/martyrs_skull/martyrs_skull_markers_guide_template")
 
 mod.setup_walkthrough_markers = function(self)
 	table.clear(guide_check_cache)
 
-	self._level = Managers.state.mission:mission()
+	local state = Managers and Managers.state
+	local mission = state and state.mission
+	self._level = mission and mission:mission() or nil
+
 	if not self._level then
 		if fs.martyrs_skull_guide_enable == true then
 			mod.guide_widget_clear()
 		end
 		return
 	end
+
 	local current_level_name = self._level.name
 	player_near_skull = false
 
-	for level_name, walkthrough_markers in pairs(maryrs_skull_walkthrough_markers) do
-		if current_level_name == level_name then
+	do
+		local walkthrough_markers = maryrs_skull_walkthrough_markers[current_level_name]
+
+		if walkthrough_markers then
 			local markers_enabled = fs.martyrs_skull_guide_markers_enable == true
 			local widget_enabled = fs.martyrs_skull_guide_enable == true
 
 			for i = #walkthrough_markers.markers, 1, -1 do
 				local wmarker = walkthrough_markers.markers[i]
-				local wpos = Vector3(wmarker.position[1], wmarker.position[2], wmarker.position[3])
+				local wpos = wmarker_position(wmarker)
 				local near = false
 
 				if markers_enabled then
-					local marker = mod.check_guide_marker_exists(
-						self,
-						Vector3(wmarker.position[1], wmarker.position[2], wmarker.position[3] + 1)
-					)
+					local marker =
+						mod.check_guide_marker_exists(self, wmarker_check_position(wmarker), wmarker_guide_key(wmarker))
 					near = mod:is_player_near_marker(marker, 30)
 				end
 
 				if not near and widget_enabled then
-					near = mod:is_player_near_position(self, wpos, 30)
+					near = mod:is_player_near_position(wpos, 30)
 				end
 
 				if near then
@@ -2057,7 +2085,9 @@ mod.setup_walkthrough_markers = function(self)
 				end
 			end
 
-			if fs.martyrs_skull_guide_disable_if_collected == true and mod.does_player_need_skull() == false then
+			local needs_skull = mod.does_player_need_skull()
+
+			if fs.martyrs_skull_guide_disable_if_collected == true and needs_skull == false then
 				if widget_enabled then
 					mod.guide_widget_clear()
 				end
@@ -2065,21 +2095,27 @@ mod.setup_walkthrough_markers = function(self)
 			end
 
 			local guide_lines = {}
-			local first_marker_seen = nil
+
+			if MartyrsSkullMarkerTemplate and MartyrsSkullMarkerGuideTemplate then
+				if not self._marker_templates[MartyrsSkullMarkerTemplate.name] then
+					self._marker_templates[MartyrsSkullMarkerTemplate.name] = MartyrsSkullMarkerTemplate
+				end
+				if not self._marker_templates[MartyrsSkullMarkerGuideTemplate.name] then
+					self._marker_templates[MartyrsSkullMarkerGuideTemplate.name] = MartyrsSkullMarkerGuideTemplate
+				end
+			end
 
 			for i = #walkthrough_markers.markers, 1, -1 do
 				local wmarker = walkthrough_markers.markers[i]
-				local marker = mod.check_guide_marker_exists(
-					self,
-					Vector3(wmarker.position[1], wmarker.position[2], wmarker.position[3] + 1)
-				)
+				local marker =
+					mod.check_guide_marker_exists(self, wmarker_check_position(wmarker), wmarker_guide_key(wmarker))
 
 				if markers_enabled then
 					if wmarker.placed == false and marker == nil then
 						Managers.event:trigger(
 							"add_world_marker_position",
 							"martyrs_skull_guide",
-							Vector3(wmarker.position[1], wmarker.position[2], wmarker.position[3])
+							wmarker_position(wmarker)
 						)
 						wmarker.placed = true
 					end
@@ -2116,7 +2152,7 @@ mod.setup_walkthrough_markers = function(self)
 							if marker.widget.style.field_improv_ammo_med and marker.widget.style.icon then
 								marker.widget.style.field_improv_ammo_med.size[1] = marker.widget.style.icon.size[1]
 								marker.widget.style.field_improv_ammo_med.size[2] = marker.widget.style.icon.size[2]
-								marker.widget.style.field_improv_ammo_med.color = { 255, 210, 175, 0 }
+								mod.set_colour_argb(marker.widget.style.field_improv_ammo_med.color, 255, 210, 175, 0)
 								marker.widget.style.field_improv_ammo_med.offset[1] = 35 * marker.scale
 
 								mod.set_colour(
@@ -2124,10 +2160,6 @@ mod.setup_walkthrough_markers = function(self)
 									mod.lookup_colour(fs.martyrs_skull_border_colour)
 								)
 							end
-						end
-
-						if not first_marker_seen then
-							first_marker_seen = marker
 						end
 					end
 				end
@@ -2144,12 +2176,9 @@ mod.setup_walkthrough_markers = function(self)
 
 			if widget_enabled then
 				if player_near_skull == true then
-					local needed = ""
-					if mod.does_player_need_skull() == true then
-						needed = "{#color(232,188,109)}" .. mod:localize("martyrs_skull_not_collected") .. "{#reset()}"
-					else
-						needed = "{#color(232,188,109)}" .. mod:localize("martyrs_skull_collected") .. "{#reset()}"
-					end
+					local needed = "{#color(232,188,109)}"
+						.. mod:localize(needs_skull and "martyrs_skull_not_collected" or "martyrs_skull_collected")
+						.. "{#reset()}"
 
 					local mission_name = ""
 					if self._level and self._level.mission_name then
@@ -2170,7 +2199,7 @@ mod.setup_walkthrough_markers = function(self)
 end
 
 mod.reset_martyrs_skull_guides = function()
-	need_skull_cache.time = -1
+	need_skull_cache.valid = false
 	table.clear(guide_check_cache)
 
 	for level_name, walkthrough_markers in pairs(maryrs_skull_walkthrough_markers) do
@@ -2185,7 +2214,9 @@ end
 -- Debug teleport command
 mod:command("tpm", "Teleport to a Martyr's Skull or Spillway Path marker by index or marker_text", function(args)
 	local player = Managers.player:local_player(1)
-	if not player or not player.player_unit or not Unit.alive(player.player_unit) then
+	local player_unit = mod.get_player_unit(player)
+
+	if not player_unit or not Unit.alive(player_unit) then
 		mod:echo("Player not available.")
 		return
 	end
@@ -2200,7 +2231,7 @@ mod:command("tpm", "Teleport to a Martyr's Skull or Spillway Path marker by inde
 		local entry = index and spillway_markers[index]
 
 		if entry then
-			PlayerMovement.teleport_fixed_update(player.player_unit, entry.position)
+			PlayerMovement.teleport_fixed_update(player_unit, entry.position)
 			mod:echo("Teleported to Spillway Path marker " .. index)
 			return
 		end
@@ -2247,6 +2278,6 @@ mod:command("tpm", "Teleport to a Martyr's Skull or Spillway Path marker by inde
 
 	local pos = Vector3(target_marker.position[1], target_marker.position[2], target_marker.position[3])
 
-	PlayerMovement.teleport_fixed_update(player.player_unit, pos)
+	PlayerMovement.teleport_fixed_update(player_unit, pos)
 	mod:echo("Teleported to marker " .. (target_marker.marker_text_ammo_med or arg))
 end)

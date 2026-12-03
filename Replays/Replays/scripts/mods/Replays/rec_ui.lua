@@ -436,12 +436,12 @@ function UI.install()
 		return func(self, main_dt, main_t, ...)
 	end)
 
-	mod:hook(CLASS.HudElementNameplates, "_nameplate_extension_scan", function(func, self, ...)
+	PLAY().replay_hook(CLASS.HudElementNameplates, "_nameplate_extension_scan", function(func, self, ...)
 		func(self, ...)
 		UI.sync_own_nameplate(self)
 	end)
 
-	mod:hook(CLASS.UIManager, "handle_view_hotkeys", function(func, self, hotkey_settings, ...)
+	PLAY().replay_hook(CLASS.UIManager, "handle_view_hotkeys", function(func, self, hotkey_settings, ...)
 		if type(hotkey_settings) == "table" and UI.playing() then
 			return func(self, UI.replay_hotkeys(hotkey_settings), ...)
 		end

@@ -1,0 +1,6 @@
+{
+  "name": "Havoc Tally",
+  "description": "Displays each player's completed Havoc mission count as an extra number extending True Level's level display. Counts of other Havoc Tally users are shared through the game's own presence channel. Requires True Level.",
+  "version": "0.3.3",
+  "author": "Moisten"
+}

@@ -2,6 +2,10 @@
 local mod = get_mod("hud_studio")
 
 local DrawCalls = mod:core(mod.hud_studio_draw_calls, "hud/editor/elements/draw_calls")
+local math_rad = math.rad
+local math_cos = math.cos
+local math_sin = math.sin
+local tonumber = tonumber
 
 local TRACK_MATERIAL = "content/ui/materials/hud/crosshairs/charge_up"
 local MASK_MATERIAL = "content/ui/materials/hud/crosshairs/charge_up_mask"
@@ -121,8 +125,8 @@ function Ring.draw(ctx)
 	frame.local_h = o.swap_axes and w or h
 	frame.reversed = o.reversed
 	frame.rotation = o.rotation + (tonumber(ctx.rotation) or 0)
-	local radians = math.rad(frame.rotation)
-	frame.cos_a, frame.sin_a = math.cos(radians), math.sin(radians)
+	local radians = math_rad(frame.rotation)
+	frame.cos_a, frame.sin_a = math_cos(radians), math_sin(radians)
 
 	local segments = ctx.segments
 	local gap = segments > 1 and ctx.segment_gap * ctx.scale or 0

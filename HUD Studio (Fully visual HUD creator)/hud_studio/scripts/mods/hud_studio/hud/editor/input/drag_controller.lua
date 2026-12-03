@@ -16,6 +16,8 @@ local Geometry = mod:core(mod.hud_studio_editor_geometry, "hud/editor/geometry")
 local Block = mod:core(mod.hud_studio_block, "blocks/block")
 local History = mod:core(mod.hud_studio_history, "document/history")
 local NodeGroups = mod:core(mod.hud_studio_node_groups, "document/node_groups")
+local Guides = mod:core(mod.hud_studio_guides, "document/guides")
+local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 
 local index_of = Geometry.index_of
 local node_extent = Geometry.node_extent
@@ -26,6 +28,8 @@ local block_bounds = Geometry.block_bounds
 local DragController = {}
 
 ---@class BlockDrag
+---@field snap_h integer|nil  the horizontal guide a Shift-move is snapped to this frame
+---@field snap_v integer|nil  the vertical one
 ---@field kind "block"
 ---@field index integer   index into Session.blocks()
 ---@field grab_x number       cursor's grab offset from the block origin, canvas space
@@ -37,10 +41,12 @@ local DragController = {}
 ---@field last_x number       last frame's real cursor
 ---@field last_y number
 ---@field active boolean|nil   the cursor has cleared C.MOVE_DRAG_THRESHOLD; never goes back
----@field clone boolean|nil    armed under Shift: copies the block on its first real travel
+---@field clone boolean|nil    armed under Ctrl+Shift: copies the block on its first real travel
 ---@field cloned { block: Block, node: Node|nil }|nil  set once the drag carries that copy: the original (see clone_on_travel)
 
 ---@class NodeDrag
+---@field snap_h integer|nil  the horizontal guide a Shift-move is snapped to this frame
+---@field snap_v integer|nil  the vertical one
 ---@field kind "node"
 ---@field bi integer      block the node lives in
 ---@field block Block
@@ -158,7 +164,19 @@ local DragController = {}
 ---@field before any        the reorder's snapshot at press, for the undo
 ---@field changed boolean|nil
 
----@alias Drag BlockDrag|NodeDrag|ResizeDrag|RotateDrag|BlockScaleDrag|TextSelDrag|ColorPickDrag|NumStepDrag|ReorderDrag|BoxSelectDrag|ReorderConditionDrag|ReorderListDrag|LibraryReorderDrag
+---@class GuideDrag
+---@field kind "guide"
+---@field axis "h"|"v"
+---@field id integer
+---@field grab number                 cursor minus the line at the press, design px along the axis
+---@field press number                the cursor at the press, along the axis
+---@field slow number                 the virtual cursor along the axis (Ctrl slows it)
+---@field last number                 the real cursor last frame, along the axis
+---@field before GuidesSetting        the guides at the press, for the undo
+---@field working GuidesSetting       the copy the drag edits, shown through Guides.preview
+---@field moved boolean|nil          past the click threshold: a release saves rather than opens the form
+
+---@alias Drag GuideDrag|BlockDrag|NodeDrag|ResizeDrag|RotateDrag|BlockScaleDrag|TextSelDrag|ColorPickDrag|NumStepDrag|ReorderDrag|BoxSelectDrag|ReorderConditionDrag|ReorderListDrag|LibraryReorderDrag
 
 ---@class DragCtx
 ---@field tree BlocksTree                        reorder autoscroll
@@ -167,13 +185,14 @@ local DragController = {}
 ---@field ctrl_held fun(): boolean               resize mode, rotate snap
 ---@field shift_held fun(): boolean              resize mode
 ---@field alt_held fun(): boolean                resize mode
+---@field open_guides fun()                      a click on a guide: the guides' form
 ---@field save fun(bi: integer, what: string|nil)  write one block's file
 ---@field save_canvas fun()                      folder reorder, on release
 ---@field commit_field fun(ctrl: table)           colorpick / numstep, on release
 ---@field record_field fun(ctrl: table, before: any, after: any)  colorpick, on release
 ---@field commit_rebind fun(ctrl: table)          reorder_list, on release: save and recompile
 ---@field enter_edit_block fun(bi: integer)      block release: clicked, not moved
----@field collapse_multi fun(block: Block, node: Node|nil)  node / tree row release: clicked, not moved, so a multi-selection becomes that one
+---@field collapse_multi fun(block: Block, node: Node|nil, row_click: boolean|nil)  node / tree row release: clicked, not moved, so a multi-selection becomes that one
 ---@field run_reorder fun(pass: function, drag: ReorderDrag, cy: number)
 ---@field condition_reorder fun(drag: ReorderConditionDrag, cy: number)
 ---@field condition_reorder_release fun(drag: ReorderConditionDrag)
@@ -326,6 +345,25 @@ local function straighten(ctx, drag, off)
 	end
 end
 
+local GUIDE_SNAP_PX = 6
+
+---@param off number[]
+---@param unit number
+local function snap_to_guides(drag, off, x0, y0, x1, y1, unit)
+	local pad = C.BLOCK_GRAB_PAD * HudScale.pct()
+	local screen_w, screen_h = HudScale.screen()
+	local guides = Guides.get()
+	local delta_x, snap_v = Guides.snap_axis(guides.v, math.floor(screen_w), x0 + pad, x1 - pad, GUIDE_SNAP_PX)
+	local delta_y, snap_h = Guides.snap_axis(guides.h, math.floor(screen_h), y0 + pad, y1 - pad, GUIDE_SNAP_PX)
+	if delta_x then
+		off[1] = off[1] + delta_x / unit
+	end
+	if delta_y then
+		off[2] = off[2] + delta_y / unit
+	end
+	drag.snap_h, drag.snap_v = snap_h, snap_v
+end
+
 local function clone_on_travel(ctx, drag, off)
 	if not (drag.clone and moved_past_threshold(off, drag.start_x, drag.start_y)) then
 		return false
@@ -400,7 +438,7 @@ KINDS.reorder = {
 		History.resume()
 		if not drag.changed then
 
-			ctx.collapse_multi(drag.from_block, drag.node)
+			ctx.collapse_multi(drag.from_block, drag.node, true)
 			return
 		end
 		local from = drag.from
@@ -472,7 +510,7 @@ KINDS.reorder_block = {
 		end
 		if not (drag.changed or drag.refiled) then
 
-			ctx.collapse_multi(drag.block)
+			ctx.collapse_multi(drag.block, nil, true)
 		end
 	end,
 }
@@ -622,6 +660,12 @@ KINDS.node = {
 		if clone_on_travel(ctx, drag, node.offset) then
 			KINDS.node.update(ctx, drag, cx, cy, ccx, ccy, dcx, dcy)
 			return
+		end
+		drag.snap_h, drag.snap_v = nil, nil
+		if ctx.shift_held() then
+			local hud_scale = HudScale.pct()
+			local x0, y0, x1, y1 = Geometry.node_bounds(block, node, dcx, dcy, hud_scale)
+			snap_to_guides(drag, node.offset, x0, y0, x1, y1, hud_scale * drag.block_zoom)
 		end
 		move_peers(drag, node.offset[1] - drag.start_x, node.offset[2] - drag.start_y)
 	end,
@@ -891,6 +935,12 @@ KINDS.block = {
 				KINDS.block.update(ctx, drag, cx, cy, ccx, ccy, dcx, dcy)
 				return
 			end
+			drag.snap_h, drag.snap_v = nil, nil
+			if ctx.shift_held() then
+				local hud_scale = HudScale.pct()
+				local x0, y0, x1, y1 = Geometry.block_bounds(block, dcx, dcy, hud_scale)
+				snap_to_guides(drag, off, x0, y0, x1, y1, hud_scale)
+			end
 			move_peers(drag, off[1] - drag.start_x, off[2] - drag.start_y)
 		end
 	end,
@@ -971,6 +1021,49 @@ KINDS.box_select = {
 
 	cancel = function(ctx, drag)
 		return drag.active
+	end,
+}
+
+local GUIDE_SHIFT_STEP = 5
+KINDS.guide = {
+	update = function(ctx, drag, cx, cy)
+		local guide = Guides.find(drag.working, drag.axis, drag.id)
+		if not guide then
+			return
+		end
+		local cursor = drag.axis == "h" and cy or cx
+		if not drag.moved and math.abs(cursor - drag.press) < C.MOVE_DRAG_THRESHOLD then
+			return
+		end
+		local divisor = ctx.ctrl_held() and AXIS_SLOW_STEP or 1
+		drag.slow = drag.slow + (cursor - drag.last) / divisor
+		drag.last = cursor
+		local screen_w, screen_h = HudScale.screen()
+		local size = math.floor(drag.axis == "h" and screen_h or screen_w)
+
+		local start_px = drag.press - drag.grab
+		local step = ctx.shift_held() and GUIDE_SHIFT_STEP or 1
+		local travel = math.floor((drag.slow - drag.press) / step + 0.5) * step
+		local at = Guides.clamp(math.floor(start_px + travel + 0.5) / size)
+		if at ~= guide.at then
+			guide.at = at
+			drag.moved = true
+
+			Guides.sort(drag.working[drag.axis])
+		end
+	end,
+	release = function(ctx, drag)
+		if not drag.moved then
+			Guides.preview(nil)
+			ctx.open_guides()
+			return
+		end
+		Guides.commit(drag.before, drag.working)
+	end,
+
+	cancel = function(ctx, drag)
+		Guides.preview(nil)
+		return true
 	end,
 }
 
@@ -1309,6 +1402,35 @@ DragController.colorpick = function(ctrl, region, box)
 		start = copy
 	end
 	return { kind = "colorpick", ctrl = ctrl, region = region, box = box, start_value = start }
+end
+
+---@param axis "h"|"v"
+---@param id integer
+---@param cx number
+---@param cy number
+---@return GuideDrag|nil
+DragController.guide = function(axis, id, cx, cy)
+	local before = Guides.copy()
+	local guide = Guides.find(before, axis, id)
+	if not guide then
+		return nil
+	end
+	local screen_w, screen_h = HudScale.screen()
+	local size = math.floor(axis == "h" and screen_h or screen_w)
+	local working = Guides.copy(before)
+	Guides.preview(working)
+	local press = axis == "h" and cy or cx
+	return {
+		kind = "guide",
+		axis = axis,
+		id = id,
+		press = press,
+		slow = press,
+		last = press,
+		grab = press - Guides.line_px(guide.at, size),
+		before = before,
+		working = working,
+	}
 end
 
 ---@return BoxSelectDrag

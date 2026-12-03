@@ -301,3 +301,35 @@ mod.on_game_state_changed = function(status)
         clear(false)
     end
 end
+
+mod:hook_safe("PlayerUnitFirstPersonExtension", "_update_rotation", function(self, unit)
+    local current = state
+
+    if not current or current.unit ~= unit or not self._is_local_unit
+        or self._player ~= current.player or normal_orientation(current.game) ~= current.orientation
+        or not current.game:_input_active() or not current.orientation._alternate_fire_component.is_active
+        or not self:is_in_first_person_mode() or not self:wants_first_person_camera()
+        or not self:is_camera_follow_target() then
+        return
+    end
+
+    local orientation = current.orientation
+    local weapon = orientation._weapon_extension
+    local template = weapon:weapon_template()
+    local action = weapon:running_action_settings()
+
+    if not template or not supported_weapons[template.name]
+        or template.name == "plasmagun_p1_m1" or template.name == "plasmagun_p1_m2"
+        or action and (action.block_first_person_rotation or action.kind == "inspect") then
+        return
+    end
+
+    local player_rotation = current.player:get_orientation()
+    local base_pitch = math.clamp(signed_angle(player_rotation.pitch) - current.applied_pitch, orientation._min_pitch, orientation._max_pitch)
+    local base_yaw = player_rotation.yaw - current.applied_yaw
+    local yaw, pitch = compensated_direction(orientation, base_yaw, base_pitch, player_rotation.roll)
+    local camera_pitch, camera_yaw = Recoil.first_person_offset(weapon:recoil_template(), orientation._recoil_component,
+        orientation._movement_state_component, orientation._locomotion_component, orientation._inair_state_component)
+
+    Unit.set_local_rotation(self._first_person_unit, 1, Quaternion.from_yaw_pitch_roll(yaw + camera_yaw, pitch + camera_pitch, player_rotation.roll))
+end)

@@ -4,8 +4,6 @@ local next = next
 local string_find = string.find
 local string_gsub = string.gsub
 
-local _in_settings_update = false
-
 -----------------------------------------------------------------------
 -- Settings changed
 -----------------------------------------------------------------------
@@ -103,8 +101,6 @@ local migrate_override_value = function(setting_name)
 	end
 end
 
--- The old single "horde" group was split into "melee_horde" and "ranged_horde". Copy any
--- existing _horde_ group override onto both new groups, then drop the stale key.
 local migrate_horde_group_overrides = function()
 	for setting_name in next, enemy_type_settings do
 		if setting_name ~= "reset_type_to_default" and string_find(setting_name, "_type_", 1, true) then
@@ -168,8 +164,6 @@ mod.migrate_override_settings = function()
 		end
 	end
 
-	-- the text alignment dropdown used to store "middle", which is not a valid engine
-	-- alignment (the engine only understands "center"). Normalise any legacy value.
 	if mod:get("hb_text_alignment") == "middle" then
 		mod:set("hb_text_alignment", "center")
 	end
@@ -198,6 +192,10 @@ mod.reset_type_to_default = function(enemy_type)
 	mod:notify(reset_message:gsub("_type_", "_" .. enemy_type .. "_"))
 
 	mod.init_healthbar_defaults()
+
+	if mod.refresh_custom_names then
+		mod.refresh_custom_names()
+	end
 end
 
 mod.reset_individual_to_default = function(enemy_type)
@@ -207,6 +205,10 @@ mod.reset_individual_to_default = function(enemy_type)
 	mod:notify(reset_message:gsub("_individual_", "_" .. enemy_type .. "_"))
 
 	mod.init_healthbar_defaults()
+
+	if mod.refresh_custom_names then
+		mod.refresh_custom_names()
+	end
 end
 
 mod.reset_all_overrides = function()
@@ -226,7 +228,7 @@ mod.reset_all_overrides = function()
 
 	local reset_message = mod.custom_localize("reset_all_to_default_message") or ""
 	mod:notify(reset_message)
-	
+
 	mod.init_healthbar_defaults()
 
 	for setting_name in next, enemy_type_settings do
@@ -235,6 +237,10 @@ mod.reset_all_overrides = function()
 
 	for setting_name in next, enemy_override_settings do
 		mod.update_dmf_settings_colours(setting_name)
+	end
+
+	if mod.refresh_custom_names then
+		mod.refresh_custom_names()
 	end
 end
 
@@ -759,23 +765,14 @@ mod.load_toggled_debuffs_state = function()
 end
 
 mod.on_setting_changed = function(setting_id)
-	if _in_settings_update then
-		return
-	end
-	_in_settings_update = true
-
-	local ok, err = pcall(function()
+	if type(mod._on_setting_changed_impl) == "function" then
 		mod._on_setting_changed_impl(setting_id)
-	end)
-
-	_in_settings_update = false
-
-	if not ok then
-		mod:error("on_setting_changed error: " .. tostring(err))
 	end
 end
 
 mod._on_setting_changed_impl = function(setting_id)
+	mod.build_frame_settings()
+
 	local fs = mod.frame_settings
 
 	if setting_id == "debuff_toggles" then
@@ -818,6 +815,7 @@ mod._on_setting_changed_impl = function(setting_id)
 	end
 
 	mod.update_settings_values(setting_id)
+	mod.build_frame_settings()
 
 	local reset_string = "reset_type_to_default"
 	local reset_setting_id = reset_string:gsub("_type_", "_" .. selected_enemy_type .. "_")
@@ -830,12 +828,11 @@ mod._on_setting_changed_impl = function(setting_id)
 
 	local selected_enemy_individual = mod:get("individual_overrides")
 	local reset_string_individual = "reset_individual_to_default"
-	local reset_setting_id_individual = reset_string:gsub("_individual_", "_" .. selected_enemy_individual .. "_")
+	local reset_setting_id_individual = reset_string_individual
 
-	-- HANDLE INDIVIDUAL RESET TO DEFAULT LOGIC...
-	if mod:get(reset_setting_id_individual) == true then
-		--mod.reset_individual_to_default(selected_enemy_individual)
-		--mod.update_settings_values(reset_setting_id_individual)
+	if selected_enemy_individual then
+		reset_setting_id_individual =
+			reset_string_individual:gsub("_individual_", "_" .. selected_enemy_individual .. "_")
 	end
 
 	if setting_id == "healthbar_colour_preset" then

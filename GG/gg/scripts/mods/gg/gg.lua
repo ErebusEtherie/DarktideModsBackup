@@ -69,6 +69,7 @@ end
 load_custom_messages(messages)
 
 local ActionUtility = require("scripts/extension_systems/weapon/actions/utilities/action_utility")
+local ChaosDaemonhostSettings = require("scripts/settings/monster/chaos_daemonhost_settings")
 local ChatManagerConstants = require("scripts/foundation/managers/chat/chat_manager_constants")
 local PlayerUnitStatus = require("scripts/utilities/attack/player_unit_status")
 local Vo = require("scripts/utilities/vo")
@@ -107,6 +108,18 @@ local thanks_types = {
     cleansed = true,
     gifted = true,
 }
+local daemonhost_stages = {
+    [ChaosDaemonhostSettings.stages.passive] = true,
+    [ChaosDaemonhostSettings.stages.agitated] = true,
+    [ChaosDaemonhostSettings.stages.disturbed] = true,
+    [ChaosDaemonhostSettings.stages.about_to_wake_up] = true,
+}
+local boss_breeds = {
+    chaos_beast_of_nurgle = true,
+    chaos_spawn = true,
+    chaos_plague_ogryn = true,
+    chaos_ogryn_houndmaster = true,
+}
 local pickup_tags = {
     pocketable_ammo_cache_over_here = {
         event = "ammo_crate_tagged",
@@ -115,6 +128,14 @@ local pickup_tags = {
     pocketable_medical_crate_over_here = {
         event = "medical_crate_tagged",
         pickup = "medical_crate_pocketable",
+    },
+    syringe_corruption_over_here = {
+        event = "med_stimm_tagged",
+        pickup = "syringe_corruption_pocketable",
+    },
+    small_grenade_over_here = {
+        event = "grenade_tagged",
+        pickup = "small_grenade",
     },
 }
 local active = false
@@ -132,7 +153,11 @@ local party_events
 local next_party_send
 local placements = setmetatable({}, { __mode = "k" })
 local announced_pickups = setmetatable({}, { __mode = "k" })
+local announced_health_stations = setmetatable({}, { __mode = "k" })
+local announced_daemonhosts = setmetatable({}, { __mode = "k" })
+local announced_bosses = setmetatable({}, { __mode = "k" })
 local tag_listener = false
+local boss_listener = false
 local pending
 local help_unit
 local help_at
@@ -161,12 +186,14 @@ end
 local function reset_mission()
     if event_manager then
         event_manager:unregister(mod, "chat_manager_updated_channel_state")
+        event_manager:unregister(mod, "unit_registered")
         if tag_listener then
             event_manager:unregister(mod, "event_smart_tag_created")
         end
         event_manager = nil
     end
     tag_listener = false
+    boss_listener = false
     active = false
     ended = false
     joined_in_progress = false
@@ -175,6 +202,9 @@ local function reset_mission()
     next_join_check = 0
     placements = setmetatable({}, { __mode = "k" })
     announced_pickups = setmetatable({}, { __mode = "k" })
+    announced_health_stations = setmetatable({}, { __mode = "k" })
+    announced_daemonhosts = setmetatable({}, { __mode = "k" })
+    announced_bosses = setmetatable({}, { __mode = "k" })
     pending = nil
     help_unit, help_at = nil, nil
     awaiting_voice = nil
@@ -196,13 +226,29 @@ local function sync_tag_listener()
     if not event_manager then
         return
     end
-    local enabled = active and not ended and (mod:get("ammo_crate_tagged") or mod:get("medical_crate_tagged"))
+    local enabled = active and not ended and (mod:get("ammo_crate_tagged")
+        or mod:get("medical_crate_tagged") or mod:get("health_station_tagged")
+        or mod:get("med_stimm_tagged") or mod:get("grenade_tagged"))
     if enabled and not tag_listener then
         event_manager:register(mod, "event_smart_tag_created", "smart_tag_created")
         tag_listener = true
     elseif not enabled and tag_listener then
         event_manager:unregister(mod, "event_smart_tag_created")
         tag_listener = false
+    end
+end
+
+local function sync_boss_listener()
+    if not event_manager then
+        return
+    end
+    local enabled = active and not ended and mod:get("boss_spawned")
+    if enabled and not boss_listener then
+        event_manager:register(mod, "unit_registered", "unit_registered")
+        boss_listener = true
+    elseif not enabled and boss_listener then
+        event_manager:unregister(mod, "unit_registered")
+        boss_listener = false
     end
 end
 
@@ -251,9 +297,6 @@ end
 local function format_message(event, text)
     local color = mod:get(event .. "_color")
     local r, g, b = color[2], color[3], color[4]
-    if r == 255 and g == 255 and b == 255 then
-        return text
-    end
     return string.format("{#color(%d,%d,%d)}%s{#reset()}", r, g, b, text)
 end
 
@@ -655,6 +698,7 @@ local function enter_mission()
     end
     event_manager = Managers.event
     event_manager:register(mod, "chat_manager_updated_channel_state", "chat_channel_updated")
+    sync_boss_listener()
     sync_tag_listener()
     local player = Managers.player:local_player_safe(1)
     sync_help(player and player.player_unit)
@@ -667,11 +711,43 @@ mod.chat_channel_updated = function()
     flush_pending()
 end
 
+mod.unit_registered = function(self, unit)
+    if not mod:get("boss_spawned") or not unit or not ALIVE[unit] or not HEALTH_ALIVE[unit]
+        or announced_bosses[unit] or not can_send_in_mission() then
+        return
+    end
+    local data = ScriptUnit.has_extension(unit, "unit_data_system")
+    local breed = data and data:breed()
+    if not breed or not boss_breeds[breed.name] then
+        return
+    end
+    local player = Managers.player:local_player_safe(1)
+    if player and send_notification("boss_spawned", player.player_unit) then
+        announced_bosses[unit] = true
+    end
+end
+
 mod.smart_tag_created = function(self, tag, is_hotjoin_synced)
     if is_hotjoin_synced then
         return
     end
     local template = tag:template()
+    if template and template.name == "health_station_over_here" then
+        if not mod:get("health_station_tagged") or not can_send_in_mission() then
+            return
+        end
+        local unit = tag:tagger_unit()
+        local target = tag:target_unit()
+        if not valid_unit(unit) or not target or not ALIVE[target] or announced_health_stations[target] then
+            return
+        end
+        local station = ScriptUnit.has_extension(target, "health_station_system")
+        if station and station:battery_in_slot() and station:charge_amount() > 0
+            and send_notification("health_station_tagged", unit) then
+            announced_health_stations[target] = true
+        end
+        return
+    end
     local pickup = template and pickup_tags[template.name]
     if not pickup or not mod:get(pickup.event) or not can_send_in_mission() then
         return
@@ -745,8 +821,14 @@ mod.on_setting_changed = function(setting_id)
         end
         return
     end
-    if setting_id == "ammo_crate_tagged" or setting_id == "medical_crate_tagged" then
+    if setting_id == "ammo_crate_tagged" or setting_id == "medical_crate_tagged"
+        or setting_id == "health_station_tagged" or setting_id == "med_stimm_tagged"
+        or setting_id == "grenade_tagged" then
         sync_tag_listener()
+        return
+    end
+    if setting_id == "boss_spawned" then
+        sync_boss_listener()
         return
     end
     if setting_id ~= "thank_you" and setting_id ~= "thank_you_use_system_text"
@@ -771,6 +853,7 @@ mod.on_settings_reset = function()
     reset_party()
     seed_party()
     sync_tag_listener()
+    sync_boss_listener()
     local player = Managers.player:local_player_safe(1)
     sync_help(player and player.player_unit)
     greetings = {}
@@ -780,6 +863,32 @@ mod.on_settings_reset = function()
     end
     sync_update()
 end
+
+hook_require("scripts/extension_systems/smart_tag/smart_tag_system", function(class)
+    mod:hook_safe(class, "_create_tag_locally", function(self, tag_id, template_name, unit, target, target_location, replies, is_hotjoin_synced)
+        if is_hotjoin_synced or not mod:get("daemonhost_tagged") or not can_send_in_mission()
+            or not valid_unit(unit) or not target or not ALIVE[target] or not HEALTH_ALIVE[target]
+            or announced_daemonhosts[target] then
+            return
+        end
+        local tag = self:tag_by_id(tag_id)
+        local breed = tag and tag:breed()
+        if not breed or breed.name ~= "chaos_daemonhost" then
+            return
+        end
+        local game_session = Managers.state.game_session
+        local session = game_session and game_session:game_session()
+        local spawner = Managers.state.unit_spawner
+        local object_id = spawner and spawner:game_object_id(target)
+        if not session or not object_id then
+            return
+        end
+        local stage = GameSession.game_object_field(session, object_id, "stage")
+        if daemonhost_stages[stage] and send_notification("daemonhost_tagged", unit) then
+            announced_daemonhosts[target] = true
+        end
+    end)
+end)
 
 hook_require("scripts/managers/attack_report/attack_report_manager", function(class)
     mod:hook_safe(class, "_process_attack_result", function(self, report)
@@ -1013,6 +1122,7 @@ hook_require("scripts/managers/game_mode/game_mode_manager", function(class)
         greetings = {}
         placements = setmetatable({}, { __mode = "k" })
         sync_tag_listener()
+        sync_boss_listener()
         pending = nil
         help_unit, help_at = nil, nil
         awaiting_voice = nil

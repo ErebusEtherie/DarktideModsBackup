@@ -1,7 +1,7 @@
 local mod = get_mod("ParticlePicker")
 
 -- ============================================================================
--- Particle Picker / 粒子选择器 v1.0.35
+-- Particle Picker / 粒子选择器 v1.0.37
 -- Breaks the game's visual effects into 91 independent toggles across 20
 -- groups. Hiding switches: ON = keep (default), OFF = hide. Range circles
 -- (liquid areas / smoke grenade / psyker bubble shield) have R/G/B sliders,
@@ -29,7 +29,7 @@ local string_format = string.format
 local math_min = math.min
 local math_sin = math.sin
 
-local MOD_VERSION = "1.0.35"
+local MOD_VERSION = "1.0.38"
 
 -- 被抑制粒子的重定向目标：真实存在、开销极小的「空」粒子，
 -- 社区多 mod 长期验证稳定（所在资源包为常驻基础包，无需手动加载）。
@@ -1773,112 +1773,64 @@ local _flamer_spray_recent = {}
 local extend_flamer_circle = nil
 
 -- ============================================================================
--- 动力剑充能特效残留（玩家实名报：切到副武器之后，那道雷电状充能特效
--- 还钉在手上/手里的武器上，收刀也不消失，特别挡视野）
--- 根因（1.12.5 源码实证，非本 mod 造成）：引擎的充能特效槽位脚本
--- scripts/extension_systems/visual_loadout/wieldable_slot_scripts/
--- power_weapon_effects.lua 在收刀 / 充能结束时只 stop_spawning_particles、
--- 不 destroy（`_stop_vfx_loop(destroy)`；全游戏只有 powermaul_p3_m1/m2/m3
--- 三把被 Fatshark 自己判 force_stop = true 补了 destroy —— 官方知道会残留）。
--- 而 weapon_special_loop（动力剑 → powersword_1h/_2h_activate_mesh_loop，
--- 别名表 player_character_particle_aliases.lua:455）是挂在刀刃节点上的
--- 循环网格粒子：停发只让发射器闭嘴，已经发出的那一片网格照旧渲染 ——
--- 刀收起后它还挂在手部节点上，于是「特效永远钉在手里」。
--- 修法 = 照 Fatshark 给 p3 震慑锤的那一刀：引擎对我们跟踪过的这些粒子
--- 调停发时，补一次 destroy。三条安全线：
--- 只动我们自己看着创建、且引擎刚刚对它调过停发的 handle（游戏在停发
--- 之后立刻把 handle 置 nil，不会再来碰它）；
--- destroy 前先 are_particles_playing 探活 —— 句柄被引擎回收重发之后
--- 那个 id 属于别人的粒子，必须挡掉（double destroy = 原生崩溃，
--- pcall 拦不住）；
--- 我们自己的 destroy_particles 钩子把 handle 从表里注销（）。
--- 同名新粒子诞生时若旧的还在册、且已活了 PW_ORPHAN_MIN_AGE 秒以上，说明
--- 引擎把它忘了（`_start_vfx_loop` 直接覆盖 `_looping_effect_id`），一并补一刀。
--- ============================================================================
-local PW_RESIDUE_SUBSTRS = {
-    "powersword_1h_activate_mesh",  -- weapon_special_start / weapon_special_loop
-    "powersword_2h_activate_mesh",
-}
-local PW_ORPHAN_MIN_AGE = 2.0
-local _pw_live = {}  -- handle -> { name = 粒子名, t = 创建时刻 }
-local _pw_live_n = 0
-local _pw_live_cap = 128
-local _pw_last = {}  -- 粒子名 -> 最近一次创建拿到的 handle
-local _pw_residue_log = 0  -- 残留清除取证日志上限（每局重置）
-
-local function is_pw_residue_fx(effect_name)
-    for i = 1, #PW_RESIDUE_SUBSTRS do
-        if string_find(effect_name, PW_RESIDUE_SUBSTRS[i], 1, true) ~= nil then
-            return true
+-- 动力剑主循环跟随武器实例收尾：收刀原生销毁，重充前先释放上一版。
+-- 只认本次起充取得的句柄及 HL 代数；未知句柄保留原版参数，不按粒子名猜归属。
+pcall(function()
+    local function is_power_sword(self)
+        local template = self._weapon_template
+        return template and type(template.name) == "string"
+            and string_find(template.name, "powersword_", 1, true) == 1
+    end
+    local function start_loop(func, self, ...)
+        local owner = self.__pp_power_loop
+        if owner and owner.id == self._looping_effect_id then
+            self:_stop_vfx_loop()
         end
+        local previous_id = self._looping_effect_id
+        local previous_seq = previous_id ~= nil and HL.seq[previous_id]
+        local result = func(self, ...)
+        local id = self._looping_effect_id
+        self.__pp_power_loop = id ~= nil and HL.seq[id] ~= nil
+            and (id ~= previous_id or HL.seq[id] ~= previous_seq)
+            and { world = self._world, id = id, seq = HL.seq[id] } or nil
+        return result
     end
-    return false
-end
-
-local function pw_untrack(id)
-    if _pw_live[id] ~= nil then
-        _pw_live[id] = nil
-        _pw_live_n = _pw_live_n - 1
-    end
-end
-
--- 探活 + 销毁。任何一步拿不准都只出表、绝不硬销毁（宁可残留也不崩）。
-local function pw_destroy_residue(world, id, name)
-    pw_untrack(id)
-    local W = rawget(_G, "World")
-    if type(W) ~= "table" or world == nil then
-        return false
-    end
-    local okp, playing = pcall(W.are_particles_playing, world, id)
-    if not okp or not playing then
--- 取证：探活挡住的和「根本没走到这里」必须能分开，否则下一轮
--- 只看到「日志里没有残留清除行」时分不清是没触发还是被闸挡住
-        if _pw_residue_log < 8 then
-            _pw_residue_log = _pw_residue_log + 1
-            log_line("[动力剑·残留清除] 探活说该粒子已不在（%s），跳过补刀",
-                name or "?")
-        end
-        return false
-    end
-    pcall(W.destroy_particles, world, id)
-    if _pw_residue_log < 8 then
-        _pw_residue_log = _pw_residue_log + 1
-        log_line("[动力剑·残留清除] %s（引擎只停发未销毁，补一刀）", name or "?")
-    end
-    return true
-end
-
-local function track_pw_residue_fx(world, effect_name, handle)
--- 名字校验放在函数内（不只靠调用点）：这个函数只登记动力剑充能系，
--- 谁调用都不会把别的粒子塞进表里，否则停发时那一刀会误砍别人。
-    if not is_pw_residue_fx(effect_name) then
-        return
-    end
-    if handle == nil then
-        return
-    end
-    local prev = _pw_last[effect_name]
-    if prev ~= nil then
-        local rec = _pw_live[prev]
-        if rec ~= nil then
-            local now = (Managers.time and Managers.time:time("main")) or 0
-            if (now - rec.t) >= PW_ORPHAN_MIN_AGE then
-                pw_destroy_residue(world, prev, rec.name)
+    local function stop_loop(func, self, destroy, ...)
+        local owner = self.__pp_power_loop
+        self.__pp_power_loop = nil
+        local id = self._looping_effect_id
+        if owner and owner.id == id then
+            local ok, playing = false, false
+            if owner.world == self._world and HL.seq[id] == owner.seq then
+                local W = rawget(_G, "World")
+                ok, playing = pcall(function()
+                    return W.are_particles_playing(self._world, id)
+                end)
+            end
+            if ok and playing then
+                destroy = true
+            else
+-- 已换主、已结束或探活失败：只放手，原函数仍继续处理收尾。
+                self._looping_effect_id = nil
             end
         end
+        return func(self, destroy, ...)
     end
-    if _pw_live_n >= _pw_live_cap then
-        _pw_live = {}
-        _pw_live_n = 0
-        _pw_last = {}
-    end
-    _pw_live[handle] = {
-        name = effect_name,
-        t = (Managers.time and Managers.time:time("main")) or 0,
-    }
-    _pw_live_n = _pw_live_n + 1
-    _pw_last[effect_name] = handle
-end
+    mod:hook("PowerSwordP3Effects", "_start_vfx_loop", start_loop)
+    mod:hook("PowerSwordP3Effects", "_stop_vfx_loop", stop_loop)
+    mod:hook("PowerWeaponEffects", "_start_vfx_loop", function(func, self, ...)
+        if is_power_sword(self) then
+            return start_loop(func, self, ...)
+        end
+        return func(self, ...)
+    end)
+    mod:hook("PowerWeaponEffects", "_stop_vfx_loop", function(func, self, destroy, ...)
+        if is_power_sword(self) then
+            return stop_loop(func, self, destroy, ...)
+        end
+        return func(self, destroy, ...)
+    end)
+end)
 
 local LOW_FIRE_REDIRECT = {
     ["content/fx/particles/weapons/grenades/flame_grenade_hostile_fire_lingering"]
@@ -2319,10 +2271,6 @@ pcall(function()
                     end
                 end
                 local fx_handle = func(world, effect_name, position, ...)
--- 动力剑充能特效：登记 handle，供「引擎只停发不销毁」时补刀
-                if type(effect_name) == "string" and is_pw_residue_fx(effect_name) then
-                    track_pw_residue_fx(world, effect_name, fx_handle)
-                end
                 return fx_handle
             end
             mod:hook(W, fn, function(func, world, effect_name, position, ...)
@@ -2409,10 +2357,7 @@ pcall(function()
             guarded = guarded + 1
         end
     end
--- 动力剑充能特效残留：引擎收刀 / 充能结束时对它只 stop_spawning
--- 不 destroy（源码实证，见 PW_RESIDUE_SUBSTRS 上方注释），循环网格
--- 粒子于是永远挂在刀/手上。这里照 Fatshark 给 p3 震慑锤的做法补一刀。
--- 用 hook_safe：先让引擎自己停发（链条照走），我们只做善后。
+-- 原主人停发后，保留 HL 的挂载追踪注销。
     if type(W.stop_spawning_particles) == "function" then
         mod:hook_safe(W, "stop_spawning_particles", function(world, id)
             if id == nil then
@@ -2420,12 +2365,7 @@ pcall(function()
             end
 -- 主人自己停发了 ⇒ 不用我们再替它盯挂载目标
             HL.on_stop(id)
-            local rec = _pw_live[id]
-            if rec ~= nil then
-                pw_destroy_residue(world, id, rec.name)
-            end
         end)
-        log_line("[粒子] 已挂动力剑充能残留清理（引擎停发后补销毁）")
     end
 -- 精确注销：粒子销毁后句柄编号可被引擎重发，登记必须跟着删
     if type(W.destroy_particles) == "function" then
@@ -2437,8 +2377,6 @@ pcall(function()
                 _buried_ids[id] = nil
             end
             HL.on_destroy(id)  -- 附属记录一并注销
--- 动力剑残留登记同样要跟着注销（句柄会回收重发）
-            pw_untrack(id)
 -- ：这个 handle 是我们登记的低矮火，且现在被销毁了（可能是
 -- 引擎/液体系统干的，也可能是我们自己）——标记为已死，TTL 到期
 -- 时只移出表、绝不再 destroy 一次（double destroy = 原生崩溃）。
@@ -2616,6 +2554,10 @@ local function circle_entry_kind_for(source_unit, kind)
     return nil
 end
 
+-- decal 投影盒的 z 缩放：4 = ±2 米，能盖住地面 / 楼梯；
+-- 脉冲时绝不能改小（z=1 会把盒子压到地面以下，圈直接消失）。
+local DECAL_DEPTH = 4
+
 local function spawn_ground_circle(world, position, radius, rgba)
     if not world or not position or not radius or radius <= 0 then
         return nil
@@ -2651,7 +2593,7 @@ local function spawn_ground_circle(world, position, radius, rgba)
 -- 4 = 楼梯段 2~3 米高差可见、层高 ≥4 米不穿。深度与穿层是同一旋钮的
 -- 两端（decal box 投影无法区分楼梯面和上层地板），4 是折中。
     pcall(Unit.set_local_scale, decal_unit, 1,
-        Vector3(radius * 2 + 1.5, radius * 2 + 1.5, 4))
+        Vector3(radius * 2 + 1.5, radius * 2 + 1.5, DECAL_DEPTH))
 
     local entry = { unit = decal_unit, world = world, expire = nil,
                      source = nil, radius = radius }
@@ -2727,7 +2669,9 @@ local function expire_circles()
                 and e.unit and Unit.alive(e.unit) then
                 local factor = 1 + 0.15 * math_sin(now * math.pi * 2)
                 local d = e.radius * factor * 2 + 1.5
-                pcall(Unit.set_local_scale, e.unit, 1, Vector3(d, d, 1))
+-- 只改直径，z 深度保持原值：z=1 会把投影盒压到地面以下，
+-- 圈一进 5 秒脉冲就看不见（玩家 2026-11-03 报的 bug）。
+                pcall(Unit.set_local_scale, e.unit, 1, Vector3(d, d, DECAL_DEPTH))
             end
         end
     end
@@ -4886,10 +4830,6 @@ mod.on_game_state_changed = function(status, state_name)
         _buried_ids = {}
         _buried_ids_n = 0
         HL.reset()  -- 附属记录（只清表，不发引擎调用）
--- 动力剑残留登记表：world 一换句柄全失效，只清表、绝不发引擎调用
-        _pw_live = {}
-        _pw_live_n = 0
-        _pw_last = {}
 -- 雾环表也持有 world 与粒子句柄，world 一换全失效：
 -- 只清表、绝不发引擎调用
         fog_rings_clear()
@@ -4902,7 +4842,6 @@ mod.on_game_state_changed = function(status, state_name)
         _summary_done = false
         _suppressed_count = 0
         _suppressed_distinct = 0
-        _pw_residue_log = 0
 -- 地板杖圈：每局重新记日志、贴花包没在内存里就再要一次
         SA.log_n = 0
         SA.pkg_asked = false

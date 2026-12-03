@@ -1,4 +1,3 @@
-
 local mod = get_mod("uptime"); if not mod then return end
 local UIWidget = mod:original_require("scripts/managers/ui/ui_widget")
 
@@ -53,5 +52,3 @@ function background_definition(width, height, base_z)
 end
 
 return background_definition
-
-

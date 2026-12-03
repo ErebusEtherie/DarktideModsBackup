@@ -26,6 +26,7 @@ local RETURN_DESCRIPTION = {
 	text = mod:localize("ide_return_text"),
 	color = "{ a, r, g, b } 0..255",
 	size = "{ w, h }",
+	size_delta = mod:localize("ide_return_size_delta"),
 	shift = "{ shift_x, shift_y }",
 
 	current = mod:localize("ide_return_current"),
@@ -42,6 +43,7 @@ local RETURN_TYPES = {
 	color = "number[]",
 	font_size = "number",
 	size = "number[]",
+	size_delta = "number[]",
 	shadow = "boolean",
 	shift = "number[]",
 	opacity = "number",
@@ -133,12 +135,8 @@ local function resolve(model)
 	end
 
 	if rv == "style" then
-		local knobs = model.node_type and model.node_type.style_knobs
-		local shape = "table"
-		if knobs and #knobs > 0 then
-			shape = "{ " .. table.concat(knobs, ", ") .. " }"
-		end
-		return PROSE.style, shape, "table"
+		local fields_class = model.node_type and model.node_type.fields_class
+		return PROSE.style, fields_class and mod:localize("ide_return_style"), fields_class or "table"
 	end
 
 	if rv == "visible" then

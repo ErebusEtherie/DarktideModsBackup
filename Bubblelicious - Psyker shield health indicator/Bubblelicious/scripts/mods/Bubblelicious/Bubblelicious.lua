@@ -1,9 +1,7 @@
 local mod = get_mod("Bubblelicious")
 
 mod:io_dofile("Bubblelicious/scripts/mods/Bubblelicious/utils/helper")
-mod:io_dofile("Bubblelicious/scripts/mods/Bubblelicious/utils/colors_decals")
-local psyker_talents = require("scripts/settings/talent/talent_settings_psyker")
-local shield_settings = psyker_talents.psyker_3.combat_ability
+mod:io_dofile("Bubblelicious/scripts/mods/Bubblelicious/utils/colors_visuals")
 
 ---------------------------------------------------------------------------------------------------------------------------------
 -- Initiate User Settings -------------------------------------------------------------------------------------------------------
@@ -22,8 +20,9 @@ mod.on_all_mods_loaded = function()
 		"reflect_status_enabled",
 		"border_pulse_enabled",
 		"voiceline_enabled",
+		"play_vline_universal",
 		"play_vline_globally",
-		"custom_colors_enabled",
+		"custom_colors_enabled"
 	}
 
 	for _, setting in ipairs(setting_names) do
@@ -45,6 +44,7 @@ mod.on_setting_changed = function(setting)
 	if setting:find("threshold") then
 		mod.settings.glow_threshold  = mod:get("glow_threshold") / 100
 		mod.settings.vline_threshold = mod:get("vline_threshold") / 100
+
 		return
 	end
 
@@ -57,6 +57,16 @@ mod.on_setting_changed = function(setting)
 		if mod:get("color_shift_enabled") == false then
 			mod:set("reflect_status_enabled", false); mod.settings.reflect_status_enabled = false; return
 		end
+	end
+
+	if setting == "x_position" or setting == "y_position" or setting == "reset_to_center" then
+		if mod:get("reset_to_center") then
+			mod:set("x_position", 50)
+			mod:set("y_position", 50)
+			mod:set("reset_to_center", false)
+		end
+
+		mod.hudsettings.update_position()
 	end
 end
 
@@ -79,12 +89,14 @@ mod:register_hud_element({
 -- Hooks: shield state/information functions ------------------------------------------------------------------------------------
 ---------------------------------------------------------------------------------------------------------------------------------
 
-local decal, colors, settings = mod.decal, mod.colors, mod.settings
-local POLL_INTERVAL = 0.2 --time (secs) between shield hp & time updates
+local psyker_talents = require("scripts/settings/talent/talent_settings_psyker")
+local shield_settings = psyker_talents.psyker_3.combat_ability
+local visuals, colors, settings = mod.visuals, mod.colors, mod.settings
+local POLL_INTERVAL = 0.3 --time (secs) between shield hp & time updates
 mod.ACTIVE_BUBBLES = mod:persistent_table("ACTIVE_BUBBLES") --for keeping track of alive/relevant shield(s)
 
 -- bubble 'constructor'
-mod:hook_safe(CLASS.PsykerForceFieldUnitExtension, "init", function(self, _ext_context, unit, _ext_data, game_session, game_object_id)
+mod:hook_safe(CLASS.PsykerForceFieldUnitExtension, "init", function(self, _ext_context, _unit, _ext_data, game_session, game_object_id)
 	local show_non_psyker = false
 
 	if not helper.player_is_psyker() then
@@ -124,11 +136,14 @@ mod:hook_safe(CLASS.PsykerForceFieldUnitExtension, "init", function(self, _ext_c
 		last_poll_time 	= -math.huge,
 		start_time 		= Managers.time:time("main"), --for finding latest bubble
 		has_played_vo	= not settings.voiceline_enabled, --flip to quickly exit voiceline check
-		color			= { 255, 255, 255, 255 }
+		vline_universal = settings.play_vline_universal,
+		color			= { 255, 255, 255, 255 },
+		effect_id		= self._effect_id,
+		world			= self._world
 	}
 
 	if settings.color_shift_enabled and settings.reflect_status_enabled and is_bubble then
-		decal.initialize(mod.ACTIVE_BUBBLES[self._unit], false)
+		visuals.initialize(mod.ACTIVE_BUBBLES[self._unit])
 	end
 
 	mod.bubble_count = helper.count_bubbles(mod.ACTIVE_BUBBLES)
@@ -155,21 +170,21 @@ mod:hook_safe(CLASS.PsykerForceFieldUnitExtension, "fixed_update", function(self
 		colors.manage_colors(bubble)
 
 		if settings.reflect_status_enabled then
-			decal.set_color(bubble)
+			visuals.set_color(bubble)
 		end
 	end
 end)
 
+-- destory shield visuals & nullify its data for garbage collection
 local destroy_bubble = function(unit)
 	local bubble = mod.ACTIVE_BUBBLES[unit]
 	if not bubble then return end
 
-	decal.destroy(bubble)
+	visuals.destroy(bubble)
 	mod.ACTIVE_BUBBLES[unit] = nil
 	mod.bubble_count = helper.count_bubbles(mod.ACTIVE_BUBBLES)
 end
 
--- upon shield death nullify it for garbage collection
 mod:hook_safe(CLASS.PsykerForceFieldUnitExtension, "on_death", function(self)
 	destroy_bubble(self._unit)
 end)
@@ -186,16 +201,21 @@ mod:hook_safe(CLASS.SessionClient, "rpc_peer_left_session", function(_self, _cha
 	end
 end)
 
--- clear bubble table & destroy decals when the inventory is opened
--- otherwise, indicator & decals will remain visible indefinitely
+-- clear bubble table & destroy visuals when the inventory is opened
+-- otherwise, indicator & visuals will remain visible indefinitely
 mod:hook_safe(CLASS.InventoryView, "init", function()
-	decal.destroy_all(mod.ACTIVE_BUBBLES)
+	visuals.destroy_all(mod.ACTIVE_BUBBLES)
 	table.clear(mod.ACTIVE_BUBBLES)
 	mod.bubble_count = 0
 end)
 
--- clear bubble table on exiting match
+
 mod.on_game_state_changed = function(status, state)
+	if status == "enter" and state == "GameplayStateRun" then
+		mod.visuals.preload()
+	end
+
+	-- clear bubble table on exiting match
 	if status == "exit" and state == "GameplayStateRun" then
 		table.clear(mod.ACTIVE_BUBBLES)
 		mod.bubble_count = 0

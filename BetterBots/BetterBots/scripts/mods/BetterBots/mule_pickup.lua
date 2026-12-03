@@ -15,6 +15,7 @@ local function _hook_require_now(path, callback)
 end
 
 local _debug_log
+local _unit_label
 local _debug_enabled
 local _is_grimoire_pickup_enabled
 local _is_tome_pickup_enabled
@@ -81,7 +82,7 @@ local function _log_mule_pickup_success(interactor_unit, target_unit, pickup_nam
 	end
 
 	_log(
-		"mule_pickup_success:" .. tostring(interactor_unit) .. ":" .. tostring(target_unit),
+		"mule_pickup_success:" .. _unit_label(interactor_unit) .. ":" .. _unit_label(target_unit),
 		"mule pickup success: " .. tostring(pickup_name) .. " (bot=" .. tostring(bot_slot) .. ")"
 	)
 end
@@ -317,6 +318,7 @@ end
 function M.init(deps)
 	_mod = deps.mod
 	_debug_log = deps.debug_log
+	_unit_label = deps.unit_label
 	_debug_enabled = deps.debug_enabled
 	_is_grimoire_pickup_enabled = deps.is_grimoire_pickup_enabled
 	_is_tome_pickup_enabled = deps.is_tome_pickup_enabled
@@ -399,21 +401,21 @@ function M.sanitize_mule_pickup(pickup_component, unit, bot_group, data)
 	if reason == "stale" then
 		_log_stale_clear(unit, "pickup_component.mule_pickup")
 	elseif reason == "grimoire" then
-		_log("mule_pickup_block_grim:" .. tostring(unit), "blocked grimoire mule pickup")
+		_log("mule_pickup_block_grim:" .. _unit_label(unit), "blocked grimoire mule pickup")
 	elseif reason == "tome" then
-		_log("mule_pickup_block_tome:" .. tostring(unit), "blocked tome mule pickup")
+		_log("mule_pickup_block_tome:" .. _unit_label(unit), "blocked tome mule pickup")
 	elseif reason == "human_slot_open" then
 		_log(
-			"mule_pickup_block_policy:" .. tostring(unit),
+			"mule_pickup_block_policy:" .. _unit_label(unit),
 			"blocked pocketable mule pickup to leave the slot open for humans"
 		)
 	elseif reason == "pocketable_disabled" then
 		_log(
-			"mule_pickup_block_policy:" .. tostring(unit),
+			"mule_pickup_block_policy:" .. _unit_label(unit),
 			"blocked pocketable mule pickup because pocketable support is disabled"
 		)
 	elseif reason == "tag_required" then
-		_log("mule_pickup_block_policy:" .. tostring(unit), "blocked mule pickup until a human smart-tags it")
+		_log("mule_pickup_block_policy:" .. _unit_label(unit), "blocked mule pickup until a human smart-tags it")
 	end
 
 	return true
@@ -490,7 +492,12 @@ _default_has_line_of_sight = function(unit, pickup_unit)
 		PICKUP_LOS_FILTER
 	)
 
-	return ok and not hit or true
+	-- A failed raycast call fails open; any static hit between bot and pickup blocks.
+	if not ok then
+		return true
+	end
+
+	return not hit
 end
 
 local function _has_any_pickup_order(pickup_orders, available_mule_pickups)
@@ -573,7 +580,7 @@ local function _assign_ordered_mule_pickups(bot_group, bot_data)
 					assigned_pickups[pickup_unit] = true
 					changed = true
 					_log(
-						"mule_pickup_assign_ordered:" .. tostring(unit),
+						"mule_pickup_assign_ordered:" .. _unit_label(unit),
 						"assigned ordered mule pickup for "
 							.. tostring(order.pickup_name or _unit_get_data(pickup_unit, "pickup_type"))
 					)
@@ -624,17 +631,16 @@ local function _assign_proactive_mule_pickups(bot_group, bot_data)
 
 				for _, available_pickups in pairs(available_mule_pickups) do
 					for pickup_unit in pairs(available_pickups) do
-						local pickup_allowed = not assigned_pickups[pickup_unit]
-							and _pickup_allowed_for_bot(unit, pickup_unit, bot_group, data)
-							and _has_line_of_sight(unit, pickup_unit)
-						if pickup_allowed then
-							local pickup_position = position_lookup[pickup_unit]
-							local follow_distance_sq = _distance_squared(follow_position, pickup_position)
+						local pickup_position = position_lookup[pickup_unit]
+						local follow_distance_sq = _distance_squared(follow_position, pickup_position)
+						-- Distance gates run before the raycast so out-of-range pickups never cost one.
+						if follow_distance_sq < MULE_PICKUP_MAX_DISTANCE_SQ and not assigned_pickups[pickup_unit] then
 							local bot_distance_sq = _distance_squared(bot_position, pickup_position)
 
 							if
-								follow_distance_sq < MULE_PICKUP_MAX_DISTANCE_SQ
-								and bot_distance_sq < best_pickup_distance_sq
+								bot_distance_sq < best_pickup_distance_sq
+								and _pickup_allowed_for_bot(unit, pickup_unit, bot_group, data)
+								and _has_line_of_sight(unit, pickup_unit)
 							then
 								best_pickup = pickup_unit
 								best_pickup_distance_sq = bot_distance_sq
@@ -649,7 +655,7 @@ local function _assign_proactive_mule_pickups(bot_group, bot_data)
 					assigned_pickups[best_pickup] = true
 					changed = true
 					_log(
-						"mule_pickup_assign:" .. tostring(unit),
+						"mule_pickup_assign:" .. _unit_label(unit),
 						"assigned proactive mule pickup for " .. tostring(_unit_get_data(best_pickup, "pickup_type"))
 					)
 					_mark_destination_refresh(unit)
@@ -673,7 +679,7 @@ local function _clear_behavior_targets(behavior_component, unit, bot_group, data
 		behavior_component.interaction_unit = nil
 		changed = true
 		if reason_interaction == "stale" then
-			_log_stale_clear(tostring(unit) .. ":interaction_unit", "behavior_component.interaction_unit")
+			_log_stale_clear(_unit_label(unit) .. ":interaction_unit", "behavior_component.interaction_unit")
 		end
 	end
 	local allow_forced, reason_forced =
@@ -682,7 +688,7 @@ local function _clear_behavior_targets(behavior_component, unit, bot_group, data
 		behavior_component.forced_pickup_unit = nil
 		changed = true
 		if reason_forced == "stale" then
-			_log_stale_clear(tostring(unit) .. ":forced_pickup_unit", "behavior_component.forced_pickup_unit")
+			_log_stale_clear(_unit_label(unit) .. ":forced_pickup_unit", "behavior_component.forced_pickup_unit")
 		end
 	end
 
@@ -703,7 +709,7 @@ local function _clear_blocked_pickup_order(pickup_orders, slot_name, unit)
 	pickup_orders[slot_name] = nil
 	if reason == "stale" then
 		_log_stale_clear(
-			tostring(unit) .. ":pickup_order:" .. tostring(slot_name),
+			_unit_label(unit) .. ":pickup_order:" .. tostring(slot_name),
 			"pickup_orders." .. tostring(slot_name)
 		)
 	end
@@ -759,9 +765,9 @@ function M.sanitize_live_bot_group(bot_group)
 				unit_changed = true
 				changed = true
 				if pickup_order_clear_reason == "grimoire" then
-					_log("mule_pickup_order_clear:" .. tostring(unit), "cleared grimoire mule pickup order")
+					_log("mule_pickup_order_clear:" .. _unit_label(unit), "cleared grimoire mule pickup order")
 				elseif pickup_order_clear_reason == "tome" then
-					_log("mule_pickup_order_clear:" .. tostring(unit), "cleared tome mule pickup order")
+					_log("mule_pickup_order_clear:" .. _unit_label(unit), "cleared tome mule pickup order")
 				end
 			end
 		end
@@ -777,7 +783,7 @@ function M.sanitize_live_bot_group(bot_group)
 		end
 
 		if unit_changed and _mark_destination_refresh(unit) then
-			_log("mule_pickup_refresh:" .. tostring(unit), "refreshed destination after clearing mule state")
+			_log("mule_pickup_refresh:" .. _unit_label(unit), "refreshed destination after clearing mule state")
 		end
 	end
 
@@ -927,7 +933,7 @@ function M.register_hooks()
 			local blocked, reason = M.should_block_pickup_order(pickup_unit)
 			if blocked then
 				_log(
-					"mule_pickup_order_block:" .. tostring(bot_unit),
+					"mule_pickup_order_block:" .. _unit_label(bot_unit),
 					"blocked " .. tostring(reason) .. " pickup order"
 				)
 				return nil

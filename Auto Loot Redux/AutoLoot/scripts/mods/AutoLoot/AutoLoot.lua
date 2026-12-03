@@ -28,7 +28,7 @@ local MIN_PRESS_COOLDOWN = 0.1
 
 local AIM_TURN_COS = math.cos(0.07)
 local MIN_SETTLE = 0.035
-local AIM_STILL_RATE = 1.0
+local AIM_STILL_RATE = math.rad(180)
 
 local press_locked = false
 local locked_fx, locked_fy, locked_fz = 0, 0, 0

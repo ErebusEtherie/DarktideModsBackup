@@ -4,7 +4,6 @@ function InventoryWorkflow.install(self, services)
 	local candidate_matches_stat_targets = services.candidate_matches_stat_targets
 	local candidate_stat = services.candidate_stat
 	local candidate_stat_target_distance = services.candidate_stat_target_distance
-	local find_item = services.find_item
 	local has_trait_targets = services.has_trait_targets
 	local operation_context_valid = services.operation_context_valid
 	local operation_report = services.operation_report
@@ -245,6 +244,14 @@ function InventoryWorkflow.install(self, services)
 			local matched, identity_source = family_matches(candidate)
 			local favorite_allowed = include_favorites or candidate.favorite_known == true and candidate.favorited ~= true
 
+			-- A favorited Transcendent level-500 weapon is usually a finished build;
+			-- never overwrite its perks/blessings for a new target unless it is this
+			-- session's unfinished result. (A shared target perk is not proof: meta
+			-- perks repeat across finished builds.)
+			if favorite_allowed and not imported_job and candidate.favorited == true and (tonumber(candidate.rarity) or 0) >= 5 and (tonumber(candidate.expertise_level) or 0) >= MAX_EXPERTISE_LEVEL then
+				favorite_allowed = self._resume_gear_id ~= nil and candidate.gear_id == self._resume_gear_id
+			end
+
 			local imported_complete = imported_job and self:_imported_item_is_complete(candidate, imported_job)
 			if candidate.available == true and candidate.gear_id ~= nil and candidate.equipped ~= true and matched and favorite_allowed and not imported_complete and candidate_matches_stat_targets(candidate, search.dump_stat, search.target_dump, search.custom_stat_targets, search.dump_stat_identity, search.dump_comparison) then
 				local analysis = profile_analysis(candidate)
@@ -321,7 +328,9 @@ function InventoryWorkflow.install(self, services)
 			return finish_acquisition("search_max_purchases")
 		end
 
-		if not phase3_has_target and search.cap_by_dockets and search.spent + price > search.docket_cap then
+		-- By default the docket cap bounds target acquisition only. When the user
+		-- opts in, it also bounds post-target mastery fodder purchases.
+		if (not phase3_has_target or setting("auto_crafter_docket_cap_includes_mastery", false) == true) and search.cap_by_dockets and search.spent + price > search.docket_cap then
 			if flush_pending_fodder() then
 				return true
 			end
@@ -424,10 +433,20 @@ function InventoryWorkflow.install(self, services)
 
 				local dump_stat = candidate_stat(candidate, search.dump_stat, search.dump_stat_identity)
 
-				if dump_stat == nil then
+				-- Brunt's family offer can return a sibling mark without this stat
+				-- (Duelling Sword Mk V has Defences; Mk II/IV have Cleave Damage).
+				-- Treat it as an ordinary miss: infinite distance, never exact or best.
+				if dump_stat == nil and (target.master_id == nil or candidate.master_id == nil or candidate.master_id == target.master_id) then
+					-- The selected mark itself lacking the stat means stat resolution is
+					-- broken (e.g. a game patch); fail fast instead of draining the budget.
 					self:_operation_failed(generation, "authoritative weapon did not expose configured dump stat")
 
 					return
+				elseif dump_stat == nil then
+					operation_report("purchase_missing_dump_stat", {
+						candidate = candidate,
+						search = search,
+					})
 				end
 
 				candidate.dump_stat = dump_stat
@@ -436,7 +455,7 @@ function InventoryWorkflow.install(self, services)
 				candidate.damage = candidate.potential_damage or candidate_stat(candidate, "damage")
 				candidate.exact_match = candidate_matches_stat_targets(candidate, search.dump_stat, search.target_dump, search.custom_stat_targets, search.dump_stat_identity, search.dump_comparison)
 				candidate.target_distance = candidate_stat_target_distance(candidate, search.dump_stat, search.target_dump, search.custom_stat_targets, search.dump_stat_identity)
-				local accepts_first_weapon = search.acquisition_mode == "first_weapon" and not phase3_has_target
+				local accepts_first_weapon = search.acquisition_mode == "first_weapon" and not phase3_has_target and dump_stat ~= nil
 
 				if self._phase3 and self._phase3.running and not candidate.exact_match and not accepts_first_weapon then
 					track_purchased_spare(self._phase3, candidate)

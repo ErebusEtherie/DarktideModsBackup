@@ -1,0 +1,12 @@
+{
+  "name": "Weapon Special Cooldown",
+  "description": "Shows weapon special activation and recharge time on the weapon icon, with an optional countdown beside it.",
+  "version": "1.1",
+  "author": "EddieLin",
+  "localization": {
+    "zh-cn": {
+      "name": "武器特殊攻击倒计时",
+      "description": "通过武器图标显示武器特殊攻击的剩余生效时间和冷却时间，可在图标左侧显示数字倒计时。"
+    }
+  }
+}

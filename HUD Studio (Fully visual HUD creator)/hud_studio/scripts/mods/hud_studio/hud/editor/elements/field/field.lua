@@ -92,7 +92,7 @@ function Field.draw(d, x, y, z, w, h, opts)
 		d[TEXT_DRAW[text.align or "left"] or "text"](
 			d,
 			text.value,
-			text.size or 14,
+			text.size or 13,
 			box_x + pad_x,
 			box_y + pad_y,
 			z,
@@ -112,8 +112,8 @@ Field.CONTROL_SHAPE = "round"
 local _box_backing = {}
 local _box_opts = { backing = _box_backing }
 
-function Field.box(d, x, y, z, w, h, color, outline)
-	_box_opts.shape = Field.CONTROL_SHAPE
+function Field.box(d, x, y, z, w, h, color, outline, shape)
+	_box_opts.shape = shape or Field.CONTROL_SHAPE
 	_box_opts.outline = outline or false
 	_box_backing.color = color
 	return Field.draw(d, x, y, z, w, h, _box_opts) - 1
@@ -144,6 +144,34 @@ function Field.style(styles, defaults, part, state_name, key)
 		value = style and style[key]
 	end
 	return value
+end
+
+local function copy_deep(source)
+	if type(source) ~= "table" then
+		return source
+	end
+	local copy = {}
+	for key, value in pairs(source) do
+		copy[key] = copy_deep(value)
+	end
+	return copy
+end
+
+function Field.tweak(base, ...)
+	local copy = copy_deep(base)
+	for pair = 1, select("#", ...), 2 do
+		local path, value = select(pair, ...)
+		local node = copy
+		local key = path:match("^[^.]+")
+		for next_key in path:gmatch("%.([^.]+)") do
+			if type(node[key]) ~= "table" then
+				node[key] = {}
+			end
+			node, key = node[key], next_key
+		end
+		node[key] = value
+	end
+	return copy
 end
 
 function Field.style_part(styles, defaults, part, state_name)

@@ -28,7 +28,6 @@ local BlankFolderRow = mod:core(mod.hud_studio_blank_folder_row_component, "hud/
 local DeletedRow = mod:core(mod.hud_studio_deleted_row_component, "hud/editor/elements/row/deleted_row")
 local FeatureNotice =
 	mod:core(mod.hud_studio_property_feature_notice, "hud/editor/elements/property_panel/feature_notice")
-local KeyboardNav = mod:core(mod.hud_studio_keyboard_nav, "hud/editor/input/keyboard_nav")
 
 local MIN_ROWS = 4
 
@@ -64,7 +63,7 @@ end
 
 local BlocksPanel = {}
 
-BlocksPanel.ROWS_TOP = PanelHeader.TITLE_H + PanelTopToolbar.HEIGHT + 2
+BlocksPanel.ROWS_TOP = PanelHeader.TITLE_H + PanelTopToolbar.HEIGHT
 BlocksPanel.TOP_TOOLBAR_TOP = PanelHeader.TITLE_H
 
 ---@class TreeFolders
@@ -249,6 +248,7 @@ local HEADING_FONT = mod.dl.fonts.validated("mono_tide_bold")
 ---@field on_set_visible_state fun(bi: integer, ni: integer|nil, state: string)  the eye override
 ---@field on_ungroup_nodes fun(bi: integer, ni: integer)  a node group's chain badge
 ---@field on_unlock fun(bi: integer, ni: integer|nil)  a locked node's padlock, or (ni nil) a locked block's
+---@field on_tag_press fun(tag: table, slot: Rect)  a row's glyph tag (Row.draw's `tag`)
 ---@field on_copy fun()
 ---@field on_delete fun()
 ---@field on_add_folder fun()
@@ -259,6 +259,9 @@ local HEADING_FONT = mod.dl.fonts.validated("mono_tide_bold")
 ---@field on_open_ide fun()
 ---@field on_open_library fun()
 ---@field on_open_help fun()
+---@field on_open_profiler fun()
+---@field profile_label string
+---@field on_open_profiles fun(x: number, y: number)
 ---@field on_hide_hidden fun(on: boolean)
 ---@field on_toggle_raw_row_names fun(on: boolean)
 ---@field on_open_import_export fun()
@@ -285,20 +288,26 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 	})
 
 	local body_z = z + 1
-	local x, y, w = panel.x, panel.y, panel.w
+	local x, y, panel_w = panel.x, panel.y, panel.w
 	local rows = ctx.rows
 	local count = #rows
 	local scroll = ctx.scroll_view.scroll or 0
 	local visible = BlocksPanel.visible_rows(panel, count)
 	local top = y + BlocksPanel.ROWS_TOP
+	local max_scroll = BlocksPanel.max_scroll(panel, count)
 
-	Scroll.claim(d, ctx.scroll_view, x, top, w, visible * Row.ROW_H, body_z)
+	local w = max_scroll > 0 and panel_w - SCROLLBAR_W - 1 or panel_w
+
+	Scroll.claim(d, ctx.scroll_view, x, top, panel_w, visible * Row.ROW_H, body_z)
 
 	PanelTopToolbar.draw(d, panel, body_z, y + BlocksPanel.TOP_TOOLBAR_TOP, {
 		all_collapsed = ctx.all_collapsed,
 		on_collapse_all = ctx.on_collapse_all,
 		on_open_library = ctx.on_open_library,
 		on_open_help = ctx.on_open_help,
+		on_open_profiler = ctx.on_open_profiler,
+		profile_label = ctx.profile_label,
+		on_open_profiles = ctx.on_open_profiles,
 		hide_hidden = ctx.hide_hidden,
 		on_hide_hidden = ctx.on_hide_hidden,
 	})
@@ -376,7 +385,8 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					end,
 					ctx.is_folder_collapsed and ctx.is_folder_collapsed(folder),
 					ctx.rename_row == idx,
-					r.is_mod
+					r.is_mod,
+					ctx.on_tag_press
 				)
 			elseif r.kind == "slot" or r.kind == "pad" then
 
@@ -445,6 +455,7 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					state.on_unlock = ctx.on_unlock
 					state.lock_id = LOCK_IDS[block]
 					state.block_index = bi
+					state.on_tag_press = ctx.on_tag_press
 					BlockRow.draw(d, block, x, ry, w, body_z, state)
 				end
 			else
@@ -507,6 +518,7 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 					state.lock_id = on_unlock and LOCK_IDS[node] or nil
 					state.show_raw = ctx.show_raw_row_names
 					state.trashed = trashed
+					state.on_tag_press = ctx.on_tag_press
 					NodeRow.draw(d, node, x, ry, w, body_z, state)
 				end
 			end
@@ -514,9 +526,8 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 	end
 	d:set_alpha(1)
 
-	local max_scroll = BlocksPanel.max_scroll(panel, count)
 	if max_scroll > 0 then
-		local sb_x = x + w - SCROLLBAR_W
+		local sb_x = x + panel_w - SCROLLBAR_W
 		Scroll.draw_bar(
 			d,
 			sb_x,
@@ -524,7 +535,7 @@ function BlocksPanel.draw(d, panel, z, height, dragging, ctx)
 			SCROLLBAR_W,
 			visible * Row.ROW_H,
 			body_z,
-			body_z + 10,
+			body_z + 3,
 			visible,
 			count,
 			scroll,

@@ -43,6 +43,9 @@ end
 ---@param ctrl FormControl
 ---@param recompile boolean
 function FieldEdit.commit(host, ctrl, recompile)
+	if ctrl.no_save then
+		return
+	end
 	if ctrl.owner == nil then
 		host.commit(recompile)
 	else

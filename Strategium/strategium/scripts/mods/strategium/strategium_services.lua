@@ -12,7 +12,9 @@ local mod = get_mod("strategium")
 	The hub also preloads its screens while you walk around, so they open at
 	once; character select doesn't. A room's screen is preloaded here the
 	moment you hover it (Managers.ui:load_view, the same reference-counted call
-	the hub uses) and released when character select closes.
+	the hub uses) and released when character select closes. While character
+	select is still loading your operative and its portraits, preloads wait
+	(Services.hold_preloads).
 
 	One engine fix makes the menu a safe place to open Havoc from: its play
 	screen asks Managers.state.player_unit_spawn for the owner of your unit.
@@ -30,6 +32,8 @@ local S = mod:persistent_table("strategium_services", {
 	journey_ready = false,
 	journey_character = nil,
 	preloaded = {},
+	holding = false,
+	waiting = {},
 	icon_package_ids = {},
 	icons_loading = false,
 	icons_ready = false,
@@ -239,7 +243,8 @@ end
 -- asked for as the mod loads (well before character select shows) and kept
 -- for the whole game session: the hub and missions load the same packages
 -- anyway, so holding a reference costs nothing extra. Tiles draw their icon
--- only once all of them are in.
+-- only once all of them are in. Not ahead of the game's own loading: they
+-- queue like anything else.
 Services.load_icons = function ()
 	local packages = Managers.package
 
@@ -261,7 +266,7 @@ Services.load_icons = function ()
 				S.icons_ready = true
 				S.icons_loading = false
 			end
-		end, true)
+		end)
 
 		if ok then
 			S.icon_package_ids[#S.icon_package_ids + 1] = id
@@ -284,6 +289,76 @@ end
 
 -- ------------------------------------------------------------------ preloading
 
+--[[
+	Character select loads your operative (its gear streams in before it
+	stands there) and renders a portrait for every operative, through the
+	same package loading as everything else. Strategium's own loading (the
+	screens it preloads so they open at once) waits until both are in, so it
+	never slows them down: what's asked for meanwhile is remembered and
+	loaded after, in order. Past SETTLE_LIMIT seconds it goes ahead anyway.
+--]]
+local SETTLE_LIMIT = 20
+
+Services.SETTLE_LIMIT = SETTLE_LIMIT
+
+-- Your operative streamed in and every portrait rendered (or nothing to
+-- wait for), or waited long enough.
+Services.menu_settled = function (view, waited)
+	if (waited or 0) >= SETTLE_LIMIT then
+		return true
+	end
+
+	local list = view and view._character_list_widgets
+
+	if not list or #list == 0 then
+		return true
+	end
+
+	for _, widget in ipairs(list) do
+		local portrait = widget.style and widget.style.character_portrait
+		local values = portrait and portrait.material_values
+
+		-- (1 while the game renders it: MainMenuView._request_player_icon)
+		if values and values.use_placeholder_texture == 1 then
+			return false
+		end
+	end
+
+	local ui = Managers.ui
+	local background = ui and ui:view_instance("main_menu_background_view")
+
+	if background then
+		local spawner = background._profile_spawner
+
+		if not spawner then
+			return false
+		elseif type(spawner.spawned) == "function" then
+			local ok, spawned = pcall(spawner.spawned, spawner)
+
+			return ok and spawned and true or false
+		end
+	end
+
+	return true
+end
+
+-- Held while character select loads; letting go loads what waited.
+Services.hold_preloads = function (hold)
+	S.holding = hold == true
+
+	if S.holding then
+		return
+	end
+
+	local waiting = S.waiting or {}
+
+	S.waiting = {}
+
+	for _, room in ipairs(waiting) do
+		Services.preload(room)
+	end
+end
+
 Services.preload = function (room)
 	local view_name = room and room.view
 	local ui = Managers.ui
@@ -293,6 +368,20 @@ Services.preload = function (room)
 	end
 
 	if ui:view_active(view_name) then
+		return
+	end
+
+	if S.holding then
+		S.waiting = S.waiting or {}
+
+		for _, waiting in ipairs(S.waiting) do
+			if waiting.view == view_name then
+				return
+			end
+		end
+
+		S.waiting[#S.waiting + 1] = room
+
 		return
 	end
 
@@ -317,6 +406,8 @@ Services.release_preloads = function ()
 	end
 
 	S.preloaded = {}
+	S.holding = false
+	S.waiting = {}
 end
 
 -- ------------------------------------------------------------------ opening
@@ -485,6 +576,44 @@ local PLAYER_UNIT_SPAWN_STAND_IN = {
 	end,
 }
 
+-- Unit.set_local_scale that leaves a missing (or gone) unit alone, for as
+-- long as the Barber is open on character select. Put back exactly as it
+-- was found, unless something else has replaced it since. Returns whether
+-- it was on.
+local scale_guard = mod:persistent_table("strategium_barber_scale", {
+	original = nil,
+	wrapper = nil,
+})
+
+Services.guard_barber_scale = function (on)
+	if on and not scale_guard.wrapper and Unit and type(Unit.set_local_scale) == "function" then
+		local original = Unit.set_local_scale
+
+		scale_guard.original = original
+		scale_guard.wrapper = function (unit, ...)
+			if unit == nil or not Unit.alive(unit) then
+				return
+			end
+
+			return original(unit, ...)
+		end
+		Unit.set_local_scale = scale_guard.wrapper
+
+		return true
+	elseif not on and scale_guard.wrapper then
+		if Unit.set_local_scale == scale_guard.wrapper then
+			Unit.set_local_scale = scale_guard.original
+		end
+
+		scale_guard.original = nil
+		scale_guard.wrapper = nil
+
+		return true
+	end
+
+	return false
+end
+
 -- Melk's opens on its option list; the event is one of the options. Pressed
 -- the way its own button presses it (VendorInteractionViewBase.on_enter does
 -- the same for starting_option_index).
@@ -531,6 +660,26 @@ Services.install = function ()
 	-- operative that is selected on screen.
 	mod:hook_safe(CLASS.InventoryBackgroundView, "on_exit", function (self)
 		if Flow and Flow.on_main_menu() and mod:is_enabled() then
+			refresh_menu_profiles()
+		end
+	end)
+
+	-- The Barber, opened from character select. When a Mindwipe finishes (new
+	-- name, face, voice...) or new looks change the height, it rescales your
+	-- body in the Mourningstar (CharacterAppearanceView: Unit.set_local_scale
+	-- on player.player_unit). On character select there is no body, and the
+	-- engine call crashed the game (a player's report: renaming, then saving).
+	-- While the Barber's screen is open there, that one call skips a missing
+	-- body; afterwards the menu reloads the operatives, so the new name and
+	-- looks show at once.
+	mod:hook_safe("CharacterAppearanceView", "on_enter", function (self)
+		if self._is_barber and Flow and Flow.on_main_menu() and mod:is_enabled() then
+			Services.guard_barber_scale(true)
+		end
+	end)
+
+	mod:hook_safe("CharacterAppearanceView", "on_exit", function (self)
+		if Services.guard_barber_scale(false) then
 			refresh_menu_profiles()
 		end
 	end)

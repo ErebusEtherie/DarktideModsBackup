@@ -47,8 +47,20 @@ local function root_dir()
 	return File.appdata()
 end
 
+---@type string?
+local active_profile
+local profile_resolved = false
+---@type fun()
+local resolve_profile
+
 ---@return string
 local function blocks_dir()
+	if not profile_resolved then
+		resolve_profile()
+	end
+	if active_profile then
+		return root_dir() .. "profiles/" .. active_profile .. "/"
+	end
 	return root_dir() .. "blocks/"
 end
 
@@ -131,6 +143,19 @@ local function write_table(path, value)
 	return true
 end
 
+---@param path string
+---@return table? value
+---@return string? reason
+function Store.read_untrusted(path)
+	local text, missing = File.read(path)
+	if not text then
+		return nil, missing
+	end
+	return compile_table(text, path, true)
+end
+
+Store.write_table = write_table
+
 ---@return table? index
 ---@return string? reason
 local function read_index()
@@ -152,7 +177,11 @@ end
 function Store.list()
 	local idx, reason = read_index()
 	if not idx then
-		mod.dl.log.error("%s does not read, so no block is listed: %s", Store.display_path(index_path()), tostring(reason))
+		mod.dl.log.error(
+			"%s does not read, so no block is listed: %s",
+			Store.display_path(index_path()),
+			tostring(reason)
+		)
 		return {}
 	end
 	return idx.blocks
@@ -238,7 +267,11 @@ function Store.load_all()
 			out[#out + 1] = block
 		elseif reason ~= "no such file" then
 			failed[#failed + 1] = names[i]
-			mod.dl.log.error("block '%s' could not be loaded and is left untouched on disk: %s", names[i], tostring(reason))
+			mod.dl.log.error(
+				"block '%s' could not be loaded and is left untouched on disk: %s",
+				names[i],
+				tostring(reason)
+			)
 		end
 	end
 	return out, failed
@@ -271,7 +304,8 @@ local function library_dir(workspace)
 	if workspace then
 		return root_dir() .. "workspaces/" .. workspace .. "/"
 	end
-	return blocks_dir() .. "library/"
+
+	return root_dir() .. "blocks/library/"
 end
 
 ---@param name string
@@ -351,7 +385,8 @@ local function read_library_index(workspace)
 		index.hidden = idx.hidden == true or nil
 		index.functions_dirty = idx.functions_dirty == true or nil
 	end
-	index.functions = WorkspaceFunctions.clean(idx.functions, mod.dl.log.error, Store.display_path(library_index_path(workspace)))
+	index.functions =
+		WorkspaceFunctions.clean(idx.functions, mod.dl.log.error, Store.display_path(library_index_path(workspace)))
 	local out = index.entries
 	for i = 1, #idx.entries do
 		local entry = idx.entries[i]
@@ -421,7 +456,10 @@ local function migrate_legacy_list(folders)
 		return
 	end
 	if not idx or type(idx.workspaces) ~= "table" then
-		mod.dl.log.error("%s could not be read: every workspace folder is listed", Store.display_path(legacy_list_path()))
+		mod.dl.log.error(
+			"%s could not be read: every workspace folder is listed",
+			Store.display_path(legacy_list_path())
+		)
 		return
 	end
 	---@type table<string, boolean>
@@ -452,6 +490,7 @@ local function migrate_legacy_list(folders)
 end
 
 function Store.drop_caches()
+	Store.drop_profile_cache()
 	library_index_cache = {}
 	workspace_list_cache = nil
 	workspace_folders_cache = nil
@@ -941,7 +980,11 @@ local function write_manifest(index)
 	if changed then
 		local saved, reason = write_library_index(index.id, index)
 		if not saved then
-			mod.dl.log.error("workspace '%s': functions shipped, but not marked exported: %s", index.id, tostring(reason))
+			mod.dl.log.error(
+				"workspace '%s': functions shipped, but not marked exported: %s",
+				index.id,
+				tostring(reason)
+			)
 		end
 	end
 	return true, manifest
@@ -1219,6 +1262,14 @@ function Store.library_exists(name, workspace)
 end
 
 ---@param name string
+---@param workspace string?
+---@return boolean
+function Store.library_block_exists(name, workspace)
+	local entry = entry_named(read_library_index(workspace).entries, name)
+	return entry ~= nil and entry.kind ~= "folder"
+end
+
+---@param name string
 function Store.delete_block_file(name)
 	if Schema.is_valid_name(name) and not Schema.is_reserved_name(name) and type(_os.remove) == "function" then
 		pcall(_os.remove, block_path(name))
@@ -1389,7 +1440,12 @@ function Store.read_import(file_name)
 	for i = 1, #listed do
 		local file = listed[i]
 		local size = type(file) == "table" and file.size
-		if not is_asset_path(type(file) == "table" and file.path) or type(size) ~= "number" or size < 0 or size % 1 ~= 0 then
+		if
+			not is_asset_path(type(file) == "table" and file.path)
+			or type(size) ~= "number"
+			or size < 0
+			or size % 1 ~= 0
+		then
 			return nil, string.format("file %d is not one an import may write", i)
 		end
 		if from + size - 1 > #bytes then
@@ -1453,7 +1509,8 @@ function Store.write_export(records, file_name, asset_paths, pause, functions)
 				return false, string.format("%s: %s", tostring(members[m].name), tostring(reason))
 			end
 		end
-		entries[i] = is_folder and { kind = "folder", label = record.label, blocks = stored, variables = record.variables }
+		entries[i] = is_folder
+				and { kind = "folder", label = record.label, blocks = stored, variables = record.variables }
 			or stored[1]
 	end
 
@@ -1476,7 +1533,8 @@ function Store.write_export(records, file_name, asset_paths, pause, functions)
 		pause(0, 0)
 	end
 
-	local serialized, text = pcall(Serialize.to_source, { kind = TRANSFER_KIND, entries = entries, files = files, functions = functions })
+	local serialized, text =
+		pcall(Serialize.to_source, { kind = TRANSFER_KIND, entries = entries, files = files, functions = functions })
 	if not serialized then
 		return false, "serialize failed: " .. tostring(text)
 	end
@@ -1493,6 +1551,310 @@ function Store.write_export(records, file_name, asset_paths, pause, functions)
 		return false, tostring(why)
 	end
 	return true, missing
+end
+
+---@class ProfileEntry
+---@field id string           folder name under profiles/: a slug of the first label, never changes
+---@field label string
+---@field archetype string?   darklib archetype id: the class this profile is picked for
+---@field hidden boolean?     removed: listed nowhere, its folder kept
+
+---@class ProfileRegistry
+---@field active string?      the active profile's id, nil for Default
+---@field profiles ProfileEntry[]
+---@field broken string?      why the file failed to read; writes are refused while set
+
+---@return string
+local function profiles_dir()
+	return root_dir() .. "profiles/"
+end
+
+---@return string
+local function registry_path()
+	return profiles_dir() .. "index.lua"
+end
+
+---@type ProfileRegistry?
+local registry_cache
+
+---@return ProfileRegistry
+local function read_registry()
+	if registry_cache then
+		return registry_cache
+	end
+	local registry = { profiles = {} }
+	registry_cache = registry
+	local stored, reason = read_table(registry_path(), "hud_studio_profiles")
+	if not stored and reason == "no such file" then
+		return registry
+	end
+	if not stored or type(stored.profiles) ~= "table" then
+		registry.broken = reason or "it has no profiles"
+		mod.dl.log.error(
+			"%s: %s, so only the Default profile is used",
+			Store.display_path(registry_path()),
+			registry.broken
+		)
+		return registry
+	end
+	---@type table<string, boolean>
+	local seen = {}
+	for i = 1, #stored.profiles do
+		local entry = stored.profiles[i]
+		if type(entry) == "table" and Schema.is_valid_name(entry.id) and not seen[string.lower(entry.id)] then
+			seen[string.lower(entry.id)] = true
+			registry.profiles[#registry.profiles + 1] = {
+				id = entry.id,
+				label = type(entry.label) == "string" and entry.label ~= "" and entry.label or entry.id,
+				archetype = type(entry.archetype) == "string" and entry.archetype or nil,
+				hidden = entry.hidden == true or nil,
+			}
+		end
+	end
+	registry.active = type(stored.active) == "string" and stored.active or nil
+	return registry
+end
+
+---@param registry ProfileRegistry
+---@return boolean ok
+---@return string? reason
+local function write_registry(registry)
+	if registry.broken then
+		return false, "profiles/index.lua could not be read and is left untouched"
+	end
+	local ok, why = write_table(registry_path(), {
+		version = Schema.CURRENT_VERSION,
+		active = registry.active,
+		profiles = registry.profiles,
+	})
+	if not ok then
+
+		registry_cache = nil
+	end
+	return ok, why
+end
+
+---@param registry ProfileRegistry
+---@param id any
+---@param include_hidden boolean?
+---@return ProfileEntry?
+local function profile_entry(registry, id, include_hidden)
+	if type(id) ~= "string" then
+		return nil
+	end
+	local wanted = string.lower(id)
+	for i = 1, #registry.profiles do
+		local entry = registry.profiles[i]
+		if string.lower(entry.id) == wanted and (include_hidden or not entry.hidden) then
+			return entry
+		end
+	end
+	return nil
+end
+
+---@param registry ProfileRegistry
+---@param archetype string?
+---@param except_id string?
+---@return ProfileEntry?
+local function archetype_owner(registry, archetype, except_id)
+	if not archetype then
+		return nil
+	end
+	for i = 1, #registry.profiles do
+		local entry = registry.profiles[i]
+		if not entry.hidden and entry.archetype == archetype and entry.id ~= except_id then
+			return entry
+		end
+	end
+	return nil
+end
+
+resolve_profile = function()
+	profile_resolved = true
+	local registry = read_registry()
+	local entry = profile_entry(registry, registry.active)
+	active_profile = entry and entry.id
+end
+
+function Store.drop_profile_cache()
+	registry_cache = nil
+end
+
+---@return string?
+function Store.active_profile()
+	if not profile_resolved then
+		resolve_profile()
+	end
+	return active_profile
+end
+
+---@return ProfileEntry[]
+function Store.list_profiles()
+	local registry = read_registry()
+	local out = {}
+	for i = 1, #registry.profiles do
+		if not registry.profiles[i].hidden then
+			out[#out + 1] = registry.profiles[i]
+		end
+	end
+	return out
+end
+
+---@param id any
+---@return ProfileEntry?
+function Store.profile(id)
+	return profile_entry(read_registry(), id)
+end
+
+---@param archetype string?
+---@return string?
+function Store.profile_for_archetype(archetype)
+	local entry = archetype_owner(read_registry(), archetype)
+	return entry and entry.id
+end
+
+---@param id string?
+---@return boolean ok
+---@return string? reason
+function Store.set_profile(id)
+	local registry = read_registry()
+	local entry = profile_entry(registry, id)
+	if id ~= nil and not entry then
+		return false, "no such profile"
+	end
+	local id_now = entry and entry.id
+	if registry.active ~= id_now then
+		registry.active = id_now
+		local ok, why = write_registry(registry)
+		if not ok then
+
+			return false, why
+		end
+	end
+	profile_resolved = true
+	active_profile = id_now
+	return true
+end
+
+---@param owner ProfileEntry
+---@return string
+local function class_taken(owner)
+	return "that class already has the profile '" .. owner.label .. "'"
+end
+
+local WINDOWS_DEVICE_NAMES = { con = true, prn = true, aux = true, nul = true }
+
+---@param label any
+---@return string?
+local function clean_label(label)
+	local text = type(label) == "string" and label:gsub("^%s+", ""):gsub("%s+$", "") or ""
+	return text ~= "" and text or nil
+end
+
+---@param label string
+---@param archetype string?
+---@param copy_from_current boolean?
+---@return boolean ok
+---@return string? reason_or_id  the new id on success
+function Store.create_profile(label, archetype, copy_from_current)
+	local registry = read_registry()
+	if registry.broken then
+		return false, "profiles/index.lua could not be read and is left untouched"
+	end
+	local text = clean_label(label)
+	if not text then
+		return false, "a profile needs a name"
+	end
+	local owner = archetype_owner(registry, archetype)
+	if owner then
+		return false, class_taken(owner)
+	end
+
+	local base = Schema.slugify(text)
+	if base == "" then
+		base = "profile"
+	end
+
+	if WINDOWS_DEVICE_NAMES[base] or base:match("^com%d$") or base:match("^lpt%d$") then
+		base = base .. "_profile"
+	end
+	local id, n = base, 2
+	while profile_entry(registry, id, true) or File.is_dir(profiles_dir() .. id) do
+		id = base .. "_" .. n
+		n = n + 1
+	end
+	if copy_from_current then
+		local from, to = blocks_dir(), profiles_dir() .. id .. "/"
+		local files = { "index", "canvas" }
+		local names = Store.list()
+		for i = 1, #names do
+			files[#files + 1] = names[i]
+		end
+
+		for i = 1, #files do
+			local source = from .. files[i] .. ".lua"
+			if File.file_exists(source) then
+				local copied, copy_err = File.copy(source, to .. files[i] .. ".lua")
+				if not copied then
+					return false, "could not copy " .. files[i] .. ".lua: " .. tostring(copy_err)
+				end
+			end
+		end
+	end
+	registry.profiles[#registry.profiles + 1] = { id = id, label = text, archetype = archetype }
+	local ok, why = write_registry(registry)
+	if not ok then
+		table.remove(registry.profiles)
+		return false, why
+	end
+	return true, id
+end
+
+---@param id string
+---@param label string
+---@param archetype string?
+---@return boolean ok
+---@return string? reason
+function Store.update_profile(id, label, archetype)
+	local registry = read_registry()
+	local entry = profile_entry(registry, id)
+	if not entry then
+		return false, "no such profile"
+	end
+	local text = clean_label(label)
+	if not text then
+		return false, "a profile needs a name"
+	end
+	local owner = archetype_owner(registry, archetype, entry.id)
+	if owner then
+		return false, class_taken(owner)
+	end
+	entry.label, entry.archetype = text, archetype
+	return write_registry(registry)
+end
+
+---@param id string
+---@return boolean ok
+---@return string? reason
+function Store.hide_profile(id)
+	local registry = read_registry()
+	local entry = profile_entry(registry, id)
+	if not entry then
+		return true
+	end
+	if entry.id == Store.active_profile() then
+		return false, "the active profile cannot be removed"
+	end
+	entry.hidden = true
+	return write_registry(registry)
+end
+
+---@param id string?
+---@return integer
+function Store.profile_block_count(id)
+	local dir = id and profiles_dir() .. id .. "/" or root_dir() .. "blocks/"
+	local idx = read_table(dir .. "index.lua", "hud_studio_index")
+	return idx and type(idx.blocks) == "table" and #idx.blocks or 0
 end
 
 mod.hud_studio_store = Store

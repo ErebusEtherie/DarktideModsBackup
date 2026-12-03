@@ -3,6 +3,7 @@ local mod = get_mod("uptime"); if not mod then return end
 local UIWidget = mod:original_require("scripts/managers/ui/ui_widget")
 local Definitions = mod:io_dofile("uptime/scripts/mods/uptime/view/uptime_view_definitions")
 local get_barchart_widget = mod:io_dofile("uptime/scripts/mods/uptime/view/barchart_widget")
+local get_timeline_widget = mod:io_dofile("uptime/scripts/mods/uptime/view/timeline_widget")
 local ui_lib = mod:io_dofile("uptime/scripts/mods/uptime/libs/ui")
 
 local ROW_HEIGHT = 40
@@ -34,6 +35,16 @@ local function add_archetype_prefix(buff, column_id, value)
     return value
 end
 
+-- Proc counts share the first visible combat uptime column.
+-- If combat uptime is disabled, use the time column for proc rows only.
+local function proc_count_column_id()
+    if mod.show_uptime_combat_mode == "percentage" then
+        return "uptime_combat_percentage"
+    end
+
+    return "uptime_combat"
+end
+
 local data_columns = {
     {
         id = "uptime",
@@ -62,10 +73,11 @@ local data_columns = {
 }, {
     id = "uptime_combat",
     display_name = "loc_uptime_combat_header",
-    is_active = function()
+    is_active = function(view)
         local val = mod.show_uptime_combat_mode
 
         return val == "time" or val == "both"
+            or (val ~= "percentage" and view and view.display_values.has_proc_rows)
     end,
     width = default_width,
     accessor = function(buff)
@@ -86,11 +98,17 @@ local data_columns = {
 }, {
     id = "combat_percentage_per_stack",
     display_name = "loc_combat_percentage_per_stack_header",
-    is_active = function()
-        return mod.show_combat_percentage_per_stack ~= false
+    is_active = function(view)
+        return mod.show_combat_percentage_per_stack ~= false or (view and view.display_values.has_proc_rows)
     end,
     width = combat_percentage_per_stack_width,
-    accessor = function(buff, uptime_view)
+    accessor = function(buff, uptime_view, index)
+        if buff.tracking_type == "proc" then
+            return get_timeline_widget(uptime_view, Definitions.row_scene_graph_id,
+                combat_percentage_per_stack_width, ROW_HEIGHT - 8, buff.proc_combats,
+                buff.mission_time, buff.proc_times, "proc_timeline_" .. index)
+        end
+        if mod.show_combat_percentage_per_stack == false then return "" end
         return get_barchart_widget(
             uptime_view,
             Definitions.row_scene_graph_id,
@@ -168,11 +186,11 @@ local row_pass_template = {
 }
 }
 
-local function get_active_columns()
+local function get_active_columns(uptime_view)
     local active_columns = {}
 
     for _, column in pairs(data_columns) do
-        if column.is_active() then
+        if column.is_active(uptime_view) then
             active_columns[#active_columns + 1] = column
         end
     end
@@ -180,10 +198,10 @@ local function get_active_columns()
     return active_columns
 end
 
-local function get_width()
+local function get_width(uptime_view)
     local width = ROW_HEIGHT
 
-    for _, col in pairs(get_active_columns()) do
+    for _, col in pairs(get_active_columns(uptime_view)) do
         width = width + col.width
     end
 
@@ -250,13 +268,18 @@ local function add_columns(pass_template, column_definitions, background_colors,
 end
 
 local function create_header_row_widget_v1(uptime_view)
-    local columns = get_active_columns()
+    local columns = get_active_columns(uptime_view)
     local template = add_columns(table.clone(row_pass_template), columns, colors.row, ROW_HEIGHT * 2)
     local row_widget_def = UIWidget.create_definition(template, Definitions.row_scene_graph_id)
     local widget = uptime_view:_create_widget("header_row", row_widget_def)
 
     for _, column in pairs(columns) do
-        widget.content[column.id] = mod:localize(column.display_name)
+        local display_name = column.display_name
+        if column.id == "combat_percentage_per_stack" and uptime_view.display_values.has_proc_rows then
+            display_name = mod.show_combat_percentage_per_stack ~= false
+                and "loc_proc_and_uptime_timeline_header" or "loc_proc_timeline_header"
+        end
+        widget.content[column.id] = mod:localize(display_name)
     end
 
     widget.style.buff_icon.visible = false
@@ -265,7 +288,7 @@ local function create_header_row_widget_v1(uptime_view)
 end
 
 local function create_row_widget(uptime_view, buff, index)
-    local columns = get_active_columns()
+    local columns = get_active_columns(uptime_view)
 
     local row_colors
     if index % 2 == 1 then
@@ -274,14 +297,31 @@ local function create_row_widget(uptime_view, buff, index)
         row_colors = colors.alternate
     end
 
-    local template = add_columns(table.clone(row_pass_template), columns, row_colors, ROW_HEIGHT)
+    local template = table.clone(row_pass_template)
+    if buff.tracking_type == "proc" then
+        local icon_pass = template[1]
+        icon_pass.value = "content/ui/materials/base/ui_gradient_color_base"
+        local icon_size = buff.proc_icon_size or 49
+        local expansion = (icon_size - ICON_SIZE) / 2
+        icon_pass.style.size = { icon_size, icon_size }
+        icon_pass.style.offset = {
+            ICON_PADDING - expansion,
+            ICON_PADDING / 2 - expansion,
+            0,
+        }
+    end
+    template = add_columns(template, columns, row_colors, ROW_HEIGHT)
     local row_widget_def = UIWidget.create_definition(template, Definitions.row_scene_graph_id)
 
     local widget = uptime_view:_create_widget("row" .. index, row_widget_def)
     widget.buff = buff
 
     local material = widget.style.buff_icon.material_values or {}
-    material.talent_icon = buff.icon
+    if buff.tracking_type == "proc" then
+        material.texture_map = buff.icon
+    else
+        material.talent_icon = buff.icon
+    end
     material.gradient_map = buff.gradient_map
     widget.style.buff_icon.material_values = material
 
@@ -289,10 +329,19 @@ local function create_row_widget(uptime_view, buff, index)
 
     local additional_widgets = {}
     local total_width = ICON_SIZE
+    local proc_row = buff.tracking_type == "proc"
+    local count_column_id = proc_row and proc_count_column_id()
+    local combat_mode = mod.show_uptime_combat_mode
     for _, column in pairs(columns) do
         widget.content[column.id] = ""
-        if not column.condition or column.condition(buff) then
-            local value = column.accessor(buff, uptime_view)
+        local forced_combat_column = column.id == "uptime_combat"
+            and combat_mode ~= "time" and combat_mode ~= "both"
+        local show_column = (proc_row and column.id == "combat_percentage_per_stack")
+            or (not proc_row and not forced_combat_column and (not column.condition or column.condition(buff)))
+        if proc_row and column.id == count_column_id then
+            widget.content[column.id] = tostring(buff.proc_count)
+        elseif show_column then
+            local value = column.accessor(buff, uptime_view, index)
             if type(value) == "string" then
                 widget.content[column.id] = add_archetype_prefix(buff, column.id, value)
             else
@@ -309,13 +358,13 @@ local function create_row_widget(uptime_view, buff, index)
     return { widget, unpack(additional_widgets) }
 end
 
-local function create_weapon_row_template()
+local function create_weapon_row_template(uptime_view)
     return {
         {
             pass_type = 'text',
             value_id = "text",
             style = {
-                size = { get_width(), ROW_HEIGHT },
+                size = { get_width(uptime_view), ROW_HEIGHT },
                 text_vertical_alignment = "center",
                 line_spacing = 1.2,
                 font_size = 26,
@@ -328,7 +377,7 @@ local function create_weapon_row_template()
 end
 
 local function get_weapon_row(uptime_view, weapon_name, weapon_entry, index)
-    local widget_def = UIWidget.create_definition(create_weapon_row_template(), Definitions.row_scene_graph_id)
+    local widget_def = UIWidget.create_definition(create_weapon_row_template(uptime_view), Definitions.row_scene_graph_id)
     local widget = uptime_view:_create_widget("weapon_row_" .. weapon_name, widget_def)
     local weapon_combat_uptime = mod.ui.format_seconds(weapon_entry.uptime_combat)
     local weapon_combat_uptime_percentage = string.format("%.1f", weapon_entry.uptime_combat_percentage) .. "%"

@@ -3,6 +3,7 @@ local mod = get_mod("hud_studio")
 
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+local LegacyLeaves = mod:core(mod.hud_studio_legacy_leaves, "sources/legacy_leaves")
 
 local PLAYER_COUNT = 4
 
@@ -13,10 +14,11 @@ local now = mod.dl.time.now
 local _time_now = now()
 
 ---@class PlayerField
----@field fields table<string, FieldShape|table<string, FieldShape>>   this provider's slice of the player leaf shape; a DataTypes.field(...) leaf is scalar, a nested table is a grouped field (e.g. ability -> {name, cooldown_progress, ...})
----@field sections { id: string, label: string }[]?   optional Field-dropdown headings for this provider's own leaves; pooled across providers by players.lua and handed to the source (see Source.sections)
----@field field_meta table<string, {label: string?, section: string?}>?   optional per-leaf dropdown overrides, keyed by the full "group.leaf" path (e.g. "equipment.ammo_mag_max"); pooled the same way
----@field write fun(values: table, player: DL_PlayerObject?, unit: Unit?, time_now: number)  populate its leaves in place
+---@field fields FieldGroup                    its groups (several providers may share one)
+---@field sections FieldSection[]?
+---@field field_meta table<string, FieldMeta>?  keyed by full field path
+---@field write fun(values: table, player: DL_PlayerObject?, unit: Unit?, time_now: number, frame: number)  fills its leaves in place; `frame` changes every resolution frame
+---@field ingredients table<string, string[]>?  group -> undeclared keys it also writes, read through the group proxy (gated like a leaf) but never advertised: what a leaf with options resolves from (`_icon_small`)
 
 ---@type PlayerField[]
 local providers = {}
@@ -25,6 +27,7 @@ local providers = {}
 local provider_name = {}
 for _, path in ipairs({
 	"sources/player/profile",
+	"sources/player/profile_mod_names",
 	"sources/player/appearance",
 	"sources/player/archetype",
 	"sources/player/state",
@@ -59,7 +62,10 @@ for _, path in ipairs({
 	"sources/player/stimms_hive_scum",
 	"sources/player/device",
 	"sources/player/pocketables",
-
+	"sources/player/materials",
+	"sources/player/effects",
+	"sources/player/talents",
+	"sources/player/buffs",
 }) do
 	local key = "hud_studio_player_" .. path:match("[^/]+$")
 	local provider = mod:core(mod[key], path)
@@ -86,12 +92,18 @@ for i = 1, #providers do
 end
 
 local SECTIONS = {}
+local FOLDED_SECTIONS = {}
 local FIELD_META = {}
 local seen_section = {}
 for i = 1, #providers do
 	local sections = providers[i].sections
 	for s = 1, (sections and #sections or 0) do
 		local section = sections[s]
+		if section.group then
+			for group_name in pairs(providers[i].fields) do
+				FOLDED_SECTIONS[group_name .. "#" .. section.id] = true
+			end
+		end
 		if not seen_section[section.id] then
 			seen_section[section.id] = true
 			SECTIONS[#SECTIONS + 1] = section
@@ -102,30 +114,51 @@ for i = 1, #providers do
 	end
 end
 
-local REMOTE_FIELDS = {}
 local REMOTE_FIELD_META = {}
 for path, meta in pairs(FIELD_META) do
 	REMOTE_FIELD_META[path] = meta
 end
-for field, shape in pairs(FIELDS) do
-	if DataTypes.is_leaf(shape) then
-		if not shape.local_only then
-			REMOTE_FIELDS[field] = shape
-		else
-			REMOTE_FIELD_META[field] = nil
-		end
-	else
-		local group = {}
-		for leaf, leaf_shape in pairs(shape) do
-			if not leaf_shape.local_only then
-				group[leaf] = leaf_shape
-			else
-				REMOTE_FIELD_META[field .. "." .. leaf] = nil
-			end
-		end
-		REMOTE_FIELDS[field] = group
+
+---@param shape FieldShape
+---@return FieldShape
+local function remote_leaf(shape)
+	if not shape.remote_options then
+		return shape
 	end
+	local copy = {}
+	for key, value in pairs(shape) do
+		copy[key] = value
+	end
+	copy.options = shape.remote_options
+	return copy
 end
+
+---@param group FieldGroup
+---@param prefix string  the group's path and a dot ("" at the top)
+---@param remote_of table<FieldShape, FieldShape>
+---@return FieldGroup|nil
+local function remote_group(group, prefix, remote_of)
+	local copy = nil
+	for name, shape in pairs(group) do
+		local kept = nil
+		if DataTypes.is_leaf(shape) then
+			if not shape.local_only then
+				kept = remote_of[shape] or remote_leaf(shape)
+				remote_of[shape] = kept
+			end
+		else
+			kept = remote_group(shape, prefix .. name .. ".", remote_of)
+		end
+		if kept then
+			copy = copy or {}
+			copy[name] = kept
+		else
+			REMOTE_FIELD_META[prefix .. name] = nil
+		end
+	end
+	return copy
+end
+local REMOTE_FIELDS = remote_group(FIELDS, "", {}) or {}
 
 ---@param a table
 ---@param b table
@@ -210,6 +243,7 @@ end
 
 local stats = mod.hud_studio_source_stats or { provider_runs = 0, timing = false, ms = {} }
 stats.ms = stats.ms or {}
+stats.clock = stats.clock or os.clock
 mod.hud_studio_source_stats = stats
 
 ---@type table<string, table<string, PlayerField[]>>
@@ -232,11 +266,27 @@ for i = 1, #providers do
 			end
 		end
 	end
+	for group, keys in pairs(providers[i].ingredients or {}) do
+		local leaves = leaf_providers[group]
+		if not leaves then
+			leaves = {}
+			leaf_providers[group] = leaves
+		end
+		for k = 1, #keys do
+			local list = leaves[keys[k]] or {}
+			leaves[keys[k]] = list
+			list[#list + 1] = providers[i]
+		end
+	end
 end
 
 ---@type table<string, Unit|nil>
 local units_by_source = {}
 mod.hud_studio_player_units = units_by_source
+
+---@type table<string, DL_PlayerObject|nil>
+local players_by_source = {}
+mod.hud_studio_players = players_by_source
 
 local function register_player_source(id, label, resolve_player, always_remote, order)
 
@@ -255,27 +305,33 @@ local function register_player_source(id, label, resolve_player, always_remote, 
 				ran[provider] = current_frame
 				stats.provider_runs = stats.provider_runs + 1
 				if stats.timing then
-					local started = os.clock()
-					provider.write(store, current_player, current_unit, _time_now)
+					local clock = stats.clock
+					local started = clock()
+					provider.write(store, current_player, current_unit, _time_now, current_frame)
 					local name = provider_name[provider]
-					stats.ms[name] = (stats.ms[name] or 0) + (os.clock() - started)
+					stats.ms[name] = (stats.ms[name] or 0) + (clock() - started)
 				else
-					provider.write(store, current_player, current_unit, _time_now)
+					provider.write(store, current_player, current_unit, _time_now, current_frame)
 				end
 			end
 		end
 	end
 
 	local group_proxies = {}
+
+	local advertised = always_remote and REMOTE_FIELDS or FIELDS
+	local fallbacks = LegacyLeaves.group_fallbacks(advertised)
 	for group, leaves in pairs(leaf_providers) do
+		local legacy = fallbacks[group]
 
 		local filled_leaf = {}
 		group_proxies[group] = setmetatable({}, {
-			__index = function(_, leaf)
+			__index = function(proxy, leaf)
 				if filled_leaf[leaf] ~= current_frame then
 					local provs = leaves[leaf]
 					if not provs then
-						return nil
+						local fallback = legacy and legacy[leaf]
+						return fallback and fallback.resolve(proxy, fallback.options)
 					end
 					filled_leaf[leaf] = current_frame
 					run(provs)
@@ -284,6 +340,8 @@ local function register_player_source(id, label, resolve_player, always_remote, 
 				return group_store and group_store[leaf]
 			end,
 		})
+
+		Registry.describe_group(group_proxies[group], advertised[group])
 	end
 
 	local values = setmetatable({}, {
@@ -300,6 +358,7 @@ local function register_player_source(id, label, resolve_player, always_remote, 
 		order = order,
 		fields = always_remote and REMOTE_FIELDS or FIELDS,
 		sections = SECTIONS,
+		folded_sections = FOLDED_SECTIONS,
 		field_meta = always_remote and REMOTE_FIELD_META or FIELD_META,
 		example = "return " .. id .. ".status.health",
 		---@param ctx Context
@@ -308,6 +367,7 @@ local function register_player_source(id, label, resolve_player, always_remote, 
 			current_player = resolve_player(ctx and ctx.frame_id)
 			current_unit = current_player and Player.unit(current_player) or nil
 			units_by_source[id] = current_unit
+			players_by_source[id] = current_player
 
 			if ctx and ctx.frame_id then
 				current_frame = ctx.frame_id
@@ -324,5 +384,8 @@ for slot = 1, PLAYER_COUNT do
 		return player_in_slot(slot, frame_id)
 	end, slot > 1, slot)
 end
+
+Registry.alias("effects", "player_1", "effects")
+Registry.alias("talents", "player_1", "talents")
 
 register_player_source("player_spectated", mod:localize("data_source_player_spectated"), Player.spectated_player)

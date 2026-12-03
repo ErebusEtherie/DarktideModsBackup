@@ -155,9 +155,7 @@ local function versioned_path(path)
 		local disk_path = File.mods(path:sub(#"mods/" + 1))
 		local size = File.size(disk_path)
 		local modified = size and File.modified(disk_path)
-		result = (folder and size)
-				and string.format("%s~v%d_%.0f/../%s", folder, size, modified or 0, name)
-			or path
+		result = (folder and size) and string.format("%s~v%d_%.0f/../%s", folder, size, modified or 0, name) or path
 		versioned[path] = result
 	end
 	return result
@@ -299,7 +297,12 @@ local function file_length(audio_mod, path)
 	local length = lengths[path]
 	if length == nil then
 		local read, info = pcall(audio_mod.file_info, path)
-		length = read and type(info) == "table" and type(info.duration) == "number" and info.duration > 0 and info.duration or false
+		length = read
+				and type(info) == "table"
+				and type(info.duration) == "number"
+				and info.duration > 0
+				and info.duration
+			or false
 		lengths[path] = length
 	end
 	return length or nil
@@ -402,12 +405,22 @@ end
 ---@field pattern string
 ---@field vouched_at number         the game's main time when the runtime last vouched for it (SimpleAudio.vouch)
 ---@field mutes boolean?            drops the matching sound
----@field on_sound fun(now: number)?  a sound trigger's: called as a matching sound plays
+---@field on_sound fun(now: number, heard: HeardSound)?  a sound trigger's: called as a matching sound plays
+
+---@class HeardSound
+---@field sound string?  its name
+---@field target any     what it played on: nothing, a boolean, a source id, a Vector3 or a Unit
+---@field node any
+
+---@type HeardSound
+local heard = {}
 
 ---@type table<string, SilenceHandle[]>
 local silencers = {}
 
 local sounding = false
+
+local replaying = false
 
 ---@return number
 local function main_time()
@@ -417,10 +430,13 @@ local function main_time()
 end
 
 ---@param handles SilenceHandle[]
+---@param sound_name string
+---@param target any
+---@param node any
 ---@return boolean|nil
-local function drop_while_held(handles)
+local function drop_while_held(handles, sound_name, target, node)
 	local count = #handles
-	if count == 0 then
+	if count == 0 or replaying then
 		return nil
 	end
 	local now = main_time()
@@ -436,7 +452,8 @@ local function drop_while_held(handles)
 				if handle.on_sound and not sounding then
 
 					sounding = true
-					pcall(handle.on_sound, now)
+					heard.sound, heard.target, heard.node = sound_name, target, node
+					pcall(handle.on_sound, now, heard)
 					sounding = false
 				end
 			end
@@ -489,8 +506,8 @@ local function hold_pattern(pattern)
 		handles = {}
 		silencers[pattern] = handles
 
-		audio_mod.hook_sound(pattern, function()
-			return drop_while_held(handles)
+		audio_mod.hook_sound(pattern, function(_, sound_name, _, target, node)
+			return drop_while_held(handles, sound_name, target, node)
 		end)
 	end
 	local handle = { pattern = pattern, vouched_at = main_time() }
@@ -520,7 +537,7 @@ end
 
 ---@param pattern string|nil
 ---@param mutes boolean
----@param on_sound fun(now: number)  `now` is the game's main time
+---@param on_sound fun(now: number, heard: HeardSound)  `now` is the game's main time
 ---@return SilenceHandle|nil
 function SimpleAudio.listen(pattern, mutes, on_sound)
 	local handle = hold_pattern(pattern)
@@ -529,6 +546,24 @@ function SimpleAudio.listen(pattern, mutes, on_sound)
 		handle.on_sound = on_sound
 	end
 	return handle
+end
+
+---@param _ EventAction
+---@param _ table<string, any>|nil
+---@param _ any[]|nil
+---@param sound HeardSound|nil
+---@return boolean played
+function SimpleAudio.replay(_, _, _, sound)
+	local audio_mod = simple_audio_mod()
+	if not (audio_mod and sound) then
+		return false
+	end
+	local on_own_target = type(sound.target) == "userdata"
+	local target = on_own_target and sound.target or mod.dl.player.local_player_unit()
+	replaying = true
+	local played = pcall(audio_mod.play, sound.sound, target, on_own_target and sound.node or nil)
+	replaying = false
+	return played
 end
 
 ---@param action EventAction|nil
@@ -684,6 +719,11 @@ end
 ---@return string[]
 function SimpleAudio.logged_sounds()
 	return sorted_sounds
+end
+
+function SimpleAudio.clear_logged()
+	table.clear(logged_sounds)
+	table.clear(sorted_sounds)
 end
 
 ---@param sound_name string

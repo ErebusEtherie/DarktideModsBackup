@@ -10,7 +10,14 @@ mod.helper.count_bubbles = function(bubble_table)
 end
 
 mod.helper.get_player_unit = function()
-	return Managers.player:local_player_safe(1) and Managers.player:local_player_safe(1).player_unit
+	local local_player = Managers.player:local_player_safe(1)
+	return local_player and local_player.player_unit
+end
+
+mod.helper.get_player_from_player_unit = function(player_unit)
+	if not player_unit then return nil end
+
+	return Managers.player:player_by_unit(player_unit)
 end
 
 mod.helper.get_player_class = function(peer_id)

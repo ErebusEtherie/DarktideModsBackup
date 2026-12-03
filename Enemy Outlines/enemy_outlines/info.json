@@ -1,13 +1,13 @@
 {
     "name": "Enemy Outlines",
     "author": "IndicaBunny",
-    "version": "1.6",
+    "version": "1.8.1",
     "homepage": "https://www.nexusmods.com/warhammer40kdarktide/mods/1019",
-    "source": "https://github.com/MaddyMarv/Enemy-outlines",
+    "source": "https://github.com/MaddyMarv/Enemy-Outlines",
     "funding": {
         "kofi": "https://ko-fi.com/indicabunny"
     },
-    "description": "Highlights specials, elites, and enemies with outlines.",
+    "description": "Highlights specials, elites, and enemies with outlines. Outlines do not show through walls.",
     "dependencies": {
         "required": [],
         "self_after": [],

@@ -7,6 +7,7 @@ return function(mod, Director)
 	local Lookup = require("scripts/network_lookup/network_lookup")
 	local NavQueries = require("scripts/utilities/nav_queries")
 	local ProjectileTemplates = require("scripts/settings/projectile/minion_projectile_templates")
+	local DREG_GRENADIER_BREED = "solo_warrior_dreg_grenadier"
 	local BossNameTemplates = require("scripts/settings/boss/boss_name_templates")
 	local bosses = {
 		solo_warrior_blight_herald = { parent = "renegade_twin_captain", key = "loc_breed_display_name_blight_herald" },
@@ -220,6 +221,12 @@ return function(mod, Director)
 		end
 	end
 
+	local function is_dreg_grenadier_mine_owner(unit)
+		if not unit or not ALIVE[unit] then return false end
+		local unit_data = ScriptUnit.has_extension(unit, "unit_data_system")
+		return unit_data and unit_data:breed_name() == DREG_GRENADIER_BREED
+	end
+
 	mod:hook_require("scripts/extension_systems/projectile_damage/projectile_damage_extension", function(ProjectileDamage)
 		if ProjectileDamage._solo_warrior_herald_mines_hooked then return end
 		ProjectileDamage._solo_warrior_herald_mines_hooked = true
@@ -233,7 +240,8 @@ return function(mod, Director)
 			end
 			local mine = self._is_server and self._projectile_template == ProjectileTemplates.twin_grenade
 				and (self._solo_herald_mine
-					or api.is_active_boss(self._owner_unit) == "solo_warrior_blight_herald")
+					or api.is_active_boss(self._owner_unit) == "solo_warrior_blight_herald"
+					or is_dreg_grenadier_mine_owner(self._owner_unit))
 			if not mine then return func(self, unit, dt, t) end
 			self._solo_herald_mine = true
 			self._solo_herald_created_at = self._solo_herald_created_at or t

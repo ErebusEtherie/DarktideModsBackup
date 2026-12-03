@@ -1,0 +1,35 @@
+Darktide Tracker v1.1.0
+
+1. Installer Darktide Mod Loader et Darktide Mod Framework :
+   https://github.com/Darktide-Mod-Framework/Darktide-Mod-Framework/wiki/Installing-Mods
+2. Copier le dossier darktide_tracker dans mods, puis ajouter la ligne
+   darktide_tracker dans mods/mod_load_order.txt.
+3. Sur https://darktide-tracker.com/#sync, se connecter avec Google et
+   télécharger darktide-tracker.key.
+4. Déposer ce fichier dans mods/darktide_tracker, au même niveau que
+   darktide_tracker.mod. Lancer Darktide.
+
+Le badge du site indique l’état du mod en direct. Le registre de personnages
+se met à jour automatiquement et devient accessible à tes coéquipiers.
+La version est affichée dans le menu des mods et avec /dt_status.
+
+Live Party : F10 affiche le Live dans l’onglet du tracker déjà ouvert.
+F11 bascule son plein écran (vue immersive si le navigateur exige un clic).
+F9 conserve le passage au tableau de bord suivant. Ces touches sont modifiables
+dans Options des mods > Darktide Tracker. Rester connecté au site.
+Le chat d’escouade pendant le recrutement est temporaire, sans historique
+enregistré. Les messages du site sont envoyés dans le canal de groupe du jeu.
+Lancer la Havoc depuis le Live conserve le vote de départ du jeu.
+
+Pour envoyer un build dans le jeu, ouvre un build modifiable dans ta
+bibliothèque et active la synchronisation. Choisis le personnage et
+l’emplacement. Entre dans le Mourningstar avec ce personnage et ferme
+l’inventaire. Les talents suivent les modifications enregistrées sur le site.
+Les armes et curiosités restent à régler en jeu. Le site affiche les écarts.
+
+Garde le fichier .key lors d’une mise à jour. Pour les vrais portraits,
+active le rendu des portraits dans les réglages d’interface de Darktide.
+Le mod essaie de les récupérer dans le Mourningstar.
+
+Le jeu réalise les envois HTTPS. Garde la clé privée ; régénère-la depuis
+Synchronisation si elle a été partagée.

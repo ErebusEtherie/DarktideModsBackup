@@ -23,7 +23,7 @@ local COLOR = {
 	CTRL_TEXT = { 255, 255, 255, 255 },
 	CTRL_TEXT_MUTED = C.COLOR.CTRL_TEXT_MUTED,
 	SECTION_BG_HOVER = { 255, 56, 56, 56 },
-	SECTION_BG = { 255, 64, 64, 64 },
+	SECTION_BG = { 255, 66, 66, 66 },
 	SECTION_TEXT = { 255, 230, 230, 242 },
 	SECTION_CARET_INERT = { 70, 230, 230, 242 }, 
 }
@@ -41,9 +41,10 @@ local SECTION_ICON_GAP = 2
 
 local Label = {}
 
-function Label.field(d, rect, text, z, hint)
+function Label.field(d, rect, text, z, hint, right_aligned)
 	if text then
-		d:text_left(text, FIELD_SIZE, rect.x, rect.y + 1, z, rect.w, FIELD_SIZE, COLOR.FIELD_LABEL, FONT)
+		local draw_text = right_aligned and d.text_right or d.text_left
+		draw_text(d, text, FIELD_SIZE, rect.x, rect.y + 1, z, rect.w, FIELD_SIZE, COLOR.FIELD_LABEL, FONT)
 	end
 	if hint then
 		d:text_right(hint, FIELD_SIZE, rect.x, rect.y + 1, z, rect.w, FIELD_SIZE, COLOR.FIELD_HINT, FONT)
@@ -55,7 +56,7 @@ function Label.readonly(d, cr, text, z)
 end
 
 local ERROR_PREFIX = "( ! ) "
-local ERROR_STYLE = { color = mod.dl.colors.reg.ui.hud_red_light }
+local ERROR_STYLE = { color = Color.ui_hud_red_light(255, true) }
 
 function Label.note_text(ctrl)
 	local text, error = ctrl.value()

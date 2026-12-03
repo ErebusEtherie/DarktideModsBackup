@@ -188,6 +188,65 @@ function PLAY.is_suppressing()
 	return suppress_active == true
 end
 
+K.replay_hooks = {}
+K.replay_hooks_on = false
+
+function PLAY.replay_hook_entry(obj, method)
+	local entry = { obj = obj, method = method, live = type(obj) == "table" }
+
+	K.replay_hooks[#K.replay_hooks + 1] = entry
+
+	return entry
+end
+
+function PLAY.replay_hook_handler(entry, handler)
+	return function(...)
+		if not entry.live or not K.replay_hooks_on then
+			entry.live = true
+
+			PLAY.switch_replay_hook(entry, K.replay_hooks_on)
+		end
+
+		return handler(...)
+	end
+end
+
+function PLAY.switch_replay_hook(entry, on)
+	if not entry.live then
+		return
+	end
+
+	if on then
+		mod:hook_enable(entry.obj, entry.method)
+	else
+		mod:hook_disable(entry.obj, entry.method)
+	end
+end
+
+function PLAY.replay_hook(obj, method, handler)
+	local entry = PLAY.replay_hook_entry(obj, method)
+
+	mod:hook(obj, method, PLAY.replay_hook_handler(entry, handler))
+	PLAY.switch_replay_hook(entry, K.replay_hooks_on)
+end
+
+function PLAY.replay_hook_safe(obj, method, handler)
+	local entry = PLAY.replay_hook_entry(obj, method)
+
+	mod:hook_safe(obj, method, PLAY.replay_hook_handler(entry, handler))
+	PLAY.switch_replay_hook(entry, K.replay_hooks_on)
+end
+
+function PLAY.set_replay_hooks(on)
+	local hooks = K.replay_hooks
+
+	K.replay_hooks_on = on
+
+	for i = 1, #hooks do
+		PLAY.switch_replay_hook(hooks[i], on)
+	end
+end
+
 function PLAY.install_uptime_guard()
 	local uptime = get_mod("uptime")
 
@@ -700,6 +759,7 @@ function PLAY.request(path, filename)
 	PLAY.path = path
 	PLAY.filename = filename
 	K.objectives = {}
+	K.cooldowns_seen = {}
 	PLAY.return_to = PLAY.current_origin()
 	PLAY.meta = meta
 	P.pose_restore_allowed = PLAY.same_build(meta)
@@ -727,7 +787,11 @@ function PLAY.request(path, filename)
 
 	trace(string.format("loading %s (%s, %.0f s)", tostring(filename), tostring(mission.mission_name), (reader.tick_count or 0) * PLAY.tick_period))
 
+	PLAY.set_replay_hooks(true)
 	PLAY.install_profile_hooks()
+	PLAY.install_crit_answer()
+	PLAY.install_body_action_guard()
+	PLAY.install_aim_trail()
 	PLAY.install_intro_hooks()
 	PLAY.install_objective_hooks()
 	PLAY.install_scan_zone_hook()
@@ -880,6 +944,237 @@ function PLAY.local_roster_entry()
 	return nil
 end
 
+K.body_release_kinds = { spawn_projectile = true, place_force_field = true, place_deployable = true }
+
+function PLAY.install_body_action_guard()
+	if K.body_action_guard_installed then
+		return false
+	end
+
+	K.body_action_guard_installed = true
+
+	PLAY.replay_hook(CLASS.ActionHandler, "_validate_chain_action", function(func, self, ...)
+		local validated, action_name, action_settings, reset_combo = func(self, ...)
+
+		if validated and action_settings and K.body_release_kinds[action_settings.kind] then
+			return false
+		end
+
+		return validated, action_name, action_settings, reset_combo
+	end)
+
+	return true
+end
+
+K.aim_trail = {
+	alternate = { is_active = true, start_t = 0 },
+	action = { current_action_name = "none" },
+	slot = { current_ammunition_clip = { 0 }, current_ammunition_clips_in_use = { true }, current_ammunition_reserve = 0 },
+}
+
+function PLAY.aim_trail_meta(script)
+	local pov = PLAY.pov
+
+	if PLAY.state == "idle" or not pov or PLAY.pov_mode ~= "first_person" or rawget(script, "_owner_unit") ~= PLAY.local_unit then
+		return nil
+	end
+
+	local meta = entity_meta[pov.eid]
+
+	return meta and meta.alt_fire == true and meta or nil
+end
+
+function PLAY.aim_trail_settings(func, script, t, ...)
+	local meta = PLAY.aim_trail_meta(script)
+
+	if not meta then
+		return func(script, t, ...)
+	end
+
+	local stand = K.aim_trail
+	local ammo = meta.slot_ammo and meta.slot_ammo[meta.wielded_slot]
+
+	stand.alternate.start_t = t - math.max(0, PLAY.time - (meta.alt_fire_since or PLAY.time))
+	stand.action.current_action_name = meta.action_name
+	stand.slot.current_ammunition_clip[1] = ammo and ammo.clip or 1
+	stand.slot.current_ammunition_reserve = ammo and ammo.reserve or 0
+
+	local alternate, action, slot = script._alternate_fire_component, script._weapon_action_component, script._inventory_slot_component
+
+	script._alternate_fire_component, script._weapon_action_component, script._inventory_slot_component = stand.alternate, stand.action, stand.slot
+
+	local draw, settings = func(script, t, ...)
+
+	script._alternate_fire_component, script._weapon_action_component, script._inventory_slot_component = alternate, action, slot
+
+	return draw, settings
+end
+
+K.throw_arc = {
+	action = { current_action_name = "none", start_t = 0 },
+	aim = {},
+}
+
+function PLAY.throw_arc_meta(script)
+	local pov = PLAY.pov
+	local unit = PLAY.local_unit
+
+	if PLAY.state == "idle" or not pov or PLAY.pov_mode ~= "first_person" or not unit or not rawget(script, "_is_local_unit") then
+		return nil
+	end
+
+	if rawget(script, "_first_person_unit") ~= ScriptUnit.extension(unit, "first_person_system"):first_person_unit() then
+		return nil
+	end
+
+	return entity_meta[pov.eid]
+end
+
+function PLAY.throw_arc_template(script, action)
+	local name = action.projectile_locomotion_template
+
+	if name then
+		return K.throw_arc_templates[name]
+	end
+
+	local projectile = script._weapon_template.projectile_template
+
+	return projectile and projectile.locomotion_template or nil
+end
+
+function PLAY.fill_throw_aim(script, action, template, aim, charge)
+	local first_person = script._first_person_unit
+	local rotation = Unit.world_rotation(first_person, 1)
+	local parameters = K.throw_arc_aim.aim_parameters(Unit.world_position(first_person, 1), rotation, rotation, template, action.throw_type, charge)
+	local momentum = template.trajectory_parameters[action.throw_type].momentum
+
+	aim.rotation = parameters.rotation
+	aim.speed = parameters.speed
+	aim.momentum = momentum and momentum:unbox() or Vector3.zero()
+end
+
+function PLAY.throw_arc_settings(func, script, t, ...)
+	local meta = PLAY.throw_arc_meta(script)
+	local action = meta and script._weapon_actions[meta.action_name]
+	local kind = action and action.kind
+
+	if kind ~= "aim_projectile" and kind ~= "throw_grenade" then
+		return func(script, t, ...)
+	end
+
+	local template = PLAY.throw_arc_template(script, action)
+
+	if not template or not template.trajectory_parameters[action.throw_type] then
+		return func(script, t, ...)
+	end
+
+	local stand = K.throw_arc
+	local elapsed = math.max(0, PLAY.time - (meta.action_since or PLAY.time))
+
+	if kind == "aim_projectile" then
+		meta.throw_charge = elapsed
+	end
+
+	stand.action.current_action_name = meta.action_name
+	stand.action.start_t = t - elapsed
+
+	PLAY.fill_throw_aim(script, action, template, stand.aim, meta.throw_charge or 0)
+
+	local held_action, held_aim = script._weapon_action_component, script._action_aim_projectile_component
+
+	script._weapon_action_component, script._action_aim_projectile_component = stand.action, stand.aim
+
+	local draw, settings = func(script, t, ...)
+
+	script._weapon_action_component, script._action_aim_projectile_component = held_action, held_aim
+
+	return draw, settings
+end
+
+K.shell_carrier = { num_special_charges = 0, max_num_special_charges = 0 }
+
+function PLAY.script_owner_meta(script)
+	local unit = rawget(script, "_owner_unit")
+
+	if PLAY.state == "idle" or not unit then
+		return nil
+	end
+
+	local eid = nil
+
+	if unit == PLAY.local_unit then
+		local pov = PLAY.pov
+
+		eid = pov and PLAY.pov_mode == "first_person" and pov.eid or nil
+	elseif SP then
+		eid = SP.eid_of(unit)
+	end
+
+	return eid and entity_meta[eid] or nil
+end
+
+function PLAY.script_slot_special(script, meta)
+	local specials = meta.specials
+	local unit_data = specials and ScriptUnit.has_extension(script._owner_unit, "unit_data_system")
+
+	if not unit_data then
+		return nil
+	end
+
+	local component = script._inventory_slot_component
+
+	for slot, held in pairs(specials) do
+		if unit_data:read_component(slot) == component then
+			return held
+		end
+	end
+
+	return nil
+end
+
+function PLAY.shell_carrier_count(func, script, ...)
+	local meta = PLAY.script_owner_meta(script)
+	local held = meta and PLAY.script_slot_special(script, meta)
+	local charges = held and held.charges
+
+	if not charges then
+		return func(script, ...)
+	end
+
+	local real = script._inventory_slot_component
+	local stand = K.shell_carrier
+	local max = real.max_num_special_charges
+
+	stand.max_num_special_charges = max
+	stand.num_special_charges = charges < max and charges or max
+	script._inventory_slot_component = stand
+
+	func(script, ...)
+
+	script._inventory_slot_component = real
+end
+
+function PLAY.install_aim_trail()
+	if K.aim_trail_installed then
+		return false
+	end
+
+	K.aim_trail_installed = true
+
+	require("scripts/extension_systems/visual_loadout/wieldable_slot_scripts/aim_projectile_ads_effects")
+	require("scripts/extension_systems/visual_loadout/wieldable_slot_scripts/aim_projectile_effects")
+	require("scripts/extension_systems/visual_loadout/wieldable_slot_scripts/shotgun_special_shell_carrier")
+
+	K.throw_arc_aim = require("scripts/utilities/aim_projectile")
+	K.throw_arc_templates = require("scripts/settings/projectile_locomotion/projectile_locomotion_templates")
+
+	PLAY.replay_hook(CLASS.AimProjectileAdsEffects, "_trajectory_settings", PLAY.aim_trail_settings)
+	PLAY.replay_hook(CLASS.AimProjectileEffects, "_trajectory_settings", PLAY.throw_arc_settings)
+	PLAY.replay_hook(CLASS.ShotgunSpecialShellCarrier, "_update_ammo_count", PLAY.shell_carrier_count)
+
+	return true
+end
+
 function PLAY.install_profile_hooks()
 	if K.profile_hooks_installed then
 		return
@@ -887,7 +1182,7 @@ function PLAY.install_profile_hooks()
 
 	K.profile_hooks_installed = true
 
-	mod:hook(CLASS.HumanPlayer, "profile", function(func, self, ...)
+	PLAY.replay_hook(CLASS.HumanPlayer, "profile", function(func, self, ...)
 		if PLAY.recorded_profile and PLAY.state ~= "idle" and not K.own_profile_shown and PLAY.owns_profile_of(self) then
 			return PLAY.recorded_profile
 		end
@@ -895,7 +1190,7 @@ function PLAY.install_profile_hooks()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HumanPlayer, "set_profile", function(func, self, profile, ...)
+	PLAY.replay_hook(CLASS.HumanPlayer, "set_profile", function(func, self, profile, ...)
 		if PLAY.recorded_profile and PLAY.state ~= "idle" and PLAY.owns_profile_of(self) then
 			if K.own_profile_shown then
 				profile_persist.original = profile
@@ -1238,7 +1533,7 @@ function PLAY.install_scan_zone_hook()
 
 	K.scan_zone_hook_installed = true
 
-	mod:hook(CLASS.MissionObjectiveZoneSystem, "any_active_scanning_zone", function(func, self, ...)
+	PLAY.replay_hook(CLASS.MissionObjectiveZoneSystem, "any_active_scanning_zone", function(func, self, ...)
 		if func(self, ...) then
 			return true
 		end
@@ -1258,7 +1553,7 @@ function PLAY.install_objective_hooks()
 
 	K.objective_hooks_installed = true
 
-	mod:hook(CLASS.HudElementMissionObjective, "_add_unit_marker", function(func, self, unit, ...)
+	PLAY.replay_hook(CLASS.HudElementMissionObjective, "_add_unit_marker", function(func, self, unit, ...)
 		if suppress_active and PLAY.needs_followed_marker(unit) and PLAY.add_followed_objective_marker(self, unit) then
 			return
 		end
@@ -1266,12 +1561,12 @@ function PLAY.install_objective_hooks()
 		return func(self, unit, ...)
 	end)
 
-	mod:hook(CLASS.HudElementMissionObjectivePopup, "update", function(func, self, dt, ...)
+	PLAY.replay_hook(CLASS.HudElementMissionObjectivePopup, "update", function(func, self, dt, ...)
 		return func(self, PLAY.replay_step(dt), ...)
 	end)
 
 	for i = 1, #K.popup_events do
-		mod:hook(CLASS.HudElementMissionObjectivePopup, K.popup_events[i], function(func, self, ...)
+		PLAY.replay_hook(CLASS.HudElementMissionObjectivePopup, K.popup_events[i], function(func, self, ...)
 			if K.popups_muted or PLAY.foreign_objective(...) then
 				return
 			end
@@ -1338,7 +1633,7 @@ function PLAY.install_intro_hooks()
 
 	K.intro_hooks_installed = true
 
-	mod:hook_safe(CLASS.CinematicSceneSystem, "init", function(self, ...)
+	PLAY.replay_hook_safe(CLASS.CinematicSceneSystem, "init", function(self, ...)
 		if PLAY.state == "idle" or PLAY.settings.play_mission_intro ~= false then
 			return
 		end
@@ -1347,7 +1642,7 @@ function PLAY.install_intro_hooks()
 		self._skip_intro_cinematic = true
 	end)
 
-	mod:hook(CLASS.BotSynchronizerHost, "add_bot", function(func, self, local_player_id, profile, ...)
+	PLAY.replay_hook(CLASS.BotSynchronizerHost, "add_bot", function(func, self, local_player_id, profile, ...)
 		if SP and SP.requesting then
 			return func(self, local_player_id, profile, ...)
 		end
@@ -1361,7 +1656,7 @@ function PLAY.install_intro_hooks()
 		return func(self, local_player_id, profile, ...)
 	end)
 
-	mod:hook(CLASS.CutsceneCharacterSystem, "_player_loadouts", function(func, self, ...)
+	PLAY.replay_hook(CLASS.CutsceneCharacterSystem, "_player_loadouts", function(func, self, ...)
 		local loadouts, sorted = func(self, ...)
 
 		if not suppress_active or PLAY.settings.play_mission_intro ~= false
@@ -2063,13 +2358,13 @@ function PLAY.install_suppression()
 		mod.rec.world.install()
 	end
 
-	mod:hook_safe(CLASS.PlayerUnitCameraExtension, "_evaluate_camera_tree", function(self)
+	PLAY.replay_hook_safe(CLASS.PlayerUnitCameraExtension, "_evaluate_camera_tree", function(self)
 		if suppress_active then
 			PLAY.override_camera_node(self)
 		end
 	end)
 
-	mod:hook(CLASS.CameraHandler, "_update_follow", function(func, self, ...)
+	PLAY.replay_hook(CLASS.CameraHandler, "_update_follow", function(func, self, ...)
 		if suppress_active then
 			PLAY.refresh_camera_tree(rawget(self, "_camera_follow_unit"))
 		end
@@ -2077,7 +2372,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.StateGameplay, "on_enter", function(func, self, parent, params, ...)
+	PLAY.replay_hook(CLASS.StateGameplay, "on_enter", function(func, self, parent, params, ...)
 		if PLAY.state == "loading" and K.boot_level_seed then
 			params.mechanism_data.level_seed = K.boot_level_seed
 		end
@@ -2085,13 +2380,13 @@ function PLAY.install_suppression()
 		return func(self, parent, params, ...)
 	end)
 
-	mod:hook_safe(CLASS.LoadingHost, "generate_mission_seed", function(self)
+	PLAY.replay_hook_safe(CLASS.LoadingHost, "generate_mission_seed", function(self)
 		if PLAY.state == "loading" and K.boot_mission_seed then
 			self._mission_seed = K.boot_mission_seed
 		end
 	end)
 
-	mod:hook(require("scripts/foundation/managers/package/utilities/theme_package"), "level_resource_dependency_packages", function(func, level_name, theme_tag, ...)
+	PLAY.replay_hook(require("scripts/foundation/managers/package/utilities/theme_package"), "level_resource_dependency_packages", function(func, level_name, theme_tag, ...)
 		if PLAY.state == "loading" and K.boot_theme_tag then
 			return func(level_name, K.boot_theme_tag, ...)
 		end
@@ -2099,7 +2394,7 @@ function PLAY.install_suppression()
 		return func(level_name, theme_tag, ...)
 	end)
 
-	mod:hook(CLASS.CameraHandler, "_camera_root_orientation", function(func, self, ...)
+	PLAY.replay_hook(CLASS.CameraHandler, "_camera_root_orientation", function(func, self, ...)
 		if suppress_active and PLAY.maya_active() then
 			return PLAY.maya_orientation()
 		end
@@ -2107,15 +2402,15 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HudElementPlayerAbility, "_play_sound", function(func, self, ...)
-		if suppress_active then
+	PLAY.replay_hook(CLASS.HudElementPlayerAbility, "_play_sound", function(func, self, ...)
+		if suppress_active or PLAY.sealed then
 			return
 		end
 
 		return func(self, ...)
 	end)
 
-	mod:hook_safe(CLASS.PlayerUnitAbilityExtension, "init", function(self)
+	PLAY.replay_hook_safe(CLASS.PlayerUnitAbilityExtension, "init", function(self)
 		if PLAY.state ~= "idle" then
 			self.get_ability_resource_regen_progress = PLAY.teammate_regen_progress
 		end
@@ -2124,7 +2419,7 @@ function PLAY.install_suppression()
 	local recharge = get_mod("audible_ability_recharge")
 
 	if recharge and type(recharge.play_charge_sound) == "function" then
-		mod:hook(recharge, "play_charge_sound", function(func, ...)
+		PLAY.replay_hook(recharge, "play_charge_sound", function(func, ...)
 			if suppress_active then
 				return
 			end
@@ -2133,7 +2428,7 @@ function PLAY.install_suppression()
 		end)
 	end
 
-	mod:hook(CLASS.InteracteeExtension, "show_marker", function(func, self, ...)
+	PLAY.replay_hook(CLASS.InteracteeExtension, "show_marker", function(func, self, ...)
 		if suppress_active and K.swept_pickups[rawget(self, "_unit")] then
 			return false
 		end
@@ -2141,13 +2436,13 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook_safe(CLASS.InteractorExtension, "fixed_update", function(self, unit)
+	PLAY.replay_hook_safe(CLASS.InteractorExtension, "fixed_update", function(self, unit)
 		if suppress_active then
 			PLAY.note_watched_interaction(self, unit)
 		end
 	end)
 
-	mod:hook(CLASS.HudElementInteraction, "_update_can_interact_target", function(func, self, ...)
+	PLAY.replay_hook(CLASS.HudElementInteraction, "_update_can_interact_target", function(func, self, ...)
 		if suppress_active then
 			return PLAY.watched_interaction_prompt(func, self, ...)
 		end
@@ -2155,7 +2450,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.PacingManager, "update", function(func, self, ...)
+	PLAY.replay_hook(CLASS.PacingManager, "update", function(func, self, ...)
 		if suppress_active or PLAY.sealed then
 			return
 		end
@@ -2163,7 +2458,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.OutOfBoundsManager, "post_update", function(func, self, shared_state, ...)
+	PLAY.replay_hook(CLASS.OutOfBoundsManager, "post_update", function(func, self, shared_state, ...)
 		if suppress_active then
 			PLAY.park_stray_bodies()
 		end
@@ -2171,7 +2466,7 @@ function PLAY.install_suppression()
 		return func(self, shared_state, ...)
 	end)
 
-	mod:hook(CLASS.Timer, "update", function(func, self, dt, ...)
+	PLAY.replay_hook(CLASS.Timer, "update", function(func, self, dt, ...)
 		if K.clock_scale ~= 1 and rawget(self, "_name") == "gameplay" then
 			return func(self, PLAY.frame_step(dt), ...)
 		end
@@ -2179,7 +2474,7 @@ function PLAY.install_suppression()
 		return func(self, dt, ...)
 	end)
 
-	mod:hook(CLASS.PlayerUnitLocomotionExtension, "set_parent_unit", function(func, self, unit, ...)
+	PLAY.replay_hook(CLASS.PlayerUnitLocomotionExtension, "set_parent_unit", function(func, self, unit, ...)
 		if suppress_active and unit ~= nil and PLAY.is_replay_unit(rawget(self, "_unit")) then
 			return
 		end
@@ -2187,7 +2482,7 @@ function PLAY.install_suppression()
 		return func(self, unit, ...)
 	end)
 
-	mod:hook(CLASS.MoveablePlatformExtension, "add_passenger", function(func, self, unit, ...)
+	PLAY.replay_hook(CLASS.MoveablePlatformExtension, "add_passenger", function(func, self, unit, ...)
 		if suppress_active and PLAY.is_replay_unit(unit) then
 			return
 		end
@@ -2195,7 +2490,7 @@ function PLAY.install_suppression()
 		return func(self, unit, ...)
 	end)
 
-	mod:hook(CLASS.MoveablePlatformExtension, "_add_bots_to_passengers", function(func, self, units, ...)
+	PLAY.replay_hook(CLASS.MoveablePlatformExtension, "_add_bots_to_passengers", function(func, self, units, ...)
 		if suppress_active then
 			PLAY.drop_replay_passengers(units)
 		end
@@ -2203,7 +2498,7 @@ function PLAY.install_suppression()
 		return func(self, units, ...)
 	end)
 
-	mod:hook(CLASS.MoveablePlatformExtension, "_update_passengers", function(func, self, ...)
+	PLAY.replay_hook(CLASS.MoveablePlatformExtension, "_update_passengers", function(func, self, ...)
 		if not suppress_active then
 			return func(self, ...)
 		end
@@ -2213,7 +2508,7 @@ function PLAY.install_suppression()
 		PLAY.drop_replay_passengers(rawget(self, "_passenger_units"))
 	end)
 
-	mod:hook(CLASS.MoveablePlatformExtension, "teleport_bots_to_node", function(func, self, ...)
+	PLAY.replay_hook(CLASS.MoveablePlatformExtension, "teleport_bots_to_node", function(func, self, ...)
 		if suppress_active then
 			return
 		end
@@ -2221,7 +2516,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HordeManager, "update", function(func, self, ...)
+	PLAY.replay_hook(CLASS.HordeManager, "update", function(func, self, ...)
 		if suppress_active or PLAY.sealed then
 			return
 		end
@@ -2229,7 +2524,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.TerrorEventManager, "update", function(func, self, ...)
+	PLAY.replay_hook(CLASS.TerrorEventManager, "update", function(func, self, ...)
 		if suppress_active or PLAY.sealed then
 			return
 		end
@@ -2237,7 +2532,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.MinionSpawnerExtension, "update", function(func, self, ...)
+	PLAY.replay_hook(CLASS.MinionSpawnerExtension, "update", function(func, self, ...)
 		if suppress_active or PLAY.sealed then
 			return
 		end
@@ -2245,7 +2540,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.LuggableSynchronizerExtension, "fixed_update", function(func, self, ...)
+	PLAY.replay_hook(CLASS.LuggableSynchronizerExtension, "fixed_update", function(func, self, ...)
 		if suppress_active then
 			return
 		end
@@ -2253,7 +2548,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.HudElementSmartTagging, "_find_best_smart_tag_interaction", function(func, self, ...)
+	PLAY.replay_hook(CLASS.HudElementSmartTagging, "_find_best_smart_tag_interaction", function(func, self, ...)
 		local marker, unit, position = func(self, ...)
 
 		if marker and PLAY.owns_marker(marker.id) then
@@ -2263,7 +2558,7 @@ function PLAY.install_suppression()
 		return marker, unit, position
 	end)
 
-	mod:hook_safe(CLASS.HumanInputHandler, "fixed_update", function(self, dt, t, frame)
+	PLAY.replay_hook_safe(CLASS.HumanInputHandler, "fixed_update", function(self, dt, t, frame)
 		if not suppress_active then
 			return
 		end
@@ -2290,7 +2585,7 @@ function PLAY.install_suppression()
 		end
 	end)
 
-	mod:hook(CLASS.PackageManager, "release", function(func, self, id, ...)
+	PLAY.replay_hook(CLASS.PackageManager, "release", function(func, self, id, ...)
 		if PLAY.state ~= "idle" then
 			PLAY.hold_released_package(self, id)
 		end
@@ -2298,11 +2593,11 @@ function PLAY.install_suppression()
 		return func(self, id, ...)
 	end)
 
-	mod:hook_safe(require("scripts/extension_systems/animation/utilities/player_unit_animation_state"), "set_anim_state_machine", function(player_unit, first_person_unit, weapon_template)
+	PLAY.replay_hook_safe(require("scripts/extension_systems/animation/utilities/player_unit_animation_state"), "set_anim_state_machine", function(player_unit, first_person_unit, weapon_template)
 		K.body_graph[player_unit] = weapon_template
 	end)
 
-	mod:hook(require("scripts/utilities/orientation"), "look_delta", function(func, ...)
+	PLAY.replay_hook(require("scripts/utilities/orientation"), "look_delta", function(func, ...)
 		if suppress_active and PLAY.state == "playing" then
 			func(...)
 
@@ -2312,7 +2607,7 @@ function PLAY.install_suppression()
 		return func(...)
 	end)
 
-	mod:hook_safe(CLASS.PlayerUnitLocomotionExtension, "fixed_update", function(self, unit, dt, t, frame)
+	PLAY.replay_hook_safe(CLASS.PlayerUnitLocomotionExtension, "fixed_update", function(self, unit, dt, t, frame)
 		if not suppress_active then
 			return
 		end
@@ -2321,7 +2616,7 @@ function PLAY.install_suppression()
 		PLAY.apply_recorded_body_yaw(self, unit)
 	end)
 
-	mod:hook(CLASS.PlayerUnitLocomotionExtension, "post_update", function(func, self, unit, ...)
+	PLAY.replay_hook(CLASS.PlayerUnitLocomotionExtension, "post_update", function(func, self, unit, ...)
 		if suppress_active then
 			PLAY.hold_drawn_position(self, unit)
 		end
@@ -2329,7 +2624,15 @@ function PLAY.install_suppression()
 		return func(self, unit, ...)
 	end)
 
-	mod:hook(CLASS.PlayerUnitHealthExtension, "add_damage", function(func, self, ...)
+	PLAY.replay_hook(CLASS.PlayerUnitFirstPersonExtension, "update", function(func, self, unit, ...)
+		if suppress_active and PLAY.third_person and unit == PLAY.local_unit and rawget(self, "_force_third_person_mode") ~= true then
+			self._force_third_person_mode = true
+		end
+
+		return func(self, unit, ...)
+	end)
+
+	PLAY.replay_hook(CLASS.PlayerUnitHealthExtension, "add_damage", function(func, self, ...)
 		if suppress_active and self._unit and PLAY.local_unit == self._unit then
 			return
 		end
@@ -2338,7 +2641,7 @@ function PLAY.install_suppression()
 	end)
 
 	for method, call in pairs(K.guarded_anim_calls) do
-		mod:hook("AuthoritativePlayerUnitAnimationExtension", method, function(func, self, event_name, ...)
+		PLAY.replay_hook("AuthoritativePlayerUnitAnimationExtension", method, function(func, self, event_name, ...)
 			if suppress_active and not PLAY.player_anim_allowed(self, call, event_name, ...) then
 				return
 			end
@@ -2347,7 +2650,7 @@ function PLAY.install_suppression()
 		end)
 	end
 
-	mod:hook(CLASS.ChunkLodManager, "_get_raycast_parameters", function(func, self, ...)
+	PLAY.replay_hook(CLASS.ChunkLodManager, "_get_raycast_parameters", function(func, self, ...)
 		if not suppress_active or PLAY.state ~= "playing" then
 			return func(self, ...)
 		end
@@ -2361,7 +2664,7 @@ function PLAY.install_suppression()
 		return SU.camera.position(camera), SU.camera.rotation(camera), self._raycast_lengths and self._raycast_lengths.free_flight or 10
 	end)
 
-	mod:hook(CLASS.CharacterStateMachine, "_change_state", function(func, self, unit, dt, t, next_state, params, ...)
+	PLAY.replay_hook(CLASS.CharacterStateMachine, "_change_state", function(func, self, unit, dt, t, next_state, params, ...)
 		if suppress_active and K.pinned_out_states[next_state]
 			and (unit == PLAY.local_unit or (SP and SP.is_our_unit(unit))) then
 			local current = self._state_current
@@ -2379,7 +2682,7 @@ function PLAY.install_suppression()
 		return func(self, unit, dt, t, next_state, params, ...)
 	end)
 
-	mod:hook(CLASS.PlayerUnitSpawnManager, "_on_player_soft_oob", function(func, self, unit, ...)
+	PLAY.replay_hook(CLASS.PlayerUnitSpawnManager, "_on_player_soft_oob", function(func, self, unit, ...)
 		if suppress_active and (unit == PLAY.local_unit or (SP and SP.is_our_unit(unit))) then
 			return
 		end
@@ -2387,7 +2690,7 @@ function PLAY.install_suppression()
 		return func(self, unit, ...)
 	end)
 
-	mod:hook(CLASS.CompanionSpawnerExtension, "should_have_companion", function(func, self, ...)
+	PLAY.replay_hook(CLASS.CompanionSpawnerExtension, "should_have_companion", function(func, self, ...)
 		if PLAY.in_replay_world() then
 			return false
 		end
@@ -2395,7 +2698,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.CameraManager, "set_camera_node", function(func, self, viewport_name, tree_id, node_name, force_instant_transition, ...)
+	PLAY.replay_hook(CLASS.CameraManager, "set_camera_node", function(func, self, viewport_name, tree_id, node_name, force_instant_transition, ...)
 		if not force_instant_transition and PLAY.camera_cut_wanted() then
 			return func(self, viewport_name, tree_id, node_name, true, ...)
 		end
@@ -2403,7 +2706,7 @@ function PLAY.install_suppression()
 		return func(self, viewport_name, tree_id, node_name, force_instant_transition, ...)
 	end)
 
-	mod:hook(CLASS.FadeSystem, "update", function(func, self, ...)
+	PLAY.replay_hook(CLASS.FadeSystem, "update", function(func, self, ...)
 		local fade_system = PLAY.in_replay_world() and rawget(self, "_fade_system")
 
 		if fade_system then
@@ -2415,7 +2718,7 @@ function PLAY.install_suppression()
 		return func(self, ...)
 	end)
 
-	mod:hook(CLASS.DoorExtension, "close", function(func, self, ...)
+	PLAY.replay_hook(CLASS.DoorExtension, "close", function(func, self, ...)
 		if suppress_active then
 			return
 		end
@@ -2439,7 +2742,7 @@ function PLAY.install_end_condition_hooks()
 		if type(class_table) == "table" and type(class_table.evaluate_end_conditions) == "function" then
 			done[class_name] = true
 
-			mod:hook(class_table, "evaluate_end_conditions", function(func, self, ...)
+			PLAY.replay_hook(class_table, "evaluate_end_conditions", function(func, self, ...)
 				if suppress_active or PLAY.sealed then
 					return false
 				end
@@ -2723,9 +3026,69 @@ function PLAY.install_crit_guard()
 	return true
 end
 
+function PLAY.install_crit_answer()
+	if K.crit_answer_hooked or not PLAY.crit_guarded then
+		return false
+	end
+
+	K.crit_answer_hooked = true
+
+	PLAY.replay_hook(require("scripts/utilities/attack/critical_strike"), "chance", function(func, ...)
+		local chance = K.crit_answer
+
+		if chance ~= nil then
+			return chance
+		end
+
+		return func(...)
+	end)
+
+	return true
+end
+
+function PLAY.settle_crit_player()
+	local crit_mod = PLAY.crit_guarded
+	local player = local_player_safe()
+
+	if not crit_mod or not player then
+		return nil
+	end
+
+	if rawget(crit_mod, "_player") ~= player then
+		crit_mod._player = player
+	end
+
+	return player
+end
+
+function PLAY.crit_let_go(player)
+	local crit_mod = PLAY.crit_guarded
+
+	if not crit_mod or rawget(crit_mod, "_player") ~= player then
+		return false
+	end
+
+	local own = local_player_safe()
+	local unit = own and own ~= player and own.player_unit
+
+	crit_mod._player = unit and Unit.alive(unit) and own or {}
+
+	return true
+end
+
 function PLAY.crit_guard(func, self, ...)
+	local player = PLAY.settle_crit_player()
+
 	if not PLAY.is_active() then
 		return func(self, ...)
+	end
+
+	local unit = player and player.player_unit
+
+	if not unit or not Unit.alive(unit) or not ScriptUnit.has_extension(unit, "buff_system") then
+		PLAY.hide_crit(self)
+
+		return
 	end
 
 	local chance = PLAY.watched_crit()
@@ -2738,16 +3101,11 @@ function PLAY.crit_guard(func, self, ...)
 		return result
 	end
 
-	local critical_strike = require("scripts/utilities/attack/critical_strike")
-	local real_chance = critical_strike.chance
-
-	critical_strike.chance = function()
-		return chance
-	end
+	K.crit_answer = chance
 
 	func(self, ...)
 
-	critical_strike.chance = real_chance
+	K.crit_answer = nil
 end
 
 function K.crit_wrapper(self, ...)
@@ -2793,6 +3151,8 @@ function PLAY.unguard_crit_element()
 
 	K.crit_element = nil
 
+	PLAY.settle_crit_player()
+
 	if type(element) == "table" and rawget(element, "update") == K.crit_wrapper then
 		rawset(element, "update", nil)
 	end
@@ -2817,9 +3177,22 @@ function Sink:on_player_action(eid, template, action, flags)
 
 	local ACTION_FLAG = C.ACTION_FLAG
 
+	local name = type(action) == "string" and action or "none"
+
+	if meta.action_name ~= name then
+		meta.action_since = PLAY.time
+	end
+
 	meta.action_template = template
-	meta.action_name = type(action) == "string" and action or "none"
-	meta.alt_fire = bit.band(flags or 0, ACTION_FLAG.ALT_FIRE) ~= 0
+	meta.action_name = name
+
+	local aiming = bit.band(flags or 0, ACTION_FLAG.ALT_FIRE) ~= 0
+
+	if aiming and meta.alt_fire ~= true then
+		meta.alt_fire_since = PLAY.time
+	end
+
+	meta.alt_fire = aiming
 	meta.crouching = bit.band(flags or 0, ACTION_FLAG.CROUCHING) ~= 0
 end
 
@@ -2956,7 +3329,7 @@ function PLAY.install_havoc_rank_hook()
 	for i = 1, #K.havoc_rank_keys do
 		local key = K.havoc_rank_keys[i]
 
-		mod:hook(CLASS.PresenceEntryImmaterium, key, function(func, self, ...)
+		PLAY.replay_hook(CLASS.PresenceEntryImmaterium, key, function(func, self, ...)
 			local rank = func(self, ...)
 
 			if rank ~= nil or next(K.havoc_ranks) == nil then
@@ -3002,7 +3375,7 @@ function PLAY.install_account_name_hook()
 
 	K.account_name_hook_installed = true
 
-	mod:hook(CLASS.PlayerInfo, "user_display_name", function(func, self, use_stale, no_platform_icon, ...)
+	PLAY.replay_hook(CLASS.PlayerInfo, "user_display_name", function(func, self, use_stale, no_platform_icon, ...)
 		local name, color = func(self, use_stale, no_platform_icon, ...)
 
 		if next(K.account_names) == nil then
@@ -3982,10 +4355,16 @@ function Sink:on_hazard(level_index, kind, value)
 	end
 end
 
-function Sink:on_level_flow(level_id, name)
-	if not name then
+K.flows_fired = {}
+
+function PLAY.fire_level_flow(tick, level_id, name)
+	local key = tick .. ":" .. level_id .. ":" .. name
+
+	if K.flows_fired[key] then
 		return
 	end
+
+	K.flows_fired[key] = tick
 
 	local spawner = Managers.state.unit_spawner
 	local level = spawner and spawner.level_by_index and spawner:level_by_index(level_id)
@@ -3993,6 +4372,38 @@ function Sink:on_level_flow(level_id, name)
 	if level then
 		Level.trigger_event(level, name)
 	end
+end
+
+function PLAY.fire_skipped_flows(LS, tick)
+	local fired = K.flows_fired
+
+	for key, at in pairs(fired) do
+		if at > tick then
+			fired[key] = nil
+		end
+	end
+
+	LS.build_until(tick)
+
+	local flows = LS.flows
+
+	for i = 1, #flows do
+		local flow = flows[i]
+
+		if flow[1] > tick then
+			return
+		end
+
+		PLAY.fire_level_flow(flow[1], flow[2], flow[3])
+	end
+end
+
+function Sink:on_level_flow(level_id, name)
+	if not name then
+		return
+	end
+
+	PLAY.fire_level_flow(P.tick, level_id, name)
 end
 
 function Sink:on_anim_restate(eid, index)
@@ -4126,6 +4537,21 @@ end
 
 K.vo_recent = {}
 
+function PLAY.apply_voice_effects(eid, source)
+	local info = eid and PLAY.recorded_identity(eid)
+	local profile = info and info.profile
+	local archetype = type(profile) == "table" and rawget(profile, "archetype") or nil
+	local effects = archetype and rawget(profile, "voice_effects")
+
+	if type(archetype) ~= "table" or archetype.name ~= "cryptic" or type(effects) ~= "table" then
+		return
+	end
+
+	for name, value in pairs(effects) do
+		WwiseWorld.set_source_parameter(wwise_world, source, name, value)
+	end
+end
+
 function PLAY.vo_still_playing(entry)
 	if not entry or not entry.id or not wwise_world then
 		return false
@@ -4183,31 +4609,46 @@ K.vox_lines = {}
 function PLAY.vox_speaker(file_name)
 	local base = string.match(file_name, "([^/]+)$") or file_name
 	local speaker = string.match(base, "^loc_(.-)__")
-	local known = false
+	local settings = speaker and rawget(require("scripts/settings/dialogue/dialogue_speaker_voice_settings"), speaker)
 
-	if speaker then
-		known = rawget(require("scripts/settings/dialogue/dialogue_speaker_voice_settings"), speaker) ~= nil
-	end
-
-	return known and speaker or nil, base
+	return settings and speaker or nil, base, settings
 end
 
-function PLAY.show_vox_line(event_name, file_name, id)
-	if not id or not PLAY.vo_is_vox(event_name) then
+function PLAY.speaking_unit(eid)
+	if PLAY.pov and PLAY.pov.eid == eid then
+		return PLAY.local_unit
+	end
+
+	return eid and SP and SP.unit_for(eid) or nil
+end
+
+function PLAY.show_vox_line(event_name, file_name, id, eid)
+	if not id then
 		return false
 	end
 
 	local route = PLAY.vo_routes().key_of[event_name]
-	local speaker, subtitle = PLAY.vox_speaker(file_name)
+	local speaker, subtitle, settings = PLAY.vox_speaker(file_name)
 	local system = PLAY.live_dialogue_system()
 
 	if not route or not speaker or not system then
 		return false
 	end
 
+	local vox = PLAY.vo_is_vox(event_name)
+
+	if not vox and rawget(settings, "player_voice") ~= true then
+		return false
+	end
+
 	local line = { is_audible = true, currently_playing_subtitle = subtitle, speaker_name = speaker, wwise_route = route }
 
-	table.insert(system:playing_dialogues_array(), 1, line)
+	if vox then
+		table.insert(system:playing_dialogues_array(), 1, line)
+	else
+		line.currently_playing_unit = PLAY.speaking_unit(eid)
+	end
+
 	system:dialogue_system_subtitle():add_playing_localized_dialogue(speaker, line)
 
 	K.vox_lines[#K.vox_lines + 1] = { id = id, line = line }
@@ -4313,6 +4754,7 @@ function Sink:on_vo(eid, event_name, source_name, file_name, playing_id, source_
 	end
 
 	PLAY.dress_source(source_key, source)
+	PLAY.apply_voice_effects(eid, source)
 
 	local id = C.handoff(WwiseWorld.trigger_resource_external_event, wwise_world, event_name,
 		source_name ~= "" and source_name or nil, file_name, 4, source)
@@ -4320,7 +4762,7 @@ function Sink:on_vo(eid, event_name, source_name, file_name, playing_id, source_
 	if id then
 		K.vo_recent[file_name] = { id = id, live = false }
 
-		PLAY.show_vox_line(event_name, file_name, id)
+		PLAY.show_vox_line(event_name, file_name, id, eid)
 	end
 
 	if id and playing_id and playing_id ~= 0 then
@@ -4354,7 +4796,7 @@ function Sink:on_respawn(eid, deciseconds)
 	local meta = entity_meta[eid]
 
 	if not meta then
-		meta = {}
+		meta = PLAY.waiting_player(eid)
 		entity_meta[eid] = meta
 	end
 
@@ -5372,6 +5814,115 @@ function PLAY.charge_recorded()
 	return type(meta) == "table" and (tonumber(meta.capture_version) or 0) >= C.CHARGE_RECORDED_SINCE
 end
 
+K.stamina_refresh = 0.5
+
+function PLAY.body_stamina_max(eid, meta)
+	local unit = SP and SP.unit_for(eid)
+
+	if not unit then
+		return meta.stamina_max
+	end
+
+	local age = PLAY.time - (meta.stamina_read_at or -math.huge)
+
+	if meta.stamina_body ~= unit or age < 0 or age >= K.stamina_refresh then
+		local unit_data = ScriptUnit.extension(unit, "unit_data_system")
+		local template = unit_data:archetype().stamina
+		local _, max = require("scripts/utilities/attack/stamina").current_and_max_value(unit, unit_data:read_component("stamina"), template)
+
+		meta.stamina_body = unit
+		meta.stamina_read_at = PLAY.time
+		meta.stamina_body_max = math.floor(max + 0.5)
+	end
+
+	return meta.stamina_body_max
+end
+
+function PLAY.waiting_player(eid)
+	local index = RS.bind[eid]
+	local info = index and RS.list[index]
+
+	if not info then
+		return {}
+	end
+
+	player_eids[#player_eids + 1] = eid
+
+	return { is_player = true, gone = true, state = "dead", roster_index = index, slot = info.slot, player_name = info.name }
+end
+
+K.cooldowns_seen = {}
+
+function PLAY.cooldown_exact()
+	local meta = PLAY.meta
+
+	return type(meta) == "table" and (tonumber(meta.capture_version) or 0) >= C.COOLDOWN_EXACT_SINCE
+end
+
+function PLAY.base_cooldown(meta)
+	local info = PLAY.roster_of(meta)
+	local profile = info and info.profile
+
+	if not profile then
+		return 0
+	end
+
+	return HL.cooldown_value(HL.teammate_abilities(profile).combat_ability, profile) * 100
+end
+
+K.cooldown_tail_limit = 0.24
+
+function PLAY.repaired_cooldown(meta, cd, charges)
+	local key = meta.roster_index or meta.slot
+
+	if not key then
+		return cd, 0
+	end
+
+	local seen = K.cooldowns_seen[key]
+
+	if not seen then
+		seen = { peak = 0 }
+		K.cooldowns_seen[key] = seen
+	end
+
+	local before = meta.ability_cd_recorded
+
+	meta.ability_cd_recorded = cd
+
+	if charges == 0 and before == 0 and cd > 0 then
+		seen.peak = cd
+	end
+
+	if meta.is_local then
+		return cd, seen.peak
+	end
+
+	local base = PLAY.base_cooldown(meta)
+
+	if cd == 0 and before and before > 0 and before <= base * K.cooldown_tail_limit then
+		seen.tail = before
+	end
+
+	local full = seen.peak
+
+	if seen.tail then
+		full = (base + math.sqrt(base * base - 4 * base * seen.tail)) / 2
+	end
+
+	if cd <= 0 or full <= 0 or base <= full then
+		return cd, full
+	end
+
+	local left = (1 + charges) * (full - base) + base * cd / full
+
+	if left <= 0 then
+		return 0, full
+	end
+
+	return left < full and left or full, full
+end
+
 function PLAY.row_charge(meta)
 	if PLAY.charge_recorded() then
 		return meta.charge
@@ -6187,7 +6738,11 @@ function PLAY.reap_loops()
 end
 
 function Sink:on_sound(name, flags, eid, x, y, z, playing_id, source_key)
-	if PLAY.silent or not PLAY.settings.playback_sound or not name then
+	if not name or PLAY.on_own_sound(name, flags, eid) then
+		return
+	end
+
+	if PLAY.silent or not PLAY.settings.playback_sound then
 		return
 	end
 
@@ -6195,6 +6750,7 @@ function Sink:on_sound(name, flags, eid, x, y, z, playing_id, source_key)
 
 	if bit.band(flags, C.SOUND_FLAG.EXCLUSIVE) ~= 0 then
 		PLAY.play_exclusive(name, eid, x, y, z)
+		PLAY.stand_in_shot(self, name, eid)
 
 		return
 	end
@@ -6202,6 +6758,8 @@ function Sink:on_sound(name, flags, eid, x, y, z, playing_id, source_key)
 	if not wwise_world then
 		return
 	end
+
+	PLAY.note_shot(name, eid)
 
 	local unit = nil
 	local placed = bit.band(flags, C.SOUND_FLAG.POSITIONAL) ~= 0 and x ~= nil
@@ -6521,7 +7079,8 @@ function PLAY.fx_is_view_local(name)
 		return cached
 	end
 
-	local hit = string.find(name, "/screenspace/", 1, true) ~= nil or string.sub(name, -3) == "_1p"
+	local hit = string.find(name, "/screenspace/", 1, true) ~= nil
+		or string.sub(name, -3) == "_1p" and string.find(name, "/enemies/", 1, true) == nil
 
 	K.view_local_fx[name] = hit
 
@@ -7308,6 +7867,30 @@ function Sink:on_piece_visibility(eid, slot, flags, index, group, visible)
 	})
 end
 
+function Sink:on_piece_light(eid, slot, flags, index, light, kind, a, b, c)
+	if type(slot) ~= "string" or index == C.PIECE_RIG then
+		return
+	end
+
+	local first_person = bit.band(flags or 0, C.PIECE_FLAG.FIRST_PERSON) ~= 0
+	local look = {
+		eid = eid,
+		slot = slot,
+		first_person = first_person,
+		index = index,
+		kind = "l",
+		light = light,
+		light_kind = kind,
+		a = a,
+		b = b,
+		c = c,
+	}
+
+	look.value = look
+
+	PLAY.store_piece_look(PLAY.look_key(eid, slot, first_person, index, "l", light .. ":" .. kind), look)
+end
+
 function Sink:on_piece_material(eid, slot, flags, index, material, variable, value)
 	if type(slot) ~= "string" or index == C.PIECE_RIG or type(value) ~= "number" or value ~= value then
 		return
@@ -7552,6 +8135,40 @@ function PLAY.watched_is_viewer()
 	return meta and meta.is_viewer == true or false
 end
 
+function PLAY.listening_eid()
+	if PLAY.pov_mode == "free" then
+		return nil, false
+	end
+
+	local eid = PLAY.view_eid()
+	local meta = eid and entity_meta[eid]
+
+	return eid, meta ~= nil and meta.is_local == true
+end
+
+function PLAY.player_wwise_state(eid)
+	local states = K.player_wwise_states
+
+	if not states then
+		states = require("scripts/settings/wwise_game_sync/wwise_game_sync_settings").state_groups.player_state
+		K.player_wwise_states = states
+	end
+
+	local meta = eid and entity_meta[eid]
+
+	if not meta then
+		return states.none
+	end
+
+	local state = meta.state and states.character_state[meta.state]
+
+	if not state and meta.corruption and meta.wounds and meta.wounds - math.floor(meta.corruption / 1000 * meta.wounds) == 1 then
+		state = states.character_status.last_wound
+	end
+
+	return state or states.none
+end
+
 function Sink:on_entity_light(eid, index, kind, a, b, c)
 	local world = mod.rec.world
 
@@ -7742,6 +8359,8 @@ function PLAY.apply_piece_look(key, look)
 		Unit.flow_event(piece, look.value)
 
 		ok = true
+	elseif look.kind == "l" then
+		ok = mod.rec.world.apply_light(piece, look.light, look.light_kind, look.a, look.b, look.c)
 	elseif look.kind == "p" then
 		Unit.set_scalar_for_materials(piece, look.variable, look.value, look.recursive)
 
@@ -9275,6 +9894,8 @@ function PLAY.drive_platform(LS, key, group, dt)
 	if not drive then
 		drive = { t = time, v = speed }
 		K.platform_drive[key] = drive
+
+		LS.show_platform_parts(p)
 	elseif dt > 0 then
 		drive.t, drive.v = P.smooth_axis(drive.t, drive.v, time, 2 / P.smooth_time, dt)
 	end
@@ -9971,6 +10592,10 @@ K.state_anim_events = {
 	consumed = "to_beast_of_nurgle",
 }
 
+K.state_anim_events_1p = {
+	netted = "netted",
+}
+
 K.viewer_state_anim_skip = {
 	dead = true,
 }
@@ -10050,6 +10675,16 @@ function PLAY.play_state_anim(eid, state)
 
 	if assist then
 		PLAY.apply_anim_speed(eid, false, K.assist_variable, assist)
+	end
+
+	local hands = K.state_anim_events_1p[state]
+
+	if hands then
+		PLAY.replay_first_person_anim(eid, nil, hands)
+
+		if SP and not PLAY.silent then
+			SP.apply_first_person_anim(eid, nil, hands)
+		end
 	end
 
 	if P.named_anim_event(eid, event) then
@@ -10509,6 +11144,7 @@ function PLAY.tag_slot_stand_in(eid)
 
 	if not cached then
 		cached = {
+			_slot = slot,
 			slot = function()
 				return slot
 			end,
@@ -10681,7 +11317,7 @@ function Sink:on_tag(tag_id, added, template_name, tagger_eid, target_eid, x, y,
 		return
 	end
 
-	local stand_in = PLAY.tag_slot_stand_in(tagger_eid)
+	local stand_in = PLAY.tag_slot_stand_in(tagger_eid) or viewer
 	local entry = { eid = eid, height = height }
 	local instance = {
 		target_unit_outline = function()
@@ -10758,7 +11394,12 @@ function Sink:on_player_hud(eid, health, toughness, wounds, clip, reserve, abili
 	meta.wounds = wounds
 	meta.clip = clip
 	meta.reserve = reserve
-	meta.ability_cd = ability_cd
+	if PLAY.cooldown_exact() then
+		meta.ability_cd = ability_cd
+	else
+		meta.ability_cd, meta.ability_full = PLAY.repaired_cooldown(meta, ability_cd, ability_charges)
+	end
+
 	meta.ability_charges = ability_charges
 	meta.grenade_charges = grenade_charges
 
@@ -11364,12 +12005,19 @@ function Sink:on_game_event(kind, a, b, c, text, raw)
 		else
 			K.player_links[a] = nil
 		end
+	elseif kind == GEV.ABILITY_FULL then
+		local meta = entity_meta[a]
+
+		if meta then
+			meta.ability_full = b
+		end
 	elseif kind == GEV.TOUGHNESS then
 		local meta = entity_meta[a]
 
 		if meta and type(b) == "number" and b > 0 then
 			meta.max_toughness = b / C.TOUGHNESS_SCALE
 			meta.max_toughness_visual = (type(c) == "number" and c > 0 and c or b) / C.TOUGHNESS_SCALE
+			meta.max_health = type(raw) == "number" and raw > 0 and raw or nil
 		end
 	elseif kind == GEV.CAMERA then
 		local tree = C.CAMERA_TREE_NAME[b]
@@ -11593,6 +12241,271 @@ function PLAY.update_autofire()
 	end
 end
 
+K.shot_tail_prefix = "wwise/events/weapon/play_player_wpn_refl_"
+K.shot_standing_in = false
+
+function PLAY.shot_names(meta)
+	if meta.shot_for == meta.wielded and meta.shot_roster == meta.roster_index then
+		return meta.shot_single, meta.shot_pre
+	end
+
+	local info = meta.roster_index and RS.list[meta.roster_index]
+	local profile = info and info.profile
+	local single = profile and PLAY.resolve_weapon_sound("ranged_single_shot", profile, meta.wielded)
+	local pre = profile and PLAY.resolve_weapon_sound("ranged_pre_loop_shot", profile, meta.wielded)
+
+	meta.shot_for, meta.shot_roster = meta.wielded, meta.roster_index
+	meta.shot_single, meta.shot_single_husk = single, single and single .. "_husk"
+	meta.shot_pre, meta.shot_pre_husk = pre, pre and pre .. "_husk"
+
+	return single, pre
+end
+
+function PLAY.note_shot(name, eid)
+	local meta = not K.shot_standing_in and eid and entity_meta[eid]
+
+	if not meta or not meta.is_player then
+		return
+	end
+
+	local single, pre = PLAY.shot_names(meta)
+
+	if single and (name == single or name == meta.shot_single_husk) then
+		meta.shots_heard = meta.shots_heard or {}
+		meta.shots_heard[single] = true
+	elseif pre and (name == pre or name == meta.shot_pre_husk) then
+		meta.shots_heard = meta.shots_heard or {}
+		meta.shots_heard[pre] = true
+	end
+end
+
+function PLAY.stand_in_shot(sink, name, eid)
+	local meta = eid and entity_meta[eid]
+
+	if not meta or not meta.is_player or string.find(name, K.shot_tail_prefix, 1, true) ~= 1 then
+		return
+	end
+
+	local single, pre = PLAY.shot_names(meta)
+	local heard = meta.shots_heard
+
+	if not single or (heard and (heard[single] or (pre and heard[pre]))) then
+		return
+	end
+
+	K.shot_standing_in = true
+
+	Sink.on_sound(sink, single, C.SOUND_FLAG.UNIT, eid)
+
+	K.shot_standing_in = false
+end
+
+K.state_loop = { eid = nil, alias = nil, id = nil, stop_event = nil }
+K.state_loop_aliases = { knocked_down = "knocked_down", netted = "netted", catapulted = "catapulted" }
+
+function PLAY.stop_state_loop()
+	local held = K.state_loop
+	local world = (held.id or held.stop_event) and PLAY.sound_world()
+
+	if world then
+		if held.stop_event then
+			C.handoff(WwiseWorld.trigger_resource_event, world, held.stop_event)
+		end
+
+		if held.id then
+			WwiseWorld.stop_event(world, held.id)
+		end
+	end
+
+	held.eid, held.alias, held.id, held.stop_event = nil, nil, nil, nil
+end
+
+function PLAY.update_state_loop()
+	local held = K.state_loop
+	local eid = PLAY.state == "playing" and PLAY.pov_mode == "follow" and PLAY.follow_eid or nil
+	local meta = eid and entity_meta[eid]
+	local alias = meta and not meta.is_local and K.state_loop_aliases[meta.state] or nil
+
+	if held.eid == eid and held.alias == alias then
+		local world = held.id and PLAY.sound_world()
+
+		if not world or WwiseWorld.is_playing(world, held.id) then
+			return
+		end
+	end
+
+	PLAY.stop_state_loop()
+
+	if not alias then
+		return
+	end
+
+	held.eid, held.alias = eid, alias
+
+	local info = meta.roster_index and RS.list[meta.roster_index]
+	local profile = info and info.profile
+	local start = profile and PLAY.resolve_weapon_sound("play_" .. alias, profile, meta.wielded)
+	local world = start and PLAY.sound_world()
+	local x, y, z = P.interpolated_position(eid, PLAY.alpha or 0)
+
+	if not world or not x then
+		return
+	end
+
+	held.id = C.handoff(WwiseWorld.trigger_resource_event, world, start, WwiseWorld.make_auto_source(world, Vector3(x, y, z)))
+	held.stop_event = PLAY.resolve_weapon_sound("stop_" .. alias, profile, meta.wielded)
+end
+
+K.own_sounds = { active = {}, playing = {}, heard = false, dirty = false }
+
+function PLAY.note_own_sound(kinds, name, kind)
+	if type(name) == "string" then
+		kinds[name] = kind
+	end
+end
+
+function PLAY.note_own_loops(kinds, starts, stops)
+	if type(starts) ~= "table" then
+		return
+	end
+
+	for i = 1, #starts do
+		PLAY.note_own_sound(kinds, starts[i], { start = starts[i] })
+
+		if type(stops) == "table" then
+			PLAY.note_own_sound(kinds, stops[i], { stop = starts[i] })
+		end
+	end
+end
+
+function PLAY.own_sound_kinds()
+	local kinds = K.own_sound_kinds
+
+	if kinds then
+		return kinds
+	end
+
+	kinds = {}
+
+	local once = { once = true }
+
+	for _, mood in pairs(require("scripts/settings/camera/mood/mood_settings").moods) do
+		PLAY.note_own_sound(kinds, rawget(mood, "sound_start_event"), once)
+		PLAY.note_own_sound(kinds, rawget(mood, "sound_stop_event"), once)
+		PLAY.note_own_loops(kinds, rawget(mood, "looping_sound_start_events"), rawget(mood, "looping_sound_stop_events"))
+	end
+
+	for _, template in pairs(require("scripts/settings/buff/buff_templates")) do
+		local effects = type(template) == "table" and rawget(template, "player_effects")
+
+		if type(effects) == "table" then
+			local start = rawget(effects, "looping_wwise_start_event")
+
+			PLAY.note_own_sound(kinds, rawget(effects, "on_add_wwise_event"), once)
+			PLAY.note_own_sound(kinds, start, start and { start = start })
+			PLAY.note_own_sound(kinds, start and rawget(effects, "looping_wwise_stop_event"), { stop = start })
+		end
+	end
+
+	K.own_sound_kinds = kinds
+
+	return kinds
+end
+
+function PLAY.on_own_sound(name, flags, eid)
+	if (eid ~= nil and eid ~= C.INVALID_ID) or bit.band(flags, C.SOUND_FLAG.TWO_D) == 0 then
+		return false
+	end
+
+	local kind = PLAY.own_sound_kinds()[name]
+
+	if not kind then
+		return false
+	end
+
+	local held = K.own_sounds
+
+	if kind.start then
+		held.active[kind.start] = true
+		held.dirty = true
+
+		return true
+	end
+
+	if kind.stop then
+		held.active[kind.stop] = nil
+		held.playing[kind.stop] = nil
+	end
+
+	local world = held.heard and not PLAY.silent and PLAY.sound_world()
+
+	if world then
+		local id = C.handoff(WwiseWorld.trigger_resource_event, world, name)
+
+		if id then
+			PLAY.remember_started(id)
+		end
+	end
+
+	return true
+end
+
+function PLAY.update_own_sounds()
+	local held = K.own_sounds
+	local world = PLAY.sound_world()
+	local own = PLAY.pov and PLAY.pov.eid
+	local heard = own ~= nil and world ~= nil and PLAY.state == "playing" and PLAY.settings.playback_sound ~= false
+		and mod.rec.world ~= nil and mod.rec.world.close_up_eid() == own
+
+	if heard == held.heard and not held.dirty then
+		return
+	end
+
+	held.heard, held.dirty = heard, false
+
+	if not heard then
+		for start, id in pairs(held.playing) do
+			if world and WwiseWorld.is_playing(world, id) then
+				WwiseWorld.stop_event(world, id)
+			else
+				held.active[start] = nil
+			end
+
+			held.playing[start] = nil
+		end
+
+		return
+	end
+
+	for start in pairs(held.active) do
+		if not held.playing[start] then
+			local id = C.handoff(WwiseWorld.trigger_resource_event, world, start)
+
+			if id then
+				held.playing[start] = id
+				PLAY.remember_started(id)
+			end
+		end
+	end
+end
+
+function PLAY.stop_own_sounds()
+	local held = K.own_sounds
+	local world = PLAY.sound_world()
+
+	for start, id in pairs(held.playing) do
+		if world then
+			WwiseWorld.stop_event(world, id)
+		end
+
+		held.playing[start] = nil
+	end
+
+	table.clear(held.active)
+
+	held.heard, held.dirty = false, false
+end
+
 function PLAY.names_match(base, event)
 	local want = string.match(event, "([^/]+)$") or event
 
@@ -11728,6 +12641,8 @@ local function clear_playback_scene()
 	end
 
 	PLAY.stop_all_sounds()
+	PLAY.stop_state_loop()
+	PLAY.stop_own_sounds()
 
 	particle_map = {}
 	entity_meta = {}
@@ -11854,14 +12769,47 @@ function PLAY.companion_uses_tag(breed_name)
 	return uses
 end
 
+function PLAY.answer_nothing()
+	return nil
+end
+
+K.stand_in_player_meta = {
+	__index = function(_, key)
+		if type(key) == "string" and string.sub(key, 1, 1) == "_" then
+			return nil
+		end
+
+		return PLAY.answer_nothing
+	end,
+}
+
 function PLAY.companion_tag_owner(owner_eid)
 	local info = PLAY.roster_of(entity_meta[owner_eid])
 	local profile = info and info.profile
 	local companion = type(profile) == "table" and rawget(profile, "companion") or nil
 	local name = type(companion) == "table" and rawget(companion, "name") or nil
+	local unique_id = "replay_companion_owner_" .. tostring(owner_eid)
 
-	return {
+	return setmetatable({
 		__deleted = false,
+		unique_id = function()
+			return unique_id
+		end,
+		account_id = function()
+			return info and info.account_id or unique_id
+		end,
+		name = function()
+			return info and info.name or ""
+		end,
+		profile = function()
+			return type(profile) == "table" and profile or nil
+		end,
+		archetype_name = function()
+			return info and info.archetype
+		end,
+		is_human_controlled = function()
+			return not (info and info.is_human == false)
+		end,
 		peer_id = function()
 			local world = mod.rec.world
 			local close = world and world.close_up_eid()
@@ -11882,7 +12830,7 @@ function PLAY.companion_tag_owner(owner_eid)
 		is_player_blocked = function()
 			return false
 		end,
-	}
+	}, K.stand_in_player_meta)
 end
 
 K.no_fade_height = 100000
@@ -12217,6 +13165,7 @@ local function seek_to(seconds)
 
 	if LS then
 		LS.begin_catch_up()
+		PLAY.fire_skipped_flows(LS, PLAY.tick)
 	end
 
 	if world then
@@ -12397,6 +13346,10 @@ end
 function PLAY.on_gameplay_enter()
 	PLAY.seal(false)
 
+	if PLAY.state == "idle" then
+		PLAY.set_replay_hooks(false)
+	end
+
 	if PLAY.state ~= "loading" then
 		return
 	end
@@ -12455,6 +13408,7 @@ function PLAY.on_gameplay_enter()
 	PLAY.frames_applied = 0
 	PLAY.level_anims = 0
 	PLAY.level_anim_misses = 0
+	K.flows_fired = {}
 
 	R.seek_offset(PLAY.reader, PLAY.reader.stream_offset)
 
@@ -14687,6 +15641,8 @@ function PLAY.update(dt, t)
 	PLAY.alpha = alpha
 
 	PLAY.update_autofire()
+	PLAY.update_state_loop()
+	PLAY.update_own_sounds()
 	P.apply(alpha, PLAY.time - time_before)
 	PLAY.drive_platforms(PLAY.time - time_before)
 	PLAY.update_drawn_view(alpha)
@@ -15471,7 +16427,7 @@ local function row_for(eid)
 	r.corruption = meta.corruption
 	r.peril = meta.peril
 	r.stamina = meta.stamina
-	r.stamina_max = meta.stamina_max
+	r.stamina_max = (meta.is_local or meta.is_viewer) and meta.stamina_max or PLAY.body_stamina_max(eid, meta)
 	r.buffs = meta.buffs
 	r.buffs_revision = meta.buffs_revision
 	r.buff_clock = PLAY.time
@@ -15488,6 +16444,7 @@ local function row_for(eid)
 	r.carried = meta.carried
 	r.stamina_sprinting = meta.stamina_sprinting
 	r.health = meta.health or 0
+	r.max_health = meta.max_health
 	r.toughness = meta.toughness or 0
 	r.max_toughness = meta.max_toughness
 	r.max_toughness_visual = meta.max_toughness_visual
@@ -15512,6 +16469,7 @@ local function row_for(eid)
 	r.wielded = meta.wielded
 	r.templates = meta.templates
 	r.ability_cd = meta.ability_cd or 0
+	r.ability_full = meta.ability_full or 0
 	r.ability_charges = meta.ability_charges or 0
 	r.grenade_charges = meta.grenade_charges or 0
 	r.state_label = label

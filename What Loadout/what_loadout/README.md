@@ -1,6 +1,6 @@
 # What Loadout
 
-Version **0.7.0**.
+Version **0.8.0**.
 
 See your team's weapons, stats, blessings, perks, signature talents and curios in one place. Save builds to a local library, inspect them later and apply their talents or matching equipment you already own.
 
@@ -150,6 +150,10 @@ Other diagnostic commands: `/wl_dump` for local equipment, `/wl_party_dump` for 
 - **Talent import refused:** check class and tree compatibility in your own editable Talents screen. Preview older builds before using FORCE APPLY.
 - **No equipment match:** wait for inventory to load, check matching settings and hover the unmatched slot for its reason. Select another eligible weapon or keep the current item.
 - **End-screen key conflict:** rebind **End screen cycle key** in Mod Options.
+
+## Development
+
+What Loadout is now being developed with the help of AI coding assistants.
 
 ## Third-party Libraries
 

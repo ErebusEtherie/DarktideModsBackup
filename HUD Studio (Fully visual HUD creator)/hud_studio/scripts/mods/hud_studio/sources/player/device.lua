@@ -7,7 +7,8 @@ end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Pocketable = mod:core(mod.hud_studio_player_pocketable_read, "sources/player/reads/pocketable_read")
-local Player = mod.dl.player
+
+local player_extensions = mod.dl.player.extensions
 
 local OBJECTIVE_SLOT = "slot_device"
 
@@ -30,10 +31,13 @@ end
 local Field = {
 	fields = {
 		device = {
-			id = DataTypes.id_field("device", "raw item key of the carried objective item, e.g. auspex_scanner"),
-			icon = DataTypes.field("material", "path of material to the carried objective item's icon"),
-			held = DataTypes.field("boolean", "whether an objective item is currently carried in the slot"),
-			is_equipped = DataTypes.field("boolean", "whether the carried objective item is currently in hand"),
+			id = DataTypes.id("device", {
+				short = "Carried objective device ID",
+				long = "e.g. auspex_scanner",
+			}),
+			icon = DataTypes.material({ short = "Carried objective device icon" }),
+			held = DataTypes.boolean({ short = "Any objective being carried?" }),
+			is_equipped = DataTypes.boolean({ short = "Any objective device in hand?" }),
 		},
 	},
 	write = function(values, player, unit)
@@ -42,7 +46,7 @@ local Field = {
 
 		local item_name, icon = Pocketable.read(unit, OBJECTIVE_SLOT)
 
-		local unit_data = Player.extensions(unit, "unit_data_system")
+		local unit_data = player_extensions(unit, "unit_data_system")
 		local inventory = unit_data and unit_data:read_component("inventory")
 		local slot_is_wielded = (inventory and inventory.wielded_slot) == OBJECTIVE_SLOT
 

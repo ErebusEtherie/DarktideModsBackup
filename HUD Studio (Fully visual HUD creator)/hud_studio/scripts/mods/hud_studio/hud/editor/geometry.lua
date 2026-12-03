@@ -14,22 +14,6 @@ local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 
 ---@param node Node
----@return string
-local function node_label(node)
-	if not node then
-		return "?"
-	end
-	if node.label and node.label ~= "" then
-		return node.label
-	end
-	local nt = NodeTypes.get(node.type)
-	if nt and nt.label then
-		return nt.label
-	end
-	return node.type or node.id or "?"
-end
-
----@param node Node
 ---@return number w, number h
 local function node_extent(node)
 	local size = node.style and node.style.size
@@ -307,31 +291,6 @@ local function point_in(px, py, x0, y0, x1, y1)
 	return px >= x0 and px <= x1 and py >= y0 and py <= y1
 end
 
----@param scale number? design-space HUD zoom (default 1)
----@return table x_button
-local function exit_node_edit_rect(block, node, dcx, dcy, scale)
-	scale = scale or 1
-	local x0, y0, x1, y1 = node_bounds(block, node, dcx, dcy, scale)
-	local size = 18 * scale
-	local gap = 3 * scale
-
-	local x_max = (dcx * 2) - gap - size
-	local y_min = 0 + size + gap
-	local top = y0 - gap - size
-	local bottom = y1 + gap
-	local left = x0 - gap - size
-	local right = x1 + gap
-	local x = (right > x_max or top < y_min) and left or right
-	local y = (top < y_min) and bottom or top
-
-	return {
-		x = x,
-		y = y,
-		w = size,
-		h = size,
-	}
-end
-
 local function in_rect(px, py, r)
 	return r and px >= r.x and px <= r.x + r.w and py >= r.y and py <= r.y + r.h
 end
@@ -367,7 +326,6 @@ end
 
 local Geometry = {
 	group_bounds = group_bounds,
-	node_label = node_label,
 	node_extent = node_extent,
 	node_bounds = node_bounds,
 	node_pinned = node_pinned,
@@ -381,7 +339,6 @@ local Geometry = {
 	block_scalable = block_scalable,
 	block_scale_handle_bounds = block_scale_handle_bounds,
 	point_in = point_in,
-	exit_node_edit_rect = exit_node_edit_rect,
 	in_rect = in_rect,
 	index_of = index_of,
 }

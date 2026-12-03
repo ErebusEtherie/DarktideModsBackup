@@ -5,6 +5,11 @@ if mod.hud_studio_conditions then
 	return mod.hud_studio_conditions
 end
 
+local tonumber = tonumber
+local tostring = tostring
+local pcall = pcall
+local string_find = string.find
+
 local Conditions = {}
 
 Conditions.MAX_ROWS = 16
@@ -63,7 +68,7 @@ local function op_match(lhs, rhs)
 	local text = tostring(lhs)
 	local list = alternatives(tostring(rhs))
 	for i = 1, #list do
-		local ok, start = pcall(string.find, text, list[i])
+		local ok, start = pcall(string_find, text, list[i])
 		if ok and start then
 			return true
 		end
@@ -449,15 +454,20 @@ end
 local function operand_code(out, used, binding, row_index, slot)
 	local kind = binding and binding.kind
 	if kind == "source" and type(binding.source) == "string" and type(binding.field) == "string" then
+
 		local path = index_code("sources", binding.source)
-		local chain, leaf = path, binding.source
+		local guards, leaf, depth = {}, binding.source, 0
 		for segment in binding.field:gmatch("[^.]+") do
+			depth = depth + 1
+			if depth >= 3 then
+				guards[#guards + 1] = path
+			end
 			path = index_code(path, segment)
-			chain = chain .. " and " .. path
 			leaf = segment
 		end
+		guards[#guards + 1] = path
 		local name = local_name(used, leaf, row_index)
-		out[#out + 1] = "local " .. name .. " = " .. chain
+		out[#out + 1] = "local " .. name .. " = " .. table.concat(guards, " and ")
 		return { code = name, literal = false }
 	elseif kind == "code" then
 

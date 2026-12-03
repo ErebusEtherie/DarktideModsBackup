@@ -1,4 +1,4 @@
--- Talent restoration must never restore cached weapons, cosmetics or Stimm.
+-- Restore the owned talent trees while keeping the currently equipped items.
 local Merge = {}
 
 function Merge.restore_main(current, original)
@@ -18,6 +18,10 @@ function Merge.restore_main(current, original)
     for _, node in ipairs(require(specialization).nodes) do
       result.selected_nodes[node.widget_name] = (original.selected_nodes or {})[node.widget_name]
       if node.talent then result.talents[node.talent] = (original.talents or {})[node.talent] end
+    end
+    for name in pairs(archetype.conditional_base_talents or {}) do
+      local talent = original.talents and original.talents[name]
+      result.talents[name] = talent and table.clone_instance(talent) or nil
     end
     result.expertise_points = original.expertise_points
     result.rl_stimm_native_points = original.rl_stimm_native_points

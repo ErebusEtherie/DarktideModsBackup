@@ -48,20 +48,22 @@ function EventCard.parts(x, y, w, h, ctrl, parts_of)
 	return { bar = bar, title = title, members = members, bar_first = bar_first, elbows = elbows, folded = folded }
 end
 
-function EventCard.draw_frame(d, ctrl, parts, z)
-	local hovered, pressed = PropertyCard.bar_test(d, ctrl, parts.bar, z)
-	if pressed then
-		ctrl.toggle_fold()
-	end
-	local icon = PropertyCard.fold_icon(parts.folded)
-	local member_z =
+function EventCard.draw_frame(d, ctrl, parts, z, top, bottom, foot)
+	if PropertyCard.shown(parts.bar, top, bottom) then
+		local hovered, pressed = PropertyCard.bar_test(d, ctrl, parts.bar, z)
+		if pressed then
+			ctrl.toggle_fold()
+		end
+		local icon = PropertyCard.fold_icon(parts.folded)
 		PropertyCard.draw_bar(d, parts.bar, parts.title, ctrl.title(), z, icon, PropertyCard.EDGE_UV, hovered)
+	end
+	local member_z = z + PropertyCard.MEMBER_Z
 	local full_alpha = nil
 	if ctrl.dimmed and ctrl.dimmed() then
 		full_alpha = d:alpha()
 		d:set_alpha(full_alpha * OFF_ALPHA)
 	end
-	PropertyCard.draw_elbows(d, parts.elbows, member_z)
+	PropertyCard.draw_elbows(d, parts.elbows, member_z, top, foot)
 	return member_z, full_alpha
 end
 

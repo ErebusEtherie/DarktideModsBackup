@@ -8,7 +8,9 @@ end
 local UIRenderer = require("scripts/managers/ui/ui_renderer")
 local Pixel = mod.dl.pixel
 local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
+local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
 local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
+local GuiDirect = mod:core(mod.hud_studio_gui_direct, "blocks/gui_direct")
 
 ---@type { quads: integer }
 local draw_stats = mod.hud_studio_draw_stats or { quads = 0 }
@@ -16,6 +18,8 @@ mod.hud_studio_draw_stats = draw_stats
 
 local FONT = mod.dl.fonts.validated("arial")
 local Gui = rawget(_G, "Gui")
+local math_rad = math.rad
+local tonumber = tonumber
 
 ---@alias TextAlignment "left" | "center" | "right" | "top" | "bottom"
 
@@ -54,7 +58,6 @@ local COLOR = {
 local WHITE = { 255, 255, 255, 255 }
 
 local _rotated_size = { 0, 0 }
-local _rotated_pivot = { 0, 0 }
 
 local _alpha = 1
 
@@ -195,16 +198,9 @@ function Draw:rect(x, y, z, w, h, color, rotation)
 	x, y, w, h = Pixel.rect(x, y, w, h)
 	rotation = tonumber(rotation) or 0
 	if rotation == 0 then
-		UIRenderer.draw_rect(self.ui_renderer, Vector3(x, y, z), Vector2(w, h), color)
+		GuiDirect.rect(self.ui_renderer, x, y, z, w, h, color)
 	else
-		UIRenderer.draw_rect_rotated(
-			self.ui_renderer,
-			Vector2(w, h),
-			Vector3(x, y, z),
-			math.rad(rotation),
-			{ w * 0.5, h * 0.5 },
-			color
-		)
+		GuiDirect.rect_rotated(self.ui_renderer, x, y, z, w, h, math_rad(rotation), w * 0.5, h * 0.5, color)
 	end
 end
 
@@ -238,29 +234,24 @@ function Draw:texture(material, x, y, z, w, h, color, uv, rotation, hold_until_r
 		return
 	end
 
+	if CompositeMaterial.is_texture(material) then
+		material = CompositeMaterial.drawable(material, self.ui_renderer)
+		if not material then
+			return
+		end
+	end
+
 	draw_stats.quads = draw_stats.quads + 1
 	x, y, w, h = Pixel.rect(x, y, w, h)
 	color = fade(color or WHITE)
 	rotation = tonumber(rotation) or 0
 
 	if rotation ~= 0 then
-
-		_rotated_size[1], _rotated_size[2] = w, h
-		_rotated_pivot[1], _rotated_pivot[2] = w * 0.5, h * 0.5
-		UIRenderer.draw_texture_rotated(
-			self.ui_renderer,
-			material,
-			_rotated_size,
-			Vector3(x, y, z),
-			math.rad(rotation),
-			_rotated_pivot,
-			color,
-			uv
-		)
+		GuiDirect.bitmap_rotated(self.ui_renderer, material, x, y, z, w, h, math_rad(rotation), w * 0.5, h * 0.5, color, uv)
 	elseif uv then
-		UIRenderer.draw_texture_uv(self.ui_renderer, material, Vector3(x, y, z), Vector2(w, h), uv, color)
+		GuiDirect.bitmap_uv(self.ui_renderer, material, x, y, z, w, h, uv, color)
 	else
-		UIRenderer.draw_texture(self.ui_renderer, material, Vector3(x, y, z), Vector2(w, h), color)
+		GuiDirect.bitmap(self.ui_renderer, material, x, y, z, w, h, color)
 	end
 end
 
@@ -352,13 +343,16 @@ local function draw_text(ui_renderer, text, size, x, y, z, w, h, color, font_typ
 	end
 	opts.shadow = shadow and true or nil
 
-	UIRenderer.draw_text(
+	GuiDirect.text(
 		ui_renderer,
 		tostring(text),
 		size * _ui_scale,
 		font_type or FONT,
-		Vector3(Pixel.snap(x), Pixel.snap(y), z),
-		Vector2(w, h),
+		Pixel.snap(x),
+		Pixel.snap(y),
+		z,
+		w,
+		h,
 		fade(color),
 		opts
 	)
@@ -384,9 +378,21 @@ function Draw:fit_text_size(text, size, font_type, max_w)
 	if cached then
 		return cached
 	end
-	local ok, fitted = pcall(UIRenderer.scaled_font_size_by_width, self.ui_renderer, text, font, size, max_w)
-	if not ok or type(fitted) ~= "number" then
-		return size
+
+	local lines = 1
+	for _ in text:gmatch("\n") do
+		lines = lines + 1
+	end
+	local fitted = size
+	while fitted > 1 do
+		local ok, rows = pcall(UIRenderer.word_wrap, self.ui_renderer, text, font, fitted * scale, max_w)
+		if not ok or type(rows) ~= "table" then
+			return size
+		end
+		if #rows <= lines then
+			break
+		end
+		fitted = math.max(fitted - 1, 1)
 	end
 	if _fit_cache_count >= FIT_CACHE_MAX then
 		_fit_cache, _fit_cache_count = {}, 0

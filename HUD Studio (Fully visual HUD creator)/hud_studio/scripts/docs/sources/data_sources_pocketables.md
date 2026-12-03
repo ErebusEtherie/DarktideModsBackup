@@ -1,69 +1,79 @@
 Sources: `player_1`, `player_2`, `player_3`, `player_4`, `player_spectated`
 
 ### Color
-`pocketables.color` · rgba · **{ a, r, g, b }**
+`pocketables.color` · `argb` · `{ a, r, g, b }`
 
-the color tint for the carried item
+Carried item color tint
 
 ## Icon
 
 ### Held?
-`pocketables.held` · boolean · **true | false**
+`pocketables.held` · `boolean` · `true | false`
 
-whether anything is currently carried in the slot
+Is anything carried in the slot?
 
 ### Icon
-`pocketables.icon` · material · **string | nil**
+`pocketables.icon` · `material` · `string | nil`
 
-path of material to the carried item's icon
+Carried item icon
 
-### Icon (Small)
-`pocketables.icon_small` · material · **string | nil**
+```lua
+local variant_options = {
+    "detailed",
+    "simple"
+}
 
-path of material to the carried item's icon (small)
+with_options(sources.player_1.pocketables, "icon", {
+    variant = variant_options[1]
+})
+```
 
 ### In Hand?
-`pocketables.is_equipped` · boolean · **true | false**
+`pocketables.is_equipped` · `boolean` · `true | false`
 
-whether the carried item is currently in hand
+Is the carried item in hand?
 
 ## ID
 
 ### ID
-`pocketables.id` · string · **string | nil** · id from `pocketable`
+`pocketables.id` · `string` · `string | nil` · id from `pocketable`
 
-id of the carried item
+Carried item ID
 
 ## Deployables
 
 ### Deployable Held?
-`pocketables.deployable_is_held` · boolean · **true | false**
+`pocketables.deployable_is_held` · `boolean` · `true | false`
 
-whether a deployable (ammo/health crate) is currently carried
+Is a deployable carried?
+
+e.g. ammo/health crate
 
 ### Deployable In Hand?
-`pocketables.deployable_is_equipped` · boolean · **true | false**
+`pocketables.deployable_is_equipped` · `boolean` · `true | false`
 
-whether a deployable (ammo/health crate) is currently in hand
+Is a deployable in hand?
+
+e.g. ammo/health crate
 
 ## Tomes
 
 ### Grimoire Held?
-`pocketables.grimoire_is_held` · boolean · **true | false**
+`pocketables.grimoire_is_held` · `boolean` · `true | false`
 
-whether a Grimoire is currently carried
+Is a Grimoire carried?
 
 ### Grimoire In Hand?
-`pocketables.grimoire_is_equipped` · boolean · **true | false**
+`pocketables.grimoire_is_equipped` · `boolean` · `true | false`
 
-whether a Grimoire is currently in hand
+Is a Grimoire in hand?
 
 ### Scripture Held?
-`pocketables.tome_is_held` · boolean · **true | false**
+`pocketables.tome_is_held` · `boolean` · `true | false`
 
-whether a Scripture is currently carried
+Is a Scripture carried?
 
 ### Scripture In Hand?
-`pocketables.tome_is_equipped` · boolean · **true | false**
+`pocketables.tome_is_equipped` · `boolean` · `true | false`
 
-whether a Scripture is currently in hand
+Is a Scripture in hand?

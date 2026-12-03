@@ -24,7 +24,7 @@ mod.what_theme = Theme
 
 local Notifications = load_module("what_common/notifications")
 local NotificationChat = load_module("what_common/notification_chat")
-local NotificationI18n = load_module("what_loadout_i18n")
+local NotificationI18n = load_module("utilities/ui/i18n")
 local Json = load_module("what_common/json")
 Json.configure(load_module)
 mod.import_theme_palette = load_module("what_common/theme_import").bind(mod, Theme, ThemeSettings,
@@ -39,21 +39,21 @@ function mod.notify_user(key, popup_only, ...)
 	notify(text, popup_only)
 end
 
-local Curios = load_module("what_loadout_curios")
-local Profile = load_module("what_loadout_profile")
-local BuildStats = load_module("what_loadout_build_stats")
-local Widgets = load_module("what_loadout_widgets")
-local Dump = load_module("what_loadout_dump")
-local Import = load_module("what_loadout_import")
-local BuildFile = load_module("what_loadout_file")
-local TalentPreview = load_module("what_loadout_talent_preview")
-local TalentCompatibility = load_module("what_loadout_talent_compatibility")
-local TalentImportUI = load_module("what_loadout_talent_import_ui")
-local EquipmentImport = load_module("what_loadout_equipment_import")
-local EndScreen = load_module("what_loadout_endview")
-local InGame = load_module("what_loadout_ingame")
-local HubInput = load_module("what_loadout_hub_input")
-local BuildSave = load_module("what_loadout_build_save")
+local Curios = load_module("utilities/curios")
+local Profile = load_module("ui/view_elements/dossier/profile")
+local BuildStats = load_module("utilities/build_stats")
+local Widgets = load_module("ui/view_elements/dossier/widgets")
+local Dump = load_module("managers/builds/dump")
+local Import = load_module("utilities/import")
+local BuildFile = load_module("managers/builds/file")
+local TalentPreview = load_module("ui/views/talent_builder_view/talent_preview")
+local TalentCompatibility = load_module("utilities/talent_compatibility")
+local TalentImportUI = load_module("ui/views/talent_builder_view/talent_import_ui")
+local EquipmentImport = load_module("ui/views/talent_builder_view/equipment_import")
+local EndScreen = load_module("ui/views/end_view/endview")
+local InGame = load_module("ui/hud/elements/player_panels/ingame")
+local HubInput = load_module("ui/hud/elements/party_cards/hub_input")
+local BuildSave = load_module("managers/builds/build_save")
 local Names = load_module("what_common/names")
 local NameHooks = load_module("what_common/name_hooks")
 NameHooks.attach(mod, Names)
@@ -98,7 +98,7 @@ local HUB_ELEMENTS_PATH = "scripts/ui/hud/hud_elements_player_hub"
 local HUB_ELEMENT = {
 	use_hud_scale = false,
 	class_name = "HudElementWhatLoadoutHub",
-	filename = "what_loadout/scripts/mods/what_loadout/what_loadout_hud_hub",
+	filename = "what_loadout/scripts/mods/what_loadout/ui/hud/elements/party_cards/hud_hub",
 	visibility_groups = {"in_hub_view", "alive"},
 }
 
@@ -161,7 +161,7 @@ mod:hook("UIManager", "_update_view_hotkeys", function(func, self)
 end)
 
 mod:command("wl_test", mod:localize("wl_command_test"), function()
-	local Test = load_module("what_loadout_test")
+	local Test = load_module("tests/test")
 	local ok, passed, failed = Test.run_all(mod)
 
 	mod:echo(mod:localize("wl_command_test_result", passed, failed,
@@ -323,7 +323,7 @@ TalentImportUI.init({
 mod:add_global_localize_strings({
 	loc_what_loadout_saved_builds_title = { en = "Saved Build Library" },
 })
-mod:add_require_path("what_loadout/scripts/mods/what_loadout/what_loadout_builds_view")
+mod:add_require_path("what_loadout/scripts/mods/what_loadout/ui/views/builds_view/builds_view")
 mod:register_view({
 	view_name = "what_loadout_builds_view",
 	view_settings = {
@@ -337,7 +337,7 @@ mod:register_view({
 		load_always = true,
 		load_in_hub = true,
 		package = "packages/ui/views/options_view/options_view",
-		path = "what_loadout/scripts/mods/what_loadout/what_loadout_builds_view",
+		path = "what_loadout/scripts/mods/what_loadout/ui/views/builds_view/builds_view",
 		state_bound = true,
 		enter_sound_events = { "wwise/events/ui/play_ui_enter_short" },
 		exit_sound_events = { "wwise/events/ui/play_ui_back_short" },

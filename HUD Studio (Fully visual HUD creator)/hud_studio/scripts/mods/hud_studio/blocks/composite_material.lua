@@ -9,6 +9,18 @@ local UIRenderer = require("scripts/managers/ui/ui_renderer")
 
 local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
 local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
+local type = type
+local pairs = pairs
+local pcall = pcall
+local vector2 = Vector2
+local vector3_from_array = Vector3 and Vector3.from_array
+local quaternion_from_elements = Quaternion and Quaternion.from_elements
+local material_set_texture = Material and Material.set_texture
+local material_set_scalar = Material and Material.set_scalar
+local material_set_resource = Material and Material.set_resource
+local material_set_vector2 = Material and Material.set_vector2
+local material_set_vector3 = Material and Material.set_vector3
+local material_set_vector4 = Material and Material.set_vector4
 
 local materials_by_renderer = setmetatable({}, { __mode = "k" })
 
@@ -40,6 +52,33 @@ function CompositeMaterial.base(value)
 	return nil
 end
 
+local TEXTURE_SEGMENT = "/textures/"
+local TEXTURE_CARRIER = "content/ui/materials/base/ui_default_base"
+
+---@type table<string, table|false>
+local texture_descriptors = {}
+
+---@param value any
+---@return table|nil
+local function texture_descriptor(value)
+	if type(value) ~= "string" then
+		return nil
+	end
+	local descriptor = texture_descriptors[value]
+	if descriptor == nil then
+		descriptor = value:find(TEXTURE_SEGMENT, 1, true) ~= nil
+			and { material = TEXTURE_CARRIER, values = { texture_map = value }, static = true }
+		texture_descriptors[value] = descriptor
+	end
+	return descriptor or nil
+end
+
+---@param value any
+---@return boolean
+function CompositeMaterial.is_texture(value)
+	return texture_descriptor(value) ~= nil
+end
+
 ---@param value any
 ---@param ui_renderer table
 ---@return string|userdata|nil
@@ -51,54 +90,68 @@ function CompositeMaterial.drawable(value, ui_renderer)
 	if type(value) ~= "string" or value == "" then
 		return nil
 	end
+	local descriptor = texture_descriptor(value)
+	if descriptor then
+		if not MaterialDeps.ready_to_draw(TEXTURE_CARRIER) then
+			return nil
+		end
+		return CompositeMaterial.resolve(ui_renderer, descriptor)
+	end
 	return value
 end
 
 ---@param material userdata
 ---@param slot string
 ---@param value string
+---@return boolean
 local function set_texture_value(material, slot, value)
 	if value == "" then
-		Material.set_texture(material, slot, nil)
-		return
+		material_set_texture(material, slot, nil)
+		return true
 	end
 	local status = MaterialDeps.require(value)
 	if status == "ready" or status == "unmapped" then
-		Material.set_texture(material, slot, value)
+		material_set_texture(material, slot, value)
+		return true
 	end
+	return false
 end
 
 ---@param material userdata
 ---@param slot string
 ---@param value any
+---@return boolean
 local function set_value(material, slot, value)
 	local value_type = type(value)
 	if value_type == "string" then
-		set_texture_value(material, slot, value)
+		return set_texture_value(material, slot, value)
 	elseif value_type == "number" then
-		Material.set_scalar(material, slot, value)
+		material_set_scalar(material, slot, value)
 	elseif value_type == "userdata" then
 
-		Material.set_resource(material, slot, value)
+		material_set_resource(material, slot, value)
 	elseif value_type == "table" then
 		local count = #value
 		if count == 1 then
-			Material.set_scalar(material, slot, value[1])
+			material_set_scalar(material, slot, value[1])
 		elseif count == 2 then
-			Material.set_vector2(material, slot, Vector2(value[1], value[2]))
+			material_set_vector2(material, slot, vector2(value[1], value[2]))
 		elseif count == 3 then
-			Material.set_vector3(material, slot, Vector3.from_array(value))
+			material_set_vector3(material, slot, vector3_from_array(value))
 		elseif count == 4 then
-			Material.set_vector4(material, slot, Quaternion.from_elements(value[1], value[2], value[3], value[4]))
+			material_set_vector4(material, slot, quaternion_from_elements(value[1], value[2], value[3], value[4]))
 		end
 	end
+	return true
 end
 
 ---@param material userdata
 ---@param slot string
 ---@param value any
+---@return boolean
 local function apply_value(material, slot, value)
-	pcall(set_value, material, slot, value)
+	local ok, applied = pcall(set_value, material, slot, value)
+	return not ok or applied
 end
 
 ---@param ui_renderer table
@@ -133,10 +186,14 @@ function CompositeMaterial.resolve(ui_renderer, descriptor)
 	local material = entry.material
 
 	local values = descriptor.values
-	if type(values) == "table" then
+	if not entry.applied and type(values) == "table" then
+		local all_applied = true
 		for slot, value in pairs(values) do
-			apply_value(material, slot, value)
+			if not apply_value(material, slot, value) then
+				all_applied = false
+			end
 		end
+		entry.applied = descriptor.static and all_applied or nil
 	end
 
 	return material

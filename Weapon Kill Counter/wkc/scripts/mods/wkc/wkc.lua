@@ -9,7 +9,7 @@ local attack_types   = AttackSettings.attack_types
 local ATTACK_TYPE_COMPANION_DOG = rawget(attack_types, "companion_dog")
 local ATTACK_TYPE_PUSH = rawget(attack_types, "push")
 
-mod.version = "1.35.0"
+mod.version = "2.1.0"
 
 mod._stats_dirty = false
 mod._stats = mod:get("stats_data") or {
@@ -18,6 +18,7 @@ mod._stats = mod:get("stats_data") or {
 		weakspot_kills = 0, crit_kills = 0, damage = 0,
 	},
 	weapons = {},
+	shell_hits_restored = true,
 }
 
 local _wkc_os = Mods and Mods.lua and Mods.lua.os
@@ -156,6 +157,40 @@ for k, w in pairs(mod._stats.instances) do
 		mod._stats.instances[k] = nil
 	end
 end
+
+function mod._restore_shell_hits(S)
+	if S.shell_hits_restored then return end
+	local RESTORE = { ogryn_thumper_p1_m2 = 0.8, ogryn_gauntlet_p1_m1 = 0.6 }
+	local function restore(b, share)
+		local fired = b.shots_fired or 0
+		local hit = b.shots_hit or 0
+		local add = math.min(math.floor(fired * share + 0.5), fired - hit)
+		if add <= 0 then return 0 end
+		b.shots_hit = hit + add
+		return add
+	end
+	for t, share in pairs(RESTORE) do
+		local w = S.weapons[t]
+		if w then restore(w, share) end
+	end
+	for _, inst in pairs(S.instances) do
+		local marks = inst.marks
+		if marks then
+			for t, share in pairs(RESTORE) do
+				local ledger = marks[t]
+				local add = ledger and restore(ledger, share) or 0
+				if add > 0 and inst.shots_fired then
+					inst.shots_hit = (inst.shots_hit or 0) + add
+				end
+			end
+		elseif RESTORE[inst.template] then
+			restore(inst, RESTORE[inst.template])
+		end
+	end
+	S.shell_hits_restored = true
+	mod._stats_dirty = true
+end
+mod._restore_shell_hits(mod._stats)
 
 mod._gear_for_template = {}
 mod._label_seen = {}
@@ -320,6 +355,32 @@ local function note_gear(template_name, item)
 end
 mod._note_gear = note_gear
 
+local CLASS_FIELDS = { "kills", "damage", "shots_fired", "shots_hit", "missions_played", "missions_won",
+	"havoc_missions_played", "havoc_missions_won" }
+local IS_CLASS_FIELD = {}
+for i = 1, #CLASS_FIELDS do
+	IS_CLASS_FIELD[CLASS_FIELDS[i]] = true
+end
+mod._CLASS_FIELDS = CLASS_FIELDS
+
+local function mark_ledgers(w)
+	local marks = w.marks
+	if not marks then
+		marks = {}
+		if w.template then
+			local m = {}
+			for i = 1, #CLASS_FIELDS do
+				local f = CLASS_FIELDS[i]
+				m[f] = w[f] or 0
+			end
+			marks[w.template] = m
+		end
+		w.marks = marks
+	end
+	return marks
+end
+mod._mark_ledgers = mark_ledgers
+
 local function get_instance_bucket(template_name, item)
 	local gid = note_gear(template_name, item)
 	if not gid then return nil end
@@ -339,7 +400,16 @@ local function get_instance_bucket(template_name, item)
 			w.last_honorific_threshold = honorific_for_kills(w.kills or 0).threshold
 		end
 	end
+	local marks = mark_ledgers(w)
 	w.template = template_name
+	if not marks[template_name] then
+		marks[template_name] = {}
+	end
+	if w.class == nil then
+		local pm = Managers.player
+		local player = pm and pm.local_player_safe and pm:local_player_safe(1)
+		w.class = player and player:archetype_name() or nil
+	end
 	if item and w.rating == nil then
 		w.rating = item_rating(item)
 	end
@@ -385,7 +455,14 @@ end
 local function bump(w, field, n)
 	w[field] = (w[field] or 0) + n
 	local m = _mirror[w]
-	if m then m[field] = (m[field] or 0) + n end
+	if m then
+		m[field] = (m[field] or 0) + n
+		local marks = IS_CLASS_FIELD[field] and m.marks
+		if marks then
+			local ledger = marks[m.template]
+			ledger[field] = (ledger[field] or 0) + n
+		end
+	end
 end
 
 local function bump_sub(w, tbl, key, n)
@@ -759,6 +836,8 @@ end)
 mod._last_damaging_hit = setmetatable({}, { __mode = "k" })
 
 local BURSTER_DAMAGE_WINDOW = 5
+local BURSTER_MIN_DAMAGE = 3
+mod._burster_hit = setmetatable({}, { __mode = "k" })
 
 local BUFF_TEMPLATE_DAMAGE_TYPE = {
 	neurotoxin_interval_buff       = "toxin",
@@ -1777,14 +1856,18 @@ end
 
 function mod._note_explosion(owner_unit, explosion_template, position, radius_variables)
 	local name = explosion_template and explosion_template.name
-	local template_name = name and mod._PUNCH_BLASTS[name]
-	if not template_name then return end
+	if not name then return end
+	local template_name = mod._PUNCH_BLASTS[name]
+	if not (template_name or mod._shells_flying[1]) then return end
 	if not is_local_player_unit(owner_unit) then return end
 	if counting_blocked() then return end
+	local now = _game_time()
+	if mod._shells_flying[1] then mod._shell_landed(name, now) end
+	if not template_name then return end
 	local x, y, z = Vector3.to_elements(position)
 	mod._punch_blast = {
 		template_name = template_name,
-		t = _game_time(),
+		t = now,
 		x = x,
 		y = y,
 		z = z,
@@ -1877,6 +1960,8 @@ mod._global_shot_seq = 0
 mod._pending_shot = {}
 mod._projectile_shots = {}
 mod._projectile_credited = setmetatable({}, { __mode = "k" })
+mod._shells_flying = {}
+mod._shells_landed = {}
 mod._special_hit_seq = setmetatable({}, { __mode = "k" })
 
 local _item_weapon_slot_cache = setmetatable({}, { __mode = "k" })
@@ -1998,6 +2083,7 @@ local function record_damage_and_hits(attacked_unit, damage_dealt, named, damage
 		unkillable    = zealot_fire_ready() or nil,
 	}
 	mod._last_damaging_hit[attacked_unit] = stamp
+	if damage_dealt >= BURSTER_MIN_DAMAGE then mod._burster_hit[attacked_unit] = stamp end
 	mod._last_weapon_impact = stamp
 	settle_pending_fire(attacked_unit, stamp)
 
@@ -2106,9 +2192,12 @@ function mod._kill_already_counted(unit, now)
 	return false
 end
 
-mod._CONTRIBUTION_BOSSES = {
-	renegade_wizard = 0.15,
-}
+mod._CONTRIBUTION_SHARE = 0.3333
+
+function mod._contribution_share(breed)
+	if breed and rawget(breed, "is_boss") then return mod._CONTRIBUTION_SHARE end
+	return nil
+end
 mod._contribution_tally = {}
 mod._contribution_done = {}
 
@@ -2139,7 +2228,7 @@ end
 
 function mod._contribution_note(unit, breed, template_name, item, amount, hit_total)
 	if not (unit and breed and template_name) then return end
-	if not mod._CONTRIBUTION_BOSSES[breed.name] then return end
+	if not mod._contribution_share(breed) then return end
 	if mod._contribution_done[unit] then return end
 	local dealt = mod._contribution_amount(amount, hit_total, mod._unit_max_health(unit),
 		rawget(breed, "clamp_health_percent_damage"))
@@ -2171,9 +2260,9 @@ function mod._contribution_winners(tally, max_health, share)
 	return out
 end
 
-function mod._contribution_settle(unit, breed_name, share)
+function mod._contribution_settle(unit, breed_name, share, dead)
 	if mod._contribution_done[unit] then return end
-	if not mod._unit_health_spent(unit) then return end
+	if not (dead or mod._unit_health_spent(unit)) then return end
 	mod._contribution_done[unit] = true
 
 	local tally = mod._contribution_tally[unit]
@@ -2209,10 +2298,17 @@ end
 
 function mod._contribution_kill(unit)
 	local breed = breed_for_unit(unit)
-	local share = breed and mod._CONTRIBUTION_BOSSES[breed.name]
+	local share = mod._contribution_share(breed)
 	if not share then return false end
 	mod._contribution_settle(unit, breed.name, share)
 	return true
+end
+
+function mod._contribution_died(unit)
+	if not mod._contribution_tally[unit] or counting_blocked() then return end
+	local breed = breed_for_unit(unit)
+	local share = mod._contribution_share(breed)
+	if share then mod._contribution_settle(unit, breed.name, share, true) end
 end
 
 function mod._contribution_poll()
@@ -2222,7 +2318,7 @@ function mod._contribution_poll()
 			mod._contribution_tally[unit] = nil
 		else
 			local breed = breed_for_unit(unit)
-			local share = breed and mod._CONTRIBUTION_BOSSES[breed.name]
+			local share = mod._contribution_share(breed)
 			if share then
 				mod._contribution_settle(unit, breed.name, share)
 			end
@@ -2331,7 +2427,8 @@ local function record_kill(attacked_unit, attacking_unit, attack_result, hit_wea
 	if fire_claim then status_orphan = nil end
 
 	if kill_dp_name == "poxwalker_bomber_instakill" then
-		local dmg = mod._last_damaging_hit[attacked_unit]
+		local dmg = mod._burster_hit[attacked_unit]
+		mod._burster_hit[attacked_unit] = nil
 		mod._last_damaging_hit[attacked_unit] = nil
 		local now = _game_time()
 		local damaged_recently = dmg and dmg.template_name
@@ -2708,6 +2805,13 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 
 	damage = clamp_overkill(attacked_unit, damage, attack_result)
 
+	if attack_type ~= attack_types.buff and (mod._shells_landed[1] or mod._shells_flying[1]) then
+		local shell_template = mod._shell_hit(dp_name, _game_time())
+		if shell_template then
+			bump(get_weapon_bucket(shell_template), "shots_hit", 1)
+		end
+	end
+
 	if is_non_weapon_profile(dp_name) then
 		local now = _game_time()
 		mod._last_blitz_hit[attacked_unit] = now
@@ -2833,6 +2937,7 @@ local function record_damage_from_report(attacked_unit, attacking_unit, damage, 
 			unkillable    = zealot_fire_ready() or nil,
 		}
 		mod._last_damaging_hit[attacked_unit] = stamp
+		if damage >= BURSTER_MIN_DAMAGE then mod._burster_hit[attacked_unit] = stamp end
 		mod._last_weapon_impact = stamp
 		settle_pending_fire(attacked_unit, stamp)
 		if attack_type == attack_types.explosion
@@ -2852,6 +2957,10 @@ function(self, damage_profile, attacked_unit, attacking_unit, attack_direction,
 	record_kill(attacked_unit, attacking_unit, attack_result,
 		hit_weakspot, is_critical_strike, attack_type, damage_profile)
 	track_unit_health(attacked_unit, attack_result)
+end)
+
+mod:hook_safe(CLASS.MinionDeathManager, "set_dead", function(self, unit)
+	mod._contribution_died(unit)
 end)
 
 mod._current_sweep_is_special_active = nil
@@ -2965,6 +3074,11 @@ local function action_is_ours(self)
 	return is_local_player_unit(self._player_unit)
 end
 
+local function action_item(self)
+	local weapon = self._weapon
+	return weapon and weapon.item
+end
+
 local function begin_shot(self)
 	if not action_is_ours(self) then return end
 	mod._global_shot_seq = (mod._global_shot_seq or 0) + 1
@@ -2976,7 +3090,7 @@ local function begin_counted_shot(self)
 	local template_name = wt and wt.name
 	if not template_name then return end
 
-	local w = get_weapon_bucket(template_name)
+	local w = get_weapon_bucket(template_name, action_item(self))
 	bump(w, "shots_fired", 1)
 	mod._global_shot_seq = (mod._global_shot_seq or 0) + 1
 	mod._pending_shot[template_name] = mod._global_shot_seq
@@ -2985,6 +3099,76 @@ end
 
 local PROJECTILE_HIT_STAT = "hook_projectile_hit"
 local PROJECTILE_QUEUE_MAX = 8
+local SHELL_HIT_WINDOW = 1
+local shell_kinds = {}
+
+local function add_shell_explosion(kind, part)
+	local e = part and part.explosion_template
+	if not e then return end
+	if e.name then kind.explosions[e.name] = true end
+	if e.damage_profile then kind.profiles[e.damage_profile.name] = true end
+	if e.close_damage_profile then kind.profiles[e.close_damage_profile.name] = true end
+end
+
+function mod._shell_kind(projectile)
+	local name = projectile and projectile.name
+	if not name then return nil end
+	local kind = shell_kinds[name]
+	if kind then return kind end
+	local damage = projectile.damage
+	local impact = damage and damage.impact
+	kind = {
+		explosions = {},
+		profiles = {},
+		impact = impact and impact.damage_profile and impact.damage_profile.name,
+	}
+	add_shell_explosion(kind, impact)
+	add_shell_explosion(kind, damage and damage.fuse)
+	if not next(kind.explosions) then kind = false end
+	shell_kinds[name] = kind
+	return kind
+end
+
+function mod._shell_landed(explosion_name, now)
+	local flying = mod._shells_flying
+	for i = 1, #flying do
+		local shell = flying[i]
+		if shell.kind.explosions[explosion_name] then
+			table.remove(flying, i)
+			shell.t = now
+			local landed = mod._shells_landed
+			while landed[1] and now - landed[1].t > SHELL_HIT_WINDOW do
+				table.remove(landed, 1)
+			end
+			landed[#landed + 1] = shell
+			return
+		end
+	end
+end
+
+function mod._shell_hit(dp_name, now)
+	if not dp_name then return nil end
+	local landed = mod._shells_landed
+	local blast = mod._punch_blast
+	for i = #landed, 1, -1 do
+		local shell = landed[i]
+		local kind = shell.kind
+		if now - shell.t <= SHELL_HIT_WINDOW and (kind.profiles[dp_name] or kind.impact == dp_name) then
+			if shell.hit or (blast and blast.t and blast.t >= shell.t) then return nil end
+			shell.hit = true
+			return shell.template_name
+		end
+	end
+	local flying = mod._shells_flying
+	for i = 1, #flying do
+		local shell = flying[i]
+		if not shell.hit and shell.kind.impact == dp_name then
+			shell.hit = true
+			return shell.template_name
+		end
+	end
+	return nil
+end
 
 local function begin_projectile_shot(self, fire_config)
 	if not action_is_ours(self) then return end
@@ -2992,11 +3176,23 @@ local function begin_projectile_shot(self, fire_config)
 	local template_name = wt and wt.name
 	if not template_name then return end
 
-	local w = get_weapon_bucket(template_name)
+	local w = get_weapon_bucket(template_name, action_item(self))
 	bump(w, "shots_fired", 1)
 	mod._global_shot_seq = (mod._global_shot_seq or 0) + 1
 
 	local projectile = fire_config and fire_config.projectile
+	if not self._is_server then
+		local kind = mod._shell_kind(projectile)
+		if kind then
+			local flying = mod._shells_flying
+			flying[#flying + 1] = { template_name = template_name, kind = kind }
+			while #flying > PROJECTILE_QUEUE_MAX do
+				table.remove(flying, 1)
+			end
+		end
+		mod._stats_dirty = true
+		return
+	end
 	local key = projectile and projectile.name
 	if key then
 		local queue = mod._projectile_shots[key]
@@ -3079,7 +3275,7 @@ local function on_shot_concluded(self)
 	if mod._concluded_shot[self] == shot_index then return end
 	mod._concluded_shot[self] = shot_index
 
-	local w = get_weapon_bucket(template_name)
+	local w = get_weapon_bucket(template_name, action_item(self))
 	bump(w, "shots_fired", 1)
 	if result.hit_minion then
 		bump(w, "shots_hit", 1)
@@ -3281,6 +3477,7 @@ local function reset_all_stats()
 		weapons = {},
 		instances = {},
 		save_counter = prev_counter,
+		shell_hits_restored = true,
 	}
 	mod._gear_for_template = {}
 	mod._label_seen = {}
@@ -3405,6 +3602,7 @@ function mod.on_game_state_changed(status, state_name)
 	mod._replay_state_changed(status, state_name)
 	if status == "enter" then
 		_mission_result_recorded = false
+		if mod._sync_state_changed then mod._sync_state_changed() end
 		if state_name == "GameplayStateRun" then
 			mod._wield_time = { slot_primary = 0, slot_secondary = 0 }
 			mod._mission_time = 0
@@ -3413,6 +3611,8 @@ function mod.on_game_state_changed(status, state_name)
 			mod._mission_poll_t = nil
 			mod._projectile_shots = {}
 			mod._pending_shot = {}
+			mod._shells_flying = {}
+			mod._shells_landed = {}
 			mod._contribution_tally = {}
 			mod._contribution_done = {}
 			if WKC_DEV_DEBUG then
@@ -3429,7 +3629,7 @@ mod._MISSION_GAME_MODES = MISSION_GAME_MODES
 mod._PSYKER_STAFF_TEMPLATES = PSYKER_STAFF_TEMPLATES
 mod._WEAPONS_WITH_MELEE_TRACKER = WEAPONS_WITH_MELEE_TRACKER
 
-for _, module_name in ipairs({ "wkc_layout", "wkc_tree", "wkc_ui", "wkc_overlay", "wkc_share" }) do
+for _, module_name in ipairs({ "wkc_layout", "wkc_tree", "wkc_ui", "wkc_overlay", "wkc_share", "wkc_classes", "wkc_sync" }) do
 	if mod:io_dofile("wkc/scripts/mods/wkc/" .. module_name) == false then
 		mod:error("wkc: " .. module_name
 			.. " failed to load - the mod is running incomplete, see the error above")

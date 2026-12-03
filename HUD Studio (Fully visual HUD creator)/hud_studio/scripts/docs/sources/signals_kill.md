@@ -1,36 +1,38 @@
-Sources: `signals_player_1`
+Sources: `signals`
 
 ### Elite Kill
-`kill.elite_kill` · boolean · **true | false**
+`kill.elite_kill` · `boolean` · `true | false`
 
-once per update in which you killed an elite
+You killed an elite?
 
 ### Kill
-`kill.kill` · boolean · **true | false**
+`kill.kill` · `boolean` · `true | false`
 
-once per update in which you killed something, by any means
+You killed something?
+
+By any means
 
 ### Melee Kill
-`kill.melee_kill` · boolean · **true | false**
+`kill.melee_kill` · `boolean` · `true | false`
 
-once per update in which a melee hit of yours killed
+Your melee hit killed?
 
 ### Monster Kill
-`kill.monster_kill` · boolean · **true | false**
+`kill.monster_kill` · `boolean` · `true | false`
 
-once per update in which you killed a monster
+You killed a monster?
 
 ### Ranged Kill
-`kill.ranged_kill` · boolean · **true | false**
+`kill.ranged_kill` · `boolean` · `true | false`
 
-once per update in which a ranged hit of yours killed
+Your ranged hit killed?
 
 ### Special Kill
-`kill.special_kill` · boolean · **true | false**
+`kill.special_kill` · `boolean` · `true | false`
 
-once per update in which you killed a special
+You killed a special?
 
 ### Weakspot Kill
-`kill.weakspot_kill` · boolean · **true | false**
+`kill.weakspot_kill` · `boolean` · `true | false`
 
-once per update in which a weakspot hit of yours killed
+Your weakspot hit killed?

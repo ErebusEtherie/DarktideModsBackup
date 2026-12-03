@@ -10,10 +10,10 @@ Every block and node has a saved position, the one a drag or the Position number
 - Leave it nil, or let the script error, and it reads as `{ 0, 0 }`.
 - When the block stops drawing, every shift on it drops back to 0. It comes back from rest.
 
-| Field          | Assign  | Type              | Moves by                                    |
-| -------------- | ------- | ----------------- | ------------------------------------------- |
-| Block Position | `shift` | `{ dx, dy }`      | design pixels, times the HUD scale slider   |
-| Node Position  | `shift` | `{ dx, dy, dz }`  | design pixels, times the HUD scale and the block's Scale |
+| Field          | Assign  | Type             | Moves by                                                 |
+| -------------- | ------- | ---------------- | -------------------------------------------------------- |
+| Block Position | `shift` | `{ dx, dy }`     | design pixels, times the HUD scale slider                |
+| Node Position  | `shift` | `{ dx, dy, dz }` | design pixels, times the HUD scale and the block's Scale |
 
 Design pixels are the HUD's own units: 1920 x 1080 on a 16:9 screen, scaled up or down to your resolution. `y = 10` is ten pixels down at 1080p, about 13 at 1440p. `+x` is right, `+y` is down.
 
@@ -29,10 +29,10 @@ node on screen  = block on screen + (node position + node shift) × HUD scale ×
 
 ## When it runs
 
-| Field          | Runs                                                       |
-| -------------- | ---------------------------------------------------------- |
+| Field          | Runs                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
 | Block Position | every block tick, at the _Animation_ rate (or _Data_ if _Max Update Rate_ holds it there), after the nodes |
-| Node Position  | at the node's _Update Rate_                                |
+| Node Position  | at the node's [Update Rate](../concepts/rates.md)                                                          |
 
 Between runs the last shift holds. `anim` reads the time since the last run on its own, so motion keeps the same speed at any rate. For the smoothest node motion, run it every frame:
 
@@ -46,16 +46,16 @@ setup(nil, { update_rate = "frame" })
 
 A block's _Follow_ settings add a second offset on top of `shift`. Both run **every frame**, whatever the block's rate.
 
-| Setting                     | Moves the block                                                        | Tuned by                         |
-| --------------------------- | ---------------------------------------------------------------------- | -------------------------------- |
-| Follow Camera               | lags behind look turns, then settles back                              | Camera Strength, Camera Delay    |
-| Follow Motion: Camera Sway  | rides the first-person bob: walk, sprint, jump, landing                | the player's Camera Sway setting |
-| Follow Motion: Crosshair    | exactly as the vanilla crosshair, recoil and sway included             | Intensity                        |
+| Setting                    | Moves the block                                            | Tuned by                         |
+| -------------------------- | ---------------------------------------------------------- | -------------------------------- |
+| Follow Camera              | lags behind look turns, then settles back                  | Camera Strength, Camera Delay    |
+| Follow Motion: Camera Sway | rides the first-person bob: walk, sprint, jump, landing    | the player's Camera Sway setting |
+| Follow Motion: Crosshair   | exactly as the vanilla crosshair, recoil and sway included | Intensity                        |
 
 - Follow Camera and Follow Motion stack. Camera Sway and Crosshair are one choice.
-- They add to your `shift`; they never replace it. A slide-in still slides, and the block sways along the way.
+- They add to your `shift`, so a slide-in still plays while the block sways.
 - Your script does not see them. `shift` is your part only.
-- They are placement settings the **user always owns**, mod blocks included. Never build a design that only works with them off.
+- They are placement settings the user can change on any block, mod blocks included, so a design should still work with them on.
 - They only step while the block draws, and reset when it hides.
 
 ## Smooth motion with anim
@@ -73,7 +73,7 @@ shift = { 0, state.y }
 
 `approach` starts in place on the first run (`state.y` is nil), so nothing jumps when the block appears.
 
-Moving on both axes? `approach_xy` writes into your own table, so no new table is made each run:
+For both axes, `approach_xy` writes into your own table, so no new table is made each run:
 
 ```lua
 -- node Position: drift toward a corner while health is low
@@ -157,7 +157,7 @@ shift = { 0, is_down and -4 or 0, is_down and 100 or 0 }
 
 ## Good to know
 
-- Animate with `shift`, not by changing the saved position. A script cannot edit the layout, and the user's drag stays theirs.
+- Animate with `shift`: a script cannot change the saved position.
 - Read the block's shift this update with `block.get_value("shift")`, which returns `dx, dy`. Nodes run before the block's Position, so a node sees the last tick's.
 - Small moves between whole pixels snap to the nearest pixel. A very slow drift steps a pixel at a time.
-- See _anim_ for every easing and timing helper, and _Animate Scale_ for Scale.
+- See [anim](anim.md) for every easing and timing helper, and [Animate Scale](animate_scale.md) for Scale.

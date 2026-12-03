@@ -42,12 +42,22 @@ function Node.draw(d, node, x, row_y, w, z, state)
 
 	Row.draw(d, x, row_y, w, z, {
 		label = Node.label(node, state.show_raw),
+		row_color = node.row_color,
+
+		tag = (node.row_tag or state.editing) and {
+			text = node.row_tag,
+			key = node,
+			on_press = not state.trashed and state.on_tag_press or nil,
+			block_index = state.block_index,
+			node_index = state.node_index,
+		} or nil,
 		swatch = {
 			type = node.type,
 
 			color = Color.rgba(resolved(ev_values, ev_style, values, style, "color")),
 			material = resolved(ev_values, ev_style, values, style, "material"),
-			uv = resolved(ev_values, ev_style, values, style, "uv"),
+
+			uv = ev_values.flip or resolved(ev_values, ev_style, values, style, "uv"),
 		},
 		lock = node.locked and {
 			id = state.lock_id,

@@ -1,4 +1,3 @@
-
 -- File: uptime\scripts\mods\uptime\libs\package_manager.lua
 local mod = get_mod("uptime")
 if not mod then
@@ -50,5 +49,3 @@ mod.packages.unload_resource = function(name)
     -- Weapon-trait icons loaded by Uptime are kept for the rest of the game
     -- session instead.
 end
-
-

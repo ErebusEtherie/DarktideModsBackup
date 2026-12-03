@@ -6,7 +6,7 @@ local Fetch = mod:io_dofile(prefix .. "fetch")
 local Store = mod:io_dofile(prefix .. "storage")
 local Transaction = mod:io_dofile(prefix .. "transaction")
 local VIEW = "lantern_loadout_view"
-mod.VERSION = "2.2.1" -- kept equal to info.json by tools/build_release.py
+mod.VERSION = "2.4.2" -- kept equal to info.json by tools/build_release.py
 -- kind: info | busy | ok | warn | error (drives the status bar colour)
 local state = {status = "Copy a Gameslantern build link, then open this window, or paste it above.", kind = "info",
     choices = {}, apply_talents = true, consent = {}, generation = 0, revision = 0, log = {}}
@@ -39,6 +39,40 @@ mod.message = message
 local function changed()
     state.consent = {}; state.plan = nil; state.result = nil; state.pending_apply = nil
     state.generation = state.generation + 1; state.revision = state.revision + 1
+end
+-- Gameslantern lets only web browsers in (a Cloudflare check the mod doesn't try to
+-- pass). Remembered for 30 minutes, so imports go straight to the browser meanwhile.
+local BLOCK_SECONDS = 1800
+local function wall_clock() local ok, t = pcall((Mods and Mods.lua and Mods.lua.os or os).time); return ok and t or nil end
+-- Kept in the settings by the real clock, so the next game session knows too.
+local function block()
+    state.blocked_until = Application.time_since_launch() + BLOCK_SECONDS
+    pcall(mod.set, mod, "blocked_at", wall_clock())
+end
+local function blocked()
+    if state.blocked_until == nil then
+        local at, t = mod:get("blocked_at"), wall_clock()
+        local left = type(at) == "number" and t and BLOCK_SECONDS - (t - at) or 0
+        state.blocked_until = Application.time_since_launch() + (left > 0 and left < BLOCK_SECONDS + 1 and left or 0)
+    end
+    return state.blocked_until > Application.time_since_launch()
+end
+local function open_in_browser(url, quiet)
+    block()
+    -- Downloads is watched for 10 minutes, even with the window closed.
+    state.watch_until = Application.time_since_launch() + 600
+    local ok, err = true, nil
+    if not quiet then ok, err = pcall(Fetch.open, url) end
+    if not ok then return message(plain(err), "error") end
+    message("Gameslantern only lets web browsers in right now" .. (quiet and "" or ", so the build opened in your browser") ..
+        ". Press Ctrl+S on the build page there (save as \"Webpage, HTML only\" for an instant save); it loads here by itself while this window is open.", "info")
+end
+mod.open_in_browser = open_in_browser
+-- Browse's stand-in while the list is blocked: the class's builds on the website.
+function mod.open_builds_page(class)
+    local slug = tostring(C.class_names[class] or ""):lower():gsub(" ", "-")
+    local ok, err = pcall(Fetch.open, "https://darktide.gameslantern.com/builds" .. (slug ~= "" and "/" .. slug or ""))
+    message(ok and "Gameslantern opened in your browser. Open a build there and press Ctrl+S (save as \"Webpage, HTML only\" for an instant save); it loads here by itself." or plain(err), ok and "info" or "error")
 end
 local function safely(fn)
     local ok, err = pcall(fn)
@@ -204,6 +238,7 @@ function mod.browse_load(opts)
     if br.favs then state.revision = state.revision + 1; return end
     local key = br.class .. "|" .. br.sort .. "|" .. br.page .. "|" .. (br.query or "") .. "|" .. table.concat(key_parts, "|")
     if br.job then br.reload = br.job_key ~= key; state.revision = state.revision + 1; return end
+    if blocked() then br.blocked, br.error = true, Fetch.explain(403, nil, true, true); state.revision = state.revision + 1; return end
     br.job_key = key
     local ok, url = pcall(C.browse_url, br.class, br.sort, br.page, br.query, filters)
     if not ok then br.error = plain(url); state.revision = state.revision + 1; return end
@@ -281,10 +316,12 @@ function mod.favorite_entries(class)
 end
 local function poll_browse()
     local br = state.br
-    local done, result = Fetch.poll(br.job)
+    local done, result, why = Fetch.poll(br.job)
     if done == nil then return end
-    br.job, br.loading = nil, false
-    if br.reload then br.reload = nil; state.revision = state.revision + 1; return mod.browse_load() end -- choices changed meanwhile
+    br.job, br.loading, br.blocked = nil, false, why == "bot_check" or nil
+    if br.blocked then block() end
+    if br.reload and not br.blocked then br.reload = nil; state.revision = state.revision + 1; return mod.browse_load() end -- choices changed meanwhile
+    br.reload = nil
     if not done then br.error = tostring(result)
     else
         local list, err = C.parse_build_list(result)
@@ -312,6 +349,10 @@ function mod.check_updates(silent)
     for _, e in ipairs(mod.history()) do if e.applied_digest then add(e.url) end end
     for _, mine in pairs(mod.loadout_builds()) do for _, rec in pairs(type(mine) == "table" and mine or {}) do if type(rec) == "table" then add(rec.url) end end end
     if #queue == 0 then if not silent then message("Nothing to check yet: builds you apply appear in History.", "info") end; return end
+    if blocked() then
+        if not silent then message("Update checks download from Gameslantern, which only lets web browsers in right now. Try again later.", "warn") end
+        return
+    end
     state.update_check = {queue = queue, total = #queue, changed = 0, failed = 0, silent = silent}
     if not silent then message("Checking " .. #queue .. " applied build(s) on Gameslantern for updates...", "busy") end
 end
@@ -340,10 +381,16 @@ local function poll_update_check()
         check.job = job
         return
     end
-    local done, result = Fetch.poll(check.job)
+    local done, result, why = Fetch.poll(check.job)
     if done == nil then return end
     local source = check.job.source
     check.job = nil
+    if why == "bot_check" then
+        -- The rest would be blocked too.
+        state.update_check = nil; block()
+        if not check.silent then message("Update checks download from Gameslantern, which only lets web browsers in right now. Try again later.", "warn") end
+        return
+    end
     local build = done and C.parse(result, source)
     if not build then check.failed = check.failed + 1; return end
     local list, changed_build = mod.history(), false
@@ -453,6 +500,9 @@ function mod.import_url(text, origin)
     if state.busy then message("Still working on the previous step; wait for it to finish.", "warn"); return end
     local url, err = C.url(text)
     if not url then message(err, "error"); return end
+    -- A copied link most likely comes from the page already open in your browser.
+    if blocked() then open_in_browser(url, origin == "clipboard"); return true end
+    state.fetch_origin = origin
     safely(function()
         changed(); state.build, state.last_plan, state.choices, state.review_due, state.update_notice = nil, nil, {}, nil, nil
         state.match_build, state.chain = nil, nil
@@ -466,19 +516,23 @@ end
 function mod.clipboard_link()
     local ok, text = pcall(function() return Clipboard and Clipboard.get() end)
     if not ok or type(text) ~= "string" or #text > 4096 then return nil end
-    return (C.url(text))
+    return (C.url(text)), C.saved_page_path(text)
 end
--- Called when the window opens: a freshly copied link imports by itself.
+-- Called when the window opens: a freshly copied link (or saved page's path) imports by itself.
 function mod.on_view_opened()
     mod.browse_follow_character()
     state.br.owned = nil -- read your weapons again: you may have bought or sold some
+    state.scan_at = 0 -- look for a page saved in the browser right away
     if state.busy or not setting("clipboard_import", true) then return nil end
-    local link = mod.clipboard_link()
+    local link, page = mod.clipboard_link()
     local id = C.build_id(link)
     -- Each copied link is tried once automatically; failures need a manual retry.
     if link and id ~= (state.build and state.build.id) and id ~= state.clipboard_attempt then
         state.clipboard_attempt = id
         mod.import_url(link, "clipboard")
+    elseif page and page ~= state.clipboard_attempt then
+        state.clipboard_attempt = page
+        mod.import_file(page)
     end
     return link
 end
@@ -1277,7 +1331,8 @@ mod:register_view({view_name = VIEW, view_transitions = {},
     view_options = {close_all = false, close_previous = false}})
 mod:io_dofile(prefix .. "view")
 local accept_build
-local function finish_fetch(done, result, source)
+local function finish_fetch(done, result, source, why)
+    if why == "bot_check" then return open_in_browser(source, state.fetch_origin == "clipboard") end
     if not done then message(result, "error"); notify("Lantern Loadout: " .. tostring(result)); return end
     local b, err = C.parse(result, source)
     assert(b, err)
@@ -1413,6 +1468,7 @@ function mod.preview_url(url, entry)
     local link = C.url(url)
     if not link then return end
     if state.preview and state.preview.job then return end
+    if blocked() then return open_in_browser(link) end
     local ok, job = pcall(Fetch.start, link)
     if not ok then message(plain(job), "error"); return end
     state.preview = {url = link, entry = entry, job = job, loading = true}
@@ -1420,9 +1476,10 @@ function mod.preview_url(url, entry)
 end
 local function poll_preview()
     local p = state.preview
-    local done, result = Fetch.poll(p.job)
+    local done, result, why = Fetch.poll(p.job)
     if done == nil then return end
     p.job, p.loading = nil, false
+    if why == "bot_check" then state.preview = nil; state.revision = state.revision + 1; return open_in_browser(p.url) end
     if not done then p.error = tostring(result)
     else
         local b, err = C.parse(result, p.url)
@@ -1474,6 +1531,26 @@ mod.update = function()
         local ok, err = pcall(poll_mastery_queue)
         if not ok then state.mq.phase, state.mq.current = nil, nil; message("Mastery list stopped: " .. plain(err), "error") end
     end
+    -- Build pages saved in the browser (Ctrl+S) load by themselves while the window is
+    -- open. After the mod opened the browser, they're also looked for with the window
+    -- closed; such a page waits for the window, so nothing changes mid-game.
+    if state.scan_job then
+        local ok, found, html = pcall(Fetch.poll, state.scan_job)
+        if not ok or found ~= nil then state.scan_job = nil end
+        if ok and found then
+            state.saved_page = html
+            notify("Lantern Loadout: got the build page you saved. Open the Lantern Loadout window to load it.")
+        end
+    elseif (view_open() or now() < (state.watch_until or 0)) and not state.saved_page and now() >= (state.scan_at or 0) then
+        state.scan_at = now() + 2
+        local ok, job = pcall(Fetch.start_scan)
+        if ok then state.scan_job = job end
+    end
+    if state.saved_page and not state.busy and view_open() then
+        local html = state.saved_page
+        state.saved_page = nil
+        mod.import_saved_page(html)
+    end
     if state.update_check and not state.fetch then
         local ok, err = pcall(poll_update_check)
         if not ok then state.update_check = nil; message("Update check stopped: " .. plain(err), "error") end
@@ -1481,10 +1558,10 @@ mod.update = function()
     if state.fetch then
         local job = state.fetch
         local ok = safely(function()
-            local done, result = Fetch.poll(job)
+            local done, result, why = Fetch.poll(job)
             if done == nil then return end
             state.fetch, state.busy = nil, false
-            finish_fetch(done, result, job.source)
+            finish_fetch(done, result, job.source, why)
         end)
         if not ok then state.fetch, state.busy = nil, false end
     elseif state.pending_apply and not state.busy then
@@ -1563,14 +1640,31 @@ function mod.selftest()
     end
 end
 mod:command("ll_selftest", "Check what the window needs from the game (read only)", function() mod.selftest() end)
-mod:command("ll_file", "Import a saved Gameslantern HTML page: /ll_file <absolute-path>", function(...)
-    local path = table.concat({...}, " "):gsub('^"(.*)"$', "%1")
-    if state.busy then return end
-    safely(function()
+-- A build page saved from the browser, for when Gameslantern's bot check blocks
+-- downloads. Read as data only; its canonical link says which build it is.
+local function import_html(html)
+    local source = C.url(html:match('<link[^>]-rel="canonical"[^>]-href="([^"]+)"') or "") or "Saved HTML file (offline; freshness unverified)"
+    local b, err = C.parse(html, source)
+    assert(b, err)
+    changed(); state.build, state.last_plan, state.choices, state.review_due, state.update_notice = nil, nil, {}, nil, nil
+    state.match_build, state.chain = nil, nil
+    accept_build(b)
+end
+function mod.import_file(path)
+    if state.busy then message("Still working on the previous step; wait for it to finish.", "warn"); return end
+    return safely(function()
         assert(path and path ~= "", "Provide the absolute path of a saved HTML page.")
-        local build, err = C.parse(assert(Store.read(path), "Cannot read HTML file."), "Saved HTML file (offline; freshness unverified)")
-        assert(build, err); changed(); state.build, state.choices = build, {}
-        message("Saved page imported; freshness unverified. Review before applying.", "ok")
+        local html = Store.read(path)
+        assert(html, "Cannot read " .. path .. ". If the path has non-English letters, move the file to e.g. C:\\Temp and try again.")
+        import_html(html)
     end)
+end
+-- A page just saved in the browser (found in Downloads by the helper).
+function mod.import_saved_page(html)
+    if state.busy then message("Still working on the previous step; wait for it to finish.", "warn"); return end
+    return safely(function() import_html(html) end)
+end
+mod:command("ll_file", "Import a saved Gameslantern HTML page: /ll_file <absolute-path>", function(...)
+    mod.import_file((table.concat({...}, " "):gsub('^"(.*)"$', "%1")))
 end)
 return mod

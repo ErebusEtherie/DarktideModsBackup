@@ -39,6 +39,7 @@ return {
 				},
 			},
 			{ setting_id = "labels_through_walls", type = "checkbox", default_value = true },
+			{ setting_id = "label_opacity", type = "numeric", default_value = 100, range = { 10, 100 } },
 			{ setting_id = "draw_distance", type = "numeric", default_value = 150, range = { 50, 400 } },
 			{ setting_id = "bar_length", type = "numeric", default_value = 6, range = { 2, 12 }, decimals_number = 1 },
 			{ setting_id = "projection_depth", type = "numeric", default_value = 0.6, range = { 0.1, 2 }, decimals_number = 1 },

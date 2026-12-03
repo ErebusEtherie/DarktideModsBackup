@@ -137,7 +137,9 @@ function PanelToolbar.draw(d, panel, z, toolbar_y, ctx)
 		disabled = node_btn_disabled,
 		tooltip = COPY_TOOLTIP,
 		on_click = ctx.on_copy,
-		icon = Icons.draw_copy_icon,
+		icon = function(d, x, y, z, w, h, c, bc, a)
+			Icons.draw_copy_icon(d, x, y, z, w, h, c, bc, a, 17)
+		end,
 	})
 
 	r = lay.delete

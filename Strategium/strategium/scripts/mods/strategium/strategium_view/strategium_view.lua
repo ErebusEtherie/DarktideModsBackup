@@ -125,27 +125,34 @@ StrategiumView._next_operative = function (self, step)
 	self:_select_operative(nxt)
 end
 
--- An operative's name at the largest size that fits its button.
+-- An operative's name at the largest size that fits its button, and cut
+-- short (...) when even the smallest is too wide.
 StrategiumView._fit_operative = function (self, name, width)
 	local cached = self._operative_fit[name]
 
 	if cached then
-		return cached
+		return cached.size, cached.text
 	end
 
+	local room = width - 20
 	local size = OPERATIVE_FONT_MIN
 
 	for s = OPERATIVE_FONT, OPERATIVE_FONT_MIN, -1 do
-		if Deck.text_width(self._ui_renderer, name, s) <= width - 20 then
+		if Deck.text_width(self._ui_renderer, name, s) <= room then
 			size = s
 
 			break
 		end
 	end
 
-	self._operative_fit[name] = size
+	local text = Deck.ellipsize(self._ui_renderer, name, size, room)
 
-	return size
+	self._operative_fit[name] = {
+		size = size,
+		text = text,
+	}
+
+	return size, text
 end
 
 StrategiumView._update_operatives = function (self)
@@ -160,11 +167,11 @@ StrategiumView._update_operatives = function (self)
 
 		if widget then
 			if profile then
-				local name = Deck.upper(profile.name or "")
+				local size, name = self:_fit_operative(Deck.upper(profile.name or ""), Definitions.OPERATIVE_W)
 
 				widget.content.visible = true
 				widget.content.original_text = name
-				widget.style.text.font_size = self:_fit_operative(name, 172)
+				widget.style.text.font_size = size
 				widget.content.hotspot.is_selected = i == selected
 				widget.content.hotspot.disabled = Flow.is_busy()
 			else

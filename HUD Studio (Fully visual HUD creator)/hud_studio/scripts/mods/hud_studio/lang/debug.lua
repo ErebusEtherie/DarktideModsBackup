@@ -2,7 +2,8 @@
 local mod = get_mod("hud_studio")
 
 return {
-	debug_auto_open_editor = { en = mod.dl.str.prettify("AO_editor") },
+	debug_show_panel_z = { en = mod.dl.str.prettify("show_panel_z") },
+	debug_auto_open_editor ={ en = mod.dl.str.prettify("AO_editor") },
 	debug_auto_open_library = { en = mod.dl.str.prettify("AO_library") },
 	debug_auto_open_help = { en = mod.dl.str.prettify("AO_help") },
 	debug_auto_open_browser = { en = mod.dl.str.prettify("AO_browser") },

@@ -6,17 +6,21 @@ if mod.hud_studio_player_equipment_ranged_overheat then
 end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
-local Player = mod.dl.player
 local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
 local Overheat = mod:core(mod.hud_studio_overheat_fields, "sources/player/fields/equipment/overheat")
+
+local player_extensions, write = mod.dl.player.extensions, Overheat.write
+local RANGED_SLOT = WieldedSlot.RANGED
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		equipment = {
-			ranged_overheat_lockout = DataTypes.field("boolean", "whether ranged weapon is currently in lockout state"),
-			ranged_overheats = DataTypes.field("boolean", "whether ranged weapon can overheat"),
-			ranged_overheat_percent = DataTypes.field("%", "% ranged weapon overheat"),
+			ranged_overheat_lockout = DataTypes.boolean({
+				short = "Is ranged weapon in overheat lockout?",
+			}),
+			ranged_overheats = DataTypes.boolean({ short = "Can ranged weapon overheat?" }),
+			ranged_overheat_percent = DataTypes.percent({ short = "% ranged weapon overheat" }),
 		},
 	},
 	field_meta = {
@@ -24,27 +28,18 @@ local Field = {
 		["equipment.ranged_overheats"] = { section = "overheat" },
 		["equipment.ranged_overheat_percent"] = { section = "overheat" },
 	},
+	write = function(values, player, unit, time_now)
+		local e = values.equipment or {}
+		values.equipment = e
+
+		local unit_data, visual_loadout_system
+		if unit then
+			unit_data, visual_loadout_system = player_extensions(unit, "unit_data_system", "visual_loadout_system")
+		end
+
+		write(e, RANGED_SLOT, unit_data and unit_data:read_component(RANGED_SLOT), visual_loadout_system)
+	end,
 }
-
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local e = values.equipment or {}
-	values.equipment = e
-
-	local unit_data, visual_loadout_system
-	if unit then
-		unit_data, visual_loadout_system = Player.extensions(unit, "unit_data_system", "visual_loadout_system")
-	end
-
-	Overheat.write(
-		e,
-		WieldedSlot.RANGED,
-		unit_data and unit_data:read_component(WieldedSlot.RANGED),
-		visual_loadout_system
-	)
-end
 
 mod.hud_studio_player_equipment_ranged_overheat = Field
 return Field

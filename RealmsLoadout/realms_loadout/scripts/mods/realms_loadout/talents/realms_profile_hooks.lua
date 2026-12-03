@@ -14,6 +14,7 @@ local mod = get_mod("realms_loadout")
 if mod._realms_profile_hooks then return mod._realms_profile_hooks end
 
 local ProfileSynchronizerHost = require("scripts/loading/profile_synchronizer_host")
+local PackageSynchronizerHost = require("scripts/loading/package_synchronizer_host")
 
 local ProfileHooks = {
 	installed = false,
@@ -113,61 +114,48 @@ local function track_owned_update(synchronizer, peer_id, local_player_id, source
 	}
 end
 
-local function discard_owned_updates(synchronizer, missing_players_only)
-	local synchronizer_updates = owned_updates[synchronizer]
+local function discard_owned_update(synchronizer, peer, id, owned)
+	local current, peer_updates, updates = queued_profile(synchronizer, peer, id)
+	forget_owned_update(synchronizer, peer, id)
+	if current ~= owned.profile then return 0 end
+	peer_updates[id] = nil
+	if not next(peer_updates) then updates[peer] = nil end
+	return 1
+end
 
-	if not synchronizer_updates then
-		return 0
-	end
-
+local function discard_owned_updates(synchronizer)
 	local discarded = 0
-	local player_manager = Managers.player
-
-	for peer_id, local_players in pairs(synchronizer_updates) do
-		for local_player_id, owned in pairs(local_players) do
-			local current, peer_updates, profile_updates = queued_profile(synchronizer, peer_id, local_player_id)
-			local forget = current ~= owned.profile
-
-			if not forget then
-				local player = player_manager and player_manager:player(peer_id, local_player_id)
-				local can_discard = not missing_players_only or not player or player.__deleted
-
-				if can_discard then
-					peer_updates[local_player_id] = nil
-					discarded = discarded + 1
-					forget = true
-
-					if profile_updates and not next(peer_updates) then
-						profile_updates[peer_id] = nil
-					end
-				end
-			end
-
-			if forget then
-				local_players[local_player_id] = nil
-			end
-		end
-
-		if not next(local_players) then
-			synchronizer_updates[peer_id] = nil
+	for peer, records in pairs(owned_updates[synchronizer] or {}) do
+		for id, owned in pairs(records) do
+			discarded = discarded + discard_owned_update(synchronizer, peer, id, owned)
 		end
 	end
-
-	if not next(synchronizer_updates) then
-		owned_updates[synchronizer] = nil
-	end
-
 	return discarded
+end
+
+function ProfileHooks.player_removed(player)
+	local peer, id = player:peer_id(), player:local_player_id()
+	for synchronizer, records in pairs(owned_updates) do
+		local owned = records[peer] and records[peer][id]
+		if owned then discard_owned_update(synchronizer, peer, id, owned) end
+	end
+end
+
+function ProfileHooks.profile_updated(peer, id, profile)
+	for synchronizer, records in pairs(owned_updates) do
+		local owned = records[peer] and records[peer][id]
+		if owned and owned.profile == profile then forget_owned_update(synchronizer, peer, id) end
+	end
 end
 
 function ProfileHooks.cancel_owned_updates(synchronizer, reason)
 	local discarded = 0
 
 	if synchronizer then
-		discarded = discard_owned_updates(synchronizer, false)
+		discarded = discard_owned_updates(synchronizer)
 	else
 		for tracked_synchronizer in pairs(owned_updates) do
-			discarded = discarded + discard_owned_updates(tracked_synchronizer, false)
+			discarded = discarded + discard_owned_updates(tracked_synchronizer)
 		end
 	end
 
@@ -192,16 +180,31 @@ function ProfileHooks.install()
 
 	ProfileHooks.installed = true
 
+	mod:hook(PackageSynchronizerHost, "_item_instance_altered", function (func, self, slot_name, profile, new_profile)
+		if func(self, slot_name, profile, new_profile) then return true end
+
+		local previous = profile.loadout_item_data[slot_name]
+		local current = new_profile.loadout_item_data[slot_name]
+		if previous and (previous.local_weapon or previous.local_attachment)
+			or current and (current.local_weapon or current.local_attachment) then
+			-- Native already compares master IDs, but only checks base stats and traits within overrides.
+			return not table.equals(previous and previous.overrides or {}, current and current.overrides or {})
+		end
+		return false
+	end)
+
 	mod:hook(ProfileSynchronizerHost, "override_singleplay_profile", function (func, self, peer_id, local_player_id, new_profile)
 		local context = mod._realms_profile_apply_context
 		local owned = context and context.owner == "realms_loadout"
-		local suppress_transforms = owned and (
-			context.suppress_profile_transforms == true
-			or context.source == "official_ui"
-		)
+		local suppress_transforms = owned and context.suppress_profile_transforms == true
 
 		if owned and mod._realms_profile_writes_suspended and context.allow_while_suspended ~= true then
 			return
+		end
+
+		if owned then
+			local player = Managers.player and Managers.player:player(peer_id, local_player_id)
+			if not player or player.__deleted then return end
 		end
 
 		local profile = suppress_transforms and new_profile or dispatch(peer_id, local_player_id, new_profile)
@@ -218,18 +221,6 @@ function ProfileHooks.install()
 
 		return result
 	end)
-
-	if type(ProfileSynchronizerHost.update) == "function" then
-		mod:hook(ProfileSynchronizerHost, "update", function (func, self, dt, ...)
-			local discarded = discard_owned_updates(self, true)
-
-			if discarded > 0 then
-				mod:warning("Discarded %d orphaned realms_loadout profile update(s)", discarded)
-			end
-
-			return func(self, dt, ...)
-		end)
-	end
 
 	return true
 end

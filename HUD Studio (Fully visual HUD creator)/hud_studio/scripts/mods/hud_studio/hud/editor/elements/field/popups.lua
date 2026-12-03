@@ -38,6 +38,7 @@ local function dropdown_inputs(ctx)
 	dropdown_ctx.state = dropdown
 	dropdown_ctx.opts = dropdown and dropdown.opts or nil
 	dropdown_ctx.edit = ctx.edit
+	dropdown_ctx.press_button = ctx.press_button
 	field_press_textbox = ctx.press_textbox
 	return dropdown_ctx
 end
@@ -126,6 +127,13 @@ function Popups.toggle_glyphs(ctrl)
 	glyphs = { ctrl = ctrl }
 end
 
+function Popups.open_glyph_board(anchor, on_pick, current)
+	TextEdit.commit()
+	dropdown = nil
+	picker = nil
+	glyphs = { anchor = anchor, on_pick = on_pick, current = current }
+end
+
 function Popups.dismiss()
 	dropdown = nil
 	picker = nil
@@ -192,7 +200,8 @@ function Popups.draw(d, ctx, z)
 		end
 	end
 	if glyphs then
-		if glyphs.seen then
+
+		if glyphs.seen or glyphs.anchor then
 			glyphs.seen = false
 			glyphs_ctx.state = glyphs
 			glyphs_ctx.edit = ctx.edit

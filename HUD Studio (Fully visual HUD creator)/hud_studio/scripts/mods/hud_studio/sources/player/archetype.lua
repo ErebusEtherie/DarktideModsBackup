@@ -5,64 +5,40 @@ if mod.hud_studio_player_archetype then
 	return mod.hud_studio_player_archetype
 end
 
-local Player = mod.dl.player
+local ArchetypeFields = mod:core(mod.hud_studio_archetype_fields, "sources/player/fields/identity/archetype")
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
-local Localize = mod:core(mod.hud_studio_source_localize, "sources/localize")
 
-local UISettings = require("scripts/settings/ui/ui_settings")
-
-local _icons = mod.dl.icons.icons
-
-local _archetype_glyph = {
-	psyker = _icons.emblem_psyker_alt,
-	ogryn = _icons.emblem_ogryn,
-	veteran = _icons.emblem_veteran,
-	zealot = _icons.emblem_zealot,
-	adamant = _icons.emblem_arbitrator,
-	broker = _icons.emblem_hive_scum,
-	cryptic = _icons.emblem_skitarii,
-}
-
----@param player DL_PlayerObject | nil
----@return integer|nil
-local function game_slot(player)
-	if not player or not player.slot then
-		return nil
-	end
-	local ok, slot = pcall(player.slot, player)
-	return ok and type(slot) == "number" and slot or nil
-end
+local write = ArchetypeFields.write
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		identity = {
-			id = DataTypes.id_field("archetype", "raw class name e.g. veteran/zealot/psyker/ogryn"),
-			archetype = DataTypes.field("string", "localized character class name"),
-			text_icon = DataTypes.field("string", "the unicode glyph that represents this player's class"),
-			slot = DataTypes.field(
-				"integer",
-				"the player's game party slot 1-4, which is NOT this source's slot number (player_1 is always you)"
-			),
-			slot_color = DataTypes.field(
-				"rgba",
-				"the game's colour for this player's party slot -- what the killfeed tints their name"
-			),
+			id = DataTypes.id("archetype", {
+				short = "Character class ID",
+				long = "e.g. veteran|cryptic|adamant|broker",
+			}),
+			archetype = DataTypes.string({
+				short = "Localized character class",
+				long = "e.g. Veteran|Skitarii|Arbites|Hives Cum",
+			}),
+			text_icon = DataTypes.string({
+				short = "Character class unicode glyph (text icon)",
+			}),
+			slot = DataTypes.integer({
+				short = "Party slot in a match (_not_ HUD Studio's player number)",
+			}),
+			slot_color = DataTypes.argb({
+				short = "Party slot color in a match",
+				long = "This is what's used to tint killfeed entries, overhead markers, etc.",
+			}),
 		},
 	},
-	write = function(values, player, unit)
+	write = function(values, player)
 		local identity = values.identity or {}
 		values.identity = identity
 
-		local archetype = player and Player.archetype(player) or nil
-		identity.id = archetype and archetype.name or nil
-		identity.archetype = archetype and Localize.game(archetype.archetype_name) or nil
-		identity.text_icon = archetype and _archetype_glyph[archetype.name] or nil
-
-		local slot = game_slot(player)
-		identity.slot = slot
-
-		identity.slot_color = slot and UISettings.player_slot_colors[slot] or nil
+		write(identity, player)
 	end,
 }
 

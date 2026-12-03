@@ -12,7 +12,7 @@
 --]]
 
 local mod = get_mod("uptime"); if not mod then return end
-mod.version = "Uptime2 v2.16"
+mod.version = "Uptime2 v2.18"
 
 local view_name = "uptime_view"
 
@@ -109,6 +109,13 @@ function mod.end_view_scoreboard_enabled()
 end
 
 mod.cache_uptime_settings()
+
+-- DMF's `held` keybind calls this on both press and release.
+-- The cinematic renderer owns visibility; no gameplay HUD state is changed.
+mod.uptime_loading_overlay_held = false
+function mod.uptime_loading_overlay_keybind(pressed)
+    mod.uptime_loading_overlay_held = pressed == true
+end
 
 -- ===== Load Required Files =====
 -- Core functionality

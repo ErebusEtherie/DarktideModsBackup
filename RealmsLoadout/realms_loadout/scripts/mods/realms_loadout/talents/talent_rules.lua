@@ -88,23 +88,9 @@ function Rules.keep_companion(talents)
 	return false
 end
 
--- Native Stimm Lab stat/keyword/proc branches. These do not replace weapons,
--- actions or ability forms. Require both the private specialization policy and
--- exact native talent/group/type, leaving ordinary trees and future nodes alone.
-local compatible_stimm_nodes = {
-	broker_stimm_combat_4a = "combat_1", broker_stimm_combat_4b = "combat_1", broker_stimm_combat_4c = "combat_1",
-	broker_stimm_combat_5a = "combat_2", broker_stimm_combat_5b = "combat_2", broker_stimm_combat_5c = "combat_2",
-	broker_stimm_durability_5a = "durability", broker_stimm_durability_5b = "durability",
-	broker_stimm_concentration_5a = "concentration", broker_stimm_concentration_5b = "concentration", broker_stimm_concentration_5c = "concentration",
-	broker_stimm_celerity_5a = "celerity", broker_stimm_celerity_5b = "celerity", broker_stimm_celerity_5c = "celerity",
-}
-
 function Rules.exclusive_group(node, rules)
 	local group = node.requirements and node.requirements.exclusive_group
-	if rules and rules.rl_unlock_stimm == true and node.type == "broker_stimm"
-		and group ~= nil and compatible_stimm_nodes[node.talent] == group then return nil end
-	-- Arbites also uses the keystone icon for companion branches (dog_1).
-	-- Only the actual aura/keystone choice groups are relaxed.
+	-- Only relax the actual aura/keystone groups; companion branches also use keystone icons.
 	if rules and ((node.type == "aura" and (group == "aura" or group == "aura_1") and rules.unlock_all_auras == true)
 		or (node.type == "keystone" and (group == "keystone" or group == "keystone_1") and rules.unlock_all_keystones == true)) then
 		return nil

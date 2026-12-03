@@ -6,6 +6,7 @@ local plugins = {
 	groupfinder = "LoadoutMonitor_groupfinder",
 	team_talent = "LoadoutMonitor_team_talent",
 	hub = "LoadoutMonitor_hub",
+	replays = "LoadoutMonitor_Replays",
 }
 
 local feats_symbol = {

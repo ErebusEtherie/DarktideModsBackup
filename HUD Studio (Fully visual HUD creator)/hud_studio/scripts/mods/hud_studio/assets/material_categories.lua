@@ -5,404 +5,125 @@ if mod.hud_studio_material_categories then
 	return mod.hud_studio_material_categories
 end
 
-local working_masks = {
-
-	"content/ui/textures/masks/square",
-
-	"content/ui/textures/effects/hud/location_mask",
-
-	"content/ui/textures/frames/achievements/wintrack_claimed_reward_display_reward_mask",
-	"content/ui/textures/icons/abilities/hud/ability_mask",
-	"content/ui/textures/icons/abilities/hud/ability_mask_battery",
-
-	"content/ui/textures/masks/blur_straight",
-
-	"content/ui/textures/masks/blur_straight_02",
-
-	"content/ui/textures/masks/blur_straight_vertical",
-
-	"content/ui/textures/masks/blur_vertical",
-
-	"content/ui/textures/masks/gradient_horizontal_tapered",
-
-	"content/ui/textures/masks/gradient_radial_invert",
-
-	"content/ui/textures/masks/gradient_right_one_third",
-}
-
-local ramps = {
-	"content/ui/textures/backgrounds/mutators/mutators_bg_rampaging_enemies",
-
-	"content/ui/textures/color_ramps/blue_01",
-	"content/ui/textures/color_ramps/fire_01",
-
-	"content/ui/textures/color_ramps/fire_04",
-
-	"content/ui/textures/color_ramps/fuse_01",
-
-	"content/ui/textures/color_ramps/fuse_02",
-
-	"content/ui/textures/color_ramps/rarity_01",
-
-	"content/ui/textures/color_ramps/rarity_02",
-
-	"content/ui/textures/color_ramps/rarity_03",
-
-	"content/ui/textures/color_ramps/rarity_04",
-
-	"content/ui/textures/color_ramps/rarity_05",
-
-	"content/ui/textures/color_ramps/rarity_06",
-
-	"content/ui/textures/color_ramps/talent_ability",
-
-	"content/ui/textures/color_ramps/talent_aura",
-
-	"content/ui/textures/color_ramps/talent_blitz",
-
-	"content/ui/textures/color_ramps/talent_default",
-
-	"content/ui/textures/color_ramps/talent_keystone",
-
-	"content/ui/textures/color_ramps/talent_no_color",
-}
-
-local trash = {
-
-	crash_to_desktop_materials = {
-		"content/ui/materials/font_gradients/slug_font_gradient_base",
-		"content/ui/materials/effects/item_aquisition/particles_base",
-		"content/ui/materials/font_gradients/slug_font_gradient_blood",
-		"content/ui/materials/font_gradients/slug_font_gradient_credits",
-		"content/ui/materials/font_gradients/slug_font_gradient_diamantine",
-		"content/ui/materials/font_gradients/slug_font_gradient_gold",
-		"content/ui/materials/font_gradients/slug_font_gradient_header",
-		"content/ui/materials/font_gradients/slug_font_gradient_header_highlighted",
-		"content/ui/materials/font_gradients/slug_font_gradient_header_terminal",
-		"content/ui/materials/font_gradients/slug_font_gradient_header_toggled",
-		"content/ui/materials/font_gradients/slug_font_gradient_insufficient_funds",
-		"content/ui/materials/font_gradients/slug_font_gradient_item_level",
-		"content/ui/materials/font_gradients/slug_font_gradient_marks",
-		"content/ui/materials/font_gradients/slug_font_gradient_plasteel",
-		"content/ui/materials/font_gradients/slug_font_gradient_premium",
-		"content/ui/materials/font_gradients/slug_font_gradient_rust",
-		"content/ui/materials/font_gradients/slug_font_gradient_sale",
-		"content/ui/materials/base/ui_default_base",
-		"content/ui/materials/base/ui_frame_base",
-		"content/ui/materials/base/ui_gradient_base",
-		"content/ui/materials/base/ui_gradient_color_base",
-		"content/ui/materials/base/ui_illustration_dissolve_base",
-		"content/ui/materials/base/ui_portrait_base",
-		"content/ui/materials/base/ui_portrait_frame_base",
-		"content/ui/materials/base/ui_portrait_frame_base_no_render",
-		"content/ui/materials/base/ui_slug_base",
-		"content/ui/materials/base/ui_slug_hdr",
-		"content/ui/materials/offscreen_masks/ui_overlay_offscreen_straight_blur",
-		"content/ui/materials/offscreen_masks/ui_overlay_offscreen_straight_blur_02",
-		"content/ui/materials/masks/color_mask",
-		"content/ui/materials/offscreen_masks/ui_overlay_offscreen_straight_blur_viewport_2",
-		"content/ui/materials/offscreen_masks/ui_overlay_offscreen_straight_blur_viewport_3",
-		"content/ui/materials/offscreen_masks/ui_overlay_offscreen_vertical_blur",
-	},
-
-	barely_visible = {
-		"content/ui/materials/mission_board/render_target_scanlines",
-		"content/ui/materials/dividers/line_glow_tinted",
-		"content/ui/materials/icons/appearances/container",
-		"content/ui/materials/effects/item_aquisition/particles_rarity_01",
-		"content/ui/materials/effects/item_aquisition/particles_rarity_02",
-		"content/ui/materials/effects/item_aquisition/particles_rarity_03",
-		"content/ui/materials/effects/item_aquisition/particles_rarity_04",
-		"content/ui/materials/effects/item_aquisition/particles_rarity_05",
-		"content/ui/materials/effects/item_aquisition/particles_rarity_06",
-		"content/ui/materials/mission_board/texture_with_grid_effect",
-		"content/ui/materials/mission_board/mission_board_screen_frame",
-		"content/ui/materials/mission_board/mission_frame_background",
-		"content/ui/materials/patterns/brightness_comparison_dark_01",
-		"content/ui/materials/patterns/brightness_comparison_light_01",
-		"content/ui/materials/ui_watermark_target_sampling",
-		"content/ui/materials/nameplates/insignias/default",
-		"content/ui/materials/scrollbars/scrollbar_metal_highlight",
-		"content/ui/materials/render_target_masks/ui_render_target_straight_blur",
-		"content/ui/materials/render_target_masks/ui_render_target_straight_blur_02",
-	},
-
-	duplicates = {
-		"content/ui/materials/backgrounds/news_feed/article_image_blank",
-		"content/ui/materials/hud/icons/player_assistance/player_assistance_icon",
-		"content/ui/materials/hud/backgrounds/terminal_background_team_panels",
-		"content/ui/materials/frames/talents/path_empty",
-		"content/ui/materials/frames/talents/path_filled",
-		"content/ui/materials/frames/talents/path_filled_available",
-		"content/ui/materials/hud/interactions/frames/critical_back",
-		"content/ui/materials/frames/achievements/penance_reward_symbol_medium",
-		"content/ui/materials/frames/achievements/penance_reward_symbol_small",
-		"content/ui/materials/icons/throwables/hud/zealot_throwing_knives_ammo_counter",
-		"content/ui/materials/hud/interactions/icons/objective_secondary",
-		"content/ui/materials/buttons/slider_handle_fill",
-		"content/ui/materials/hud/interactions/frames/point_of_interest_back",
-		"content/ui/materials/backgrounds/headline_large",
-		"content/ui/materials/icons/weapons/hud/small/party_ammo",
-		"content/ui/materials/icons/cosmetics/categories/companion_gear_full",
-		"content/ui/materials/icons/items/containers/item_container_landscape",
-		"content/ui/materials/icons/items/containers/item_container_landscape_masked_circle",
-		"content/ui/materials/icons/items/containers/item_container_landscape_no_rarity",
-		"content/ui/materials/icons/items/containers/item_container_square",
-		"content/ui/materials/icons/items/containers/item_container_square_masked_circle",
-		"content/ui/materials/icons/items/containers/item_container_tooltip_no_rarity",
-		"content/ui/materials/icons/mission_types/mission_type_undefined",
-		"content/ui/materials/icons/mission_types_pj/mission_type_undefined",
-		"content/ui/materials/icons/offer_cards/offer_card_container",
-		"content/ui/materials/icons/player_states/voice_chat_background",
-		"content/ui/materials/icons/throwables/hud/cryptic_servo_skull_order_flamethrower",
-		"content/ui/materials/hud/bar_end",
-		"content/ui/materials/hud/hp_bar_fill",
-		"content/ui/materials/hud/hp_bar_line",
-		"content/ui/materials/hud/hp_bar_pulse",
-		"content/ui/materials/hud/hp_bar_shadow",
-		"content/ui/materials/hud/icons/speaker",
-		"content/ui/materials/hud/icons/weapon_icon_container",
-		"content/ui/materials/hud/interactions/icons/environment_alert",
-		"content/ui/materials/frames/party_lower_window_2",
-		"content/ui/materials/frames/party_lower_window_3",
-		"content/ui/materials/frames/party_lower_window_4",
-		"content/ui/materials/frames/achievements/wintrack_claimed_reward_display_wing_1_2_feather_6",
-		"content/ui/materials/frames/achievements/wintrack_claimed_reward_display_wing_2_2_feather_6",
-		"content/ui/materials/frames/achievements/wintrack_claimed_reward_display_wing_2_feather",
-		"content/ui/materials/icons/pocketables/hud/small/party_syringe_corruption",
-		"content/ui/materials/icons/pocketables/hud/small/party_syringe_power",
-		"content/ui/materials/icons/pocketables/hud/small/party_syringe_speed",
-		"content/ui/materials/icons/pocketables/hud/small/party_corrupted_auspex_scanner",
-		"content/ui/materials/icons/throwables/hud/small/party_grenade",
-	},
-
-	solid_square_or_broken = {
-		"content/ui/materials/mission_board/frame_with_gradient",
-		"content/ui/materials/backgrounds/weapon_views_background",
-		"content/ui/materials/hud/interactions/frames/line",
-		"content/ui/materials/bars/plain_thin_end",
-		"content/ui/materials/bars/heavy/frame_back",
-		"content/ui/materials/bars/simple/frame",
-		"content/ui/materials/backgrounds/default_square",
-		"content/ui/materials/backgrounds/scanner/scanner_scan_segment",
-		"content/ui/materials/mission_board/timer",
-		"content/ui/materials/icons/buffs/frames/background",
-		"content/ui/materials/base/ui_texture_noise_base",
-		"content/ui/materials/base/ui_vertical_frame_base",
-		"content/ui/materials/frames/line_medium_vertical_shadow_filled",
-	},
-
-	live_events_dont_include = {
-		"content/ui/materials/live_events/collected_resouces_frame",
-		"content/ui/materials/live_events/leftover/leftover_relic_symbol_decoration",
-		"content/ui/materials/live_events/live_events_view_progress_bar_devider_glow",
-		"content/ui/materials/live_events/live_events_view_progress_bar_faction_a",
-		"content/ui/materials/live_events/live_events_view_progress_bar_faction_b",
-		"content/ui/materials/live_events/live_events_view_progress_bar_frame_background",
-		"content/ui/materials/live_events/live_events_view_progress_bar_frame_foreground",
-		"content/ui/materials/live_events/skulls_guns/live_event_skulls_guns_button_thumbnail_flipbook",
-		"content/ui/materials/live_events/skulls_guns/live_event_skulls_guns_progress_bar_fill",
-		"content/ui/materials/live_events/skulls_guns/live_event_skulls_left_column_background",
-		"content/ui/materials/icons/currencies/live_events/leftover_live_event_small",
-		"content/ui/materials/icons/currencies/live_events/saints_live_event_small",
-		"content/ui/materials/icons/currencies/live_events/skulls_live_event_small",
-		"content/ui/materials/icons/currencies/live_events/leftover_live_event_large",
-		"content/ui/materials/icons/currencies/live_events/leftover_live_event_medium",
-		"content/ui/materials/icons/currencies/live_events/saints_live_event_large",
-		"content/ui/materials/icons/currencies/live_events/saints_live_event_medium",
-		"content/ui/materials/live_events/skulls_guns/ui_missing_data_distorted",
-	},
-
-	no_real_hud_use = {
-		"content/ui/materials/placeholders/accolades/accolade_background_placeholder",
-		"content/ui/materials/placeholders/accolades/accolade_placeholder",
-		"content/ui/materials/hud/backgrounds/player_background",
-		"content/ui/materials/backgrounds/scanner/scanner_decode_symbol_highlight",
-		"content/ui/materials/backgrounds/lobby_timer/background",
-		"content/ui/materials/patterns/ui_waveform",
-		"content/ui/materials/hud/backgrounds/weapon_frame",
-		"content/ui/materials/icons/buffs/hud/buff_container_with_background",
-		"content/ui/materials/backgrounds/panel_horizontal_half",
-		"content/ui/materials/backgrounds/scanner/scanner_edge_to_center_fade",
-		"content/ui/materials/backgrounds/scanner/scanner_left_to_right_fade_01",
-		"content/ui/materials/frames/talents/talent_bg_top_gradient_cryptic",
-		"content/ui/materials/frames/talents/tutorial/talent_tree_tutorial_bg_01",
-		"content/ui/materials/frames/talents/tutorial/talent_tree_tutorial_bg_02",
-		"content/ui/materials/bars/exp_end",
-		"content/ui/materials/frames/talents/tutorial/talent_tree_tutorial_bg_03",
-		"content/ui/materials/buttons/triangle",
-		"content/ui/materials/icons/appearances/metal_color",
-		"content/ui/materials/icons/abilities/combat/default",
-		"content/ui/materials/icons/appearances/background_idle",
-		"content/ui/materials/icons/mission_types/expedition_node_symbol",
-		"content/ui/materials/icons/traits/empty",
-		"content/ui/materials/frames/havoc_numbers",
-		"content/ui/materials/controller_image_ps5",
-		"content/ui/materials/controller_image_xbox",
-	},
-
-	weapons = {
-
-		trash = {
-			"content/ui/materials/icons/weapons/hud/autopistol_p2_m1",
-			"content/ui/materials/icons/weapons/hud/autopistol_p3_m1",
-			"content/ui/materials/icons/weapons/hud/chainsword_2h_p2_m1",
-			"content/ui/materials/icons/weapons/hud/chainsword_2h_p3_m1",
-			"content/ui/materials/icons/weapons/hud/combatsword_p4_m1",
-			"content/ui/materials/icons/weapons/hud/flamer_p2_m1",
-			"content/ui/materials/icons/weapons/hud/needlepistol_p2_m1",
-			"content/ui/materials/icons/weapons/hud/powermaul_p1_m4",
-			"content/ui/materials/icons/weapons/hud/arc_pistol_p1_m1",
-			"content/ui/materials/icons/weapons/hud/chainsword_laspistol_p1_m1",
-			"content/ui/materials/icons/weapons/hud/phosphor_pistol_p2_m1",
-			"content/ui/materials/icons/weapons/hud/powermaul_p4_m1",
-			"content/ui/materials/icons/weapons/hud/transonic_claw_p1_m1",
-			"content/ui/materials/icons/weapons/hud/transonic_knife_p1_m1",
-			"content/ui/materials/icons/weapons/hud/transonic_sword_p1_m1",
-			"content/ui/materials/icons/weapons/hud/shotgun_p3_m2",
-			"content/ui/materials/icons/weapons/hud/shotgun_p3_m3",
-			"content/ui/materials/icons/weapons/hud/shotgun_p4_m3",
-			"content/ui/materials/icons/weapons/hud/plasmagun_p2_m1",
-		},
-	},
-
-	doesnt_exist = {
-		"content/ui/materials/icons/weapons/hud/needle_pistol_p2_m1",
-		"content/ui/materials/icons/weapons/hud/autogun_01",
-		"content/ui/materials/icons/weapons/hud/autogun_p1",
-		"content/ui/materials/icons/weapons/hud/autogun_p2",
-		"content/ui/materials/icons/weapons/hud/autogun_p3",
-		"content/ui/materials/icons/weapons/hud/autopistol_p1",
-		"content/ui/materials/icons/weapons/hud/autopistol_p2",
-		"content/ui/materials/icons/weapons/hud/autopistol_p3",
-		"content/ui/materials/icons/weapons/hud/bolter_p1",
-		"content/ui/materials/icons/weapons/hud/chainaxe_p1",
-		"content/ui/materials/icons/weapons/hud/chainsword_2h_p1",
-		"content/ui/materials/icons/weapons/hud/chainsword_p1",
-		"content/ui/materials/icons/weapons/hud/combat_blade_01",
-		"content/ui/materials/icons/weapons/hud/combat_blade_p1",
-		"content/ui/materials/icons/weapons/hud/combataxe_p1",
-		"content/ui/materials/icons/weapons/hud/combataxe_p2",
-		"content/ui/materials/icons/weapons/hud/combataxe_p3",
-		"content/ui/materials/icons/weapons/hud/combatknife_p1",
-		"content/ui/materials/icons/weapons/hud/combatsword_p1",
-		"content/ui/materials/icons/weapons/hud/ogryn_powermaul_p1",
-		"content/ui/materials/icons/weapons/hud/plasmagun_p1",
-		"content/ui/materials/icons/weapons/hud/powermaul_p1",
-		"content/ui/materials/icons/weapons/hud/powermaul_p2",
-		"content/ui/materials/icons/weapons/hud/powersword_p1",
-		"content/ui/materials/icons/weapons/hud/rippergun_p1",
-		"content/ui/materials/icons/weapons/hud/shotgun_p1",
-		"content/ui/materials/icons/weapons/hud/shotgun_p2",
-		"content/ui/materials/icons/weapons/hud/shotgun_p3",
-		"content/ui/materials/icons/weapons/hud/ogryn_powermaul_slabshield_p1",
-		"content/ui/materials/icons/weapons/hud/powermaul_2h_p1",
-		"content/ui/materials/icons/weapons/hud/stubrevolver_p1",
-		"content/ui/materials/icons/weapons/hud/thumper_p1",
-		"content/ui/materials/icons/weapons/hud/thunderhammer_2h_p1",
-		"content/ui/materials/icons/weapons/hud/combatsword_p2",
-		"content/ui/materials/icons/weapons/hud/flamer_p1",
-		"content/ui/materials/icons/weapons/hud/forcestaff_p1",
-		"content/ui/materials/icons/weapons/hud/forcestaff_p2",
-		"content/ui/materials/icons/weapons/hud/forcestaff_p3",
-		"content/ui/materials/icons/weapons/hud/forcestaff_p4",
-		"content/ui/materials/icons/weapons/hud/forcesword_p1",
-		"content/ui/materials/icons/weapons/hud/grenadier_gauntlet_p1",
-		"content/ui/materials/icons/weapons/hud/heavystubber_p1",
-		"content/ui/materials/icons/weapons/hud/lasgun_p1",
-		"content/ui/materials/icons/weapons/hud/lasgun_p2",
-		"content/ui/materials/icons/weapons/hud/lasgun_p3",
-		"content/ui/materials/icons/weapons/hud/laspistol_p1",
-		"content/ui/materials/icons/weapons/hud/ogryn_club_p1",
-		"content/ui/materials/icons/weapons/hud/ogryn_club_p2",
-		"content/ui/materials/backgrounds/info_panels/cryptic",
-		"content/ui/materials/backgrounds/bundle_store_preview",
-		"content/ui/materials/frames/talents/stimm_path_empty",
-	},
-}
-
 local categorised_materials = {
 	_uncategorised = {
-		["live_events"] = {
-			"content/ui/materials/live_events/torment/live_event_torment_button_thumbnail_flipbook",
-			"content/ui/materials/live_events/torment/live_event_torment_left_column_background",
-			"content/ui/materials/live_events/torment/live_event_torment_progress_bar_fill",
-			"content/ui/materials/live_events/torment/torment_ui_missing_data_distorted",
-		},
-		["hud"] = {
-			"content/ui/materials/hud/crosshairs/center_dot_special",
-			"content/ui/materials/hud/backgrounds/party_frame",
-			"content/ui/materials/hud/backgrounds/party_frame_gauge",
-			"content/ui/materials/hud/backgrounds/player_corruption_fill",
-			"content/ui/materials/hud/backgrounds/player_toughness_fill",
-			"content/ui/materials/hud/backgrounds/teammate_corruption_fill",
-			"content/ui/materials/hud/backgrounds/teammate_health_fill",
-			"content/ui/materials/hud/backgrounds/teammate_toughness_fill",
-			"content/ui/materials/hud/icons/corruption",
-			"content/ui/materials/hud/interactions/frames/arrow",
-			"content/ui/materials/hud/interactions/frames/simple_tag",
-			"content/ui/materials/hud/interactions/frames/simple_top",
-			"content/ui/materials/hud/interactions/icons/path_of_trust",
-		},
-		["icons"] = {
-			"content/ui/materials/icons/difficulty/difficulty_skull_default",
-			"content/ui/materials/icons/difficulty/flat/difficulty_skull_default",
-			"content/ui/materials/icons/npc_portraits/mission_givers/brunt_a_small",
-			"content/ui/materials/icons/npc_portraits/mission_givers/ragged_king_a_small",
-			"content/ui/materials/icons/weapons/hud/debug_primary",
-			"content/ui/materials/icons/weapons/hud/debug_secondary",
-
-			"content/ui/materials/icons/appearances/faces/face_01",
-			"content/ui/materials/icons/appearances/faces/new_character",
-
-			"content/ui/materials/icons/generic/progression_arrows_white",
-			"content/ui/materials/icons/item_types/cryptic_metal_color",
-			"content/ui/materials/icons/item_types/insignia",
-			"content/ui/materials/icons/item_types/title",
-			"content/ui/materials/icons/player_states/throwable",
-			"content/ui/materials/icons/talents/menu/frame_inactive",
-			"content/ui/materials/icons/throwables/hud/cryptic_servo_skull_order_hacking",
-			"content/ui/materials/icons/traits/frames/unlocked",
-			"content/ui/materials/icons/traits/frames/unlocked_big",
-			"content/ui/materials/icons/traits/frames/unlocked_small",
-			"content/ui/materials/icons/weapons/hud/poweraxe_2h_p1_m1",
-		},
-		["mission_board"] = {
-			"content/ui/materials/mission_board/mission_board_screen_frame_bottom",
-			"content/ui/materials/mission_board/mission_board_screen_frame_top",
-		},
-		["talent_builder"] = {
-			"content/ui/materials/talent_builder/icon_grid",
-		},
 		["backgrounds"] = {
-			"content/ui/materials/backgrounds/continue",
-			"content/ui/materials/backgrounds/continue_top",
-			"content/ui/materials/backgrounds/flat_grunge",
-			"content/ui/materials/backgrounds/gradient_horizontal_thin_edge",
-			"content/ui/materials/backgrounds/highlight_cross",
-			"content/ui/materials/backgrounds/nameplate",
-			"content/ui/materials/backgrounds/panel_vertical_half",
-			"content/ui/materials/backgrounds/panel_vertical_thin",
-			"content/ui/materials/backgrounds/pricetag",
-			"content/ui/materials/backgrounds/scanner/scanner_map_loot_medium",
-			"content/ui/materials/backgrounds/scanner/scanner_map_loot_small",
-			"content/ui/materials/backgrounds/scanner/scanner_map_luggable",
-			"content/ui/materials/backgrounds/scanner/scanner_map_treasure",
-			"content/ui/materials/backgrounds/tab_menu",
+			"content/ui/materials/backgrounds/blurred_rectangle_01_flat_left",
+			"content/ui/materials/backgrounds/menus/social",
+			"content/ui/materials/backgrounds/panel_gradient_noise_left",
+			"content/ui/materials/backgrounds/system_list_cta",
+			"content/ui/materials/backgrounds/system_selection_background",
 		},
 		["bars"] = {
-			"content/ui/materials/bars/contracts_progress_task_fill",
+			"content/ui/materials/bars/stats/fill",
 		},
 		["base"] = {
-			"content/ui/materials/base/ui_bar_base",
-			"content/ui/materials/base/ui_glitch_base",
-			"content/ui/materials/base/ui_gradient_noise_base",
-			"content/ui/materials/base/ui_grunge_base",
-			"content/ui/materials/base/ui_side_frame_base",
-			"content/ui/materials/base/ui_slug_gradient",
+			"content/ui/materials/base/ui_appearance_base",
+			"content/ui/materials/base/ui_bar_hp_base",
+			"content/ui/materials/base/ui_frame_grunge_base",
+		},
+		["effects"] = {
+			"content/ui/materials/effects/button_highlight_frame",
+			"content/ui/materials/effects/hud/soundwave",
+		},
+		["fluff"] = {
+			"content/ui/materials/fluff/hologram/mission_objective/control_01",
+			"content/ui/materials/fluff/hologram/mission_objective/control_02",
+			"content/ui/materials/fluff/hologram/mission_objective/control_03",
+			"content/ui/materials/fluff/hologram/mission_objective/decode_01",
+			"content/ui/materials/fluff/hologram/mission_objective/decode_02",
+			"content/ui/materials/fluff/hologram/mission_objective/decode_03",
+			"content/ui/materials/fluff/hologram/mission_objective/demolition_01",
+			"content/ui/materials/fluff/hologram/mission_objective/demolition_02",
+			"content/ui/materials/fluff/hologram/mission_objective/demolition_03",
+			"content/ui/materials/fluff/hologram/mission_objective/fortification_01",
+			"content/ui/materials/fluff/hologram/mission_objective/fortification_02",
+			"content/ui/materials/fluff/hologram/mission_objective/fortification_03",
+			"content/ui/materials/fluff/hologram/mission_objective/kill_01",
+			"content/ui/materials/fluff/hologram/mission_objective/kill_02",
+			"content/ui/materials/fluff/hologram/mission_objective/kill_03",
+			"content/ui/materials/fluff/hologram/mission_objective/luggable_01",
+			"content/ui/materials/fluff/hologram/mission_objective/luggable_02",
+			"content/ui/materials/fluff/hologram/mission_objective/luggable_03",
+		},
+		["frames"] = {
+			"content/ui/materials/frames/icon_medium_hover_top",
+			"content/ui/materials/frames/line_decorated",
+			"content/ui/materials/frames/mission_vote_bottom",
+			"content/ui/materials/frames/mission_vote_bottom_highlight",
+			"content/ui/materials/frames/mission_vote_top",
+			"content/ui/materials/frames/mission_vote_top_highlight",
+			"content/ui/materials/frames/screen/store_credits_upper_right",
+			"content/ui/materials/frames/talent_bar_glow",
+		},
+		["hud"] = {
+			"content/ui/materials/hud/backgrounds/speaker_bar_background",
+			"content/ui/materials/hud/interactions/icons/hud_help",
+			"content/ui/materials/hud/interactions/icons/lock_overlay",
+			"content/ui/materials/hud/tagging/circle_hover",
+			"content/ui/materials/hud/tagging/frame_item_outer",
+		},
+		["icons"] = {
+			"content/ui/materials/icons/buffs/frames/outer_line",
+			"content/ui/materials/icons/contracts/contracts_type_icon_01",
+			"content/ui/materials/icons/generic/credits_rendered",
+			"content/ui/materials/icons/generic/experience_rendered",
+			"content/ui/materials/icons/generic/frequency_rendered",
+			"content/ui/materials/icons/generic/toughness_rendered",
+			"content/ui/materials/icons/item_types/body_build_muscular",
+			"content/ui/materials/icons/item_types/body_build_slim",
+			"content/ui/materials/icons/item_types/body_build_standard",
+			"content/ui/materials/icons/item_types/body_builds",
+			"content/ui/materials/icons/item_types/body_type_feminine",
+			"content/ui/materials/icons/item_types/body_type_masculine",
+			"content/ui/materials/icons/item_types/filled/accessories",
+			"content/ui/materials/icons/item_types/filled/companion_gear_full",
+			"content/ui/materials/icons/item_types/filled/headgears",
+			"content/ui/materials/icons/item_types/filled/lower_bodies",
+			"content/ui/materials/icons/item_types/filled/melee_weapons",
+			"content/ui/materials/icons/item_types/filled/outfits",
+			"content/ui/materials/icons/item_types/filled/ranged_weapons",
+			"content/ui/materials/icons/item_types/filled/upper_bodies",
+			"content/ui/materials/icons/items/backgrounds/side_default",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_01",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_02",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_03",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_04",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_05",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_06",
+			"content/ui/materials/icons/items/backgrounds/side_rarity_base_horizontal",
+			"content/ui/materials/icons/items/item_frame_container",
+			"content/ui/materials/icons/items/item_gear_container",
+			"content/ui/materials/icons/items/item_icon_container",
+			"content/ui/materials/icons/objectives/expedition_location_exit",
+			"content/ui/materials/icons/objectives/expedition_location_extract",
+			"content/ui/materials/icons/system/input_mouse_left",
+			"content/ui/materials/icons/talents/talent_icon_frameless_container",
+			"content/ui/materials/icons/talents/talent_lobby_view_icon_container",
+			"content/ui/materials/icons/throwables/hud/holy_grenade",
+			"content/ui/materials/icons/weapons/hud/heavystubber_p1_m1",
+		},
+
+		["masks"] = {
+			"content/ui/materials/masks/drop_shadow_center_fade",
+		},
+		["mission_board"] = {
+			"content/ui/materials/mission_board/soundwave_icon",
+		},
+		["patterns"] = {
+			"content/ui/materials/patterns/dark_checker_01",
+		},
+		["scrollbars"] = {
+			"content/ui/materials/scrollbars/scrollbar_thumb_middle_default",
+			"content/ui/materials/scrollbars/scrollbar_vertical_edge_default",
+		},
+
+		["talent_builder"] = {
+			"content/ui/materials/talent_builder/icon_grid_snap",
+			"content/ui/materials/talent_builder/icon_zoom_in",
+			"content/ui/materials/talent_builder/icon_zoom_out",
 		},
 	},
-
 	symbols = {
 
 		imperium = {
@@ -683,6 +404,9 @@ local categorised_materials = {
 		},
 
 		texture = {
+			"content/ui/materials/backgrounds/flat_grunge",
+			"content/ui/materials/backgrounds/nameplate",
+			"content/ui/materials/backgrounds/tab_menu",
 			"content/ui/materials/frames/talents/talents_bg",
 			"content/ui/materials/backgrounds/mastery_tree/bg",
 			"content/ui/materials/talent_builder/background_tile_01",
@@ -718,14 +442,13 @@ local categorised_materials = {
 		},
 
 		scratched_up = {
-			"content/ui/materials/backgrounds/info_panels/adamant",
-			"content/ui/materials/backgrounds/info_panels/broker",
-			"content/ui/materials/backgrounds/info_panels/ogryn",
-			"content/ui/materials/backgrounds/info_panels/psyker",
-			"content/ui/materials/backgrounds/info_panels/veteran",
-			"content/ui/materials/backgrounds/info_panels/zealot",
+			"content/ui/materials/base/ui_gradient_noise_base",
 			"content/ui/materials/backgrounds/popups/screen_takeover_01",
 			"content/ui/materials/backgrounds/popups/screen_takeover_02",
+		},
+
+		other = {
+			"content/ui/materials/backgrounds/highlight_cross",
 		},
 	},
 	ui = {
@@ -787,6 +510,8 @@ local categorised_materials = {
 		},
 	},
 	dividers = {
+		tile_span = 5,
+		tile_height = 0.33,
 
 		white = {
 			"content/ui/materials/dividers/skull_center_01",
@@ -820,6 +545,8 @@ local categorised_materials = {
 		},
 
 		metal_skull_wings = {
+			tile_span = 4,
+			tile_height = 0.66,
 			"content/ui/materials/frames/talents/info_banner_separator",
 			"content/ui/materials/dividers/skull_rendered_center_02",
 			"content/ui/materials/dividers/skull_rendered_left_02",
@@ -861,6 +588,16 @@ local categorised_materials = {
 		},
 	},
 	animated = {
+		"content/ui/materials/hud/backgrounds/player_corruption_fill",
+		"content/ui/materials/hud/backgrounds/player_toughness_fill",
+		"content/ui/materials/hud/backgrounds/teammate_corruption_fill",
+		"content/ui/materials/hud/backgrounds/teammate_health_fill",
+		"content/ui/materials/hud/backgrounds/teammate_toughness_fill",
+		"content/ui/materials/backgrounds/continue",
+		"content/ui/materials/backgrounds/continue_top",
+		"content/ui/materials/backgrounds/panel_vertical_half",
+		"content/ui/materials/backgrounds/panel_vertical_thin",
+		"content/ui/materials/base/ui_bar_base",
 
 		candles = {
 			"content/ui/materials/effects/achievements/panel_main_lower_frame_candles_left",
@@ -992,6 +729,7 @@ local categorised_materials = {
 		"content/ui/materials/loading/hologram_01",
 	},
 	frames = {
+
 		achievements = {
 			"content/ui/materials/frames/achievements/achievements_label",
 			"content/ui/materials/frames/screen/achievements_02_lower",
@@ -1036,6 +774,9 @@ local categorised_materials = {
 		},
 
 		tab_frame = {
+			tile_span = 6,
+			tile_height = 1,
+
 			"content/ui/materials/frames/tab_frame_lower",
 			"content/ui/materials/frames/tab_frame_upper",
 		},
@@ -1126,6 +867,8 @@ local categorised_materials = {
 		},
 
 		info = {
+			tile_span = 3,
+			tile_height = 0.66,
 			"content/ui/materials/frames/item_info_lower",
 			"content/ui/materials/frames/item_info_lower_dynamic",
 			"content/ui/materials/frames/item_info_upper",
@@ -1135,6 +878,8 @@ local categorised_materials = {
 		},
 
 		item_list = {
+			tile_span = 3,
+			tile_height = 0.66,
 			"content/ui/materials/frames/item_list_lower",
 			"content/ui/materials/frames/item_list_top",
 			"content/ui/materials/frames/item_list_top_hollow",
@@ -1152,6 +897,8 @@ local categorised_materials = {
 		},
 
 		loadout_marks = {
+			tile_span = 6,
+			tile_height = 1,
 			"content/ui/materials/frames/marks_top",
 		},
 
@@ -1160,11 +907,11 @@ local categorised_materials = {
 
 			"content/ui/materials/buttons/mastery_tree/wintrack_reward_holder",
 			"content/ui/materials/buttons/mastery_tree/pattern_trait_node_container_v2",
-			"content/ui/materials/frames/masteries/panel_main_lower_frame",
-			"content/ui/materials/frames/masteries/panel_main_top_frame",
 			"content/ui/materials/frames/masteries/pattern_panel_frame",
 			"content/ui/materials/frames/masteries/pattern_panel_frame_melee",
 			"content/ui/materials/frames/masteries/pattern_panel_frame_ranged",
+			{ "content/ui/materials/frames/masteries/panel_main_lower_frame", tile_span = 6, tile_height = 1 },
+			{ "content/ui/materials/frames/masteries/panel_main_top_frame", tile_span = 6, tile_height = 1 },
 		},
 
 		masteries_corners = {
@@ -1186,17 +933,6 @@ local categorised_materials = {
 			"content/ui/materials/frames/screen/group_finder_corner",
 			"content/ui/materials/frames/party_lower",
 			"content/ui/materials/frames/party_lower_window_1",
-		},
-
-		vestures = {
-
-			"content/ui/materials/frames/premium_store/currency_button",
-			"content/ui/materials/frames/premium_store/currency_lower",
-			"content/ui/materials/frames/premium_store/currency_upper",
-			"content/ui/materials/frames/premium_store/details_lower",
-			"content/ui/materials/frames/premium_store/details_lower_basic",
-			"content/ui/materials/frames/premium_store/details_upper",
-			"content/ui/materials/frames/premium_store/tabs",
 		},
 
 		misc = {
@@ -1325,7 +1061,13 @@ local categorised_materials = {
 		},
 
 		vestures_frame = {
-
+			{ "content/ui/materials/frames/premium_store/currency_button", tile_span = 4, tile_height = 1.5 },
+			{ "content/ui/materials/frames/premium_store/currency_lower", tile_span = 4, tile_height = 1.5 },
+			{ "content/ui/materials/frames/premium_store/currency_upper", tile_span = 6, tile_height = 2 },
+			{ "content/ui/materials/frames/premium_store/details_lower", tile_span = 6, tile_height = 2 },
+			{ "content/ui/materials/frames/premium_store/details_lower_basic", tile_span = 6, tile_height = 1 },
+			{ "content/ui/materials/frames/premium_store/details_upper", tile_span = 6, tile_height = 1 },
+			"content/ui/materials/frames/premium_store/tabs",
 			"content/ui/materials/frames/screen/premium_lower_left",
 			"content/ui/materials/frames/screen/premium_lower_right",
 			"content/ui/materials/frames/screen/premium_upper_left",
@@ -1338,6 +1080,8 @@ local categorised_materials = {
 		},
 
 		psychanium = {
+			tile_span = 6,
+			tile_height = 2,
 			"content/ui/materials/frames/training_grounds_lower",
 			"content/ui/materials/frames/training_grounds_upper",
 		},
@@ -1348,8 +1092,8 @@ local categorised_materials = {
 			"content/ui/materials/icons/talents/menu/frame_combat",
 			"content/ui/materials/frames/talents/info_banner",
 			"content/ui/materials/frames/talents/level_bar_lock",
-			"content/ui/materials/frames/talents/talent_info_lower",
-			"content/ui/materials/frames/talents/talent_info_upper",
+			{ "content/ui/materials/frames/talents/talent_info_lower", tile_span = 6, tile_height = 1 },
+			{ "content/ui/materials/frames/talents/talent_info_upper", tile_span = 6, tile_height = 1 },
 		},
 
 		chains = {
@@ -1486,6 +1230,8 @@ local categorised_materials = {
 	gradients = {
 
 		horizontal = {
+			"content/ui/materials/bars/contracts_progress_task_fill",
+			"content/ui/materials/backgrounds/gradient_horizontal_thin_edge",
 			"content/ui/materials/gradients/gradient_horizontal",
 			"content/ui/materials/hud/backgrounds/fade_horizontal",
 			"content/ui/materials/masks/gradient_horizontal_sides_02",
@@ -1531,6 +1277,7 @@ local categorised_materials = {
 		},
 
 		crosshairs = {
+			"content/ui/materials/hud/crosshairs/center_dot_special",
 			"content/ui/materials/hud/crosshairs/arrow_top",
 			"content/ui/materials/hud/crosshairs/center_dot",
 			"content/ui/materials/hud/crosshairs/charge_up",
@@ -1576,6 +1323,7 @@ local categorised_materials = {
 		},
 	},
 	logo = {
+		"content/ui/materials/base/ui_glitch_base",
 		"content/ui/materials/backgrounds/splash_screen_partner_logos",
 		"content/ui/materials/symbols/logos/games_workshop_warhammer_logo_white",
 		"content/ui/materials/symbols/logo_bishop",
@@ -1927,12 +1675,17 @@ local categorised_materials = {
 			"content/ui/materials/icons/circumstances/havoc_pj/havoc_mutator_nurgle",
 		},
 		scanner_map = {
+			"content/ui/materials/backgrounds/scanner/scanner_map_loot_medium",
+			"content/ui/materials/backgrounds/scanner/scanner_map_loot_small",
+			"content/ui/materials/backgrounds/scanner/scanner_map_luggable",
+			"content/ui/materials/backgrounds/scanner/scanner_map_treasure",
 			"content/ui/materials/backgrounds/scanner/scanner_map_teammate",
 			"content/ui/materials/backgrounds/scanner/scanner_map_teammate_respawn",
 			"content/ui/materials/backgrounds/scanner/scanner_map_exit",
 			"content/ui/materials/backgrounds/scanner/scanner_map_extract",
 		},
 		generic = {
+			"content/ui/materials/talent_builder/icon_grid",
 			"content/ui/materials/icons/items/equipped_label",
 			"content/ui/materials/icons/items/emotes/emote_wheel_icon",
 			"content/ui/materials/icons/generic/credits",
@@ -2055,6 +1808,20 @@ local categorised_materials = {
 			"content/ui/materials/icons/circumstances/ventilation_purge_04",
 		},
 		unknown = {
+			"content/ui/materials/hud/icons/corruption",
+			"content/ui/materials/hud/interactions/frames/arrow",
+			"content/ui/materials/hud/interactions/frames/simple_top",
+			"content/ui/materials/hud/interactions/icons/path_of_trust",
+			"content/ui/materials/icons/appearances/faces/new_character",
+			"content/ui/materials/icons/generic/progression_arrows_white",
+			"content/ui/materials/icons/item_types/cryptic_metal_color",
+			"content/ui/materials/icons/item_types/insignia",
+			"content/ui/materials/icons/item_types/title",
+			"content/ui/materials/icons/player_states/throwable",
+			"content/ui/materials/icons/talents/menu/frame_inactive",
+			"content/ui/materials/icons/traits/frames/unlocked",
+			"content/ui/materials/icons/traits/frames/unlocked_big",
+			"content/ui/materials/icons/traits/frames/unlocked_small",
 			"content/ui/materials/icons/items/general_curio_01",
 			"content/ui/materials/icons/items/general_curio_02",
 			"content/ui/materials/icons/items/general_curio_03",
@@ -2077,6 +1844,8 @@ local categorised_materials = {
 	mission_board = {
 
 		mission_givers = {
+			"content/ui/materials/icons/npc_portraits/mission_givers/brunt_a_small",
+			"content/ui/materials/icons/npc_portraits/mission_givers/ragged_king_a_small",
 			"content/ui/materials/icons/npc_portraits/mission_givers/alice_a_small",
 			"content/ui/materials/icons/npc_portraits/mission_givers/brahms_a_small",
 			"content/ui/materials/icons/npc_portraits/mission_givers/darinda_a_small",
@@ -2398,6 +2167,8 @@ local categorised_materials = {
 	},
 
 	weapons = {
+		tile_span = 2,
+		tile_height = 1,
 		"content/ui/materials/icons/weapons/hud/arc_rifle_p1_m1",
 		"content/ui/materials/icons/weapons/hud/autogun_p1_m1",
 		"content/ui/materials/icons/weapons/hud/autogun_p1_m2",

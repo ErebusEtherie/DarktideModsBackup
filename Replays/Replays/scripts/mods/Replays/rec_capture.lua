@@ -56,9 +56,11 @@ CAP.pending_anim_cap = 16
 CAP.next_eid = 1
 CAP.overflowed = false
 CAP.local_player_eid = nil
-CAP.player_eid_by_slot = {}
+CAP.player_last_eid = {}
 CAP.bosses = {}
+CAP.buff_has_hud = setmetatable({}, { __mode = "k" })
 CAP.absent = {}
+CAP.player_roster = {}
 
 local SCRATCH = {
 	eid = {}, dx = {}, dy = {}, dz = {}, yaw = {},
@@ -70,6 +72,8 @@ local SCRATCH = {
 }
 
 CAP.sample_pass = 0
+CAP.player_list = SCRATCH.players
+CAP.sampled_players = 0
 
 local breed_var_cache = {}
 
@@ -166,9 +170,10 @@ function CAP.reset()
 	CAP.next_eid = 1
 	CAP.overflowed = false
 	CAP.local_player_eid = nil
-	CAP.wipe(CAP.player_eid_by_slot)
+	CAP.wipe(CAP.player_last_eid)
 	CAP.wipe(CAP.bosses)
 	CAP.wipe(CAP.absent)
+	CAP.wipe(CAP.player_roster)
 	breed_var_cache = {}
 
 	CAP.reset_objectives()
@@ -588,28 +593,59 @@ local function ext_number(unit, system, method, scale, cap)
 	return value
 end
 
+function CAP.ability_missing_fraction(ext)
+	if not ext:uses_ability_charges("combat_ability") then
+		local _, missing = ext:missing_ability_resource_until_next_charge("combat_ability")
+
+		return type(missing) == "number" and missing or 0
+	end
+
+	local pool = ext:get_target_ability_resource_pool("combat_ability")
+	local max_charges = ext:max_ability_charges(pool)
+	local held = ext:remaining_ability_charges(pool)
+
+	if max_charges <= 0 or max_charges <= held then
+		return 0
+	end
+
+	local cost = ext:max_ability_resource(pool) / max_charges
+
+	if cost <= 0 then
+		return 0
+	end
+
+	local missing = 1 - (ext:remaining_ability_resource(pool) - held * cost) / cost
+
+	if missing ~= missing or missing <= 0 then
+		return 0
+	end
+
+	return missing < 1 and missing or 1
+end
+
+function CAP.ability_cooldown(ext)
+	local full = ext:max_regen_time_for_ability_charge("combat_ability")
+
+	if type(full) ~= "number" or full ~= full or full <= 0 then
+		return 0, 0
+	end
+
+	local cd = math_floor(CAP.ability_missing_fraction(ext) * full * 100 + 0.5)
+
+	full = math_floor(full * 100 + 0.5)
+
+	return cd < 65535 and cd or 65535, full < 65535 and full or 65535
+end
+
 local function ability_numbers(unit)
 	local ext = ScriptUnit_has_extension(unit, "ability_system")
 
 	if not ext then
-		return 0, 0, 0
+		return 0, 0, 0, 0
 	end
 
-	local cd, charges, grenades = 0, 0, 0
-
-	if ext.missing_ability_resource_until_next_charge and ext.max_regen_time_for_ability_charge then
-		local _, missing = ext:missing_ability_resource_until_next_charge("combat_ability")
-		local full = ext:max_regen_time_for_ability_charge("combat_ability")
-		local value = type(missing) == "number" and type(full) == "number" and missing * full or 0
-
-		if value == value and value > 0 then
-			cd = math_floor(value * 100 + 0.5)
-
-			if cd > 65535 then
-				cd = 65535
-			end
-		end
-	end
+	local charges, grenades = 0, 0
+	local cd, full = CAP.ability_cooldown(ext)
 
 	if ext.remaining_ability_charges then
 		local value = ext:remaining_ability_charges("combat_ability")
@@ -628,7 +664,7 @@ local function ability_numbers(unit)
 	if charges < 0 or charges > 255 then charges = 0 end
 	if grenades < 0 or grenades > 255 then grenades = 0 end
 
-	return cd, charges, grenades
+	return cd, charges, grenades, full
 end
 
 local function sum_clips(clips)
@@ -700,14 +736,18 @@ function CAP.emit_player_toughness(w, ent, is_keyframe)
 		visual = max
 	end
 
-	if not is_keyframe and ent.hud_max_toughness == max and ent.hud_max_toughness_visual == visual then
+	local health = ext_number(unit, "health_system", "max_health", 1, 65534)
+
+	if not is_keyframe and ent.hud_max_toughness == max and ent.hud_max_toughness_visual == visual
+		and ent.hud_max_health == health then
 		return
 	end
 
 	ent.hud_max_toughness = max
 	ent.hud_max_toughness_visual = visual
+	ent.hud_max_health = health
 
-	W.game_event(w, C.GEV.TOUGHNESS, ent.eid, max, visual, 0)
+	W.game_event(w, C.GEV.TOUGHNESS, ent.eid, max, visual, health)
 end
 
 local function emit_player_hud(w, ent)
@@ -716,7 +756,13 @@ local function emit_player_hud(w, ent)
 	local toughness = ext_number(unit, "toughness_system", "current_toughness_percent", 1000, 1000)
 	local wounds = ext_number(unit, "health_system", "max_wounds", 1, 255)
 	local clip, reserve, max_clip, max_reserve = ammo_numbers(unit, ent.wielded)
-	local cd, charges, grenades = ability_numbers(unit)
+	local cd, charges, grenades, full = ability_numbers(unit)
+
+	if ent.hud_ability_full ~= full then
+		ent.hud_ability_full = full
+
+		W.game_event(w, C.GEV.ABILITY_FULL, ent.eid, full)
+	end
 
 	if ent.hud_max_clip ~= max_clip or ent.hud_max_reserve ~= max_reserve then
 		ent.hud_max_clip = max_clip
@@ -808,8 +854,7 @@ end
 
 local function emit_absent_respawns(w, is_keyframe)
 	for _, player in pairs(Managers.player:players()) do
-		local slot = player:slot()
-		local eid = slot and CAP.player_eid_by_slot[slot] or nil
+		local eid = CAP.player_last_eid[player:unique_id()]
 
 		if eid then
 			local live = CAP.entities[eid]
@@ -823,6 +868,10 @@ local function emit_absent_respawns(w, is_keyframe)
 				end
 
 				stub.player = player
+
+				if is_keyframe and CAP.player_roster[eid] then
+					W.roster(w, C.ROSTER_OP.BIND, CAP.player_roster[eid], eid)
+				end
 
 				emit_respawn(w, stub, is_keyframe)
 			elseif CAP.absent[eid] then
@@ -1017,12 +1066,8 @@ function CAP.emit_player_stamina(w, ent)
 end
 
 function CAP.emit_player_buffs(w, ent)
-	if ent.rpc_restate then
-		ent.rpc_restate = nil
-
-		for instance, name_id in pairs(ent.rpc_buffs or {}) do
-			W.buff(w, ent.eid, C.BUFF_OP.ADD, instance, name_id, 1, C.BUFF_FLAG.SHOW + C.BUFF_FLAG.ACTIVE, 255)
-		end
+	if ent.etype ~= ETYPE.PLAYER_LOCAL then
+		return
 	end
 
 	local extension = ScriptUnit_has_extension(ent.unit, "buff_system")
@@ -1057,26 +1102,27 @@ function CAP.emit_player_buffs(w, ent)
 
 	ent.hud_buffs_restate = nil
 
+	local has_hud = CAP.buff_has_hud
+
 	for i = 1, #buffs do
 		local buff = buffs[i]
 
-		if buff and not rawget(buff, "__deleted") and buff:has_hud() then
-			local instance = buff:instance_id()
-			local data = buff:get_hud_data()
+		if not rawget(buff, "__deleted") then
+			local shown = has_hud[buff]
 
-			if type(instance) == "number" and type(data) == "table" then
+			if shown == nil then
+				shown = buff:has_hud() == true
+				has_hud[buff] = shown
+			end
+
+			local instance = shown and buff:instance_id()
+
+			if type(instance) == "number" then
 				instance = math_floor(instance) % 65536
 				seen[instance] = true
 
-				local flags = 0
-
-				if data.show then flags = flags + BUFF_FLAG.SHOW end
-				if data.is_active then flags = flags + BUFF_FLAG.ACTIVE end
-				if data.is_negative then flags = flags + BUFF_FLAG.NEGATIVE end
-				if data.force_negative_frame then flags = flags + BUFF_FLAG.NEGATIVE_FRAME end
-				if data.show_stack_count then flags = flags + BUFF_FLAG.STACK_COUNT end
-
-				local stacks = data.stack_count
+				local stacks = buff:visual_stack_count()
+				local show_stacks = buff:_hud_show_stack_count()
 
 				if type(stacks) ~= "number" or stacks ~= stacks or stacks < 0 then
 					stacks = 0
@@ -1086,7 +1132,15 @@ function CAP.emit_player_buffs(w, ent)
 
 				stacks = math_floor(stacks)
 
-				local progress = data.duration_progress
+				local flags = 0
+
+				if buff:_show_in_hud() then flags = flags + BUFF_FLAG.SHOW end
+				if buff:_is_hud_active() then flags = flags + BUFF_FLAG.ACTIVE end
+				if buff:is_negative() then flags = flags + BUFF_FLAG.NEGATIVE end
+				if buff:_force_negative_frame() then flags = flags + BUFF_FLAG.NEGATIVE_FRAME end
+				if show_stacks or stacks > 1 then flags = flags + BUFF_FLAG.STACK_COUNT end
+
+				local progress = buff:duration_progress()
 
 				if type(progress) ~= "number" or progress ~= progress then
 					progress = 1
@@ -1798,7 +1852,7 @@ local function read_position(unit, from_unit)
 	local lookup = not from_unit and POSITION_LOOKUP
 	local pos = lookup and lookup[unit] or Unit_world_position(unit, 1)
 
-	return pos.x, pos.y, pos.z
+	return Vector3.to_elements(pos)
 end
 
 function CAP.clamp_offset(v)
@@ -1859,8 +1913,7 @@ function CAP.read_minion_aim(ent, unit, session)
 		ent.aim_field_checked = true
 	end
 
-	local direction = GameSession.game_object_field(session, id, "aim_direction")
-	local x, y, z = direction.x, direction.y, direction.z
+	local x, y, z = Vector3.to_elements(GameSession.game_object_field(session, id, "aim_direction"))
 
 	if x ~= x or y ~= y or z ~= z then
 		return nil
@@ -1933,9 +1986,7 @@ function CAP.drain_pending(w, cfg)
 								CAP.local_player_eid = eid
 							end
 
-							if slot then
-								CAP.player_eid_by_slot[slot] = eid
-							end
+							CAP.player_last_eid[owner:unique_id()] = eid
 						end
 
 						local ent = {
@@ -2069,10 +2120,6 @@ function CAP.note_despawn(w, unit)
 
 	if CAP.local_player_eid == ent.eid then
 		CAP.local_player_eid = nil
-	end
-
-	if ent.slot and CAP.player_eid_by_slot[ent.slot] == ent.eid then
-		CAP.player_eid_by_slot[ent.slot] = nil
 	end
 
 	if w then
@@ -2502,6 +2549,12 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 
 	CAP.sample_pass = pass
 
+	for i = 1, CAP.sampled_players do
+		players[i] = nil
+	end
+
+	CAP.sampled_players = 0
+
 	if is_keyframe and CAP.roster_restate_fn then
 		CAP.roster_restate_fn(w)
 	end
@@ -2512,7 +2565,7 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 		if not Unit_alive(unit) then
 			dead_count = dead_count + 1
 			SCRATCH.dead[dead_count] = unit
-		else
+		elseif not ent.resting or is_keyframe or (pass + eid) % C.RESTING_TURN_POLL == 0 then
 			if ent.is_player then
 				player_count = player_count + 1
 				players[player_count] = ent
@@ -2581,6 +2634,7 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 					end
 				end
 
+				ent.resting = ent.static and dx == 0 and dy == 0 and dz == 0 and nyaw == ent.yaw or nil
 				ent.x = nx
 				ent.y = ny
 				ent.z = nz
@@ -2661,6 +2715,7 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 				ent.wielded = nil
 				ent.char_state = nil
 				ent.hud_health = nil
+				ent.hud_ability_full = nil
 				ent.hud_max_clip = nil
 				ent.slot_ammo = nil
 				ent.carried = nil
@@ -2670,7 +2725,6 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 				ent.hud_stamina_max = nil
 				ent.hud_stamina_flags = nil
 				ent.hud_buffs_restate = true
-				ent.rpc_restate = ent.rpc_buffs ~= nil or nil
 				ent.hud_dodge_left = nil
 				ent.hud_dodge_max = nil
 				ent.hud_dodge_flags = nil
@@ -2681,6 +2735,7 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 				ent.camera_tree = nil
 				ent.hud_max_toughness = nil
 				ent.hud_max_toughness_visual = nil
+				ent.hud_max_health = nil
 				ent.hud_specials = nil
 				ent.respawn_in = nil
 			end
@@ -2689,19 +2744,32 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 			emit_player_state(w, ent)
 			emit_player_hud(w, ent)
 			emit_player_corruption(w, ent)
+			local gauges = is_keyframe or (pass + ent.eid) % C.GAUGE_POLL == 0
+
 			CAP.emit_player_peril(w, ent)
-			CAP.emit_player_stamina(w, ent)
-			CAP.emit_player_buffs(w, ent)
-			CAP.emit_player_dodge(w, ent)
+
+			if gauges then
+				CAP.emit_player_stamina(w, ent)
+				CAP.emit_player_buffs(w, ent)
+				CAP.emit_player_dodge(w, ent)
+			end
+
 			CAP.emit_player_action(w, ent)
-			CAP.emit_player_crit(w, ent)
+
+			if gauges then
+				CAP.emit_player_crit(w, ent)
+			end
+
 			CAP.emit_player_carried(w, ent)
 			CAP.emit_player_slot_ammo(w, ent)
 			emit_respawn(w, ent, is_keyframe)
 			emit_machine(w, ent, is_keyframe)
 			emit_view_mode(w, ent, is_keyframe)
 			CAP.emit_camera_node(w, ent, is_keyframe)
-			CAP.emit_player_toughness(w, ent, is_keyframe)
+
+			if gauges then
+				CAP.emit_player_toughness(w, ent, is_keyframe)
+			end
 			CAP.emit_weapon_special(w, ent, is_keyframe)
 			CAP.emit_weapon_charge(w, ent, is_keyframe)
 			CAP.emit_player_aim(w, ent, is_keyframe)
@@ -2794,9 +2862,7 @@ function CAP.sample(w, cfg, is_keyframe, sample_anim_vars, sample_hud)
 		SCRATCH.dead[i] = nil
 	end
 
-	for i = 1, player_count do
-		players[i] = nil
-	end
+	CAP.sampled_players = player_count
 
 	return count
 end

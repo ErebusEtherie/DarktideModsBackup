@@ -61,6 +61,8 @@ local function ensure_key_indices()
 			"g",
 			"l",
 			"x",
+			"e",
+			"f",
 			"tab",
 			"enter",
 			"numpad enter",
@@ -160,6 +162,21 @@ KeyboardNav.node_key = function()
 	end
 	if key_pressed("l") then
 		return "lock"
+	end
+	return nil
+end
+
+---@return "search"|"explorer"|nil
+KeyboardNav.sidebar_key = function()
+	ensure_key_indices()
+	if not (KeyboardNav.ctrl_held() and KeyboardNav.shift_held()) then
+		return nil
+	end
+	if key_pressed("f") then
+		return "search"
+	end
+	if key_pressed("e") then
+		return "explorer"
 	end
 	return nil
 end

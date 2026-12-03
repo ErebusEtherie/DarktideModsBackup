@@ -10,6 +10,7 @@ require("scripts/ui/views/base_view")
 
 local Storage = require("realms_loadout/scripts/mods/realms_loadout/storage")
 local WeaponCatalog = require("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
+local CosmeticCatalog = require("realms_loadout/scripts/mods/realms_loadout/cosmetic_catalog")
 local mod = get_mod("realms_loadout")
 
 local InventoryBackgroundViewDefinitions = require("scripts/ui/views/inventory_background_view/inventory_background_view_definitions")
@@ -85,7 +86,7 @@ local function load_talent_icons_for_view(view)
 		return false
 	end
 
-	local profile = view._presentation_profile or view._preview_player:profile()
+	local profile = view._presentation_profile
 	local talents = Managers.data_service and Managers.data_service.talents
 
 	if not talents or type(talents.load_icons_for_profile) ~= "function" or not profile then
@@ -125,19 +126,16 @@ function RealmsInventoryBackgroundView:init(settings, context)
 
 	self._player_level = profile.current_level
 	self._inventory_items = {}
-	self._new_items_gear_ids = {}
-	self._new_items_gear_ids_by_type = {}
 	self._invalid_slots = {}
 	self._modified_slots = {}
 	self._duplicated_slots = {}
 	self._inventory_synced = false
 
-	self:_fetch_inventory_items()
 	RealmsInventoryBackgroundView.super.init(self, InventoryBackgroundViewDefinitions, settings, context)
+	mod._inventory_talent_extension.attach(self, context)
 
-	self._pass_draw = context and context.workspace == true
-	self._pass_input = context and context.workspace == true
-	self._talent_icons_loading = false
+	self._pass_draw = context and context.realms_workspace == true
+	self._pass_input = context and context.realms_workspace == true
 end
 
 function RealmsInventoryBackgroundView:on_enter()
@@ -151,6 +149,9 @@ function RealmsInventoryBackgroundView:on_enter()
 		return
 	end
 
+	self:_fetch_inventory_items()
+	if self._rl_inventory_initialization_failed then return end
+
 	local profile = player:profile()
 	local player_unit = player.player_unit
 	local unit_data = ScriptUnit.has_extension(player_unit, "unit_data_system")
@@ -159,14 +160,6 @@ function RealmsInventoryBackgroundView:on_enter()
 
 	self:_set_preview_wield_slot_name(wielded_slot)
 
-	self:_register_event("event_inventory_view_equip_item", "event_inventory_view_equip_item")
-	self:_register_event("event_equip_local_changes", "event_equip_local_changes")
-	self:_register_event("event_force_refresh_inventory", "event_force_refresh_inventory")
-	self:_register_event("event_change_wield_slot", "event_change_wield_slot")
-	self:_register_event("event_discard_items", "event_discard_items")
-
-	self:_register_event("event_weapon_cosmetic_updated", "event_weapon_cosmetic_updated")
-	self:_register_event("event_switch_mark", "event_switch_mark")
 	self:_setup_input_legend()
 	self:_switch_background_world(BACKGROUND_INVENTORY)
 
@@ -176,10 +169,16 @@ function RealmsInventoryBackgroundView:on_enter()
 
 	-- The native equipment preview displays combat/Blitz icons. Only their
 	-- materials are loaded here; this view has no talent tree or point budget.
-	if not load_talent_icons_for_view(self) then
-		self._talent_icons_loading = true
-	end
+	load_talent_icons_for_view(self)
 	self._widgets_by_name.character_insigna.content.visible = false
+	self._inventory_synced = nil
+	local initialized, initialization_error = xpcall(function()
+		self:_setup_inventory()
+	end, function(reason)
+		return { message = type(reason) == "table" and reason.message or reason,
+			__traceback = Mods.lua.debug.traceback("RL inventory setup", 2) }
+	end)
+	if not initialized then self:_inventory_initialization_failed("local_setup", initialization_error) end
 end
 
 function RealmsInventoryBackgroundView:_valid_slot_for_archetype(slot_name)
@@ -207,12 +206,6 @@ function RealmsInventoryBackgroundView:_valid_slot_for_archetype(slot_name)
 	local archetype_name = profile_archetype.name
 
 	return not not table.find(slot_settings.archetype_restrictions, archetype_name)
-end
-
-function RealmsInventoryBackgroundView:event_switch_mark(gear_id, mark_id)
-	-- Weapon marks are handled locally by RealmsInventoryWeaponMarksView and
-	-- written to the local weapon catalog. Never call mastery:switch_mark.
-	mod:warning("realms_loadout blocked official weapon mark switch for %s; weapon marks are local-only", tostring(gear_id))
 end
 
 function RealmsInventoryBackgroundView:_setup_background_frames_by_archetype(profile)
@@ -293,7 +286,8 @@ function RealmsInventoryBackgroundView:_request_player_icon()
 end
 
 function RealmsInventoryBackgroundView:_load_portrait_icon()
-	local profile = self._presentation_profile
+	local profile = table.shallow_copy(self._presentation_profile)
+	profile.character_id = "realms_inventory_portrait"
 	local load_cb = callback(self, "_cb_set_player_icon", profile)
 	local unload_cb = callback(self, "_cb_unset_player_icon")
 	local icon_load_id = Managers.ui:load_profile_portrait(profile, load_cb, nil, unload_cb)
@@ -612,18 +606,8 @@ function RealmsInventoryBackgroundView:_equip_and_validate_item(slot_name, item,
 end
 
 function RealmsInventoryBackgroundView:event_inventory_view_equip_item(slot_name, item, force_update)
-	local new_item = self:_get_item(item)
-
-	if not force_update then
-		Managers.telemetry_events:equip_item(slot_name, new_item)
-	end
-
-	self:_equip_and_validate_item(slot_name, new_item, force_update)
+	self:_equip_and_validate_item(slot_name, item, force_update)
 	self:_auto_save_loadout()
-end
-
-function RealmsInventoryBackgroundView:event_equip_local_changes()
-	self:_equip_local_changes()
 end
 
 function RealmsInventoryBackgroundView:event_change_wield_slot(slot_name)
@@ -631,115 +615,20 @@ function RealmsInventoryBackgroundView:event_change_wield_slot(slot_name)
 	self:_update_presentation_wield_item()
 end
 
-function RealmsInventoryBackgroundView:event_discard_items(gear_ids)
-	local local_changes_promise = self:_equip_local_changes()
-	local delete_promise
-
-	if local_changes_promise then
-		delete_promise = local_changes_promise:next(function()
-			return Managers.data_service.gear:delete_gear_batch(gear_ids)
-		end)
-	else
-		delete_promise = Managers.data_service.gear:delete_gear_batch(gear_ids)
+function RealmsInventoryBackgroundView:event_weapon_cosmetic_updated(item)
+	if self._destroyed or not WeaponCatalog.is_local_weapon(item) then return end
+	local changed = false
+	for slot, equipped in pairs(self._preview_profile_equipped_items or {}) do
+		if WeaponCatalog.is_local_weapon(equipped) and equipped.source_gear_id == item.source_gear_id then
+			local replacement = WeaponCatalog.make_local_weapon_instance(item.__weapon_catalog_entry, slot)
+			self._inventory_items[replacement.gear_id] = replacement
+			self:_equip_slot_item(slot, replacement, true)
+			changed = true
+		end
 	end
-
-	delete_promise:next(function(result)
-		if self._destroyed then
-			return
-		end
-
-		local total_rewards = {}
-
-		if result then
-			for ii = 1, #result do
-				local operation = result[ii]
-				local rewards = operation.rewards
-
-				for jj = 1, #rewards do
-					local reward = rewards[jj]
-					local reward_type = reward.type
-
-					total_rewards[reward_type] = (total_rewards[reward_type] or 0) + reward.amount
-				end
-
-				local gear_id = operation.gearId
-
-				if gear_id then
-					self._inventory_items[gear_id] = nil
-				end
-			end
-		end
-
-		if not table.is_empty(total_rewards) then
-			Managers.event:trigger("event_force_wallet_update")
-
-			for reward_type, reward_amount in pairs(total_rewards) do
-				Managers.event:trigger("event_add_notification_message", "currency", {
-					currency = reward_type,
-					amount = reward_amount
-				})
-			end
-		end
-
-		Storage.reset_inventory_catalogs()
+	if changed then
 		self:_update_loadout_validation()
 		self:_auto_save_loadout()
-	end)
-end
-
-function RealmsInventoryBackgroundView:event_weapon_cosmetic_updated(item)
-	local gear_id = item.gear_id
-	local slot_name = item.slots[1]
-	local original_item = self._inventory_items[gear_id]
-	local updated_local_item
-
-	if original_item and original_item.__local_weapon == true and original_item.name ~= item.name then
-		local player = self._preview_player
-		local profile = player and player:profile()
-
-		if profile then
-			local ok, updated = pcall(WeaponCatalog.apply_local_weapon_mark, profile, original_item, item)
-
-			if ok and updated then
-				updated_local_item = updated
-				item = updated
-				slot_name = item.slots and item.slots[1] or slot_name
-			else
-				item = original_item
-				slot_name = original_item.slots and original_item.slots[1] or slot_name
-			end
-		end
-	end
-
-	Managers.data_service.gear:invalidate_gear_cache()
-
-	if self._inventory_items[gear_id] then
-		self._inventory_items[gear_id] = item
-	end
-
-	if self._current_profile_equipped_items[slot_name] and self._current_profile_equipped_items[slot_name].gear_id == gear_id then
-		self._current_profile_equipped_items[slot_name] = item
-	end
-
-	if self._preview_profile_equipped_items[slot_name] and self._preview_profile_equipped_items[slot_name].gear_id == gear_id then
-		local force_update = true
-
-		self:_equip_and_validate_item(slot_name, item, force_update)
-
-		self._preview_profile_equipped_items[slot_name] = item
-	end
-
-	local profile = self._presentation_profile
-	local loadout = profile and profile.loadout
-
-	if loadout and loadout[slot_name] and loadout[slot_name].gear_id == gear_id then
-		loadout[slot_name] = item
-	end
-
-	self:_auto_save_loadout()
-
-	if updated_local_item then
-		Managers.event:trigger("event_switch_mark_complete", updated_local_item)
 	end
 end
 
@@ -761,14 +650,9 @@ function RealmsInventoryBackgroundView:_equip_slot_item(slot_name, item, force_u
 	end
 end
 
-function RealmsInventoryBackgroundView:_equip_local_changes()
-	-- Local independent loadout must not write to official profile/backend data.
-	return
-end
-
 function RealmsInventoryBackgroundView:_handle_back_pressed()
-	if self._context.workspace and self._context.parent then
-		Managers.ui:close_view(self._context.parent.view_name)
+	if self._context.realms_workspace and self._context.parent then
+		self._context.parent:_request_close(false)
 		return
 	end
 	self:_switch_active_view(nil)
@@ -813,15 +697,11 @@ function RealmsInventoryBackgroundView:cb_on_weapon_swap_pressed()
 	self:_update_presentation_wield_item()
 end
 
-function RealmsInventoryBackgroundView:has_new_items_by_type(item_type)
-	return not not self._new_items_gear_ids_by_type[item_type] and not not not table.is_empty(self._new_items_gear_ids_by_type[item_type])
-end
-
 function RealmsInventoryBackgroundView:_setup_top_panel()
 	local reference_name = "top_panel"
 	local layer = 100
 
-    if self._context.workspace then
+    if self._context.realms_workspace then
         self._top_panel = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/workspace_panel")()
     else
         self._top_panel = self:_add_element(ViewElementMenuPanel, reference_name, layer)
@@ -845,17 +725,6 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				return false
 			end
 
-			local has_new_items = false
-
-			if self:has_new_items_by_type(ITEM_TYPES.WEAPON_MELEE) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.WEAPON_RANGED) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.GADGET) then
-				has_new_items = true
-			end
-
-			content.show_alert = has_new_items
 			content.show_warning = self:_has_loadout_slot(self._invalid_slots) or (type(self._missing_content) == "table" and #self._missing_content > 0)
 			content.show_modified = self:_has_loadout_slot(self._modified_slots)
 		end,
@@ -894,11 +763,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								1,
 								1
 							},
-							item_type = ITEM_TYPES.WEAPON_MELEE,
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							item_type = ITEM_TYPES.WEAPON_MELEE,						},
 						{
 							default_icon = "content/ui/materials/icons/items/weapons/ranged/empty",
 							loadout_slot = true,
@@ -910,11 +775,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								2,
 								1
 							},
-							item_type = ITEM_TYPES.WEAPON_RANGED,
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							item_type = ITEM_TYPES.WEAPON_RANGED,						},
 						{
 							display_name = "loc_inventory_loadout_group_attachments",
 							scenegraph_id = "slot_attachments_header",
@@ -928,11 +789,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								183,
 								-20,
 								4
-							},
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							},						},
 						{
 							default_icon = "content/ui/materials/icons/items/attachments/defensive/empty",
 							loadout_slot = true,
@@ -945,11 +802,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								3,
 								1
 							},
-							item_type = ITEM_TYPES.GADGET,
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							item_type = ITEM_TYPES.GADGET,						},
 						{
 							default_icon = "content/ui/materials/icons/items/attachments/tactical/empty",
 							loadout_slot = true,
@@ -962,11 +815,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								3,
 								2
 							},
-							item_type = ITEM_TYPES.GADGET,
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							item_type = ITEM_TYPES.GADGET,						},
 						{
 							default_icon = "content/ui/materials/icons/items/attachments/utility/empty",
 							loadout_slot = true,
@@ -979,11 +828,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								3,
 								3
 							},
-							item_type = ITEM_TYPES.GADGET,
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							item_type = ITEM_TYPES.GADGET,						},
 						{
 							display_name = "loc_inventory_loadout_group_primary_weapon",
 							scenegraph_id = "slot_primary_header",
@@ -997,11 +842,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								243,
 								-22,
 								4
-							},
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							},						},
 						{
 							display_name = "loc_inventory_loadout_group_secondary_weapon",
 							scenegraph_id = "slot_secondary_header",
@@ -1015,11 +856,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 								211,
 								-20,
 								4
-							},
-							has_new_items_update_callback = function(item_type)
-								return self:has_new_items_by_type(item_type)
-							end
-						},
+							},						},
 						{
 							scenegraph_id = "loadout_frame",
 							texture = "content/ui/materials/frames/loadout_main",
@@ -1066,11 +903,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				1,
 				1
 			},
-			item_type = ITEM_TYPES.GEAR_HEAD,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		},
+			item_type = ITEM_TYPES.GEAR_HEAD,		},
 		{
 			default_icon = "content/ui/materials/icons/items/gears/arms/empty",
 			loadout_slot = true,
@@ -1082,11 +915,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				2,
 				1
 			},
-			item_type = ITEM_TYPES.GEAR_UPPERBODY,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		},
+			item_type = ITEM_TYPES.GEAR_UPPERBODY,		},
 		{
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
 			loadout_slot = true,
@@ -1098,11 +927,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				3,
 				1
 			},
-			item_type = ITEM_TYPES.GEAR_LOWERBODY,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		},
+			item_type = ITEM_TYPES.GEAR_LOWERBODY,		},
 		{
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
 			loadout_slot = true,
@@ -1115,11 +940,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				2
 			},
 			initial_rotation = math.pi,
-			item_type = ITEM_TYPES.GEAR_EXTRA_COSMETIC,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		},
+			item_type = ITEM_TYPES.GEAR_EXTRA_COSMETIC,		},
 		{
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
 			loadout_slot = true,
@@ -1131,11 +952,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				2,
 				2
 			},
-			item_type = ITEM_TYPES.PORTRAIT_FRAME,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		},
+			item_type = ITEM_TYPES.PORTRAIT_FRAME,		},
 		{
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
 			loadout_slot = true,
@@ -1147,11 +964,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				3,
 				2
 			},
-			item_type = ITEM_TYPES.CHARACTER_INSIGNIA,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		},
+			item_type = ITEM_TYPES.CHARACTER_INSIGNIA,		},
 		{
 			default_icon = "content/ui/materials/icons/items/gears/head/empty",
 			loadout_slot = true,
@@ -1163,11 +976,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				4,
 				1
 			},
-			item_type = ITEM_TYPES.CHARACTER_TITLE,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.CHARACTER_TITLE,		}
 	}
 
 	if can_have_companion then
@@ -1182,11 +991,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 			navigation_grid_indices = {
 				3,
 				1
-			},
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			},		}
 	end
 
 	if not self._is_readonly then
@@ -1206,11 +1011,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				6,
 				3
 			},
-			item_type = ITEM_TYPES.END_OF_ROUND,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.END_OF_ROUND,		}
 		cosmetic_tabs_layout[#cosmetic_tabs_layout + 1] = {
 			animation_event_name_suffix = "_instant",
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
@@ -1233,11 +1034,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				index = "in_menu",
 				value = 1
 			},
-			item_type = ITEM_TYPES.EMOTE,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.EMOTE,		}
 		cosmetic_tabs_layout[#cosmetic_tabs_layout + 1] = {
 			animation_event_name_suffix = "_instant",
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
@@ -1260,11 +1057,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				index = "in_menu",
 				value = 1
 			},
-			item_type = ITEM_TYPES.EMOTE,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.EMOTE,		}
 		cosmetic_tabs_layout[#cosmetic_tabs_layout + 1] = {
 			animation_event_name_suffix = "_instant",
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
@@ -1287,11 +1080,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				index = "in_menu",
 				value = 1
 			},
-			item_type = ITEM_TYPES.EMOTE,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.EMOTE,		}
 		cosmetic_tabs_layout[#cosmetic_tabs_layout + 1] = {
 			animation_event_name_suffix = "_instant",
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
@@ -1314,11 +1103,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				index = "in_menu",
 				value = 1
 			},
-			item_type = ITEM_TYPES.EMOTE,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.EMOTE,		}
 		cosmetic_tabs_layout[#cosmetic_tabs_layout + 1] = {
 			animation_event_name_suffix = "_instant",
 			default_icon = "content/ui/materials/icons/items/gears/legs/empty",
@@ -1341,11 +1126,7 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				index = "in_menu",
 				value = 1
 			},
-			item_type = ITEM_TYPES.EMOTE,
-			has_new_items_update_callback = function(item_type)
-				return self:has_new_items_by_type(item_type)
-			end
-		}
+			item_type = ITEM_TYPES.EMOTE,		}
 	end
 
 	local inventory_cosmetics_view = {
@@ -1358,31 +1139,6 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 				return false
 			end
 
-			local has_new_items = false
-
-			if self:has_new_items_by_type(ITEM_TYPES.GEAR_HEAD) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.GEAR_UPPERBODY) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.GEAR_LOWERBODY) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.GEAR_EXTRA_COSMETIC) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.COMPANION_GEAR_FULL) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.PORTRAIT_FRAME) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.CHARACTER_INSIGNIA) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.CHARACTER_TITLE) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.EMOTE) then
-				has_new_items = true
-			elseif self:has_new_items_by_type(ITEM_TYPES.END_OF_ROUND) then
-				has_new_items = true
-			end
-
-			content.show_alert = has_new_items
 			content.show_warning = self:_has_cosmetic_slot(self._invalid_slots) or (type(self._missing_content) == "table" and #self._missing_content > 0)
 			content.show_modified = self:_has_cosmetic_slot(self._modified_slots)
 		end,
@@ -1490,16 +1246,26 @@ function RealmsInventoryBackgroundView:_setup_top_panel()
 		self._top_panel:add_entry(display_name, cb, optional_update_function)
 	end
 
-	self._top_panel:set_is_handling_navigation_input(not self._context.workspace)
+	self._top_panel:set_is_handling_navigation_input(not self._context.realms_workspace)
 end
 
 function RealmsInventoryBackgroundView:workspace_children()
-    return self._active_view and { self._active_view } or {}
+	local children = {}
+	local views = Managers.ui:active_views()
+	for i = #views, 1, -1 do
+		local name = views[i]
+		local view = Managers.ui:view_instance(name)
+		local context = view and view._context
+		if name == self._active_view or (view and view._parent == self) or (type(context) == "table" and context.parent == self) then
+			children[#children + 1] = name
+		end
+	end
+	return children
 end
 
 function RealmsInventoryBackgroundView:can_select_workspace_page(tab)
     local index = WORKSPACE_PANEL_INDEX[tab]
-    return self._context.workspace and index and self._top_panel and self._views_settings[index]
+    return self._context.realms_workspace and index and self._top_panel and self._views_settings[index]
         and self:is_inventory_synced() and ((tab ~= "forge" and tab ~= "shrine") or self._is_own_player and not self._is_readonly)
         and self:can_exit() or false
 end
@@ -1571,20 +1337,44 @@ function RealmsInventoryBackgroundView:_switch_active_view(view_name, additional
 
 	local active_view = self._active_view
 
-	if active_view == view_name and additional_context_data and Managers.ui:view_active(active_view) and Managers.ui:view_instance(active_view):supports_changeable_context() then
+	if not self._pending_workspace_view and active_view == view_name and additional_context_data
+		and Managers.ui:view_active(active_view) and not Managers.ui:is_view_closing(active_view)
+		and Managers.ui:view_instance(active_view):supports_changeable_context() then
 		self._active_view_context.changeable_context = additional_context_data
-
 		return
 	end
 
-	if active_view and Managers.ui:view_active(active_view) then
+	self._pending_workspace_view = { name = view_name, context = additional_context_data }
+	self:_advance_workspace_view()
+end
 
-		local force_close_active_view = active_view == "realms_weapon_forge_view" or active_view == "realms_weapon_shrine_view"
-
-		Managers.ui:close_view(active_view, force_close_active_view)
-
+function RealmsInventoryBackgroundView:_advance_workspace_view()
+	local pending = self._pending_workspace_view
+	local outgoing = self:workspace_children()[1]
+	if outgoing then
+		pending.closing = outgoing
+		if not Managers.ui:is_view_closing(outgoing) then Managers.ui:close_view(outgoing) end
+		return
 	end
+	self._pending_workspace_view = nil
+	self:_open_active_view(pending.name, pending.context)
+end
 
+function RealmsInventoryBackgroundView:workspace_view_closed(name)
+	if name == self._active_view then
+		self._active_view, self._active_view_context = nil, nil
+	end
+	local pending = self._pending_workspace_view
+	if not pending or pending.closing ~= name then return end
+	local owner = self._context.parent
+	if self.closing_view or (owner and (owner._workspace_closing or owner._closing_views or owner.closing_view)) then
+		self._pending_workspace_view = nil
+	else
+		self:_advance_workspace_view()
+	end
+end
+
+function RealmsInventoryBackgroundView:_open_active_view(view_name, additional_context_data)
 	local context = {
 		parent = self,
 		player = self._preview_player,
@@ -1602,6 +1392,8 @@ function RealmsInventoryBackgroundView:_switch_active_view(view_name, additional
 
 	if not Managers.ui:view_active(view_name) then
 		Managers.ui:open_view(view_name, nil, nil, nil, nil, context)
+		local owner = self._context.parent
+		if owner and owner.watch_page then owner:watch_page(Managers.ui:view_instance(view_name)) end
 	end
 end
 
@@ -1611,9 +1403,6 @@ function RealmsInventoryBackgroundView:_setup_profile_presets()
 	end
 
 	self._profile_presets_element = self:_add_element(RealmsViewElementProfilePresets, "profile_presets", 90, nil, "profile_presets_pivot")
-
-	self:_register_event("event_on_profile_preset_changed")
-	self:_register_event("event_on_player_preset_created")
 end
 
 function RealmsInventoryBackgroundView:_remove_profile_presets()
@@ -1624,16 +1413,13 @@ function RealmsInventoryBackgroundView:_remove_profile_presets()
 	end
 end
 
-function RealmsInventoryBackgroundView:event_on_player_preset_created(profile_preset_id)
-	if not profile_preset_id or not self._presentation_profile then
-		return
-	end
-
-	Storage.set_profile_preset_profile(profile_preset_id, self._presentation_profile)
+function RealmsInventoryBackgroundView:event_on_player_preset_created()
+	local snapshot = Storage.prepare_inventory_view_profile(self)
+	return snapshot and Storage.add_profile_preset(snapshot, nil, self._rl_preset_id)
 end
 
 function RealmsInventoryBackgroundView:event_on_profile_preset_changed(profile_preset, on_preset_deleted)
-	if not profile_preset or not profile_preset.profile then
+	if not profile_preset and not on_preset_deleted then
 		return
 	end
 
@@ -1643,41 +1429,29 @@ function RealmsInventoryBackgroundView:event_on_profile_preset_changed(profile_p
 		return
 	end
 
-	local new_profile = Storage.profile_from_loadout(player:profile(), profile_preset)
+	local resolved = Storage.resolve_loadout(player:profile(), profile_preset or { profile = {} })
+	local new_profile = resolved and resolved.profile
 
 	if not new_profile then
 		return
 	end
 
 	local profile = self._presentation_profile
-
-	if not profile then
-		profile = table.clone_instance(player:profile())
-		self._presentation_profile = profile
-	end
+	if not profile then return end
+	self._rl_preset_id = resolved.preset_id
 
 	-- Update the existing profile object in place so views/spawners holding references stay in sync.
-	profile.archetype = new_profile.archetype
-	profile.character_id = new_profile.character_id or profile.character_id
-	profile.current_level = new_profile.current_level or profile.current_level
-	profile.loadout_item_ids = new_profile.loadout_item_ids or {}
-	profile.loadout_item_data = new_profile.loadout_item_data or {}
-	profile.selected_nodes = new_profile.selected_nodes or {}
-	profile.talents = new_profile.talents or {}
-	profile.visual_loadout = new_profile.visual_loadout or profile.visual_loadout
-
-	local preview = self._preview_profile_equipped_items
-
-	if not preview then
-		preview = profile.loadout or {}
-		profile.loadout = preview
-		self._preview_profile_equipped_items = preview
-	end
+	local preview = self._preview_profile_equipped_items or profile.loadout or {}
+	table.clear(profile)
+	for key, value in pairs(new_profile) do profile[key] = value end
+	self._preview_profile_equipped_items = preview
 
 	table.clear(preview)
+	table.clear(self._inventory_items)
 
 	for slot_name, item in pairs(new_profile.loadout or {}) do
 		preview[slot_name] = item
+		if item.gear_id then self._inventory_items[item.gear_id] = item end
 	end
 
 	profile.loadout = preview
@@ -1724,7 +1498,8 @@ function RealmsInventoryBackgroundView:event_on_profile_preset_changed(profile_p
 		Managers.event:trigger("event_inventory_set_cosmetics_target_camera_offset", false, 1.25, math.ease_out_back)
 	end
 
-	Storage.apply_active_on_host({ source = "preset_select", select_workspace = "realms" })
+	if profile_preset then Storage.apply_active_on_host({ source = "preset_select", select_workspace = "realms", resolved = resolved }) end
+	return resolved
 end
 
 function RealmsInventoryBackgroundView:_has_loadout_slot(slots)
@@ -1757,18 +1532,9 @@ function RealmsInventoryBackgroundView:_update_missing_warning_marker()
   end
 end
 
-function RealmsInventoryBackgroundView:remove_new_item_mark(item)
-	local gear_id = item.gear_id
-	local item_type = item.item_type
 
-	Items.unmark_item_id_as_new(gear_id)
-
-	if item_type then
-		self._new_items_gear_ids_by_type[item_type][gear_id] = nil
-	end
-
-	self._new_items_gear_ids[gear_id] = nil
-end
+-- Native cosmetic layouts bind this callback even when no item is marked new.
+function RealmsInventoryBackgroundView:remove_new_item_mark() end
 
 function RealmsInventoryBackgroundView:_setup_input_legend()
 	self._input_legend_element = self:_add_element(ViewElementInputLegend, "input_legend", 90)
@@ -2099,16 +1865,13 @@ function RealmsInventoryBackgroundView:event_inventory_set_cosmetics_target_came
 end
 
 function RealmsInventoryBackgroundView:on_exit()
-	if self._active_view then
-		if Managers.ui:view_active(self._active_view) then
-			Managers.ui:close_view(self._active_view)
-		end
-
-		self._active_view = nil
-		self._active_view_context = nil
+	self._pending_workspace_view = nil
+	for _, name in ipairs(self:workspace_children()) do
+		if Managers.ui:view_active(name) then Managers.ui:close_view(name, true) end
 	end
+	self._active_view, self._active_view_context = nil, nil
 
-	if mod:is_enabled() then Storage.exit_and_apply_inventory_view(self) end
+	if mod:is_enabled() and not self._rl_inventory_initialization_failed then Storage.exit_and_apply_inventory_view(self) end
 
 	self:_unload_portrait_icon()
 	self:_unload_portrait_frame(self._ui_renderer)
@@ -2119,16 +1882,18 @@ function RealmsInventoryBackgroundView:on_exit()
 		end
 		self._talent_icons_package_ids = nil
 	end
-	self._talent_icons_loading = false
-
 	self:_teardown_background_world()
 
 	RealmsInventoryBackgroundView.super.on_exit(self)
 end
 
 function RealmsInventoryBackgroundView:_auto_save_loadout()
-	local parent = self._context.workspace and self._context.parent
+	if self._rl_inventory_initialization_failed or not self._rl_preset_id or self._destroyed then return end
+	local parent = self._context.realms_workspace and self._context.parent
 	if parent and parent._workspace_invalid then return end
+	local player = self._preview_player
+	if not player or player.__deleted or Managers.player:local_player_safe(1) ~= player
+		or player:character_id() ~= self._presentation_profile.character_id then return end
 	Storage.save_inventory_view(self)
 end
 
@@ -2292,30 +2057,11 @@ function RealmsInventoryBackgroundView:update(dt, t, input_service)
 		view_instance:block_input(profile_preset_handling_input)
 	end
 
-	if Managers.ui:get_client_loadout_waiting_state() then
-		input_service = input_service:null_service()
-
-		if not self._check_for_loadout_update_timeout or self._check_for_loadout_update_timeout < InventoryBackgroundViewSettings.loadout_update_timeout and self._is_own_player then
-			self._check_for_loadout_update_timeout = self._check_for_loadout_update_timeout and self._check_for_loadout_update_timeout + dt or 0
-		else
-			Managers.ui:remove_all_client_loadout_waiting_state()
-
-			self._check_for_loadout_update_timeout = nil
-		end
-	elseif self._check_for_loadout_update_timeout then
-		self._check_for_loadout_update_timeout = nil
-	end
-
 	self._widgets_by_name.loading.content.visible = not self:is_inventory_synced()
 
-	if self._inventory_synced == false then
+	if not self:is_inventory_synced() then
 		input_service = input_service:null_service()
-	elseif self._inventory_synced == true and not self._check_for_loadout_update_timeout then
-		input_service = input_service:null_service()
-		self._inventory_synced = nil
-
-		self:_setup_inventory()
-	elseif self:is_inventory_synced() then
+	else
 		self:_update_experience_bar_fill_animation(dt)
 
 		if not self._player_spawned and self._spawn_point_unit and self._default_camera_unit then
@@ -2371,45 +2117,26 @@ function RealmsInventoryBackgroundView:update(dt, t, input_service)
 		end
 	end
 
-	if self._talent_icons_loading and self._inventory_items and self:is_inventory_synced() then
-		if load_talent_icons_for_view(self) then
-			self._talent_icons_loading = false
-		end
-	end
-
 	local pass_input, pass_draw = RealmsInventoryBackgroundView.super.update(self, dt, t, input_service)
 
 	return pass_input, pass_draw
 end
 
 function RealmsInventoryBackgroundView:_setup_inventory()
-	local player_profile = self._preview_player:profile()
-
-	Storage.ensure_initialized(player_profile)
-
-	self._presentation_profile = Storage.load_working_profile(player_profile)
-
 	local player_loadout = self._presentation_profile.loadout
-
 	self._preview_profile_equipped_items = player_loadout
 	self._starting_profile_equipped_items = self._context and self._context.starting_profile_equipped_items or table.clone_instance(player_loadout)
 	self._current_profile_equipped_items = self._context and self._context.current_profile_equipped_items or table.clone_instance(player_loadout)
 	self._widgets_by_name.loading.content.visible = false
 
 	self:_setup_top_panel()
-    local index = self._context.workspace and WORKSPACE_PANEL_INDEX[self._context.workspace_tab] or 1
+    local index = self._context.realms_workspace and WORKSPACE_PANEL_INDEX[self._context.workspace_tab] or 1
     self:_force_select_panel_index(self._views_settings[index] and index or 1)
 	self:_set_player_profile_information(self._preview_player)
 
 	if self._is_own_player and not self._is_readonly then
 		self:_setup_profile_presets()
 		self:_update_loadout_validation()
-
-		local items = self._inventory_items
-		local new_items, new_items_by_type = self:_get_valid_new_items(items)
-
-		self._new_items_gear_ids = new_items
-		self._new_items_gear_ids_by_type = new_items_by_type
 	end
 
 	self:_update_equipped_items()
@@ -2589,67 +2316,46 @@ function RealmsInventoryBackgroundView:set_item_position(position)
 	end
 end
 
-function RealmsInventoryBackgroundView:event_force_refresh_inventory()
-	local player = self._preview_player
-	local character_id = player:character_id()
 
-	Managers.data_service.gear:fetch_inventory(character_id):next(function(items)
-		if self._destroyed then
-			return
-		end
-
-		self._inventory_items = items
-		Storage.cache_inventory_items(player:profile(), items)
-	end)
+function RealmsInventoryBackgroundView:_inventory_initialization_failed(stage, reason)
+	if self._destroyed then return end
+	self._rl_inventory_initialization_failed = true
+	self._inventory_synced = false
+	local message = type(reason) == "table" and reason.message or reason
+	mod:error("RL inventory initialization failed: stage=%s error=%s", stage, tostring(message))
+	if type(reason) == "table" and reason.__traceback then mod:error("%s", reason.__traceback) end
+	Managers.event:trigger("event_add_notification_message", "alert", {
+		text = stage == "inventory_fetch" and Localize("loc_popup_description_backend_error")
+			or mod:localize("inventory_local_initialization_failed")
+	})
+	self:cb_on_close_pressed()
 end
 
 function RealmsInventoryBackgroundView:_fetch_inventory_items()
-	local player = self._preview_player
-	local character_id = player:character_id()
-
-	Managers.data_service.gear:fetch_inventory(character_id):next(function(items)
-		if self._destroyed then
-			return
-		end
-
-		self._inventory_items = items
-
-		-- Use the cached catalog entry point. It only rebuilds the local weapon
-		-- catalog when the in-memory cache for this character is missing or not
-		-- synced, instead of re-decoding and re-sanitizing the multi-megabyte
-		-- catalog on every page open.
-		Storage.cache_inventory_items(player:profile(), items)
-		Storage.seed_profile_presets(player:profile(), items)
-
-		self._inventory_synced = true
-	end):catch(function(error)
-		if self._destroyed then
-			return
-		end
-
-		mod:error("RL inventory initialization failed: %s", tostring(error))
-		Managers.event:trigger("event_add_notification_message", "alert", {
-			text = Localize("loc_popup_description_backend_error")
-		})
-		self:cb_on_close_pressed()
-	end)
-end
-
-function RealmsInventoryBackgroundView:_inventory_item_from_fallback_item(fallback_item)
-	if self._inventory_items then
-		for gear_id, item in pairs(self._inventory_items) do
-			if item.name == fallback_item.name then
-				return item
-			end
-		end
+	local ok, resolved = true, self._context and self._context.resolved
+	if resolved then
+		self._context.resolved = nil
+	else
+		ok, resolved = pcall(Storage.resolve_active_loadout, self._preview_player:profile())
 	end
+	if not ok or not resolved then
+		self:_inventory_initialization_failed("local_init", resolved or "RL profile unavailable")
+		return
+	end
+	local profile = resolved.profile
+	self._rl_preset_id = resolved.preset_id
+	self._presentation_profile = profile
+	for _, item in pairs(profile.loadout or {}) do
+		if item.gear_id then self._inventory_items[item.gear_id] = item end
+	end
+	self._inventory_synced = true
 end
 
 function RealmsInventoryBackgroundView:_validate_loadout(loadout, read_only)
 	local invalid_slots = {}
 	local modified_slots = {}
 	local duplicated_slots = {}
-	local only_show_slot_as_invalid = {}
+
 
 	if not self._is_own_player or self._is_readonly then
 		return invalid_slots, modified_slots, duplicated_slots
@@ -2683,16 +2389,14 @@ function RealmsInventoryBackgroundView:_validate_loadout(loadout, read_only)
 				if item then
 					local compatible_profile
 
-					if item.__local_weapon == true or item.__local_attachment == true then
-						-- Local weapon/attachment catalogs already apply the
-						-- mod's career restriction settings when listing items.
+					if item.__local_weapon == true or item.__local_attachment == true or CosmeticCatalog.is_local_item(item) then
+						-- Local catalog entries were filtered when selected.
 						compatible_profile = true
 					else
 						compatible_profile = Items.is_item_compatible_with_profile(item, profile)
 					end
 
 					if not compatible_profile then
-						only_show_slot_as_invalid[slot_name] = true
 						invalid_slots[slot_name] = true
 					end
 				end
@@ -2702,50 +2406,9 @@ function RealmsInventoryBackgroundView:_validate_loadout(loadout, read_only)
 		::label_156_0::
 	end
 
-	for removed_slot_name, _ in pairs(invalid_slots) do
-		if not only_show_slot_as_invalid[removed_slot_name] then
-			local starting_item = self._starting_profile_equipped_items and self._starting_profile_equipped_items[removed_slot_name]
-			local valid_stored_item = self._valid_profile_equipped_items and self._valid_profile_equipped_items[removed_slot_name]
-
-			starting_item = self:_get_item(starting_item)
-			valid_stored_item = self:_get_item(valid_stored_item)
-
-			local fallback_item = MasterItems.find_fallback_item(removed_slot_name)
-			local starting_item_valid = starting_item and (starting_item.always_owned or fallback_item and fallback_item.name ~= starting_item.name)
-			local valid_stored_item_valid = valid_stored_item and (valid_stored_item.always_owned or fallback_item and fallback_item.name ~= valid_stored_item.name)
-
-			if not read_only then
-				if starting_item_valid then
-					self:_equip_slot_item(removed_slot_name, starting_item, true)
-				elseif valid_stored_item_valid then
-					self:_equip_slot_item(removed_slot_name, valid_stored_item, true)
-				end
-			end
-
-			if starting_item_valid or valid_stored_item_valid then
-				invalid_slots[removed_slot_name] = nil
-				modified_slots[removed_slot_name] = true
-			elseif fallback_item then
-				if not read_only then
-					local fallback_inventory_item = self:_inventory_item_from_fallback_item(fallback_item)
-
-					self:_equip_slot_item(removed_slot_name, fallback_inventory_item or fallback_item, true)
-				end
-
-				if fallback_item.always_owned then
-					invalid_slots[removed_slot_name] = nil
-					modified_slots[removed_slot_name] = true
-				end
-			else
-				if ALLOWED_EMPTY_SLOTS[removed_slot_name] then
-					invalid_slots[removed_slot_name] = nil
-					modified_slots[removed_slot_name] = nil
-				end
-
-				if not read_only then
-					self:_equip_slot_item(removed_slot_name, nil, true)
-				end
-			end
+	for slot in pairs(invalid_slots) do
+		if not loadout[slot] and ALLOWED_EMPTY_SLOTS[slot] then
+			invalid_slots[slot] = nil
 		end
 	end
 
@@ -2758,66 +2421,9 @@ function RealmsInventoryBackgroundView:_validate_loadout(loadout, read_only)
 	return invalid_slots, modified_slots, duplicated_slots
 end
 
-function RealmsInventoryBackgroundView:_get_valid_new_items(inventory_items)
-	local save_manager = Managers.save
-	local character_id = self._preview_player:character_id()
-	local profile = self._preview_player:profile()
-	local archetype = self._preview_player:archetype_name()
-	local character_data = character_id and save_manager and save_manager:character_data(character_id)
-
-	if not character_data then
-		return {}
-	end
-
-	local account_new_items_data = save_manager and save_manager:account_data()
-
-	account_new_items_data = account_new_items_data and account_new_items_data.new_account_items_by_archetype[archetype] or {}
-
-	local new_gear_items = {}
-	local new_gear_items_by_type = {}
-	local new_item_lists = {
-		{
-			is_character_data = true,
-			data = character_data.new_items
-		},
-		{
-			data = account_new_items_data
-		}
-	}
-
-	for i = 1, #new_item_lists do
-		local new_items_list = new_item_lists[i]
-		local new_items = new_items_list.data
-
-		for gear_id, _ in pairs(new_items) do
-			local item = inventory_items[gear_id]
-
-			if not item then
-				Items.unmark_item_id_as_new(gear_id)
-			else
-				local compatible_profile = Items.is_item_compatible_with_profile(item, profile)
-
-				if compatible_profile then
-					new_gear_items[gear_id] = true
-
-					local item_type = item.item_type
-
-					if item_type then
-						new_gear_items_by_type[item_type] = new_gear_items_by_type[item_type] or {}
-						new_gear_items_by_type[item_type][gear_id] = true
-					end
-				elseif new_items_list.is_character_data then
-					Items.unmark_item_id_as_new(gear_id)
-				end
-			end
-		end
-	end
-
-	return new_gear_items, new_gear_items_by_type
-end
 
 function RealmsInventoryBackgroundView:is_inventory_synced()
-	return self._inventory_synced == nil and not self._check_for_loadout_update_timeout
+	return self._inventory_synced == nil
 end
 
 function RealmsInventoryBackgroundView:_get_inventory_item_by_id(gear_id)
@@ -2825,13 +2431,7 @@ function RealmsInventoryBackgroundView:_get_inventory_item_by_id(gear_id)
 		return
 	end
 
-	local inventory_items = self._inventory_items
-
-	for _, item in pairs(inventory_items) do
-		if item.gear_id == gear_id then
-			return item
-		end
-	end
+	return self._inventory_items[gear_id]
 end
 
 function RealmsInventoryBackgroundView:_update_loadout_validation()
@@ -2840,20 +2440,6 @@ function RealmsInventoryBackgroundView:_update_loadout_validation()
 	end
 
 	self:_update_missing_warning_marker()
-	self:_update_valid_items_list()
-end
-
-function RealmsInventoryBackgroundView:_update_valid_items_list()
-	self._valid_profile_equipped_items = self._valid_profile_equipped_items or {}
-
-	for slot_name, item in pairs(self._current_profile_equipped_items) do
-		local item = self:_get_item(item)
-		local valid_item = item and (item.gear_id or item.always_owned)
-
-		if valid_item and not self._invalid_slots[slot_name] and not self._modified_slots[slot_name] and not self._duplicated_slots[slot_name] then
-			self._valid_profile_equipped_items[slot_name] = item
-		end
-	end
 end
 
 function RealmsInventoryBackgroundView:_get_item(item_data)
@@ -2861,7 +2447,7 @@ function RealmsInventoryBackgroundView:_get_item(item_data)
 		return
 	end
 
-	if type(item_data) == "table" and (item_data.__local_weapon == true or item_data.__local_attachment == true) then
+	if type(item_data) == "table" and (item_data.__local_weapon == true or item_data.__local_attachment == true or CosmeticCatalog.is_local_item(item_data)) then
 		return item_data
 	end
 

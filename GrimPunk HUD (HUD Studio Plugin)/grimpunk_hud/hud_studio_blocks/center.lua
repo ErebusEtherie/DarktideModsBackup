@@ -7,1411 +7,6 @@ return {
 				2560,
 				1440,
 			},
-			events = {
-				{
-					actions = {
-						{
-							kind = "wwise",
-							sound = "wwise/events/player/play_ability_zealot_bolstering_prayer",
-						},
-					},
-					cooldown = 2,
-					when = {
-						body = "when = block.state.get_meter() == block.state.get_max()",
-						kind = "code",
-					},
-				},
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Ranged & Special Charging",
-			library_label = "Charging",
-			localizations = {},
-			member_id = "ranged__special_charging",
-			name = "ranged__special_charging",
-			nodes = {
-				{
-					id = "rect_1",
-					offset = {
-						-15,
-						12,
-					},
-					style = {
-						color = {
-							225,
-							0,
-							0,
-							0,
-						},
-						size = {
-							29,
-							155,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							bg_color = {
-								kind = "fixed",
-							},
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									list = {
-										{
-											color = {
-												220,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												220,
-												159,
-												223,
-												255,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												220,
-												76,
-												194,
-												254,
-											},
-											pct = 75,
-										},
-										{
-											color = {
-												220,
-												0,
-												169,
-												254,
-											},
-											pct = 100,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-							current = {
-								body = "current = block.state.get_meter()",
-								kind = "code",
-							},
-							max = {
-								body = "max = block.state.get_max()",
-								kind = "code",
-							},
-							segments = {
-								body = "segments = block.state.get_segments()",
-								kind = "code",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "meter",
-					label = "Meter",
-					offset = {
-						-12,
-						17,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						orientation = "bottom_top",
-						outline_color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						rotation = 0,
-						segment_gap = 3,
-						segments = 1,
-						shape = "straight",
-						size = {
-							23,
-							130,
-						},
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					id = "invisible_z_order_buffer",
-					label = "Invisible Z Order Buffer?!?",
-					offset = {
-						-45,
-						-140,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							100,
-							100,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					id = "pipe",
-					label = "Pipe",
-					offset = {
-						-79,
-						68,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							157,
-							48,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 80,
-						clip_mode = "clip_top",
-						material = "content/ui/materials/frames/mastery_tree/wintrack_frame_progress_bar_holder",
-						rotation = 90,
-					},
-				},
-				{
-					id = "top",
-					label = "Top",
-					offset = {
-						-33,
-						3,
-					},
-					style = {
-						color = {
-							255,
-							196,
-							196,
-							196,
-						},
-						size = {
-							65,
-							41,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								body = "visible = (block.state.get_meter() >= block.state.get_max())",
-								kind = "code",
-							},
-						},
-					},
-					id = "rect",
-					offset = {
-						-31,
-						-28,
-					},
-					style = {
-						color = {
-							114,
-							0,
-							144,
-							218,
-						},
-						size = {
-							62,
-							223,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/bars/medium/end",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								body = "visible = (block.state.get_meter() >= block.state.get_max())",
-								kind = "code",
-							},
-						},
-					},
-					id = "rect_copy",
-					offset = {
-						-61,
-						-27,
-					},
-					style = {
-						color = {
-							189,
-							85,
-							198,
-							255,
-						},
-						size = {
-							122,
-							219,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/bars/medium/end",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								body = "visible = (sources.player_1.combo.heavy_is_special and block.state.get_meter() >= block.state.get_max())",
-								kind = "code",
-							},
-						},
-					},
-					id = "rect_copy_copy",
-					offset = {
-						-67,
-						-92,
-					},
-					style = {
-						color = {
-							222,
-							85,
-							198,
-							255,
-						},
-						size = {
-							135,
-							135,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/hud/stamina_glow",
-						rotation = 0,
-					},
-				},
-			},
-			offset = {
-				0,
-				19,
-			},
-			rate_cap = "data",
-			save_name = "melee_special_charging",
-			screen_anchor = "bottom",
-			script = {
-				body = "\
---and sources.player_1.equipment.melee_is_equipped\
-\
-state.get_meter = function()\
-    if sources.player_1.combo.heavy_is_special then\
-        return sources.player_1.combo.heavy_stage\
-        --return  sources.player_1.combo.heavy_max_total_time-sources.player_1.combo.heavy_max_time_remaining_seconds\
-    elseif sources.player_1.equipment.charge_is_active then\
-        return sources.player_1.equipment.charge_percent\
-    else\
-        return 0\
-    end\
-end\
-\
-state.get_max = function()\
-    if sources.player_1.combo.heavy_is_special then\
-        return (sources.player_1.combo.heavy_stage_max-1)\
-        --return sources.player_1.combo.heavy_max_total_time\
-    elseif sources.player_1.equipment.charge_is_active then\
-        return 100\
-    else\
-        return 0\
-    end\
-end\
-\
-state.get_segments = function()\
-    if sources.player_1.combo.heavy_is_special then\
-        return (sources.player_1.combo.heavy_stage_max-1)\
-        --return sources.player_1.combo.heavy_max_total_time\
-    elseif sources.player_1.equipment.charge_is_active then\
-        return 1\
-    else\
-        return 0\
-    end\
-end",
-			},
-			transition = {
-				fade_in = 0.34999999999999998,
-				fade_out = 0.34999999999999998,
-			},
-			version = 5,
-			visible = {
-				conditions = {
-					rows = {
-						{
-							join = "and",
-							lhs = {
-								field = "combo.heavy_is_special",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "true",
-						},
-						{
-							join = "or",
-							lhs = {
-								field = "equipment.charge_is_active",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "true",
-						},
-						{
-							join = "unless",
-							lhs = {
-								field = "equipment.melee_id",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "==",
-							rhs = {
-								kind = "fixed",
-								value = "transonic_sword_transonic_knife_p1_m1",
-							},
-						},
-						{
-							join = "or",
-							lhs = {
-								field = "equipment.melee_id",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "==",
-							rhs = {
-								kind = "fixed",
-								value = "saw_p1_m1",
-							},
-						},
-					},
-				},
-				kind = "conditions",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			events = {
-				{
-					actions = {
-						{
-							kind = "wwise",
-							sound = "wwise/events/player/play_ability_zealot_bolstering_prayer",
-						},
-					},
-					cooldown = 2,
-					when = {
-						body = "when = block.state.get_meter() == block.state.get_max()",
-						kind = "code",
-					},
-				},
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Heavy Charge Buffs",
-			localizations = {},
-			member_id = "heavy_charge_buffs",
-			name = "heavy_charge_buffs",
-			nodes = {
-				{
-					id = "rect_1",
-					offset = {
-						-15,
-						12,
-					},
-					style = {
-						color = {
-							225,
-							0,
-							0,
-							0,
-						},
-						size = {
-							29,
-							155,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							bg_color = {
-								kind = "fixed",
-							},
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									list = {
-										{
-											color = {
-												220,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												220,
-												159,
-												223,
-												255,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												220,
-												76,
-												194,
-												254,
-											},
-											pct = 75,
-										},
-										{
-											color = {
-												220,
-												0,
-												169,
-												254,
-											},
-											pct = 100,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-							current = {
-								body = "current = block.state.get_meter()",
-								kind = "code",
-							},
-							max = {
-								body = "max = block.state.get_max()",
-								kind = "code",
-							},
-							segments = {
-								body = "segments = block.state.get_segments()",
-								kind = "code",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "meter",
-					label = "Meter",
-					offset = {
-						-12,
-						17,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						orientation = "bottom_top",
-						outline_color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						rotation = 0,
-						segment_gap = 3,
-						segments = 1,
-						shape = "straight",
-						size = {
-							23,
-							130,
-						},
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					id = "invisible_z_order_buffer",
-					label = "Invisible Z Order Buffer?!?",
-					offset = {
-						-45,
-						-140,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							100,
-							100,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					id = "pipe",
-					label = "Pipe",
-					offset = {
-						-79,
-						68,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							157,
-							48,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 80,
-						clip_mode = "clip_top",
-						material = "content/ui/materials/frames/mastery_tree/wintrack_frame_progress_bar_holder",
-						rotation = 90,
-					},
-				},
-				{
-					id = "top",
-					label = "Top",
-					offset = {
-						-33,
-						3,
-					},
-					style = {
-						color = {
-							255,
-							196,
-							196,
-							196,
-						},
-						size = {
-							65,
-							41,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								body = "visible = (block.state.get_meter() >= block.state.get_max())",
-								kind = "code",
-							},
-						},
-					},
-					id = "rect",
-					offset = {
-						-31,
-						-28,
-					},
-					style = {
-						color = {
-							114,
-							0,
-							144,
-							218,
-						},
-						size = {
-							62,
-							223,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/bars/medium/end",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								body = "visible = (block.state.get_meter() >= block.state.get_max())",
-								kind = "code",
-							},
-						},
-					},
-					id = "rect_copy",
-					offset = {
-						-61,
-						-27,
-					},
-					style = {
-						color = {
-							189,
-							85,
-							198,
-							255,
-						},
-						size = {
-							122,
-							219,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/bars/medium/end",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								body = "visible = (sources.player_1.combo.heavy_is_special and block.state.get_meter() >= block.state.get_max())",
-								kind = "code",
-							},
-						},
-					},
-					id = "rect_copy_copy",
-					offset = {
-						-67,
-						-92,
-					},
-					style = {
-						color = {
-							222,
-							85,
-							198,
-							255,
-						},
-						size = {
-							135,
-							135,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/hud/stamina_glow",
-						rotation = 0,
-					},
-				},
-			},
-			offset = {
-				0,
-				19,
-			},
-			rate_cap = "data",
-			screen_anchor = "bottom",
-			script = {
-				body = "\
---and sources.player_1.equipment.melee_is_equipped\
-setup({\
-    is_buff_active = get_mod(\"grimpunk_hud\").is_buff_active,\
-    buff_stacks = get_mod(\"grimpunk_hud\").buff_stacks,\
-\
-    get_meter = function()\
-        local meter_number = 0\
-        if block.state.is_buff_active(\"ogryn_windup\") then\
-            meter_number = block.state.buff_stacks(\"ogryn_windup\")\
-        end    \
-        return meter_number\
-    end,\
-    \
-    get_max = function()\
-        return 4\
-    end,\
-    \
-    get_segments = function()\
-        return 4\
-    end,\
-})",
-			},
-			transition = {
-				fade_in = 0.34999999999999998,
-				fade_out = 0.34999999999999998,
-			},
-			version = 5,
-			visible = {
-				body = "visible = block.state.is_buff_active(\"ogryn_windup\") and sources.player_1.combo.heavy_is_charging and not sources.player_1.combo.heavy_is_special",
-				kind = "code",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			events = {
-				{
-					actions = {
-						{
-							kind = "wwise",
-							sound = "wwise/events/weapon/play_melee_hits_human_punch_light",
-						},
-					},
-					edge = "changes",
-					when = {
-						body = "when = block.state.get_meter_number()",
-						kind = "code",
-					},
-				},
-				{
-					actions = {
-						{
-							kind = "wwise",
-							sound = "wwise/events/weapon/melee_hits_blunt_shield",
-						},
-					},
-					when = {
-						body = "when = (block.state.get_meter_number() == block.state.get_max())",
-						kind = "code",
-					},
-				},
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Aimtime Buffs",
-			localizations = {},
-			member_id = "aimtime_buffs_recreated",
-			name = "aimtime_buffs",
-			nodes = {
-				{
-					group = 2,
-					id = "buff_bg_copy",
-					label = "Buff BG",
-					offset = {
-						-67,
-						28,
-					},
-					style = {
-						color = {
-							100,
-							255,
-							255,
-							255,
-						},
-						size = {
-							159,
-							75,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 53,
-						material = "content/ui/materials/backgrounds/item_name",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									current = {
-										body = "current = block.state.get_meter_number()",
-										kind = "code",
-									},
-									list = {
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												223,
-												166,
-												11,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												255,
-												218,
-												115,
-												10,
-											},
-											pct = 80,
-										},
-										{
-											color = {
-												255,
-												198,
-												40,
-												40,
-											},
-											pct = 100,
-										},
-									},
-									max = {
-										body = "if block.state.is_buff_active(\"based_on_aim_time\") then\
-    max = 10\
-elseif block.state.is_buff_active(\"while_aiming\") then\
-    max = 5 --Rewrite for variable buff\
-else\
-    max = 100\
-end\
-    ",
-										kind = "code",
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-							text = {
-								body = "if block.state.is_buff_active(\"based_on_aim_time\") then\
-    text = \"Surgical\"\
-elseif block.state.is_buff_active(\"while_aiming\") then\
-    text = \"Pinpoint Target\"\
-end",
-								kind = "code",
-							},
-						},
-					},
-					group = 2,
-					id = "buff",
-					label = "Buff",
-					offset = {
-						25,
-						41,
-					},
-					style = {
-						align = "center_center",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 12,
-						font_type = "machine_medium",
-						segment_order = {
-							1,
-						},
-						shadow = true,
-						size = {
-							54,
-							49,
-						},
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						text = "Text",
-						value_mode = "chain",
-					},
-				},
-				{
-					group = 2,
-					id = "meter_bg",
-					label = "Meter BG",
-					offset = {
-						-15,
-						31,
-					},
-					style = {
-						color = {
-							225,
-							0,
-							0,
-							0,
-						},
-						size = {
-							29,
-							155,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					group = 2,
-					id = "inner_glow_right_copy",
-					label = "Inner Glow Right",
-					offset = {
-						23,
-						38,
-					},
-					style = {
-						color = {
-							108,
-							128,
-							225,
-							134,
-						},
-						size = {
-							60,
-							55,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/inner_shadow_thin",
-						uv = "flip_none",
-					},
-				},
-				{
-					group = 2,
-					id = "outer_glow_right_copy",
-					label = "Outer Glow Right",
-					offset = {
-						16,
-						31,
-					},
-					style = {
-						color = {
-							255,
-							128,
-							225,
-							134,
-						},
-						size = {
-							75,
-							69,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/dropshadow_medium",
-						uv = "flip_none",
-					},
-				},
-				{
-					group = 2,
-					id = "lines_right_copy",
-					label = "Lines Right",
-					offset = {
-						21,
-						35,
-					},
-					style = {
-						color = {
-							255,
-							77,
-							140,
-							82,
-						},
-						size = {
-							62,
-							61,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/line_thin_detailed_03",
-						uv = "flip_none",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							bg_color = {
-								kind = "fixed",
-							},
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									list = {
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												223,
-												166,
-												11,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												255,
-												218,
-												115,
-												10,
-											},
-											pct = 80,
-										},
-										{
-											color = {
-												255,
-												198,
-												40,
-												40,
-											},
-											pct = 100,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-							current = {
-								body = "current = block.state.get_meter_number()",
-								kind = "code",
-							},
-							max = {
-								body = "max = block.state.get_max()\
-    ",
-								kind = "code",
-							},
-							segments = {
-								body = "if block.state.is_buff_active(\"based_on_aim_time\") then\
-    segments = 10\
-elseif block.state.is_buff_active(\"while_aiming\") then\
-    segments = 5 --Rewrite for variable buff\
-else\
-    segments = 100\
-end",
-								kind = "code",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					group = 2,
-					id = "meter",
-					label = "Meter",
-					offset = {
-						-12,
-						38,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						orientation = "bottom_top",
-						outline_color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						rotation = 0,
-						segment_gap = 3,
-						segments = 10,
-						shape = "straight",
-						size = {
-							23,
-							126,
-						},
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 10,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								body = "",
-								kind = "code",
-							},
-						},
-					},
-					group = 2,
-					id = "invisible_z_order_buffer",
-					label = "Invisible Z Order Buffer?!?",
-					offset = {
-						-45,
-						-121,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							100,
-							100,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					group = 2,
-					id = "meter_pipe",
-					label = "Meter Pipe",
-					offset = {
-						-79,
-						87,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							157,
-							48,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 80,
-						clip_mode = "clip_top",
-						material = "content/ui/materials/frames/mastery_tree/wintrack_frame_progress_bar_holder",
-						rotation = 90,
-					},
-				},
-				{
-					group = 2,
-					id = "meter_top",
-					label = "Meter Top",
-					offset = {
-						-33,
-						22,
-					},
-					style = {
-						color = {
-							255,
-							196,
-							196,
-							196,
-						},
-						size = {
-							65,
-							41,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						rotation = 0,
-					},
-				},
-			},
-			offset = {
-				0,
-				0,
-			},
-			scale_anchor = "origin",
-			screen_anchor = "bottom",
-			script = {
-				body = "setup({\
-    is_buff_active = get_mod(\"grimpunk_hud\").is_buff_active,\
-    buff_stacks = get_mod(\"grimpunk_hud\").buff_stacks,\
-\
-    check_buffs = function()\
-        local surgical = block.state.is_buff_active(\"based_on_aim_time\")\
-        local other_buffs = block.state.is_buff_active(\"while_aiming\")\
-        return (surgical or other_buffs)\
-    end,\
-\
-    get_meter_number = function()\
-        local meter_number = 0\
-        if block.state.is_buff_active(\"based_on_aim_time\") then\
-            meter_number = math.floor(sources.player_1.status.crit_chance_percent/10)\
-        elseif block.state.is_buff_active(\"while_aiming\") then\
-            meter_number = block.state.buff_stacks(\"while_aiming\")\
-        end    \
-        return meter_number\
-    end,\
-    \
-    get_max = function()\
-        local max = 100\
-        if block.state.is_buff_active(\"based_on_aim_time\") then\
-            max = 10\
-        elseif block.state.is_buff_active(\"while_aiming\") then\
-            max = 5 --Rewrite for variable buff\
-        end\
-        return max\
-    end,\
-})",
-			},
-			transition = {
-				fade_in = 0.34999999999999998,
-				fade_out = 0.34999999999999998,
-			},
-			version = 5,
-			visible = {
-				body = "if player_1.state.aiming and (sources.player_1.equipment.ammo_mag_remaining>0) then\
-    if not state.buffs_checked then\
-        state.buff_found = block.state.check_buffs()\
-        state.buffs_checked = true\
-    end\
-    visible = state.buff_found\
-else\
-    state.buffs_checked = false\
-    visible =  false\
-end",
-				kind = "code",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
 			gamemodes = {
 				meatgrinder = true,
 				mission = true,
@@ -1533,7 +128,7 @@ end",
 			rate_cap = "data",
 			save_name = "backgrounds",
 			screen_anchor = "bottom",
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -1692,7 +287,7 @@ end",
 			},
 			rate_cap = "data",
 			screen_anchor = "bottom",
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -1732,7 +327,7 @@ end",
 			library_label = "Stamina + Buffs",
 			localizations = {},
 			member_id = "stamina__buffs",
-			name = "stamina__buffs",
+			name = "stamina_buffs",
 			nodes = {
 				{
 					id = "chain",
@@ -1762,58 +357,6 @@ end",
 					},
 				},
 				{
-					id = "buff_frame_lower_old",
-					label = "Buff Frame Lower (old)",
-					offset = {
-						-337,
-						-124,
-					},
-					style = {
-						color = {
-							255,
-							152,
-							175,
-							141,
-						},
-						size = {
-							210,
-							11,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/stamina_gauge",
-						rotation = 0,
-					},
-				},
-				{
-					id = "buff_frame_upper_old",
-					label = "Buff Frame Upper (old)",
-					offset = {
-						-337,
-						-165,
-					},
-					style = {
-						color = {
-							255,
-							152,
-							175,
-							141,
-						},
-						size = {
-							210,
-							11,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/dodge_gauge",
-						rotation = 0,
-					},
-				},
-				{
 					id = "buff_frame",
 					label = "Buff Frame",
 					offset = {
@@ -1836,6 +379,98 @@ end",
 					values = {
 						material = "content/ui/materials/frames/difficulty_stepper_frame",
 						rotation = 0,
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							bg_color = {
+								kind = "fixed",
+							},
+							color = {
+								kind = "thresholds",
+								thresholds = {
+									list = {
+										{
+											color = {
+												255,
+												192,
+												0,
+												0,
+											},
+											pct = 0,
+										},
+										{
+											color = {
+												255,
+												255,
+												255,
+												255,
+											},
+											pct = 25,
+										},
+									},
+									mirror = {
+										current = "current",
+										max = "max",
+									},
+									scale = "percent",
+								},
+							},
+							current = {
+								field = "status.stamina",
+								kind = "source",
+								source = "player_1",
+							},
+							max = {
+								field = "status.stamina_max",
+								kind = "source",
+								source = "player_1",
+							},
+							segments = {
+								field = "status.stamina_max",
+								kind = "source",
+								source = "player_1",
+							},
+						},
+					},
+					id = "stamina_bar_segmented",
+					label = "Stamina bar (segmented)",
+					offset = {
+						-326,
+						-180,
+					},
+					style = {
+						bg_color = {
+							255,
+							0,
+							0,
+							0,
+						},
+						color = {
+							255,
+							120,
+							220,
+							255,
+						},
+						fill_fit = "reveal",
+						fill_shadow_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						segment_gap = 4,
+						segments = 4,
+						size = {
+							191,
+							11,
+						},
+					},
+					type = "progress_bar",
+					values = {
+						current = 60,
+						max = 100,
 					},
 				},
 				{
@@ -1904,7 +539,7 @@ end",
 						},
 						size = {
 							233,
-							95,
+							93,
 						},
 					},
 					type = "rect",
@@ -1929,7 +564,7 @@ end",
 						},
 						size = {
 							247,
-							107,
+							106,
 						},
 					},
 					type = "rect",
@@ -1943,7 +578,7 @@ end",
 					label = "Edge Lines",
 					offset = {
 						-345,
-						-182,
+						-183,
 					},
 					style = {
 						color = {
@@ -1954,7 +589,7 @@ end",
 						},
 						size = {
 							229,
-							88,
+							89,
 						},
 					},
 					type = "rect",
@@ -2034,98 +669,6 @@ end",
 					},
 				},
 				{
-					callbacks = {
-						value = {
-							bg_color = {
-								kind = "fixed",
-							},
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									list = {
-										{
-											color = {
-												255,
-												192,
-												0,
-												0,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 25,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									scale = "percent",
-								},
-							},
-							current = {
-								field = "status.stamina",
-								kind = "source",
-								source = "player_1",
-							},
-							max = {
-								field = "status.stamina_max",
-								kind = "source",
-								source = "player_1",
-							},
-							segments = {
-								field = "status.stamina_max",
-								kind = "source",
-								source = "player_1",
-							},
-						},
-					},
-					id = "stamina_bar_segmented",
-					label = "Stamina bar (segmented)",
-					offset = {
-						-326,
-						-180,
-					},
-					style = {
-						bg_color = {
-							202,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							120,
-							220,
-							255,
-						},
-						fill_fit = "reveal",
-						fill_shadow_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						segment_gap = 4,
-						segments = 4,
-						size = {
-							191,
-							11,
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
 					id = "frame_lower",
 					label = "Frame Lower",
 					offset = {
@@ -2143,6 +686,7 @@ end",
 							245,
 							20,
 						},
+						visible = false,
 					},
 					type = "rect",
 					values = {
@@ -2154,23 +698,23 @@ end",
 					label = "Frame Upper",
 					offset = {
 						-353,
-						-197,
+						-200,
 					},
 					style = {
 						color = {
 							255,
-							255,
-							255,
-							255,
+							154,
+							154,
+							154,
 						},
 						size = {
 							245,
-							20,
+							27,
 						},
 					},
 					type = "rect",
 					values = {
-						material = "content/ui/materials/frames/tab_frame_upper",
+						material = "content/ui/materials/frames/cosmetics_vendor/card_upper",
 					},
 				},
 			},
@@ -2186,7 +730,7 @@ end",
 				fade_in = 0.5,
 				fade_out = 0.5,
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -2370,7 +914,7 @@ end",
 			rate_cap = "data",
 			save_name = "normal_stimm",
 			screen_anchor = "bottom",
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -2424,34 +968,12 @@ end",
 					},
 					edge = "while",
 					when = {
-						conditions = {
-							rows = {
-								{
-									join = "and",
-									lhs = {
-										field = "stimms.hive_scum_cooldown_seconds_to_next_charge",
-										kind = "source",
-										source = "player_1",
-									},
-									negate = true,
-									op = ">",
-									rhs = {
-										kind = "fixed",
-										value = 0,
-									},
-								},
-								{
-									join = "and",
-									lhs = {
-										kind = "variable",
-										scope = "group",
-										variable = "hive_scum_stimm_sound",
-									},
-									op = "true",
-								},
-							},
-						},
-						kind = "conditions",
+						body = "when = (my.stimms.hive_scum_charges>0 and block.state.chemical_dependency() and group_vars.hive_scum_stimm_sound)\
+\
+\
+\
+",
+						kind = "code",
 					},
 				},
 			},
@@ -2470,9 +992,11 @@ end",
 					callbacks = {
 						value = {
 							color = {
-								body = "local alpha = 255\
-color = {alpha, 255, 0, 255}\
-color[1] = block.state.flashing()*alpha",
+								body = "color = block.state.stimm_magenta",
+								kind = "code",
+							},
+							opacity = {
+								body = "opacity = block.state.flashing()*0.9",
 								kind = "code",
 							},
 							visible = {
@@ -2510,6 +1034,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "ready_rotation",
 					label = "Ready Rotation",
 					offset = {
@@ -2518,7 +1043,7 @@ color[1] = block.state.flashing()*alpha",
 					},
 					style = {
 						color = {
-							255,
+							191,
 							255,
 							1,
 							254,
@@ -2531,6 +1056,7 @@ color[1] = block.state.flashing()*alpha",
 					type = "rect",
 					values = {
 						material = "content/ui/materials/effects/hud/combat_talent_glow",
+						opacity = 1,
 					},
 				},
 				{
@@ -2562,6 +1088,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "active_icon",
 					label = "Active Icon",
 					offset = {
@@ -2587,15 +1114,17 @@ color[1] = block.state.flashing()*alpha",
 					callbacks = {
 						value = {
 							color = {
-								body = "local alpha = 255\
-color = {alpha, 255, 0, 255}\
-color[1] = block.state.flashing()*alpha",
+								body = "color = block.state.stimm_magenta",
 								kind = "code",
 							},
 							material = {
 								field = "stimms.icon",
 								kind = "source",
 								source = "player_1",
+							},
+							opacity = {
+								body = "opacity = block.state.flashing()*0.9",
+								kind = "code",
 							},
 							visible = {
 								conditions = {
@@ -2620,6 +1149,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "ready_icon",
 					label = "Ready Icon",
 					offset = {
@@ -2628,7 +1158,7 @@ color[1] = block.state.flashing()*alpha",
 					},
 					style = {
 						color = {
-							158,
+							191,
 							255,
 							1,
 							254,
@@ -2639,7 +1169,9 @@ color[1] = block.state.flashing()*alpha",
 						},
 					},
 					type = "rect",
-					values = {},
+					values = {
+						opacity = 1,
+					},
 				},
 				{
 					callbacks = {
@@ -2665,6 +1197,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "active_glow",
 					label = "Active Glow",
 					offset = {
@@ -2692,9 +1225,11 @@ color[1] = block.state.flashing()*alpha",
 					callbacks = {
 						value = {
 							color = {
-								body = "local alpha = 225\
-color = {alpha, 255, 0, 255}\
-color[1] = block.state.flashing()*alpha",
+								body = "color = block.state.stimm_magenta",
+								kind = "code",
+							},
+							opacity = {
+								body = "opacity = block.state.flashing()*0.9",
 								kind = "code",
 							},
 							visible = {
@@ -2719,6 +1254,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "ready_glow",
 					label = "Ready Glow",
 					offset = {
@@ -2775,6 +1311,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "rect_1_copy",
 					label = "Cooldown Icon",
 					offset = {
@@ -2829,6 +1366,7 @@ color[1] = block.state.flashing()*alpha",
 							},
 						},
 					},
+					group = 2,
 					id = "text_1",
 					label = "Cooldown Timer",
 					offset = {
@@ -3056,31 +1594,29 @@ color[1] = block.state.flashing()*alpha",
 				value = 1,
 			},
 			rate_cap = "data",
+			requires = {
+				"SimpleAudio",
+			},
 			screen_anchor = "bottom",
 			script = {
 				body = "setup({\
-    stimm_magenta = { 255, 255, 0, 255 },    \
-    -- glow_color = { 225, 255, 0, 255 }\
-    -- },\
-    -- shine_color = {\
-    -- --     { 112, 255, 0, 255 },\
-    -- --     { 50, 255, 0, 255 }\
-    -- -- },\
-    -- -- rotating_color = {\
-    -- --     { 255, 255, 0, 255 },\
-    -- --     { 100, 255, 0, 255 }\
-    -- -- },\
+    stimm_magenta = { 255, 255, 0, 255 },\
+    is_buff_active = get_mod(\"grimpunk_hud\").is_buff_active,\
+    \
+    chemical_dependency = function()\
+        return block.state.is_buff_active(\"chemical_dependency\")\
+    end,\
     \
     flashing = function()\
-        if group_vars.hive_scum_stimm_flashing then\
+        if group_vars.hive_scum_stimm_flashing and block.state.chemical_dependency() then\
             return anim.osc(1, 0, 1)\
         else\
-         return 1\
+            return 1\
         end\
     end,\
 })",
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -3123,304 +1659,6 @@ color[1] = block.state.flashing()*alpha",
 				2560,
 				1440,
 			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Stimm Orb (Work in progress)",
-			localizations = {},
-			member_id = "stimm_orb_wip",
-			name = "stimm_orb_work_in_progress",
-			nodes = {
-				{
-					id = "chain_copy",
-					label = "Chain",
-					offset = {
-						-593,
-						-352,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							330,
-							29,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						clip_amount = 91,
-						clip_mode = "clip_top_right",
-						material = "content/ui/materials/frames/end_of_round/reward_default_middle",
-						rotation = 0,
-						uv = "flip_x",
-					},
-				},
-				{
-					id = "chain_copy_copy",
-					label = "Chain",
-					offset = {
-						-388,
-						213,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							330,
-							29,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 91,
-						clip_mode = "clip_top_right",
-						material = "content/ui/materials/frames/end_of_round/reward_default_middle",
-						rotation = -90,
-						uv = "flip_x",
-					},
-				},
-				{
-					id = "background",
-					label = "Background",
-					offset = {
-						-300,
-						42,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							0,
-							0,
-						},
-						size = {
-							59,
-							59,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/achievements/wintrack_claimed_reward_display_reward_background",
-					},
-				},
-				{
-					id = "animation",
-					label = "Animation",
-					offset = {
-						-302,
-						40,
-					},
-					style = {
-						color = {
-							255,
-							181,
-							0,
-							0,
-						},
-						size = {
-							62,
-							62,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 34,
-						clip_mode = "clip_center",
-						material = "content/ui/materials/backgrounds/scanner/scanner_lines",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								field = "stimms.held_color",
-								kind = "source",
-								source = "player_1",
-							},
-							material = {
-								field = "stimms.icon",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "stimms.held",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "true",
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "available_icon_copy",
-					label = "Available Icon",
-					offset = {
-						-302,
-						44,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							60,
-							60,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "stimms.hive_scum_cooldown_seconds_to_next_charge",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "==",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-										{
-											join = "and",
-											lhs = {
-												field = "stimms.held",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "false",
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "rect_1_copy_copy",
-					label = "Cooldown Icon",
-					offset = {
-						-302,
-						44,
-					},
-					style = {
-						color = {
-							255,
-							71,
-							71,
-							71,
-						},
-						size = {
-							60,
-							60,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/pocketables/hud/syringe_broker",
-					},
-				},
-				{
-					id = "frame",
-					label = "Frame",
-					offset = {
-						-329,
-						13,
-					},
-					style = {
-						color = {
-							255,
-							189,
-							189,
-							189,
-						},
-						size = {
-							117,
-							117,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/circular_frame",
-					},
-				},
-				{
-					id = "lense",
-					label = "Lense",
-					offset = {
-						-331,
-						11,
-					},
-					style = {
-						color = {
-							171,
-							255,
-							255,
-							255,
-						},
-						size = {
-							121,
-							121,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/circular_glass_reflection",
-						rotation = 41,
-					},
-				},
-			},
-			offset = {
-				167,
-				136,
-			},
-			scale_anchor = "origin",
-			screen_anchor = "bottom",
-			version = 5,
-			visible = {
-				kind = "conditions",
-				on = false,
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
 			gamemodes = {
 				meatgrinder = true,
 				mission = true,
@@ -3431,7 +1669,7 @@ color[1] = block.state.flashing()*alpha",
 			library_label = "Blitz",
 			localizations = {},
 			member_id = "Blitz",
-			name = "Blitz",
+			name = "blitz",
 			nodes = {
 				{
 					callbacks = {
@@ -3888,7 +2126,7 @@ color[1] = block.state.flashing()*alpha",
 			rate_cap = "data",
 			save_name = "blitz",
 			screen_anchor = "bottom",
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -4060,7 +2298,7 @@ color[1] = block.state.flashing()*alpha",
 			},
 			scale_anchor = "origin",
 			screen_anchor = "bottom",
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -4351,11 +2589,11 @@ color[1] = block.state.flashing()*alpha",
 })",
 			},
 			transition = {
-				delay = 0.5,
+				delay = 1,
 				fade_in = 0.29999999999999999,
 				fade_out = 0.14999999999999999,
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				body = "-- Generated from the Condition Builder.\
 local max_charges_1 = sources.player_1 and sources.player_1.ability and sources.player_1.ability.max_charges\
@@ -4401,8 +2639,11 @@ visible = main and not exception and true or false",
 					callbacks = {
 						value = {
 							material = {
-								field = "ability.icon_hexagon",
+								field = "ability.icon",
 								kind = "source",
+								options = {
+									mask = "hexagon",
+								},
 								source = "player_1",
 							},
 							visible = {
@@ -4563,8 +2804,11 @@ end",
 								},
 							},
 							material = {
-								field = "ability.icon_frame_hexagon",
+								field = "ability.icon_frame",
 								kind = "source",
+								options = {
+									shape = "hexagon",
+								},
 								source = "player_1",
 							},
 							visible = {
@@ -4605,8 +2849,11 @@ end",
 								kind = "fixed",
 							},
 							material = {
-								field = "ability.icon_frame_hexagon",
+								field = "ability.icon_frame",
 								kind = "source",
+								options = {
+									shape = "hexagon",
+								},
 								source = "player_1",
 							},
 							visible = {
@@ -4654,8 +2901,11 @@ end",
 					callbacks = {
 						value = {
 							material = {
-								field = "ability.icon_frame_glow_hexagon",
+								field = "ability.icon_glow",
 								kind = "source",
+								options = {
+									shape = "hexagon",
+								},
 								source = "player_1",
 							},
 							visible = {
@@ -4882,7 +3132,7 @@ end",
 				fade_in = 0.5,
 				fade_out = 0.5,
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -4905,937 +3155,16 @@ end",
 				kind = "conditions",
 			},
 		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Ranged Overheat (Alt. version)",
-			localizations = {},
-			member_id = "ranged_overheat",
-			name = "ranged_overheat_alt_version",
-			nodes = {
-				{
-					id = "bar_bg",
-					label = "Bar BG",
-					offset = {
-						-379,
-						96,
-					},
-					style = {
-						color = {
-							255,
-							17,
-							17,
-							17,
-						},
-						size = {
-							201,
-							29,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					callbacks = {
-						value = {
-							bg_color = {
-								kind = "fixed",
-							},
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									list = {
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												255,
-												205,
-												120,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												255,
-												255,
-												147,
-												66,
-											},
-											pct = 75,
-										},
-										{
-											color = {
-												255,
-												227,
-												12,
-												12,
-											},
-											pct = 100,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-							current = {
-								body = "current = math.floor(block.state.get_overheat()/10)",
-								kind = "code",
-							},
-							fill_shadow_color = {
-								kind = "fixed",
-							},
-						},
-					},
-					id = "progress_bar",
-					offset = {
-						-375,
-						99,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							120,
-							220,
-							255,
-						},
-						fill_shadow_color = {
-							255,
-							0,
-							0,
-							0,
-						},
-						segments = 10,
-						size = {
-							195,
-							22,
-						},
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 10,
-					},
-				},
-				{
-					id = "pipe_copy",
-					label = "Pipe",
-					offset = {
-						-378,
-						86,
-					},
-					style = {
-						color = {
-							255,
-							157,
-							157,
-							157,
-						},
-						size = {
-							201,
-							48,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 80,
-						clip_mode = "clip_top",
-						material = "content/ui/materials/frames/mastery_tree/wintrack_frame_progress_bar_holder",
-						rotation = 0,
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "pipe_color_correction_copy_copy",
-					label = "Pipe Color Correction",
-					offset = {
-						-331,
-						125,
-					},
-					style = {
-						color = {
-							16,
-							0,
-							189,
-							191,
-						},
-						size = {
-							152,
-							5,
-						},
-					},
-					type = "rect",
-					values = {},
-				},
-				{
-					id = "right",
-					label = "Right",
-					offset = {
-						-218,
-						88,
-					},
-					style = {
-						color = {
-							255,
-							104,
-							104,
-							104,
-						},
-						size = {
-							65,
-							44,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						rotation = 90,
-						uv = "flip_y",
-					},
-				},
-				{
-					id = "alt_right",
-					label = "Alt. right",
-					offset = {
-						-193,
-						94,
-					},
-					style = {
-						color = {
-							255,
-							104,
-							104,
-							104,
-						},
-						size = {
-							53,
-							32,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						rotation = 90,
-						uv = "flip_none",
-					},
-				},
-				{
-					id = "left_copy_copy",
-					label = "Left",
-					offset = {
-						-416,
-						94,
-					},
-					style = {
-						color = {
-							255,
-							104,
-							104,
-							104,
-						},
-						size = {
-							53,
-							32,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						rotation = 90,
-						uv = "flip_y",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							bg_color = {
-								kind = "fixed",
-							},
-							color = {
-								kind = "fixed",
-							},
-							current = {
-								body = "current = math.floor(block.state.get_overheat()/10)",
-								kind = "code",
-							},
-							fill_shadow_color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									list = {
-										{
-											color = {
-												100,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												100,
-												255,
-												205,
-												120,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												100,
-												255,
-												147,
-												66,
-											},
-											pct = 75,
-										},
-										{
-											color = {
-												100,
-												227,
-												12,
-												12,
-											},
-											pct = 100,
-										},
-									},
-									mirror = {
-										current = "current",
-										max = "max",
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-						},
-					},
-					id = "progress_bar_copy",
-					offset = {
-						-375,
-						99,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							1,
-							255,
-							255,
-							255,
-						},
-						fill_shadow_color = {
-							255,
-							120,
-							220,
-							255,
-						},
-						segments = 10,
-						size = {
-							195,
-							22,
-						},
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 10,
-					},
-				},
-				{
-					id = "plate",
-					label = "Plate",
-					offset = {
-						-347,
-						138,
-					},
-					style = {
-						color = {
-							255,
-							155,
-							155,
-							155,
-						},
-						size = {
-							140,
-							48,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/pricetag",
-					},
-				},
-				{
-					id = "rect_3",
-					offset = {
-						-349,
-						130,
-					},
-					style = {
-						color = {
-							255,
-							117,
-							117,
-							117,
-						},
-						size = {
-							143,
-							31,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/horizontal_frame_big_upper",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									current = {
-										body = "current = block.state.get_overheat()",
-										kind = "code",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												255,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												255,
-												255,
-												205,
-												120,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												255,
-												255,
-												147,
-												66,
-											},
-											pct = 75,
-										},
-										{
-											color = {
-												255,
-												227,
-												12,
-												12,
-											},
-											pct = 100,
-										},
-									},
-									max = {
-										kind = "fixed",
-										value = 100,
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-							text = {
-								body = "text = math.floor(block.state.get_overheat()) ..\"%\"",
-								kind = "code",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "percent_copy",
-					label = "Percent",
-					offset = {
-						-343,
-						144,
-					},
-					style = {
-						align = "center_center",
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						font_size = 30,
-						font_type = "machine_medium",
-						prefix = "",
-						segment_order = {
-							1,
-						},
-						shadow = true,
-						size = {
-							129,
-							39,
-						},
-					},
-					type = "text",
-					update_rate = "data",
-					values = {
-						mode = "fixed",
-						text = "100",
-						value_mode = "chain",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									current = {
-										body = "current = block.state.get_overheat()",
-										kind = "code",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												50,
-												211,
-												221,
-												210,
-											},
-											pct = 0,
-										},
-										{
-											color = {
-												50,
-												255,
-												205,
-												120,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												50,
-												255,
-												147,
-												66,
-											},
-											pct = 75,
-										},
-										{
-											color = {
-												50,
-												227,
-												12,
-												12,
-											},
-											pct = 100,
-										},
-									},
-									max = {
-										kind = "fixed",
-										value = 100,
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-						},
-					},
-					id = "rect_2",
-					offset = {
-						-380,
-						132,
-					},
-					style = {
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						size = {
-							214,
-							64,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/masks/gradient_radial",
-					},
-				},
-				{
-					id = "frame_middle_right_copy",
-					label = "Frame Middle Right",
-					offset = {
-						-200,
-						88,
-					},
-					style = {
-						color = {
-							255,
-							154,
-							154,
-							154,
-						},
-						size = {
-							79,
-							47,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/horizontal_frame_big_lower",
-						rotation = -90,
-					},
-				},
-			},
-			offset = {
-				19,
-				97,
-			},
-			rate_cap = "data",
-			scale_anchor = "origin",
-			screen_anchor = "bottom",
-			script = {
-				body = "state.get_overheat = function()\
-    return my.equipment.ranged_overheat_percent\
-end",
-			},
-			transition = {
-				fade_in = 0.25,
-				fade_out = 0.5,
-			},
-			version = 5,
-			visible = {
-				conditions = {
-					rows = {
-						{
-							join = "and",
-							lhs = {
-								field = "equipment.ranged_overheat_percent",
-								kind = "source",
-								source = "player_1",
-							},
-							op = ">",
-							rhs = {
-								kind = "fixed",
-								value = 0,
-							},
-						},
-					},
-				},
-				kind = "conditions",
-				on = false,
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Melee Special Activation",
-			library_label = "Melee Special Activation",
-			localizations = {},
-			member_id = "melee_special_activation",
-			name = "melee_special_activation",
-			nodes = {
-				{
-					id = "motive_force_circle",
-					label = "Motive Force Circle",
-					offset = {
-						-44,
-						-44,
-					},
-					style = {
-						color = {
-							195,
-							138,
-							215,
-							254,
-						},
-						size = {
-							258,
-							258,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/effects/end_of_round/reward_background",
-					},
-				},
-				{
-					id = "circle_shine",
-					label = "Circle Shine",
-					offset = {
-						34,
-						34,
-					},
-					style = {
-						color = {
-							220,
-							143,
-							217,
-							255,
-						},
-						size = {
-							103,
-							103,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/effects/hud/combat_talent_glow",
-					},
-				},
-				{
-					id = "shine_2",
-					label = "Shine",
-					offset = {
-						31,
-						31,
-					},
-					style = {
-						color = {
-							189,
-							143,
-							217,
-							255,
-						},
-						size = {
-							110,
-							110,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/stamina_glow",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							material = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "icon",
-					label = "Icon",
-					offset = {
-						65,
-						64,
-					},
-					style = {
-						color = {
-							193,
-							89,
-							199,
-							255,
-						},
-						size = {
-							43,
-							43,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/weapons/actions/special_attack",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "sparks",
-					label = "Sparks",
-					offset = {
-						-32,
-						-8,
-					},
-					style = {
-						color = {
-							255,
-							126,
-							212,
-							255,
-						},
-						size = {
-							232,
-							184,
-						},
-					},
-					type = "rect",
-					values = {
-						clip_amount = 75,
-						clip_mode = "clip_center",
-						material = "content/ui/materials/bars/heavy/frame_effect_electric",
-						rotation = 0,
-					},
-				},
-			},
-			offset = {
-				-77,
-				-90,
-			},
-			save_name = "melee_special_activation",
-			scale = {
-				kind = "fixed",
-				value = 0.90000000000000002,
-			},
-			scale_anchor = "origin",
-			screen_anchor = "bottom",
-			transition = {
-				fade_in = 0.20000000000000001,
-				fade_out = 0.20000000000000001,
-			},
-			version = 5,
-			visible = {
-				conditions = {
-					rows = {
-						{
-							join = "or",
-							lhs = {
-								field = "equipment.melee_special_active",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "==",
-							rhs = {
-								kind = "fixed",
-								value = "true",
-							},
-						},
-						{
-							join = "unless",
-							lhs = {
-								field = "equipment.melee_id",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "==",
-							rhs = {
-								kind = "fixed",
-								value = "transonic_sword_transonic_knife_p1_m1",
-							},
-						},
-						{
-							join = "or",
-							lhs = {
-								field = "equipment.melee_id",
-								kind = "source",
-								source = "player_1",
-							},
-							op = "==",
-							rhs = {
-								kind = "fixed",
-								value = "saw_p1_m1",
-							},
-						},
-					},
-				},
-				kind = "conditions",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "(Future Crosshair)",
-			localizations = {},
-			member_id = "crosshair",
-			name = "future_crosshair",
-			nodes = {},
-			offset = {
-				0,
-				0,
-			},
-			scale_anchor = "origin",
-			screen_anchor = "bottom",
-			version = 5,
-		},
 	},
 	kind = "folder",
-	label = "Center",
-	mod_version = 11,
+	label = "GrimPunk Center",
+	mod_version = 14,
+	requires = {
+		"SimpleAudio",
+	},
+	summary = "The central HUD element always visible below your reticle. Displays: Combat Ability, Blitz, Stimm, Stamina, Critical chance. Also contains a framed empty area to put a buff bar in, e.g. with \"Better Buff Manager 2\".\
+\
+Hive Scumm Stimm sound and flashing can be toggled on/off.",
 	variables = {
 		{
 			binding = {

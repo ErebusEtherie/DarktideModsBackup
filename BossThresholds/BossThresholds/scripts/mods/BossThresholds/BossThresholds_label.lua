@@ -100,7 +100,8 @@ local function fade(widget, marker, dt)
 		color = { 255, 255, 255, 255 }
 		content.los_color = color
 	end
-	color[1] = math.floor(255 * alpha + 0.5)
+	-- The colour's own alpha is the label opacity setting (labels.lua); the wall fade scales it.
+	color[1] = math.floor((source[1] or 255) * alpha + 0.5)
 	color[2] = source[2]
 	color[3] = source[3]
 	color[4] = source[4]

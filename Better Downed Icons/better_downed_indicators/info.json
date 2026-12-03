@@ -1,13 +1,13 @@
 {
     "name": "Player State Indicators",
     "author": "IndicaBunny",
-    "version": "3.7",
+    "version": "3.8.2",
     "homepage": "https://www.nexusmods.com/warhammer40kdarktide/mods/635",
-    "source": "https://github.com/MaddyMarv/Player-State-Indicators-aka-Better-Downed-Icons-",
+    "source": "https://github.com/MaddyMarv/Player-State-Indicators",
     "funding": {
         "kofi": "https://ko-fi.com/indicabunny"
     },
-    "description": "Replaces generic downed icons with specific status icons (pounced by hound, netted by trapper, grabbed by mutant) and adds aggro borders.",
+    "description": "Replaces generic downed icons with specific status icons (pounced by hound, netted by trapper, grabbed by mutant) and adds aggro borders. Supports HUD Studio.",
     "dependencies": {
         "required": [],
         "self_after": [],

@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/core/ZipIt2_rules.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local type, string, pairs, rawget, _G = type, string, pairs, rawget, _G
@@ -397,13 +396,19 @@ function mod.zipit2_should_mute_voice_profile(voice_profile, identifier)
     end
 
     local player_voice_set = d.player_voice_set or {}
+    local current_voice = mod.strip_past_prefix(voice_profile)
 
-    if player_voice_set[voice_profile] then
-        return _should_mute_player_voice_mode(s.player_mode[voice_profile], identifier)
+    -- Player personalities remain independent; never discard their final
+    -- one-letter personality suffix when resolving historical aliases.
+    if player_voice_set[voice_profile] or player_voice_set[current_voice] then
+        local player_key = player_voice_set[voice_profile] and voice_profile or current_voice
+        return _should_mute_player_voice_mode(s.player_mode[player_key], identifier)
     end
 
+    local identity = mod.zipit2_voice_identity(voice_profile)
     local major_voice_to_class = d.major_voice_to_class or {}
     local major_key = major_voice_to_class[voice_profile]
+        or (identity and d.major_identity_to_group and d.major_identity_to_group[identity])
 
     if major_key then
         local major_state = s.major[major_key]
@@ -439,6 +444,7 @@ function mod.zipit2_should_mute_voice_profile(voice_profile, identifier)
 
     local minor_voice_to_group = d.minor_voice_to_group or {}
     local minor_key = minor_voice_to_group[voice_profile]
+        or (identity and d.minor_identity_to_group and d.minor_identity_to_group[identity])
 
     if minor_key then
         return s.minor_enabled[minor_key] == false
@@ -459,51 +465,60 @@ function mod.zipit2_should_mute_breed_sound_event(event_name)
     end
 
     local d = mod._zipit2_discovery
+    if type(d) ~= "table" then return false end
 
-    if type(d) ~= "table" then
-        return false
-    end
-
-    local breed_sound_event_to_groups = d.breed_sound_event_to_groups
-
-    if type(breed_sound_event_to_groups) ~= "table" then
-        return false
-    end
-
-    local group_map = breed_sound_event_to_groups[event_name]
-
-    if type(group_map) ~= "table" then
-        return false
-    end
-
+    local breed_sound_event_to_groups = d.breed_sound_event_to_groups or {}
+    local group_map = breed_sound_event_to_groups[event_name] or {}
+    local promoted_map = d.breed_promoted_sound_event_to_voices
+        and d.breed_promoted_sound_event_to_voices[event_name] or {}
     local s = mod._zipit2_settings
-    local have_any_group = false
+    local have_any_owner = false
 
+    -- An event may be shared by multiple breeds (including a promoted one).
+    -- Block it only if every owner is muted, avoiding cross-character SFX loss.
     for group_key, included in pairs(group_map) do
         if included then
-            have_any_group = true
-
-            if s.breed_enabled[group_key] ~= false then
-                return false
-            end
+            have_any_owner = true
+            if s.breed_enabled[group_key] ~= false then return false end
         end
     end
 
-    return have_any_group
-end
-
-function mod.zipit2_should_mute_enemy_dialogue_breed(voice_profile, event, optional_query, dialogue)
-    local breed_name = _enemy_breed_name_from_sources(voice_profile, event, optional_query, dialogue)
-    local group_key = _breed_group_key_for_name(breed_name)
-
-    if not group_key then
-        return false
+    for voice, included in pairs(promoted_map) do
+        if included then
+            have_any_owner = true
+            if not mod.zipit2_should_mute_voice_profile(voice, nil) then return false end
+        end
     end
 
-    local s = mod._zipit2_settings
-    local breed_enabled = s and s.breed_enabled or {}
+    return have_any_owner
+end
 
-    return breed_enabled[group_key] == false
+-- Second return value identifies a decision governed by NPC settings.
+-- Existing audio callers only need the first (mute) result.
+function mod.zipit2_should_mute_enemy_dialogue_breed(voice_profile, event, optional_query, dialogue)
+    local d = mod._zipit2_discovery or {}
+    local identity = mod.zipit2_voice_identity(voice_profile)
+    local identifier = type(event) == "table" and (event.concept or event.dialogue_name)
+        or type(dialogue) == "table" and (dialogue.concept or dialogue.dialogue_name)
+
+    -- A voice promoted to major/minor must never be overridden by its former
+    -- breed setting, even if an enemy tag or breed name is supplied.
+    if identity and ((d.major_identity_to_group and d.major_identity_to_group[identity])
+        or (d.minor_identity_to_group and d.minor_identity_to_group[identity])) then
+        return mod.zipit2_should_mute_voice_profile(voice_profile, identifier), true
+    end
+
+    local breed_name = _enemy_breed_name_from_sources(voice_profile, event, optional_query, dialogue)
+    local promoted_voice = d.breed_member_higher_voice and d.breed_member_higher_voice[breed_name]
+    if promoted_voice then
+        return mod.zipit2_should_mute_voice_profile(promoted_voice, identifier), true
+    end
+
+    local group_key = _breed_group_key_for_name(breed_name)
+    if not group_key then return false end
+
+    local s = mod._zipit2_settings
+    return s and s.breed_enabled and s.breed_enabled[group_key] == false or false
 end
 
 function mod.zipit2_should_mute_ping_tag_sounds()

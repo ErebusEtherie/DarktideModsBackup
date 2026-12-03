@@ -8,7 +8,7 @@ return {
 		{
 			setting_id = "mission_menu_keybind",
 			type = "keybind",
-			default_value = { "f9", "left ctrl" },
+			default_value = { "f9" },
 			keybind_global = false,
 			keybind_trigger = "pressed",
 			keybind_type = "function_call",

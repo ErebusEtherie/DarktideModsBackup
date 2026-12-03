@@ -3,8 +3,7 @@ if mod._module_AttachmentCatalog then return mod._module_AttachmentCatalog end
 
 local MasterItems = require("scripts/backend/master_items")
 
-local _io = Mods.lua.io
-local _os = Mods.lua.os
+local LocalFiles = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/local_files")
 
 local AttachmentCatalog = {}
 
@@ -97,73 +96,7 @@ local function new_forge_source_gear_id()
 end
 
 local function base_dir()
-  if not mod._local_attachment_catalog_base_dir then
-    local appdata = _os and _os.getenv and _os.getenv("APPDATA") or ""
-    mod._local_attachment_catalog_base_dir = appdata .. "/Fatshark/Darktide/realms_loadout"
-  end
-
-  return mod._local_attachment_catalog_base_dir
-end
-
-local function ensure_dir(path)
-  local ok, run_error = pcall(_os.execute, 'mkdir "' .. path .. '" 2>nul')
-
-  if not ok then
-    mod:error("realms_loadout failed to create attachment catalog directory %s: %s", path, tostring(run_error))
-  end
-end
-
-local function read_json(file_path)
-  local file = _io.open(file_path, "rb")
-
-  if not file then
-    return nil
-  end
-
-  local content = file:read("*all")
-
-  file:close()
-
-  if not content or content == "" then
-    return nil
-  end
-
-  local ok, decoded = pcall(cjson.decode, content)
-
-  if not ok then
-    mod:warning("realms_loadout failed to parse attachment catalog %s: %s", file_path, tostring(decoded))
-
-    return nil
-  end
-
-  return decoded
-end
-
-local function write_json(file_path, data)
-  local ok, encoded = pcall(cjson.encode, data)
-
-  if not ok then
-    return false, tostring(encoded)
-  end
-
-  mod._persisted_json = mod._persisted_json or {}
-  if mod._persisted_json[file_path] == encoded then return true end
-  local file = _io.open(file_path, "wb")
-  if not file then
-    -- Existing installations need no blocking directory subprocess at all.
-    ensure_dir(file_path:match("^(.*)/[^/]+$"))
-    file = _io.open(file_path, "wb")
-  end
-
-  if not file then
-    return false, "unable to open file for writing"
-  end
-
-  local written, write_error = file:write(encoded)
-  local closed, close_error = file:close()
-  if not written or not closed then return false, tostring(write_error or close_error) end
-  mod._persisted_json[file_path] = encoded
-  return true
+  return LocalFiles.base_dir()
 end
 
 local function sanitize_value(value, seen, depth)
@@ -311,7 +244,7 @@ local function copy_selected_forge_slots(slots)
   return selected
 end
 
-local function save_catalog(profile, catalog)
+local function save_catalog(profile, catalog, initial)
 
   local path = catalog_path(profile)
   local disk_data = {
@@ -320,7 +253,19 @@ local function save_catalog(profile, catalog)
     items = catalog.items,
   }
 
-  return write_json(path, disk_data)
+  local write = initial and LocalFiles.write_new_json or LocalFiles.write_json
+  return write(path, disk_data)
+end
+
+local function commit_items(profile, catalog, items)
+  local staged = table.shallow_copy(catalog)
+  staged.items = items
+  staged.generated_at = os.time()
+  local saved, reason = save_catalog(profile, staged)
+  if not saved then return false, reason end
+  mod._attachment_catalog_cache = attach_by_source(staged)
+  mod._attachment_catalog_character_id = character_id(profile)
+  return true
 end
 
 local function make_local_attachment_instance(entry)
@@ -328,9 +273,13 @@ local function make_local_attachment_instance(entry)
     return nil
   end
 
-  local saved_master_item = entry.__master_item
-  local master_item = saved_master_item and table.clone_instance(saved_master_item) or MasterItems.get_item(entry.id)
+  local source_master = entry.__master_item or MasterItems.get_item(entry.id)
+  local master_item = source_master and table.clone_instance(source_master)
   local overrides = entry.overrides and table.clone_instance(entry.overrides) or {}
+
+  for _, key in ipairs({ "rarity", "itemLevel", "baseItemLevel", "characterLevel" }) do
+    if overrides[key] == nil then overrides[key] = entry[key] end
+  end
 
   if master_item then
     master_item.rarity = overrides.rarity or entry.rarity
@@ -357,10 +306,10 @@ local function make_local_attachment_instance(entry)
     id = entry.id,
     slots = slots,
     item_type = entry.item_type or "GADGET",
-    rarity = entry.rarity,
-    itemLevel = entry.itemLevel,
-    baseItemLevel = entry.baseItemLevel,
-    characterLevel = entry.characterLevel,
+    rarity = overrides.rarity,
+    itemLevel = overrides.itemLevel,
+    baseItemLevel = overrides.baseItemLevel,
+    characterLevel = overrides.characterLevel,
     source_gear_id = entry.source_gear_id,
     origin = entry.origin,
     overrides = overrides,
@@ -441,81 +390,27 @@ function AttachmentCatalog.reset_cache()
 end
 
 function AttachmentCatalog.load_catalog(profile)
-  local catalog = read_json(catalog_path(profile))
+  local catalog = LocalFiles.read_json(catalog_path(profile))
 
-  if catalog and type(catalog) == "table" then
-    catalog.synced = true
-  end
-
+  if catalog == nil then return nil end
+  catalog.synced = true
   return attach_by_source(catalog)
 end
 
 function AttachmentCatalog.sync_from_official(profile, inventory_items)
-  if not inventory_items then
-    return AttachmentCatalog.load_catalog(profile)
-  end
-
-  local previous = AttachmentCatalog.load_catalog(profile) or {
-    version = CATALOG_VERSION,
-    generated_at = 0,
-    items = {},
-    by_source = {},
-    synced = false,
-  }
-
-  previous.by_source = previous.by_source or {}
-  attach_by_source(previous)
-
-  local seen = {}
+  local existing, reason = AttachmentCatalog.load_catalog(profile)
+  if existing or reason then return existing, reason end
   local items = {}
-  local changed = false
-
   for _, item in pairs(inventory_items) do
     local entry = entry_from_official_item(item)
-
-    if entry then
-      local previous_entry = previous.by_source[entry.source_gear_id]
-
-      seen[entry.source_gear_id] = true
-
-      if type(previous_entry) == "table" and previous_entry.source_gear_id then
-        -- Keep the previous local copy so locally forged edits survive syncs.
-        items[#items + 1] = previous_entry
-      else
-        items[#items + 1] = entry
-        changed = true
-      end
-    end
+    if entry then items[#items + 1] = entry end
   end
-
-  -- Keep locally forged entries whose official item is not present. This
-  -- mirrors WeaponCatalog.sync_from_official and keeps equipped loadouts valid.
-  for source_gear_id, entry in pairs(previous.by_source) do
-    if not seen[source_gear_id] and type(entry) == "table" and entry.source_gear_id then
-      items[#items + 1] = entry
-    end
-  end
-
-  table.sort(items, function (a, b)
-    return (a.name or "") < (b.name or "")
-  end)
-
-  local catalog = {
-    version = CATALOG_VERSION,
-    generated_at = changed and os.time() or previous.generated_at or os.time(),
-    items = items,
-    synced = true,
-  }
-
-  attach_by_source(catalog)
-
-  if changed then
-    save_catalog(profile, catalog)
-  end
-
+  table.sort(items, function(a, b) return a.name < b.name end)
+  local catalog = attach_by_source({ version = CATALOG_VERSION, generated_at = os.time(), items = items, synced = true })
+  local written, write_error = save_catalog(profile, catalog, true)
+  if not written then return nil, write_error end
   mod._attachment_catalog_cache = catalog
   mod._attachment_catalog_character_id = character_id(profile)
-
   return catalog
 end
 
@@ -524,12 +419,6 @@ function AttachmentCatalog.ensure_catalog(profile)
 
   if mod._attachment_catalog_cache and mod._attachment_catalog_character_id == profile_character_id and mod._attachment_catalog_cache.synced == true then
     return mod._attachment_catalog_cache
-  end
-
-  local cached_inventory = mod._realms_loadout_inventory_items and mod._realms_loadout_inventory_items[profile_character_id]
-
-  if cached_inventory then
-    return AttachmentCatalog.sync_from_official(profile, cached_inventory)
   end
 
   local previous = AttachmentCatalog.load_catalog(profile)
@@ -580,6 +469,13 @@ function AttachmentCatalog.forge_attachment_templates()
   return templates
 end
 
+function AttachmentCatalog.is_forge_adjustable_trait(id)
+  for _, template in ipairs(FORGE_ATTACHMENT_TEMPLATES) do
+    if template.trait_id == id then return template.template_id ~= "wound" end
+  end
+  return false
+end
+
 function AttachmentCatalog.build_forge_preview_item(template)
   if type(template) ~= "table" then
     return nil
@@ -604,7 +500,9 @@ function AttachmentCatalog.build_forge_preview_item(template)
   preview_item.__forge_attachment_template = true
   preview_item.resource_dependencies = {}
 
-  local perk_slot_count = mod:get("allow_uncapped_weapon_stats") and 99 or 3
+  local uncapped = mod:get("allow_uncapped_weapon_stats")
+  preview_item.__forge_stat_cap = uncapped and 1 or 0.8
+  local perk_slot_count = uncapped and 99 or 3
   local perks = {}
 
   for i = 1, perk_slot_count do
@@ -659,6 +557,28 @@ end
 
 function AttachmentCatalog.make_local_attachment_instance(entry)
   return make_local_attachment_instance(entry)
+end
+
+function AttachmentCatalog.mark_local_attachments_removed(profile, source_gear_ids)
+  local catalog = AttachmentCatalog.ensure_catalog(profile)
+  local selected = {}
+  for _, id in ipairs(source_gear_ids) do
+    if not catalog.by_source[id] then return false, "local attachment unavailable" end
+    selected[id] = true
+  end
+
+  local items = {}
+  for _, entry in ipairs(catalog.items) do
+    if not selected[entry.source_gear_id] then
+      items[#items + 1] = entry
+    elseif entry.origin ~= "local" then
+      -- Keep the imported id so the next official inventory refresh skips it.
+      local removed = table.shallow_copy(entry)
+      removed.removed = true
+      items[#items + 1] = removed
+    end
+  end
+  return commit_items(profile, catalog, items)
 end
 
 function AttachmentCatalog.local_item_instance_from_data(profile, item_data, slot_name)
@@ -719,6 +639,18 @@ function AttachmentCatalog.update_local_attachment(profile, source_gear_id, prev
   local updated_entry = table.clone_instance(entry)
   local overrides = updated_entry.overrides or {}
 
+  local trait = current.traits and current.traits[1]
+  local draft = preview_item.traits and preview_item.traits[1]
+  if trait and draft and draft.id == trait.id and AttachmentCatalog.is_forge_adjustable_trait(trait.id)
+    and type(draft.value) == "number" and draft.value ~= trait.value then
+    overrides.traits = overrides.traits or table.clone_instance(current.traits)
+    overrides.traits[1].value = draft.value
+    for _, item in ipairs({ updated_entry, updated_entry.__master_item }) do
+      local stored = item.traits and item.traits[1]
+      if stored and stored.id == trait.id then stored.value = draft.value end
+    end
+  end
+
   overrides.perks = perks
   updated_entry.overrides = overrides
   updated_entry.perks = table.clone_instance(perks)
@@ -733,24 +665,12 @@ function AttachmentCatalog.update_local_attachment(profile, source_gear_id, prev
     return nil, "failed to create attachment instance"
   end
 
-  local staged = table.shallow_copy(catalog)
-  staged.items = {}
-  staged.by_source = table.shallow_copy(catalog.by_source)
-  staged.by_source[source_gear_id] = updated_entry
-  staged.generated_at = os.time()
-
-  for i = 1, #catalog.items do
-    staged.items[i] = catalog.items[i] == entry and updated_entry or catalog.items[i]
+  local items = table.shallow_copy(catalog.items)
+  for i, existing in ipairs(items) do
+    if existing == entry then items[i] = updated_entry; break end
   end
-
-  local saved = save_catalog(profile, staged)
-
-  if not saved then
-    return nil, "failed to save attachment catalog"
-  end
-
-  mod._attachment_catalog_cache = staged
-  mod._attachment_catalog_character_id = character_id(profile)
+  local saved, reason = commit_items(profile, catalog, items)
+  if not saved then return nil, reason end
 
   return updated_item
 end
@@ -783,6 +703,7 @@ function AttachmentCatalog.add_forge_attachment(profile, preview_item)
   master_copy.slots = table.clone_instance(ATTACHMENT_SLOTS)
   master_copy.item_type = master_copy.item_type or "GADGET"
   master_copy.__forge_attachment_template = nil
+  master_copy.__forge_stat_cap = nil
   master_copy.resource_dependencies = master_copy.resource_dependencies or {}
   master_copy.rarity = FORGE_ATTACHMENT_RARITY
   master_copy.characterLevel = FORGE_ATTACHMENT_CHARACTER_LEVEL
@@ -845,21 +766,10 @@ function AttachmentCatalog.add_forge_attachment(profile, preview_item)
     return nil, "failed to create attachment instance"
   end
 
-  catalog.items = catalog.items or {}
-  catalog.by_source = catalog.by_source or {}
-
-  catalog.items[#catalog.items + 1] = entry
-  catalog.by_source[source_gear_id] = entry
-  catalog.generated_at = os.time()
-
-  local saved = save_catalog(profile, catalog)
-
-  if not saved then
-    return nil, "failed to save attachment catalog"
-  end
-
-  mod._attachment_catalog_cache = catalog
-  mod._attachment_catalog_character_id = character_id(profile)
+  local items = table.shallow_copy(catalog.items)
+  items[#items + 1] = entry
+  local saved, reason = commit_items(profile, catalog, items)
+  if not saved then return nil, reason end
 
   return instance
 end

@@ -7,6 +7,7 @@ local UIFontSettings = require("scripts/managers/ui/ui_font_settings")
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local BreedQueries = require("scripts/utilities/breed_queries")
 local minion_breeds = BreedQueries.minion_breeds_by_name()
+local breed_category_cache = {}
 
 local template = {}
 local fs = mod.frame_settings
@@ -65,7 +66,6 @@ local ScriptUnit_extension = ScriptUnit.extension
 local ScriptUnit_has_extension = ScriptUnit.has_extension
 local Managers_state = Managers.state
 local Managers_player = Managers.player
-local Color_color = Color
 local Vector3 = Vector3
 local Vector3Box = Vector3Box
 
@@ -79,10 +79,6 @@ local math_floor = math.floor
 
 local string_format = string.format
 local table_remove = table.remove
-local table_insert = table.insert
-local table_contains = table.contains
-local table_index_of = table.index_of
-local table_clone = table.clone
 local next = next
 
 -----------------------------------------------------------------------
@@ -103,7 +99,7 @@ template.damage_number_settings = {
 	default_color = "white",
 	default_font_size = 16 * fs.text_scale,
 	dps_font_size = 22 * fs.text_scale,
-	dps_y_offset = -36,
+	dps_y_offset = -139,
 	duration = fs.damage_number_duration,
 	expand_bonus_scale = 4,
 	expand_duration = 0.2,
@@ -123,19 +119,11 @@ template.damage_number_settings = {
 	flashy_font_size_dmg_scale_range = { 15, 50 },
 }
 
-local previous_health = {}
+local previous_damage_taken = {}
 local last_damaged_time = {}
 local peak_cluster_max_by_rep = {}
 local damage_number_pool = {}
 mod.damage_number_pool = damage_number_pool
-
-if mod.DEBUG then
-	local mem = mod.mem_profile
-	mem.track("healthbar.previous_health", previous_health)
-	mem.track("healthbar.last_damaged_time", last_damaged_time)
-	mem.track("healthbar.peak_cluster_max_by_rep", peak_cluster_max_by_rep)
-	mem.track("healthbar.damage_number_pool", damage_number_pool)
-end
 
 local armor_type_string_lookup = {
 	armored = "loc_weapon_stats_display_armored",
@@ -147,10 +135,7 @@ local armor_type_string_lookup = {
 }
 
 mod.latest_damaged_enemies = {}
-
-if mod.DEBUG then
-	mod.mem_profile.track("mod.latest_damaged_enemies", mod.latest_damaged_enemies)
-end
+mod.latest_damaged_enemies_set = mod.latest_damaged_enemies_set or {}
 
 local function healthbar_enabled_for(unit, breed, breed_type, t)
 	local enemy_individual = breed and breed.name
@@ -241,21 +226,21 @@ local function is_weakspot(breed, zone)
 	return t and t[zone]
 end
 
-local function safe_was_crit(extension)
+local function was_crit(extension)
 	if not extension then
 		return false
 	end
 
-	local ok, was_crit = pcall(function()
-		return extension:was_hit_by_critical_hit_this_render_frame()
-	end)
+	if not extension:is_alive() then
+		return false
+	end
 
-	return ok and was_crit or false
+	local was_crit = extension:was_hit_by_critical_hit_this_render_frame()
+
+	return was_crit or false
 end
 
-local function format_number(n)
-	return tostring(n):gsub("%.", ",")
-end
+
 
 local function get_text_option(content, option)
 	if not option or option == "nothing" then
@@ -610,26 +595,39 @@ local function apply_breed_style(widget, breed, breed_type, scale)
 	style.current_toughness_electric.color[3] = fs.toughness_colour[3]
 	style.current_toughness_electric.color[4] = fs.toughness_colour[4]
 
+	local shield_style = style.current_vanguard_shield
+
+	if shield_style and fs.vanguard_shield_bar_colour then
+		for i = 1, 4 do
+			shield_style.color[i] = fs.vanguard_shield_bar_colour[i]
+		end
+	end
+
 	local bar_color = mod.BREED_COLOURS and mod.BREED_COLOURS[breed_type]
 		or mod.BREED_COLOURS and mod.BREED_COLOURS.melee_horde
 		or { 255, 255, 0, 0 }
 
 	-- INDIVIDUAL COLOUR OVERRIDES
+	-------------------------------------------------------------------
+
 	if breed then
 		local enemy_individual = breed.name
 
-		if enemy_individual then
-			local breed_settings = minion_breeds[enemy_individual]
+		if enemy_individual and fs.breed_healthbar_enabled[enemy_individual] then
+			local individual_breed_type = breed_category_cache[enemy_individual]
 
-			if breed_settings then
-				local tags = breed_settings.tags
-				local individual_breed_type = mod.find_breed_category_by_tags(tags, enemy_individual)
+			if individual_breed_type == nil then
+				local breed_settings = minion_breeds[enemy_individual]
 
-				if individual_breed_type == breed_type then
-					if fs.breed_healthbar_enabled[enemy_individual] then
-						bar_color = mod.BREED_COLOURS_OVERRIDE[enemy_individual]
-					end
+				if breed_settings then
+					individual_breed_type = mod.find_breed_category_by_tags(breed_settings.tags, enemy_individual)
 				end
+
+				breed_category_cache[enemy_individual] = individual_breed_type or false
+			end
+
+			if individual_breed_type == breed_type then
+				bar_color = mod.BREED_COLOURS_OVERRIDE[enemy_individual] or bar_color
 			end
 		end
 	end
@@ -685,6 +683,9 @@ local function apply_state_body(widget, scale, alert_active)
 	local health_ghost_fraction = content.health_ghost_fraction
 	local breed_type = content._breed_type or "enemy"
 
+	scale = scale or 1
+	content.distance_scale = scale
+
 	local size = template.size
 	size[1] = fs.hb_size_width
 	size[2] = fs.hb_size_height
@@ -725,13 +726,7 @@ local function apply_state_body(widget, scale, alert_active)
 		local scaled_ghost_width = scaled_bar_width * ghost_fraction
 	end
 
-	local icon_color = mod.ICON_COLOURS[breed_type]
-
-	local icon_enabled = mod.ICON_SETTINGS[breed_type].enabled
-	local icon_full_scale = mod.ICON_SETTINGS[breed_type].scale * fs.healthbar_type_icon_scale
-	local icon_scale = mod.ICON_SETTINGS[breed_type].icon_scale
-	local icon_glow_colour = mod.ICON_COLOURS["glow"]
-	local icon_glow_colour_default = mod.ICON_COLOURS["glow_default"]
+	local icon_glow_colour = mod.ICON_COLOURS.glow
 	local icon_glow_intensity = mod.ICON_SETTINGS[breed_type].glow_intensity
 
 	-- apply values to relevant icon
@@ -836,7 +831,7 @@ local function apply_state_body(widget, scale, alert_active)
 
 		style.header_text.text_horizontal_alignment = fs.hb_text_alignment
 
-		style.header_text.default_size[1] = 500
+		--style.header_text.default_size[1] = 500
 
 		local text_alignment = fs.hb_text_alignment or "left"
 		style.header_text.text_horizontal_alignment = text_alignment
@@ -867,7 +862,7 @@ local function apply_state_body(widget, scale, alert_active)
 		end
 		style.health_counter.text_horizontal_alignment = fs.hb_text_alignment
 
-		style.health_counter.default_size[1] = 500
+		--style.health_counter.default_size[1] = 500
 
 		local text_alignment = fs.hb_text_alignment or "left"
 		style.health_counter.text_horizontal_alignment = text_alignment
@@ -898,7 +893,7 @@ local function apply_state_body(widget, scale, alert_active)
 		end
 		style.armour_type.text_horizontal_alignment = fs.hb_text_alignment
 
-		style.armour_type.default_size[1] = 500
+		--style.armour_type.default_size[1] = 500
 
 		local text_alignment = fs.hb_text_alignment or "left"
 		style.armour_type.text_horizontal_alignment = text_alignment
@@ -916,30 +911,18 @@ local function apply_built_scale(widget, marker_scale)
 	local content = widget.content
 	local style = widget.style
 
-	if fs.healthbar_enable and (not content.dead or fs.widget_removal_delay > 0) then
+	if fs.healthbar_enable and not content.dead then
 		content.hb_built = true
 	end
 	if fs.show_damage_numbers or content.show_dps then
 		content.dn_built = true
 	end
 
-	local scale = marker_scale * fs.text_scale
+	content.distance_scale = marker_scale or 1
+
+	local scale = content.distance_scale * fs.text_scale
 	content.scale = scale
-
-	local header_style = style.header_text
-	local health_counter = style.health_counter
-	local armour_type = style.armour_type
 	local damage_numbers = style.readable_damage_numbers
-
-	if header_style then
-		header_style.font_size = header_style.default_font_size * scale
-	end
-	if health_counter then
-		health_counter.font_size = health_counter.default_font_size * scale
-	end
-	if armour_type then
-		armour_type.font_size = armour_type.default_font_size * scale
-	end
 
 	if damage_numbers then
 		damage_numbers.font_size = damage_numbers.default_font_size * scale
@@ -959,11 +942,8 @@ local function push_damage_number(
 	local content = widget.content
 	local damage_number_settings = template.damage_number_settings
 	local damage_numbers = content.damage_numbers
-	if not damage_numbers then
-		damage_numbers = {}
-		content.damage_numbers = damage_numbers
-	end
 	local latest_damage_number = damage_numbers[#damage_numbers]
+
 	if was_critical == nil then
 		was_critical = hit_was_critical
 	end
@@ -1063,7 +1043,6 @@ template.apply_state = function(widget, scale, dt, t, alert_active)
 	widget.content.draw_hb = true
 	apply_state_body(widget, scale, alert_active)
 
-	-- Keep text labels anchored to the healthbar at the current distance scale.
 	do
 		local content = widget.content
 		local style = widget.style
@@ -1076,8 +1055,8 @@ template.apply_state = function(widget, scale, dt, t, alert_active)
 
 			text_style.text_horizontal_alignment = alignment
 
-			text_style.size[1] = 500
-			text_style.default_size[1] = 500
+			--text_style.size[1] = 500
+			--text_style.default_size[1] = 500
 
 			if alignment == "right" then
 				text_style.offset[1] = fs.hb_size_width * 0.5 - 500
@@ -1099,13 +1078,83 @@ template.apply_state = function(widget, scale, dt, t, alert_active)
 	apply_built_scale(widget, scale)
 end
 
+local function get_initial_distance_scale(marker, template)
+	local distance = marker.distance
+	local hud = Managers.ui and Managers.ui:get_hud()
+	local world_markers = hud and hud._elements and hud:element("HudElementWorldMarkers")
+
+	if not distance and world_markers then
+		local camera = world_markers._get_camera and world_markers:_get_camera()
+
+		if not camera and world_markers._parent then
+			camera = world_markers._parent:player_camera()
+		end
+
+		local position
+
+		if marker.world_position and marker.world_position.unbox then
+			position = marker.world_position:unbox()
+		elseif marker.unit and Unit.alive(marker.unit) then
+			local unit = marker.unit
+			local unit_node = template.unit_node
+			local node = unit_node and Unit.has_node(unit, unit_node) and Unit.node(unit, unit_node) or 1
+
+			position = Unit.world_position(unit, node)
+
+			if position then
+				local offset = template.position_offset
+
+				if offset then
+					position.x = position.x + offset[1]
+					position.y = position.y + offset[2]
+					position.z = position.z + offset[3]
+				end
+			end
+		end
+
+		if camera and position and Camera and Camera.local_position then
+			local camera_position = Camera.local_position(camera)
+
+			distance = Vector3.distance(position, camera_position)
+		end
+	end
+
+	local scale_settings = template and template.scale_settings
+
+	if distance and world_markers and world_markers._get_scale and scale_settings then
+		return world_markers:_get_scale(scale_settings, distance)
+	end
+
+	return marker.scale or 1
+end
+
 template.on_enter = function(widget, marker, template)
 	local content = widget.content
+
+	local initial_distance_scale = get_initial_distance_scale(marker, template)
+	local initial_scale = initial_distance_scale * (fs.text_scale or 1)
+
+	content.scale = initial_scale
+	content.distance_scale = initial_distance_scale
+
+	local style = widget.style
+
+	local function initialise_text_scale(text_style)
+		if text_style then
+			local font_size = text_style.default_font_size or 16
+			text_style.font_size = font_size * initial_distance_scale
+		end
+	end
+
+	initialise_text_scale(style.header_text)
+	initialise_text_scale(style.health_counter)
+	initialise_text_scale(style.armour_type)
 
 	template.position_offset[3] = fs.hb_y_offset
 
 	content.hb_built = false
 	content.draw_hb = false
+	content.dead = false
 
 	content.damage_taken = 0
 	content.dps_damage = 0
@@ -1130,8 +1179,13 @@ template.on_enter = function(widget, marker, template)
 
 	content.health_extension = ScriptUnit_has_extension(unit, "health_system")
 	content.toughness_extension = ScriptUnit_has_extension(unit, "toughness_system")
+	content.shield_extension = ScriptUnit_has_extension(unit, "shield_system")
+		and ScriptUnit_extension(unit, "shield_system")
+		or nil
 
-	local current_level = Managers.state.mission and Managers.state.mission:mission()
+	local state = Managers and Managers.state
+	local mission = state and state.mission
+	local current_level = mission and mission:mission()
 
 	if current_level and current_level.game_mode_name and current_level.game_mode_name == "shooting_range" then
 		content.is_in_shooting_range = true
@@ -1149,6 +1203,60 @@ local function _get_network_values(game_session, game_object_id)
 	return toughness_damage, max_toughness
 end
 
+local function _get_shield_values(unit, shield_extension)
+	if not unit or not Unit.alive(unit) then
+		return 0, 0
+	end
+
+	local current_shield
+	local max_shield
+	local state = Managers and Managers.state
+	local game_session_manager = state and state.game_session
+	local game_session = game_session_manager and game_session_manager.game_session and game_session_manager:game_session()
+	local unit_spawner = state and state.unit_spawner
+	local game_object_id = unit_spawner and unit_spawner.game_object_id and unit_spawner:game_object_id(unit)
+	local game_object_field = GameSession and GameSession.game_object_field
+
+	if game_object_field and game_session and game_object_id then
+		current_shield = game_object_field(game_session, game_object_id, "shield_health")
+		max_shield = game_object_field(game_session, game_object_id, "shield_max_health")
+	end
+
+	local is_blocking
+	local extension_deleted = type(shield_extension) == "table" and rawget(shield_extension, "__deleted") or false
+
+	if type(shield_extension) == "table" and not extension_deleted then
+		local game_object_data = rawget(shield_extension, "_game_object_data")
+		local health = rawget(shield_extension, "_health")
+
+		if current_shield == nil and game_object_data then
+			current_shield = game_object_data.shield_health
+		end
+
+		if current_shield == nil then
+			current_shield = health
+		end
+
+		if max_shield == nil then
+			max_shield = game_object_data and game_object_data.shield_max_health or health
+		end
+
+		if type(shield_extension.is_blocking) == "function" then
+			is_blocking = shield_extension:is_blocking()
+		end
+	end
+
+	if
+		max_shield
+		and max_shield > 0
+		and ((current_shield == nil and not extension_deleted) or (current_shield and current_shield <= 0 and is_blocking))
+	then
+		current_shield = max_shield
+	end
+
+	return current_shield or 0, max_shield or 0
+end
+
 -----------------------------------------------------------------------
 -- Main update
 -----------------------------------------------------------------------
@@ -1164,17 +1272,12 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local unit = marker.unit
 	local crit_extension = unit and ScriptUnit_has_extension(unit, "health_system")
 
-	-- the extension only exposes crits for a single logic tick, so latch it before the throttle return
-	if safe_was_crit(crit_extension) then
-		content._pending_crit = true
-	end
-
 	if t < widget._next_update then
 		return
 	end
 
 	-- if not on screen or draw == false, throttle heavily....
-	if not marker.is_inside_frustum or content.draw_hb == false then
+	if not marker.is_inside_frustum then
 		widget._next_update = t + fs.off_screen_throttle_rate
 	-- distance based updates
 	elseif marker.distance < 50 then
@@ -1213,20 +1316,21 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	local is_alive = mod.detect_alive(unit)
 
 	if not is_alive then
-		if fs.widget_removal_delay > 0 then
-			content.dead = content.show_dps or false
-			content.hb_built = true
+		content.draw_hb = false
+		content.dead = true
+		content.hb_built = false
 
+		if fs.widget_removal_delay > 0 then
 			if not content.last_damage_taken_time then
 				content.last_damage_taken_time = t
 			end
-		elseif content.show_dps then
-			content.dead = true
-			content.hb_built = false
-		else
-			content.draw_hb = false
+		elseif not content.show_dps then
 			return
 		end
+	end
+
+	if is_alive and was_crit(crit_extension) then
+		content._pending_crit = true
 	end
 
 	local broadphase = fs.draw_distance_broadphase or fs.draw_distance
@@ -1283,57 +1387,58 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	-------------------------------------------------------------------
 
 	local health_extension = content.health_extension
+
 	local health_current = 0
 	local health_max = 0
 	local health_percent = 0
 	local is_dead = true
 
 	if health_extension and is_alive then
-		local ok, v = pcall(health_extension.current_health, health_extension)
-		if ok then
-			health_current = v or 0
-		end
-		ok, v = pcall(health_extension.max_health, health_extension)
-		if ok then
-			health_max = v or 0
-		end
+		health_current = health_extension:current_health() or 0
+		health_max = health_extension:max_health() or 0
 
 		if health_current > health_max then
 			health_max = health_current
 		end
 
-		ok, v = pcall(health_extension.current_health_percent, health_extension)
-		if ok then
-			health_percent = v or 0
-		end
-		ok, v = pcall(health_extension.is_alive, health_extension)
-		if ok then
-			is_dead = not v
-		end
+		health_percent = health_extension:current_health_percent() or 0
+		is_dead = not health_extension:is_alive()
 	elseif health_extension then
 		health_max = content.health_max or 0
 	end
 
+	-------------------------------------------------------------------
+	-- Toughness
+	-------------------------------------------------------------------
+
 	local toughness_extension = content.toughness_extension
+
 	local toughness_max = 0
 	local toughness_current = 0
 	local toughness_fraction = 0
+	local toughness_damage = 0
 
 	if toughness_extension and is_alive then
 		if toughness_extension.max_toughness then
 			-- MinionToughnessExtension
-			toughness_max = toughness_extension:max_toughness()
-			toughness_damage = toughness_extension:toughness_damage()
+			toughness_max = toughness_extension:max_toughness() or 0
+			toughness_damage = toughness_extension:toughness_damage() or 0
+
 			toughness_current = toughness_max - toughness_damage
 		else
 			-- MinionToughnessHuskExtension
 			toughness_damage, toughness_max =
 				_get_network_values(toughness_extension._game_session, toughness_extension._game_object_id)
+
+			toughness_damage = toughness_damage or 0
+			toughness_max = toughness_max or 0
+
 			toughness_current = toughness_max - toughness_damage
 		end
+
 		if toughness_extension.current_toughness_percent then
 			toughness_fraction = toughness_extension:current_toughness_percent() or 0
-		else
+		elseif toughness_max > 0 then
 			toughness_fraction = toughness_current / toughness_max
 		end
 	end
@@ -1341,6 +1446,23 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	content.max_toughness = toughness_max
 	content.current_toughness = toughness_current
 	content.toughness_fraction = toughness_fraction
+
+	local shield_current = 0
+	local shield_max = 0
+	local shield_fraction = 0
+	local show_vanguard_shield = fs.vanguard_shield_bar_enable and content._breed_type == "shield"
+
+	if show_vanguard_shield then
+		shield_current, shield_max = _get_shield_values(unit, content.shield_extension)
+
+		if shield_max > 0 then
+			shield_fraction = math_clamp(shield_current / shield_max, 0, 1)
+		end
+	end
+
+	content.max_shield = shield_max
+	content.current_shield = shield_current
+	content.show_vanguard_shield = show_vanguard_shield and shield_fraction > 0
 
 	-------------------------------------------------------------------
 	-- Horde clusters
@@ -1354,9 +1476,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		if cluster.rep_unit ~= unit then
 			content.draw_hb = false
 			content.in_horde_cluster = false
+		else
+			content.in_horde_cluster = in_horde_cluster
 		end
-
-		content.in_horde_cluster = in_horde_cluster
 
 		local next_cluster_update = content._next_cluster_update or 0
 
@@ -1376,13 +1498,15 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 				if entry and entry.health_ext and mod.detect_alive(u) then
 					local he = entry.health_ext
-					local ok, v = pcall(he.current_health, he)
-					if ok then
-						total_current = total_current + (v or 0)
-					end
-					ok, v = pcall(he.max_health, he)
-					if ok then
-						total_max_instant = total_max_instant + (v or 0)
+
+					if he then
+						if he:current_health() then
+							total_current = total_current + (he:current_health() or 0)
+						end
+
+						if he:max_health() then
+							total_max_instant = total_max_instant + (he:max_health() or 0)
+						end
 					end
 				end
 			end
@@ -1419,7 +1543,6 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 			if rep_unit and Unit.alive(rep_unit) then
 				local rp = Unit.world_position(rep_unit, 1)
 
-				-- clamp Z so it never goes below actual unit height
 				local min_z = rp.z + 1.2
 				if cz < min_z then
 					cz = min_z
@@ -1506,14 +1629,36 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	-- DAMAGE NUMBERS LOGIC
 	-------------------------------------------------------------------
 
-	local damage_taken_since_last = 0
-	local prev_hp = previous_health[unit]
+	local max_health_setting = health_max
+	local state = Managers and Managers.state
+	local difficulty = state and state.difficulty
+	local breed_name = content.breed and content.breed.name
 
-	if prev_hp then
-		damage_taken_since_last = math.max(prev_hp - health_current, 0)
+	if breed_name and difficulty then
+		max_health_setting = difficulty:get_minion_max_health(breed_name) or health_max
 	end
 
-	previous_health[unit] = health_current
+	local total_damage_taken
+
+	if not is_dead and health_extension then
+		total_damage_taken = health_extension:total_damage_taken()
+	else
+		total_damage_taken = max_health_setting or health_max
+	end
+
+	local damage_taken_since_last = 0
+
+	if total_damage_taken then
+		local prev_damage = previous_damage_taken[unit]
+
+		if prev_damage then
+			damage_taken_since_last = math_max(total_damage_taken - prev_damage, 0)
+		elseif is_dead then
+			damage_taken_since_last = total_damage_taken
+		end
+
+		previous_damage_taken[unit] = total_damage_taken
+	end
 
 	-- toughness (boss shield damage)
 	if content.current_toughness and content.current_toughness > 0 then
@@ -1529,24 +1674,10 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 		end
 	end
 
-	local max_health_setting = health_max
-	max_health_setting = (content.breed and content.breed.name and Managers.state.difficulty)
-			and Managers.state.difficulty:get_minion_max_health(content.breed.name)
-		or health_max
+	content._marker_world_pos = marker.world_position
 
-	local total_damage_taken
-	local player_camera = parent._parent and parent._parent:player_camera()
-
-	content.player_camera = player_camera
-
-	if player_camera and marker.world_position then
-		content._marker_world_pos = marker.world_position
-	end
-
-	if not is_dead and health_extension then
-		total_damage_taken = health_extension:total_damage_taken()
-	else
-		total_damage_taken = max_health_setting or health_max
+	if parent and parent._parent and parent._parent.player_camera then
+		content.player_camera = parent._parent:player_camera()
 	end
 
 	if health_extension and not is_dead then
@@ -1565,56 +1696,38 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 				content.hit_weakspot = false
 			end
 
-			content.was_critical = safe_was_crit(health_extension)
+			content.was_critical = content._pending_crit or false
+		end
 
-			local last_hit_world_position = health_extension:last_hit_world_position()
+		local last_hit_world_position
 
-			if last_hit_world_position then
-				local marker_pos = content._marker_world_pos and content._marker_world_pos:unbox()
-				if not marker_pos or Vector3.distance(last_hit_world_position, marker_pos) < 2 then
-					local box = content.last_hit_world_position
-					if not box then
-						content.last_hit_world_position = Vector3Box(last_hit_world_position)
-					else
-						box:store(last_hit_world_position)
-					end
-				else
-					content.last_hit_world_position = nil
-				end
-			elseif content.last_hit_world_position then
-				content.last_hit_world_position = nil
+		if health_extension.last_hit_world_position then
+			last_hit_world_position = health_extension:last_hit_world_position()
+		end
+
+		if not last_hit_world_position and mod.hit_positions then
+			local hit = mod.hit_positions[unit]
+
+			if hit and (mod.get_time() - hit.time) <= (mod.HIT_POSITION_MAX_AGE or 1) then
+				last_hit_world_position = hit.position:unbox()
 			end
+		end
+
+		if last_hit_world_position then
+			local box = content.last_hit_world_position
+			if not box then
+				content.last_hit_world_position = Vector3Box(last_hit_world_position)
+			else
+				box:store(last_hit_world_position)
+			end
+		elseif content.last_hit_world_position and not health_extension.last_hit_world_position then
+			content.last_hit_world_position = nil
 		end
 	end
 
 	local damage_number_settings = template.damage_number_settings
-	local Managers_player_local = Managers_player
-	local local_player = Managers_player_local:local_player(1)
-	local local_player_unit = local_player and local_player.player_unit
-
-	template.skip_damage_from_others = false --fs.hb_damage_numbers_track_friendly
 
 	local show_damage_number = true
-	local last_damaging_unit = content.last_damaging_unit
-	local last_was_player_damage = false
-
-	local owner_unit = nil
-
-	if last_damaging_unit and local_player_unit then
-		if last_damaging_unit == local_player_unit then
-			last_was_player_damage = true
-		end
-	end
-
-	if template.skip_damage_from_others then
-		if last_was_player_damage then
-			show_damage_number = true
-		else
-			show_damage_number = false
-		end
-	else
-		show_damage_number = true
-	end
 
 	local damage_numbers = content.damage_numbers
 	if not damage_numbers then
@@ -1632,21 +1745,31 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 		if show_damage_number then
 			if fs.hb_damage_show_only_latest then
+				local latest = mod.latest_damaged_enemies
+				local latest_set = mod.latest_damaged_enemies_set
+				local max_latest = fs.hb_damage_show_only_latest_value or 1
+
+				if max_latest < 1 then
+					max_latest = 1
+				end
+
 				if healthbar_enabled_for(unit, breed, breed_type, t) then
-					-- add new unit to the end
-					if not table_contains(mod.latest_damaged_enemies, unit) then
-						table_insert(mod.latest_damaged_enemies, unit)
+					if not latest_set[unit] then
+						latest[#latest + 1] = unit
+						latest_set[unit] = true
 					end
 				end
 
-				-- remove oldest entries if we exceed the limit
-				while #mod.latest_damaged_enemies > fs.hb_damage_show_only_latest_value do
-					table_remove(mod.latest_damaged_enemies, 1)
+				while #latest > max_latest do
+					local removed = table_remove(latest, 1)
+					if removed then
+						latest_set[removed] = nil
+					end
 				end
 			end
 
 			local damage_diff = math.ceil(damage_taken_since_last)
-			local was_critical = content._pending_crit or safe_was_crit(health_extension)
+			local was_critical = content._pending_crit or (is_alive and was_crit(health_extension))
 			local hit_was_weakspot = is_weakspot(content.breed, content.last_hit_zone_name) or false
 
 			push_damage_number(
@@ -1693,6 +1816,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	content.health_fraction = health_fraction
 	content.health_ghost_fraction = health_ghost_fraction
 	content.toughness_fraction = toughness_fraction
+	content.shield_fraction = shield_fraction
 	content.health_current = health_current
 	content.health_max = health_max
 	content.health_percent = health_percent
@@ -1709,7 +1833,7 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	-- remove after dps check / widget removal delay!
 	if not is_alive and (not marker.health_fraction or marker.health_fraction == 0) then
-		local dead_window = math.max(fs.damage_number_duration or 0, fs.widget_removal_delay or 0)
+		local dead_window = math_max(fs.damage_number_duration or 0, fs.widget_removal_delay or 0)
 		if time_since_last_damage > dead_window then
 			content.draw_hb = false
 			mod.enemy_healthbars[unit] = nil
@@ -1778,8 +1902,9 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 	end
 
 	if fs.hb_damage_show_only_latest then
-		if table_contains(mod.latest_damaged_enemies, unit) then
-			if healthbar_enabled_for(unit, breed, breed_type, t) then
+		local latest_set = mod.latest_damaged_enemies_set
+		if latest_set and latest_set[unit] then
+			if is_alive and healthbar_enabled_for(unit, breed, breed_type, t) then
 				content.draw_hb = true
 			else
 				content.draw_hb = false
@@ -1796,21 +1921,28 @@ template.update_function = function(parent, ui_renderer, widget, marker, templat
 
 	if content.draw_hb and line_of_sight_progress > 0 then
 		apply_built_scale(widget, marker.scale)
+	elseif not is_alive then
+		apply_built_scale(widget, marker.scale)
+		content.hb_built = false
 	else
 		content.hb_built = false
 	end
 end
 
 mod._cleanup_unit_health_data = function(unit)
-	previous_health[unit] = nil
+	previous_damage_taken[unit] = nil
 	last_damaged_time[unit] = nil
 	peak_cluster_max_by_rep[unit] = nil
+
+	if mod.hit_positions then
+		mod.hit_positions[unit] = nil
+	end
 end
 
 local table_clear = table.clear
 
 mod._clear_unit_health_data = function()
-	table_clear(previous_health)
+	table_clear(previous_damage_taken)
 	table_clear(last_damaged_time)
 	table_clear(peak_cluster_max_by_rep)
 end

@@ -56,6 +56,9 @@ return {
 	head_marker_distance = {
 		en = "Head marker distance",
 	},
+	head_marker_thickness = {
+		en = "Head marker line thickness",
+	},
 	cone_thickness = {
 		en = "Cone line thickness",
 	},

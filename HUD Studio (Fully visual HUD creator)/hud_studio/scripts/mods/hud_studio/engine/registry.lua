@@ -6,6 +6,7 @@ if mod.hud_studio_source_registry then
 end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+local type = type
 
 ---@alias SourceKind "pull"|"event"
 
@@ -15,10 +16,12 @@ local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 ---@field category string?                top-level grouping for the editor's cascading dropdown (e.g. "player")
 ---@field label string?                   human name for the dropdown / palette
 ---@field order number?                   position among its category's sources in the dropdown: lower first, any ordered source ahead of an unordered one, label breaks ties
----@field fields table<string, FieldShape|table<string, FieldShape>>?   field name -> leaf shape (DataTypes.field) or a grouped field's leaf table; the dropdown's leaf level and the code palette
----@field sections { id: string, label: string }[]?   ordered headings for the Field dropdown; they head the LEAVES INSIDE a group (never the top level), and a leaf with no section lists first, unheaded
----@field field_meta table<string, {label: string?, section: string?, order: number?}>?   per-field dropdown overrides keyed by field path, "group.leaf" for the leaves a section can order (label: shown instead of the localized key; section: which heading it sits under; order: sorts ahead of the label, lower first). Validated against `fields` at register.
+---@field fields FieldGroup?             the declared shape: what the Field dropdown and code palette list
+---@field sections FieldSection[]?        Field-dropdown headings, in order; unsectioned leaves list first
+---@field folded_sections table<string, true>?  "<group>#<section id>" folds; overrides FieldSection.group (players.lua)
+---@field field_meta table<string, FieldMeta>?  overrides by field path, checked against `fields` at register
 ---@field example string?                 example expression, for the code palette
+---@field hand_written_docs boolean?      tools/script-parts/gen_source_docs.lua skips it; its page in scripts/docs/sources is written by hand
 ---@field setup fun(bus: any)?            event sources: subscribe here (mission start)
 ---@field teardown fun()?                 event sources: unsubscribe here (mission end)
 ---@field resolve fun(ctx: Context): table  produce this source's value table (fields -> values)
@@ -29,6 +32,9 @@ local Registry = {}
 ---@type table<string, Source>
 local sources = {}
 local version = 0
+
+---@type table<string, { source: string, group: string|nil }>
+local aliases = {}
 
 local resolved = {}
 local resolved_at = {}
@@ -42,6 +48,13 @@ function Registry.register(source)
 	DataTypes.validate_fields(source.id, source.fields, source.field_meta, source.sections)
 	sources[source.id] = source
 	version = version + 1
+end
+
+---@param id string
+---@param source_id string
+---@param group string|nil
+function Registry.alias(id, source_id, group)
+	aliases[id] = { source = source_id, group = group }
 end
 
 ---@return integer
@@ -80,7 +93,15 @@ function Registry.resolve(id)
 	end
 
 	local source = sources[id]
-	if not source or not current_ctx then
+	if not source then
+		local alias = aliases[id]
+		local values = alias and Registry.resolve(alias.source)
+		if values and alias.group then
+			return values[alias.group]
+		end
+		return values
+	end
+	if not current_ctx then
 		return nil
 	end
 
@@ -149,6 +170,82 @@ function Registry.resolve_compiled(id, compiled)
 		end
 	end
 	return value
+end
+
+local leaf_entries = {}
+local leaf_entries_version = -1
+
+---@class LeafEntry
+---@field shape FieldShape
+---@field resolve fun(group: table, options: table<string, string>): any
+---@field parent string|string[]|nil  the parent group's path, compiled; nil for a top-level leaf
+
+---@param id string
+---@param field string
+---@return LeafEntry|false
+function Registry.leaf_options(id, field)
+	if leaf_entries_version ~= version then
+		leaf_entries, leaf_entries_version = {}, version
+	end
+	local by_field = leaf_entries[id]
+	if not by_field then
+		by_field = {}
+		leaf_entries[id] = by_field
+	end
+	local entry = by_field[field]
+	if entry ~= nil then
+		return entry
+	end
+	entry = false
+	local source = sources[id]
+	local shape = source and type(field) == "string" and DataTypes.shape_at(source.fields, field)
+	if DataTypes.is_leaf(shape) and shape.options and shape.resolve then
+		local parent = string.match(field, "^(.*)%.[^.]+$")
+		entry = { shape = shape, resolve = shape.resolve, parent = parent and Registry.compile_field(parent) }
+	end
+	by_field[field] = entry
+	return entry
+end
+
+---@param id string
+---@param entry LeafEntry
+---@param interned table<string, string>
+---@return any
+function Registry.resolve_leaf(id, entry, interned)
+	local group
+	if entry.parent then
+		group = Registry.resolve_compiled(id, entry.parent)
+	else
+		group = Registry.resolve(id)
+	end
+	if type(group) ~= "table" then
+		return nil
+	end
+	return entry.resolve(group, interned)
+end
+
+local group_shapes = setmetatable({}, { __mode = "k" })
+
+---@param group table
+---@param shape FieldGroup|nil
+function Registry.describe_group(group, shape)
+	group_shapes[group] = shape
+end
+
+---@param group any
+---@param leaf string
+---@param options table<string, string>|nil
+---@return any
+function Registry.with_options(group, leaf, options)
+	if type(group) ~= "table" then
+		return nil
+	end
+	local fields = group_shapes[group]
+	local shape = fields and fields[leaf]
+	if not (DataTypes.is_leaf(shape) and shape.options and shape.resolve) then
+		return group[leaf]
+	end
+	return shape.resolve(group, DataTypes.intern_options(shape, type(options) == "table" and options or nil))
 end
 
 ---@return table<string, Source[]>

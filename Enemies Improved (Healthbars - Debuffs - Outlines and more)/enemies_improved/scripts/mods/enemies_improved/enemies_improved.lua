@@ -2,6 +2,10 @@ local mod = get_mod("enemies_improved")
 
 mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/enemies_improved_localization")
 
+local hold_packages = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/package_hold")
+hold_packages()
+hold_packages(mod._required_ui_packages)
+
 local Managers_player = Managers.player
 local Managers_state = Managers.state
 local Managers_ui = Managers.ui
@@ -11,7 +15,6 @@ local ScriptUnit_extension = ScriptUnit.extension
 local ScriptUnit_has_extension = ScriptUnit.has_extension
 local table_clear = table.clear
 local table_remove = table.remove
-local table_index_of = table.index_of
 local math_lerp = math.lerp
 local math_min = math.min
 local math_max = math.max
@@ -21,19 +24,13 @@ local Unit_alive = Unit.alive
 local Actor_unit = Actor.unit
 local World_physics_world = World.physics_world
 local Quaternion_forward = Quaternion.forward
+local os_clock = os.clock
 
 -- debug mode toggle!!!
 mod.DEBUG = false
+dbg_ei = mod
 if mod.DEBUG then
 	dbg_mod = mod
-
-	local MemProfile = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/mem_profile")
-	mod.mem_profile = MemProfile
-
-	mod.update = function(dt)
-		mod.mem_profile.tick(dt)
-		mod.mem_profile.render_gui()
-	end
 end
 
 mod.detect_alive = function(unit)
@@ -75,7 +72,6 @@ mod._on_ei_marker_created = function(marker_id, entry, unit)
 	end
 end
 
--- ENEMIES IMPROVED FUNCTIONS
 local FrameSettings = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/frame_settings")
 local SettingsFunctions = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/settings_functions")
 local DistanceFade = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/fading")
@@ -87,8 +83,10 @@ local Debuffs = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/mo
 local BossDebuffs = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/modules/bossdebuffs")
 
 local SpecialAttacks = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/modules/specialattacks")
+local CustomNames = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/modules/custom_names")
 local AnimationHandler =
 	mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/modules/animations/animationhandler")
+local HordeClusters = mod:io_dofile("enemies_improved/scripts/mods/enemies_improved/utils/horde_clusters")
 
 local BreedQueries = require("scripts/utilities/breed_queries")
 local minion_breeds = BreedQueries.minion_breeds_by_name()
@@ -128,45 +126,79 @@ mod.marked_dead = {}
 mod.source_unit_cache = mod.source_unit_cache or {}
 mod.enabled = true
 
+mod.aimed_unit = {}
+mod.tagged_units = {}
+mod._periodic_cache_clear_timer = 0
+
+local AIM_SCAN_INTERVAL = 0.15
+local TAG_SCAN_INTERVAL = 0.15
+local _aim_scan_timer = 0
+local _tag_scan_timer = 0
+
+local _outline_update_timer = 0
+local OUTLINE_UPDATE_INTERVAL = 0.05
+
 local MAX_ENEMIES_PER_FRAME = 100
 local _enemy_units_temp = {}
 local _last_enemy_index = 0
 local _horde_units_all = {}
+local _cull_cells = {}
+local _scan_player_pos_vec = Vector3.zero()
+local _scan_pos_vec = Vector3.zero()
+local _update_player_pos_vec = Vector3.zero()
+
+local CULL_CELL_SIZE = 1
+local INV_CULL_CELL = 1 / CULL_CELL_SIZE
+local MAX_PER_CELL = 3
+
+local MAX_ACTIVE_ENEMIES = mod.frame_settings.max_active_enemies or 20
+
+local AIMED_PRIORITY_BONUS = 100000
+local TAGGED_PRIORITY_BONUS = 5000
+local CLUSTER_REP_PRIORITY_BONUS = 2000
+local EXISTING_PRIORITY_BONUS = 100
+
+local _cull_candidates = {}
+local _cull_candidate_count = 0
+
 local _cull_pool = {}
 local _cull_pool_count = 0
+local MAX_CULL_POOL = 512
 
-local _player_pos_vec = Vector3.zero()
-local _pos_vec = Vector3.zero()
-local _bfs_pos = Vector3.zero()
-local _bfs_other_pos = Vector3.zero()
+local _cull_cell_pool = {}
+local _cull_cell_pool_count = 0
+local MAX_CULL_CELL_POOL = 256
 
-local _horde_clusters = {}
-local _horde_cluster_by_unit = {}
+local CLUSTER_UPDATE_INTERVAL = 0.5
+local _cluster_update_timer = 0
 
-local _spatial_hash = {}
-local _visited = {}
-local _z_samples = {}
-local _bfs_queue = {}
+local DEAD_CLEANUP_INTERVAL = 0.5
+local _dead_cleanup_timer = 0
 
-if mod.DEBUG then
-	local mem = mod.mem_profile
-	mem.track("cluster._horde_clusters", _horde_clusters)
-	mem.track("cluster._horde_cluster_by_unit", _horde_cluster_by_unit)
-	mem.track("cluster._cull_pool", _cull_pool)
-	mem.track("cluster._spatial_hash", _spatial_hash)
-	mem.track("cluster._visited", _visited)
-	mem.track("cluster._z_samples", _z_samples)
-	mem.track("cluster._bfs_queue", _bfs_queue)
-	mem.track("mod._broadphase_results", mod._broadphase_results)
-	mem.track("mod._broadphase_scratch", mod._broadphase_scratch)
-	mem.track("mod._broadphase_seen", mod._broadphase_seen)
-	mem.track("mod.enemy_cache", mod.enemy_cache)
-	mem.track("mod.enemy_markers", mod.enemy_markers)
-	mem.track("mod.enemy_healthbars", mod.enemy_healthbars)
-	mem.track("mod.enemy_debuffs", mod.enemy_debuffs)
-	mem.track("mod.marked_dead", mod.marked_dead)
-	mem.track("mod.source_unit_cache", mod.source_unit_cache)
-end
+local _enemy_list = {}
+local _enemy_list_index = {}
+local _active_widget_units = {}
+
+mod.clusters = {}
+mod.clusters._horde_clusters = {}
+mod.clusters._horde_cluster_by_unit = {}
+
+mod.clusters._old_rep_of = {}
+mod.clusters._cluster_members = {}
+mod.clusters._cluster_units_scratch = {}
+
+mod.clusters._spatial_hash = {}
+mod.clusters._visited = {}
+mod.clusters._z_samples = {}
+mod.clusters._bfs_queue = {}
+
+local _orphan_units = {}
+local _orphan_seen = {}
+
+local MAX_ENEMY_UPDATE_TIME = 0.0025
+local ENEMY_TIME_CHECK_INTERVAL = 2
+
+local LOS_CACHE_INTERVAL = 0.25
 
 local COLOUR_LOOKUP = {
 	Gold = { 255, 232, 188, 109 },
@@ -178,53 +210,259 @@ local COLOUR_LOOKUP = {
 	Default = { 255, 161, 166, 169 },
 }
 
-local CULL_CELL_SIZE = 5
-local INV_CULL_CELL = 1 / CULL_CELL_SIZE
-local _cull_cells = {}
-local MAX_PER_CELL = 3
-
--- depth layers, unrolled into _depth_keep below:
---   slots 1-4    always kept
---   slots 5-6    score >= 200
---   slots 7-8    score >= 400
---   slots 9-100  score >= 750
-
 local PRIORITY = {
-	monster = 500,
-	captain = 500,
-	witch = 500,
-	sniper = 500,
-	disabler = 200,
-	far = 100,
-	special = 100,
-	elite = 100,
+	monster = 100,
+	captain = 100,
+	witch = 100,
+	sniper = 100,
+	disabler = 75,
+	far = 50,
+	special = 50,
+	elite = 50,
 	shield = 50,
 	melee_horde = 20,
 	ranged_horde = 20,
 	enemy = 20,
 }
 
-local function _get_priority(breed_type, dist_sq, forward_bonus)
-	local base = PRIORITY[breed_type] or 0
-	local dist_bias = 1 / (1 + dist_sq * 0.05)
+local function _recycle_cull_cells()
+	local pool = _cull_pool
+	local pool_count = _cull_pool_count
 
-	return base + (dist_bias * 200) + (forward_bonus * 20)
+	local cell_pool = _cull_cell_pool
+	local cell_pool_count = _cull_cell_pool_count
+
+	for key, list in pairs(_cull_cells) do
+		local n = #list
+
+		for i = 1, n do
+			if pool_count < MAX_CULL_POOL then
+				pool_count = pool_count + 1
+				pool[pool_count] = list[i]
+			end
+		end
+
+		table_clear(list)
+
+		if cell_pool_count < MAX_CULL_CELL_POOL then
+			cell_pool_count = cell_pool_count + 1
+			cell_pool[cell_pool_count] = list
+		end
+
+		_cull_cells[key] = nil
+	end
+
+	_cull_pool_count = pool_count
+	_cull_cell_pool_count = cell_pool_count
 end
 
--- keeps the per-cell cull sorts off the heap
-local function _cull_sort(a, b)
-	if a.score == b.score then
-		return a.dist_sq < b.dist_sq
+local function _get_cull_cell(key)
+	local list = _cull_cells[key]
+
+	if list then
+		return list
 	end
-	return a.score > b.score
+
+	local count = _cull_cell_pool_count
+
+	if count > 0 then
+		list = _cull_cell_pool[count]
+		_cull_cell_pool[count] = nil
+		_cull_cell_pool_count = count - 1
+	else
+		list = {}
+	end
+
+	_cull_cells[key] = list
+
+	return list
+end
+
+mod.store_enemy_position = function(entry, x, y, z)
+	local pos = entry.pos
+
+	if type(pos) ~= "table" then
+		pos = {}
+		entry.pos = pos
+	end
+
+	pos.x = x
+	pos.y = y
+	pos.z = z
+
+	return pos
+end
+
+
+
+local function _register_enemy(unit)
+	if _enemy_list_index[unit] ~= nil then
+		return
+	end
+
+	local index = #_enemy_list + 1
+
+	_enemy_list[index] = unit
+	_enemy_list_index[unit] = index
+end
+
+local function _unregister_enemy(unit)
+	local index = _enemy_list_index[unit]
+
+	if not index then
+		return
+	end
+
+	local last_index = #_enemy_list
+	local last_unit = _enemy_list[last_index]
+
+	if index ~= last_index then
+		_enemy_list[index] = last_unit
+		_enemy_list_index[last_unit] = index
+	end
+
+	_enemy_list[last_index] = nil
+	_enemy_list_index[unit] = nil
+end
+
+local function _is_horde_from_breed(unit, breed)
+	if not breed then
+		return false
+	end
+
+	local tags = breed.tags
+
+	if not tags or not (tags.horde or tags.roamer) then
+		return false
+	end
+
+	if mod.is_vanguard(unit) then
+		return false
+	end
+
+	return true
+end
+
+local function _get_enemy_max_dist_sq(entry)
+	local distance = mod.resolved_draw_distance(entry and entry.breed_name)
+
+	return distance * distance
+end
+
+local _active_special_outlines = {}
+local _active_stagger_outlines = {}
+
+local function _remove_active_outline(list, entry, index_field)
+	local index = entry[index_field]
+
+	if not index then
+		return
+	end
+
+	local last_index = #list
+	local last_entry = list[last_index]
+
+	if index ~= last_index then
+		list[index] = last_entry
+		last_entry[index_field] = index
+	end
+
+	list[last_index] = nil
+	entry[index_field] = nil
+end
+
+local function _add_active_outline(list, entry, index_field)
+	if entry[index_field] then
+		return
+	end
+
+	local index = #list + 1
+
+	list[index] = entry
+	entry[index_field] = index
+end
+
+local function _refresh_outline_tracking(entry)
+	-- Special attack / alert outlines
+	if entry.seen and (entry.special_attack_imminent or entry.alert_outline) then
+		_add_active_outline(_active_special_outlines, entry, "_ei_special_outline_index")
+	else
+		_remove_active_outline(_active_special_outlines, entry, "_ei_special_outline_index")
+	end
+
+	-- Stagger outlines
+	if entry.seen and (entry.staggered or entry.stagger_outline) then
+		_add_active_outline(_active_stagger_outlines, entry, "_ei_stagger_outline_index")
+	else
+		_remove_active_outline(_active_stagger_outlines, entry, "_ei_stagger_outline_index")
+	end
+end
+
+local function _clear_active_outline_tracking()
+	local special = _active_special_outlines
+	local stagger = _active_stagger_outlines
+
+	for i = 1, #special do
+		special[i]._ei_special_outline_index = nil
+	end
+
+	for i = 1, #stagger do
+		stagger[i]._ei_stagger_outline_index = nil
+	end
+
+	table_clear(special)
+	table_clear(stagger)
+end
+
+local function _get_priority(breed_type, dist_sq, forward_bonus, unit)
+	local base = PRIORITY[breed_type] or 0
+
+	local distance_score = 1000 / (1 + dist_sq * 0.05)
+
+	local score = base + distance_score
+
+	if mod.aimed_unit[unit] then
+		score = score + AIMED_PRIORITY_BONUS
+	end
+
+	if mod.tagged_units[unit] then
+		score = score + TAGGED_PRIORITY_BONUS
+	end
+
+	if mod.enemy_cache[unit] then
+		score = score + EXISTING_PRIORITY_BONUS
+	end
+
+	return score
+end
+
+local function _cull_sort(a, b)
+	local a_aimed = mod.aimed_unit[a.unit] == true
+	local b_aimed = mod.aimed_unit[b.unit] == true
+
+	if a_aimed ~= b_aimed then
+		return a_aimed
+	end
+
+	local a_tagged = mod.tagged_units[a.unit] == true
+	local b_tagged = mod.tagged_units[b.unit] == true
+
+	if a_tagged ~= b_tagged then
+		return a_tagged
+	end
+
+	if a.score ~= b.score then
+		return a.score > b.score
+	end
+
+	return a.dist_sq < b.dist_sq
 end
 
 local function _depth_keep(i, score)
-	if i <= 4 then
+	if i <= MAX_PER_CELL then
 		return true
 	end
 
-	-- nothing past the last layer qualifies on score alone, it can only survive as an aimed unit
 	if i > 100 then
 		return false
 	end
@@ -242,31 +480,44 @@ end
 
 local fs = mod.frame_settings
 
------------------------------------------------------------------------
--- preload resources + reset caches on game state change
------------------------------------------------------------------------
-mod.on_game_state_changed = function(state, state_name)
-	local pkg = Managers.package
+mod.ensure_required_ui_packages = function()
+	local packages = mod._required_ui_packages
 
-	pkg:load("packages/ui/views/inventory_view/inventory_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/inventory_weapons_view/inventory_weapons_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/inventory_background_view/inventory_background_view", "enemies_improved", nil, true)
-	pkg:load(
-		"packages/ui/views/inventory_weapon_details_view/inventory_weapon_details_view",
-		"enemies_improved",
-		nil,
-		true
-	)
-	pkg:load("packages/ui/hud/player_weapon/player_weapon", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/inventory_weapon_marks_view/inventory_weapon_marks_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/cosmetics_inspect_view/cosmetics_inspect_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/masteries_overview_view/masteries_overview_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/mastery_view/mastery_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/dlc_purchase_view/dlc_purchase_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/talent_builder_view/ogryn", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/talent_builder_view/talent_builder_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/expedition_view/expedition_view", "enemies_improved", nil, true)
-	pkg:load("packages/ui/views/character_appearance_view/character_appearance_view", "enemies_improved", nil, true)
+	for i = 1, #packages do
+		local package_name = packages[i]
+
+		if mod:package_status(package_name) == nil then
+			mod:load_package(package_name)
+		end
+	end
+end
+
+mod.release_required_ui_packages = function()
+	local packages = mod._required_ui_packages
+	local status = mod.package_status
+	local unload = mod.unload_package
+
+	if type(status) ~= "function" or type(unload) ~= "function" then
+		return
+	end
+
+	for i = 1, #packages do
+		local package_name = packages[i]
+
+		if status(mod, package_name) ~= nil then
+			unload(mod, package_name)
+		end
+	end
+end
+
+mod.on_game_state_changed = function(state, state_name)
+	mod.ensure_required_ui_packages()
+
+	local editor = mod.editor
+
+	if editor and type(editor.close_all) == "function" then
+		editor.close_all()
+	end
 
 	-- empty caches
 	mod.clear_caches()
@@ -301,6 +552,7 @@ mod.on_unload = function()
 		mod.editor.close_all()
 	end
 
+	mod.release_required_ui_packages()
 	mod.clear_caches()
 	mod.loaded = false
 end
@@ -309,6 +561,8 @@ mod.on_disabled = function()
 	if mod.editor then
 		mod.editor.close_all()
 	end
+
+	mod.release_required_ui_packages()
 end
 
 mod.open_editor = function()
@@ -325,6 +579,8 @@ mod.open_editor = function()
 	editor.toggle()
 end
 
+local outline_settings = require("scripts/settings/outline/outline_settings")
+
 mod.on_all_mods_loaded = function()
 	mod.migrate_override_settings()
 
@@ -338,7 +594,6 @@ mod.on_all_mods_loaded = function()
 
 	mod.build_frame_settings()
 
-	local outline_settings = require("scripts/settings/outline/outline_settings")
 	mod.apply_enemy_outlines(outline_settings)
 
 	mod.load_toggled_debuffs_state()
@@ -378,6 +633,14 @@ mod.enemy_custom_name = function(breed, breed_type)
 		end
 	end
 
+	if breed_type then
+		local custom = mod:get("healthbar_" .. tostring(breed_type) .. "_custom_name")
+
+		if type(custom) == "string" and custom ~= "" then
+			return custom
+		end
+	end
+
 	return nil
 end
 
@@ -397,10 +660,33 @@ mod:hook_safe(CLASS.HudElementWorldMarkers, "init", function(self)
 	add_custom_templates(self)
 end)
 
-mod:hook(CLASS.HudElementWorldMarkers, "_unregister_marker", function(previous_hook, self, marker)
-	local widget = marker and marker.widget
+mod.hit_positions = {}
+mod.HIT_POSITION_MAX_AGE = 1.0
 
-	previous_hook(self, marker)
+mod:hook_safe(
+	"AttackReportManager",
+	"add_attack_result",
+	function(self, damage_profile, attacked_unit, attacking_unit, attack_direction, hit_world_position)
+		if not attacked_unit or not hit_world_position then
+			return
+		end
+
+		local entry = mod.hit_positions[attacked_unit]
+
+		if entry then
+			entry.position:store(hit_world_position)
+			entry.time = mod.get_time()
+		else
+			mod.hit_positions[attacked_unit] = {
+				position = Vector3Box(hit_world_position),
+				time = mod.get_time(),
+			}
+		end
+	end
+)
+
+mod:hook_safe(CLASS.HudElementWorldMarkers, "_unregister_marker", function(self, marker)
+	local widget = marker and marker.widget
 
 	if widget then
 		local widgets_by_name = self._widgets_by_name
@@ -437,22 +723,12 @@ mod:hook(CLASS.HudElementWorldMarkers, "_unregister_marker", function(previous_h
 	end
 end)
 
-mod.aimed_unit = {}
-mod.tagged_units = {}
-mod.crosshair_target = nil
-mod.crosshair_aimed = {}
-mod._periodic_cache_clear_timer = 0
-
-if mod.DEBUG then
-	mod.mem_profile.track("mod.aimed_unit", mod.aimed_unit)
-	mod.mem_profile.track("mod.tagged_units", mod.tagged_units)
-	mod.mem_profile.track("mod.crosshair_aimed", mod.crosshair_aimed)
-end
-
 mod:hook_safe(CLASS.HudElementWorldMarkers, "update", function(self, dt, t)
 	add_custom_templates(self)
 
-	local current_level = Managers.state.mission and Managers.state.mission:mission()
+	local state = Managers and Managers.state
+	local mission = state and state.mission
+	local current_level = mission and mission:mission()
 	local in_shooting_range = (current_level and current_level.game_mode_name == "shooting_range") or false
 
 	fs.force_on_in_training = (fs.always_show_in_meatgrinder and in_shooting_range) or false
@@ -464,68 +740,119 @@ mod:hook_safe(CLASS.HudElementWorldMarkers, "update", function(self, dt, t)
 	end
 
 	if mod.enabled then
-		if fs.markers_show_only_aimed then
-			mod.do_crosshair_hitscan()
+		-- Target scanning
+		if not fs.spatial_culling then
+			_aim_scan_timer = _aim_scan_timer + dt
 
-			table_clear(mod.aimed_unit)
-			mod.do_aim_raycast()
+			if _aim_scan_timer >= AIM_SCAN_INTERVAL then
+				_aim_scan_timer = _aim_scan_timer % AIM_SCAN_INTERVAL
 
-			for unit in next, mod.crosshair_aimed do
-				mod.aimed_unit[unit] = true
+				mod.do_aim_raycast()
 			end
-		end
 
-		if fs.only_tagged_enemies then
-			mod.do_tagged_scan()
+			if fs.only_tagged_enemies then
+				_tag_scan_timer = _tag_scan_timer + dt
+
+				if _tag_scan_timer >= TAG_SCAN_INTERVAL then
+					_tag_scan_timer = _tag_scan_timer % TAG_SCAN_INTERVAL
+
+					mod.do_tagged_scan()
+				end
+			else
+				_tag_scan_timer = 0
+				table_clear(mod.tagged_units)
+			end
 		end
 
 		self._update_time = (self._update_time or 0) + dt
 
-		if self._update_time > fs.general_throttle_rate then
-			self._update_time = 0
-			mod.update_enemies(dt, t)
+		local throttle = fs.general_throttle_rate or 0.1
+
+		if self._update_time >= throttle then
+			local elapsed = self._update_time
+
+			self._update_time = self._update_time % throttle
+
+			mod.update_enemies(elapsed, t)
 		end
 
 		local has_specials = fs.outline_specials_enable or fs.marker_specials_enable or fs.healthbar_specials_enable
-		local has_stagger = fs.outline_stagger_horde_enable or fs.outline_stagger_enable
-		if has_specials or has_stagger then
-			local pulse_interval = fs.special_attack_pulse_speed or 0.2
-			local stagger_interval = fs.stagger_pulse_speed or 0.2
-			local stagger_horde = fs.outline_stagger_horde_enable
-			local stagger_normal = fs.outline_stagger_enable
 
-			for _, entry in next, mod.enemy_cache do
-				-- special attack pulse
+		local stagger_horde = fs.outline_stagger_horde_enable
+		local stagger_normal = fs.outline_stagger_enable
+
+		local has_stagger = stagger_horde or stagger_normal
+
+		if has_specials or has_stagger then
+			_outline_update_timer = _outline_update_timer + dt
+
+			if _outline_update_timer >= OUTLINE_UPDATE_INTERVAL then
+				local elapsed = _outline_update_timer
+
+				_outline_update_timer = _outline_update_timer % OUTLINE_UPDATE_INTERVAL
+
+				local pulse_interval = fs.special_attack_pulse_speed or 0.2
+				local stagger_interval = fs.stagger_pulse_speed or 0.2
+
+				-- SPECIAL / ALERT OUTLINES
 				if has_specials then
-					if entry.special_attack_imminent then
-						entry._pulse_timer = (entry._pulse_timer or 0) + dt
-						if entry._pulse_timer >= pulse_interval then
-							mod.pulse_enemy_outline(entry)
-							entry._pulse_timer = 0
+					local list = _active_special_outlines
+
+					for i = #list, 1, -1 do
+						local entry = list[i]
+
+						if not entry.seen or not entry.unit then
+							_remove_active_outline(list, entry, "_ei_special_outline_index")
+						elseif entry.special_attack_imminent then
+							local timer = (entry._special_pulse_timer or 0) + elapsed
+
+							if timer >= pulse_interval then
+								timer = timer % pulse_interval
+								mod.pulse_enemy_outline(entry)
+							end
+
+							entry._special_pulse_timer = timer
+						elseif entry.alert_outline then
+							mod.remove_alert_outline(entry)
 						end
-					elseif entry.alert_outline then
-						-- only bother when there is actually an outline to strip
-						mod.remove_alert_outline(entry)
+
+						_refresh_outline_tracking(entry)
 					end
 				end
 
-				-- stagger pulse
+				-- STAGGER OUTLINES
 				if has_stagger then
-					if (entry.is_horde and stagger_horde) or (not entry.is_horde and stagger_normal) then
-						if entry.staggered then
-							entry._pulse_timer = (entry._pulse_timer or 0) + dt
-							if entry._pulse_timer >= stagger_interval then
-								mod.pulse_enemy_outline(entry)
-								entry._pulse_timer = 0
+					local list = _active_stagger_outlines
+
+					for i = #list, 1, -1 do
+						local entry = list[i]
+
+						if not entry.seen or not entry.unit then
+							_remove_active_outline(list, entry, "_ei_stagger_outline_index")
+						else
+							local should_process = (entry.is_horde and stagger_horde)
+								or (not entry.is_horde and stagger_normal)
+
+							if should_process and entry.staggered then
+								local timer = (entry._stagger_pulse_timer or 0) + elapsed
+
+								if timer >= stagger_interval then
+									timer = timer % stagger_interval
+									mod.pulse_enemy_outline(entry)
+								end
+
+								entry._stagger_pulse_timer = timer
+							elseif entry.stagger_outline then
+								mod.remove_stagger_outline(entry)
 							end
-						elseif entry.stagger_outline then
-							mod.remove_stagger_outline(entry)
 						end
-					elseif entry.stagger_outline then
-						mod.remove_stagger_outline(entry)
+
+						_refresh_outline_tracking(entry)
 					end
 				end
 			end
+		else
+			_outline_update_timer = 0
 		end
 
 		self._outline_safety_timer = (self._outline_safety_timer or 0) + dt
@@ -596,7 +923,7 @@ mod.get_marker_by_id = function(id)
 	if not markers_by_id then
 		local ui_manager = Managers.ui
 		local hud = ui_manager and ui_manager:get_hud()
-		local world_markers = hud and hud:element("HudElementWorldMarkers")
+		local world_markers = hud and hud._elements and hud:element("HudElementWorldMarkers")
 		markers_by_id = world_markers and world_markers._markers_by_id
 	end
 
@@ -619,21 +946,56 @@ mod.force_remove_unit_markers = function(unit)
 	end
 
 	local entry = mod.enemy_cache[unit]
+
+	local markers = mod.enemy_markers
+	local healthbars = mod.enemy_healthbars
+	local debuffs = mod.enemy_debuffs
+
+	local marker_id = markers[unit]
+	local healthbar_id = healthbars[unit]
+	local debuff_id = debuffs[unit]
+
+	local last_removed_id = nil
+
+	if entry and entry.marker then
+		local id = entry.marker.id
+
+		if id then
+			_trigger_remove_marker(id)
+			last_removed_id = id
+		end
+	end
+
+	if marker_id and marker_id ~= last_removed_id then
+		_trigger_remove_marker(marker_id)
+		last_removed_id = marker_id
+	end
+
+	if healthbar_id and healthbar_id ~= last_removed_id then
+		_trigger_remove_marker(healthbar_id)
+		last_removed_id = healthbar_id
+	end
+
+	if debuff_id and debuff_id ~= last_removed_id then
+		_trigger_remove_marker(debuff_id)
+	end
+
+	markers[unit] = nil
+	healthbars[unit] = nil
+	debuffs[unit] = nil
+
+	if mod.hit_positions then
+		mod.hit_positions[unit] = nil
+	end
+
+	local cluster = mod.get_horde_cluster_for_unit(unit)
+
+	if cluster and cluster.rep_unit == unit then
+		cluster._healthbar_created = false
+		cluster._healthbar_marker_id = nil
+	end
+
 	if entry then
-		if entry.marker then
-			_trigger_remove_marker(entry.marker.id)
-		end
-
-		mod.enemy_markers[unit] = nil
-		mod.enemy_healthbars[unit] = nil
-		mod.enemy_debuffs[unit] = nil
-
-		local cluster = mod.get_horde_cluster_for_unit(unit)
-		if cluster and cluster.rep_unit == unit then
-			cluster._healthbar_created = false
-			cluster._healthbar_marker_id = nil
-		end
-
 		entry._ei_marker_created = false
 		entry._ei_marker_pending = nil
 		entry.marker = nil
@@ -641,13 +1003,14 @@ mod.force_remove_unit_markers = function(unit)
 		mod.disable_enemy_outlines(unit, entry)
 		mod.remove_alert_outline(entry)
 		mod.remove_stagger_outline(entry)
+		_refresh_outline_tracking(entry)
 	end
 end
 
 mod.remove_all_ei_markers = function()
 	local ui_manager = Managers.ui
 	local hud = ui_manager and ui_manager:get_hud()
-	local world_markers = hud and hud:element("HudElementWorldMarkers")
+	local world_markers = hud and hud._elements and hud:element("HudElementWorldMarkers")
 	if not world_markers then
 		return
 	end
@@ -694,33 +1057,45 @@ mod.remove_all_ei_markers = function()
 end
 
 mod.cleanup_orphaned_markers = function()
-	local to_remove = {}
+	local cache = mod.enemy_cache
+	local seen = _orphan_seen
+	local remove = _orphan_units
+
+	table_clear(seen)
+	table_clear(remove)
+
 	local count = 0
 
-	for unit, marker_id in pairs(mod.enemy_markers) do
-		if not mod.enemy_cache[unit] then
+	for unit in next, mod.enemy_markers do
+		if not cache[unit] and not seen[unit] then
+			seen[unit] = true
 			count = count + 1
-			to_remove[count] = unit
+			remove[count] = unit
 		end
 	end
 
-	for unit, marker_id in pairs(mod.enemy_healthbars) do
-		if not mod.enemy_markers[unit] and not mod.enemy_cache[unit] then
+	for unit in next, mod.enemy_healthbars do
+		if not cache[unit] and not seen[unit] then
+			seen[unit] = true
 			count = count + 1
-			to_remove[count] = unit
+			remove[count] = unit
 		end
 	end
 
-	for unit, marker_id in pairs(mod.enemy_debuffs) do
-		if not mod.enemy_markers[unit] and not mod.enemy_cache[unit] then
+	for unit in next, mod.enemy_debuffs do
+		if not cache[unit] and not seen[unit] then
+			seen[unit] = true
 			count = count + 1
-			to_remove[count] = unit
+			remove[count] = unit
 		end
 	end
 
 	for i = 1, count do
-		mod.force_remove_unit_markers(to_remove[i])
+		mod.force_remove_unit_markers(remove[i])
 	end
+
+	table_clear(remove)
+	table_clear(seen)
 end
 
 -----------------------------------------------------------------------
@@ -734,7 +1109,11 @@ local function _is_finite_vector3(v)
 	return v ~= nil and _is_finite_number(v.x) and _is_finite_number(v.y) and _is_finite_number(v.z)
 end
 
--- broadphase now has a hard limit of 50m, so if you have more than 50m distance, I now need to do a ring of offset queries
+local BROADPHASE_QUERY_RADIUS = 50
+local BROADPHASE_QUERY_RADIUS_SQ = 2500
+local BROADPHASE_LATTICE_SPACING = 70
+local INV_BROADPHASE_SPACING = 1 / BROADPHASE_LATTICE_SPACING
+
 mod.query_broadphase_covered = function(broadphase, from_pos, radius, results, side_names)
 	if not broadphase or not broadphase.query then
 		return 0
@@ -752,59 +1131,63 @@ mod.query_broadphase_covered = function(broadphase, from_pos, radius, results, s
 		return 0
 	end
 
-	if radius <= BROADPHASE_CELL_RADIUS then
-		local hits = broadphase.query(broadphase, from_pos, radius, results, side_names)
+	local query = broadphase.query
+
+	if radius <= BROADPHASE_QUERY_RADIUS then
+		local hits = query(broadphase, from_pos, radius, results, side_names)
+
 		return _is_finite_number(hits) and hits or 0
 	end
 
 	local scratch = mod._broadphase_scratch
 	local seen = mod._broadphase_seen
 
-	if not scratch or not seen then
-		return 0
-	end
-
 	table_clear(seen)
 
 	local total = 0
 
-	local function collect(centre, query_radius)
-		if not _is_finite_vector3(centre) or not _is_finite_number(query_radius) or query_radius <= 0 then
-			return
-		end
+	local px = from_pos.x
+	local py = from_pos.y
+	local pz = from_pos.z
 
-		table_clear(scratch)
+	local max_offset = radius + BROADPHASE_QUERY_RADIUS
+	local max_offset_sq = max_offset * max_offset
 
-		local hits = broadphase.query(broadphase, centre, query_radius, scratch, side_names)
+	local max_cells = math.ceil(max_offset * INV_BROADPHASE_SPACING)
 
-		if not _is_finite_number(hits) then
-			return
-		end
+	for gx = -max_cells, max_cells do
+		local ox = gx * BROADPHASE_LATTICE_SPACING
+		local ox_sq = ox * ox
 
-		for i = 1, hits do
-			local unit = scratch[i]
+		for gy = -max_cells, max_cells do
+			local oy = gy * BROADPHASE_LATTICE_SPACING
 
-			if unit and not seen[unit] then
-				seen[unit] = true
-				total = total + 1
-				results[total] = unit
+			if ox_sq + oy * oy <= max_offset_sq then
+				table_clear(scratch)
+
+				local centre
+
+				if gx == 0 and gy == 0 then
+					centre = from_pos
+				else
+					centre = Vector3(px + ox, py + oy, pz)
+				end
+
+				local hits = query(broadphase, centre, BROADPHASE_QUERY_RADIUS, scratch, side_names)
+
+				if _is_finite_number(hits) then
+					for i = 1, hits do
+						local unit = scratch[i]
+
+						if unit and not seen[unit] then
+							seen[unit] = true
+
+							total = total + 1
+							results[total] = unit
+						end
+					end
+				end
 			end
-		end
-	end
-
-	collect(from_pos, BROADPHASE_CELL_RADIUS)
-
-	local outer_radius = math_min(radius, BROADPHASE_CELL_RADIUS)
-	local spacing = BROADPHASE_LATTICE_SPACING
-
-	for i = 1, #BROADPHASE_LATTICE_OFFSETS do
-		local offset = BROADPHASE_LATTICE_OFFSETS[i]
-
-		if offset and _is_finite_number(offset[1]) and _is_finite_number(offset[2]) then
-			collect(
-				Vector3(from_pos.x + offset[1] * spacing, from_pos.y + offset[2] * spacing, from_pos.z),
-				outer_radius
-			)
 		end
 	end
 
@@ -813,7 +1196,7 @@ end
 
 mod.scan_enemies = function()
 	table_clear(_horde_units_all)
-	table_clear(_cull_pool)
+	_recycle_cull_cells()
 
 	local local_player = Managers_player:local_player(1)
 	if not local_player then
@@ -827,8 +1210,11 @@ mod.scan_enemies = function()
 
 	mod.set_is_ads(player_unit)
 
-	local wp = Unit.world_position(player_unit, 1, _player_pos_vec)
-	local current_pos = wp and Vector3(wp.x, wp.y, wp.z) or nil
+	local current_pos = Unit.world_position(player_unit, 1, _scan_player_pos_vec)
+
+	if not current_pos then
+		return
+	end
 
 	--[[local last_pos = mod._last_scan_pos
 
@@ -869,32 +1255,48 @@ mod.scan_enemies = function()
 	local range = mod.frame_settings.draw_distance_broadphase or mod.frame_settings.draw_distance
 	local range_sq = range * range
 
+	if not fs.spatial_culling then
+		table_clear(_active_widget_units)
+	end
+
 	local results = mod._broadphase_results
 	table_clear(results)
 
 	local num_hits = mod.query_broadphase_covered(broadphase, from_pos, range, results, enemy_side_names)
 
-	if num_hits == 0 then
-		return
-	end
-
 	local cache = mod.enemy_cache
+	local enemy_list = _enemy_list
 
-	for _, data in next, cache do
-		if not data._dead_at then
+	local scan_time = mod.get_time()
+
+	for i = 1, #enemy_list do
+		local data = cache[enemy_list[i]]
+
+		if data and not data._dead_at then
 			data.seen = false
 		end
 	end
 
-	for key, list in pairs(_cull_cells) do
-		for i = 1, #list do
-			local e = list[i]
-			_cull_pool_count = _cull_pool_count + 1
-			_cull_pool[_cull_pool_count] = e
+	if num_hits == 0 then
+		if fs.spatial_culling then
+			local active = _active_widget_units
+			local cache = mod.enemy_cache
+
+			for i = 1, #active do
+				local unit = active[i]
+				local entry = cache[unit]
+
+				if entry then
+					entry._ei_widget_active = false
+					mod.force_remove_unit_markers(unit)
+				end
+			end
+
+			table_clear(active)
 		end
-		table_clear(list)
+
+		return
 	end
-	table_clear(_cull_cells)
 
 	if _cull_pool_count > 512 then
 		for i = 513, _cull_pool_count do
@@ -903,7 +1305,8 @@ mod.scan_enemies = function()
 		_cull_pool_count = 512
 	end
 
-	local world = Managers.world:world("level_world")
+	local world_manager = Managers and Managers.world
+	local world = world_manager and world_manager:world("level_world")
 	local physics_world_cache = world and World.get_data(world, "physics_world")
 	local camera_forward = mod.get_camera_forward()
 	local player_los_pos = mod.get_los_origin and mod.get_los_origin(player_unit)
@@ -912,9 +1315,7 @@ mod.scan_enemies = function()
 		local unit = results[i]
 
 		if unit and HEALTH_ALIVE[unit] and Unit_alive(unit) then
-			local pos = Unit.world_position(unit, 1, _pos_vec)
-
-			local los_ok = false
+			local pos = Unit.world_position(unit, 1, _scan_pos_vec)
 
 			if pos then
 				local edx = current_pos.x - pos.x
@@ -931,42 +1332,53 @@ mod.scan_enemies = function()
 				forward_bonus = mod.get_forward_dot(player_unit, unit, camera_forward)
 			end
 
-			local is_crosshair_target = mod.crosshair_aimed[unit] == true
+			local entry = cache[unit]
+			local now = scan_time
 
-			-- VIEW CONE FILTER
-			if forward_bonus <= 0 and not is_crosshair_target then
-				mod.force_remove_unit_markers(unit)
+			-- LOS CHECK
+			local los_ok = false
+			local should_check_los = true
 
-				if mod._cleanup_unit_health_data then
-					mod._cleanup_unit_health_data(unit)
+			if entry and entry._los_checked_at then
+				if now - entry._los_checked_at < LOS_CACHE_INTERVAL then
+					should_check_los = false
+					los_ok = entry._los_ok
 				end
-
-				cache[unit] = nil
-				mod.marked_dead[unit] = nil
-				goto skip_breed
 			end
 
-			-- LOS FILTER
-			if physics_world_cache and not is_crosshair_target then
-				if not mod.has_line_of_sight(player_unit, unit, physics_world_cache, player_los_pos) then
+			if should_check_los then
+				if physics_world_cache then
+					los_ok = mod.has_line_of_sight(player_unit, unit, physics_world_cache, player_los_pos)
+				else
+					los_ok = true
+				end
+
+				if entry then
+					entry._los_ok = los_ok
+					entry._los_checked_at = now
+				end
+			end
+
+			if not los_ok and not fs.spatial_culling then
+				if entry or mod.enemy_markers[unit] or mod.enemy_healthbars[unit] or mod.enemy_debuffs[unit] then
 					mod.force_remove_unit_markers(unit)
 
 					if mod._cleanup_unit_health_data then
 						mod._cleanup_unit_health_data(unit)
 					end
-
-					cache[unit] = nil
-					mod.marked_dead[unit] = nil
-					goto skip_breed
 				end
 
-				los_ok = true
+				_unregister_enemy(unit)
+				cache[unit] = nil
+				mod.marked_dead[unit] = nil
+
+				goto skip_breed
 			end
 
-			local entry = cache[unit]
+			-------------------------
 
 			if not pos then
-				pos = Unit.world_position(unit, 1, _pos_vec)
+				pos = Unit.world_position(unit, 1, _scan_pos_vec)
 				if not pos then
 					goto skip_breed
 				end
@@ -978,21 +1390,41 @@ mod.scan_enemies = function()
 			local dz = pz - current_pos.z
 			local dist_sq = dx * dx + dy * dy + dz * dz
 
-			local unit_data_ext = ScriptUnit_has_extension(unit, "unit_data_system")
+			local unit_data_ext = entry and entry.unit_data_ext
+
+			if not unit_data_ext then
+				unit_data_ext = ScriptUnit_has_extension(unit, "unit_data_system")
+			end
+
 			if not unit_data_ext then
 				goto skip_breed
 			end
 
-			local breed = unit_data_ext:breed()
+			local breed = entry and entry.breed
 
-			local breed_type = entry and entry.breed_type or mod.find_breed_category(unit)
+			if not breed then
+				breed = unit_data_ext:breed()
+			end
+
+			if not breed then
+				goto skip_breed
+			end
+
+			local breed_type = entry and entry.breed_type
+
+			if not breed_type then
+				breed_type = mod.find_breed_category(unit, breed)
+			end
+
+			if entry then
+				mod.store_enemy_position(entry, px, py, pz)
+			end
 
 			-- build animation map for this enemy
 			if mod.DEBUG then
 				--mod.init_breed_anim_db(unit, breed, breed.name)
 			end
 
-			-- collect ALL horde units BEFORE culling
 			local breed_tags = breed and breed.tags
 			if breed_tags and (breed_tags.horde or breed_tags.roamer) then
 				_horde_units_all[#_horde_units_all + 1] = unit
@@ -1007,36 +1439,36 @@ mod.scan_enemies = function()
 				local gx = math_floor(px * INV_CULL_CELL)
 				local gy = math_floor(py * INV_CULL_CELL)
 
-				local score = _get_priority(breed_type, dist_sq, forward_bonus)
-
-				if entry then
-					score = score + 5 -- small boost if already has a marker. Just to make hordes act a little more stable.
-				end
+				local score = _get_priority(breed_type, dist_sq, forward_bonus, unit)
 
 				local key = gx * 73856093 + gy * 19349663
-				local list = _cull_cells[key]
+				local list = _get_cull_cell(key)
 
-				if not list then
-					list = {}
-					_cull_cells[key] = list
-				end
+				local pool_count = _cull_pool_count
+				local e = _cull_pool[pool_count]
 
-				local e = _cull_pool[_cull_pool_count]
 				if e then
-					_cull_pool[_cull_pool_count] = nil
-					_cull_pool_count = _cull_pool_count - 1
+					_cull_pool[pool_count] = nil
+					_cull_pool_count = pool_count - 1
 				else
 					e = {}
 				end
+
 				e.unit = unit
 				e.score = score
 				e.dist_sq = dist_sq
-				e.entry = entry
+				e.forward_bonus = forward_bonus
+
 				e.unit_data_ext = unit_data_ext
 				e.breed = breed
 				e.breed_type = breed_type
-				e.pos = Vector3(px, py, pz)
+
+				e.x = px
+				e.y = py
+				e.z = pz
+
 				e.los_ok = los_ok
+
 				list[#list + 1] = e
 
 				goto skip_breed
@@ -1048,12 +1480,11 @@ mod.scan_enemies = function()
 
 						dead = false,
 
-						-- cache extensions
 						health_ext = ScriptUnit_has_extension(unit, "health_system"),
 						unit_data_ext = unit_data_ext,
 						behavior_ext = ScriptUnit_has_extension(unit, "behavior_system"),
 
-						is_horde = mod.is_horde(unit),
+						is_horde = _is_horde_from_breed(unit, breed),
 
 						breed = breed,
 						breed_name = breed and breed.name,
@@ -1063,7 +1494,6 @@ mod.scan_enemies = function()
 						special_attack_imminent = false,
 						special_attack_timer = 0,
 
-						-- outlines
 						alert_outline = false,
 						stagger_outline = false,
 						outline_name = nil,
@@ -1072,15 +1502,19 @@ mod.scan_enemies = function()
 
 						_ei_marker_created = false,
 						_los_ok = los_ok,
-					}
 
+						_ei_widget_active = true,
+					}
+					_register_enemy(unit)
 					mod.marked_dead[unit] = nil
 				else
 					entry.seen = true
-					entry.pos = Vector3(px, py, pz)
+					mod.store_enemy_position(entry, px, py, pz)
 					entry._los_ok = los_ok
 					mod.marked_dead[unit] = nil
 					entry._dead_at = nil
+					entry._ei_widget_active = true
+					_active_widget_units[#_active_widget_units + 1] = unit
 				end
 			end
 			::skip_breed::
@@ -1088,436 +1522,179 @@ mod.scan_enemies = function()
 	end
 
 	if fs.spatial_culling then
+		MAX_ACTIVE_ENEMIES = math_max(1, fs.max_active_enemies or 20)
+
+		local candidates = _cull_candidates
+		local candidate_count = 0
+
 		for _, list in pairs(_cull_cells) do
-			local num_in_list = #list
-
-			if num_in_list > 1 then
-				table.sort(list, _cull_sort)
-			end
-
-			for i = 1, num_in_list do
-				local data = list[i]
-				local unit = data.unit
-				local keep = _depth_keep(i, data.score)
-
-				if not keep then
-					keep = mod.crosshair_aimed[unit] == true
-				end
-
-				if keep then
-					local entry = mod.enemy_cache[unit]
-
-					if not entry then
-						mod.enemy_cache[unit] = {
-							unit = unit,
-							seen = true,
-							dead = false,
-
-							health_ext = ScriptUnit_has_extension(unit, "health_system"),
-							unit_data_ext = data.unit_data_ext,
-							behavior_ext = ScriptUnit_has_extension(unit, "behavior_system"),
-
-							is_horde = mod.is_horde(unit),
-
-							breed = data.breed,
-							breed_name = data.breed and data.breed.name,
-							breed_type = data.breed_type,
-
-							_priority_score = data.score,
-							pos = data.pos,
-							_ei_marker_created = false,
-							_los_ok = data.los_ok,
-						}
-					else
-						entry.seen = true
-						entry._priority_score = data.score
-						entry._los_ok = data.los_ok
-
-						if entry.pos ~= data.pos then
-							entry.pos = data.pos
-							data.pos = nil
-						end
-
-						entry._dead_at = nil
-					end
-
-					mod.marked_dead[unit] = nil
-				else
-					-- culled
-					mod.force_remove_unit_markers(unit)
-				end
-
-				data.entry = nil
-				data.unit_data_ext = nil
-				data.breed = nil
-				data.pos = nil
-				data.los_ok = nil
-				_cull_pool[_cull_pool_count + 1] = data
-				_cull_pool_count = _cull_pool_count + 1
+			for i = 1, #list do
+				candidate_count = candidate_count + 1
+				candidates[candidate_count] = list[i]
 			end
 
 			table_clear(list)
 		end
-	end
-end
 
------------------------------------------------------------------------
--- Horde clustering helpers
------------------------------------------------------------------------
+		mod.do_aim_raycast(candidates, candidate_count)
+		mod.do_tagged_scan(candidates, candidate_count)
 
-local CLUSTER_RADIUS = 10
-local CLUSTER_RADIUS_SQ = CLUSTER_RADIUS * CLUSTER_RADIUS
-local HASH_CELL_SIZE = CLUSTER_RADIUS
-local INV_HASH_CELL_SIZE = 2 / HASH_CELL_SIZE
-local HORDE_MIN_UNITS_FOR_CLUSTER = fs.hb_horde_clusters_size or 8
+		for i = 1, candidate_count do
+			local data = candidates[i]
+			local unit = data.unit
 
-local function _build_horde_clusters(units, num_units)
-	local old_rep_of = {}
-	for _, _c in ipairs(_horde_clusters) do
-		if _c and _c.units and _c.rep_unit then
-			for _, _u in ipairs(_c.units) do
-				old_rep_of[_u] = _c.rep_unit
-			end
-		end
-	end
+			data.score = _get_priority(data.breed_type, data.dist_sq, data.forward_bonus or 0, unit)
 
-	table_clear(_horde_clusters)
-	table_clear(_horde_cluster_by_unit)
+			if fs.horde_clusters_enable and mod.get_horde_cluster_for_unit then
+				local cluster = mod.get_horde_cluster_for_unit(unit)
 
-	HORDE_MIN_UNITS_FOR_CLUSTER = fs.hb_horde_clusters_size
+				if cluster then
+					data.cluster = cluster
 
-	local player = Managers.player:local_player(1)
-	if not player then
-		return
-	end
-	local player_unit = player.player_unit
-	if not player_unit or not mod.detect_alive(player_unit) then
-		return
-	end
-
-	local player_pos = Unit.world_position(player_unit, 1)
-
-	if num_units < HORDE_MIN_UNITS_FOR_CLUSTER then
-		return
-	end
-
-	local clusters = _horde_clusters
-	local spatial = _spatial_hash
-	local visited = _visited
-
-	for _, cell in pairs(spatial) do
-		table_clear(cell)
-	end
-	table_clear(spatial)
-	table_clear(visited)
-
-	for i = 1, num_units do
-		local unit = units[i]
-
-		if unit and HEALTH_ALIVE[unit] and Unit_alive(unit) then
-			local entry = mod.enemy_cache[unit]
-
-			local breed
-			if entry then
-				breed = entry.breed
-			else
-				local ext = ScriptUnit_has_extension(unit, "unit_data_system")
-				breed = ext and ext:breed()
-			end
-
-			local tags = breed and breed.tags
-
-			if tags and (tags.horde or tags.roamer) then
-				local wp = Unit.world_position(unit, 1, _pos_vec)
-
-				if wp then
-					local pos_x = wp.x
-					local pos_y = wp.y
-
-					local gx = math_floor(pos_x * INV_HASH_CELL_SIZE)
-					local gy = math_floor(pos_y * INV_HASH_CELL_SIZE)
-					local key = gx * 73856093 + gy * 19349663
-
-					if key then
-						local cell = spatial[key]
-						if not cell then
-							cell = {}
-							spatial[key] = cell
-						end
-
-						cell[#cell + 1] = unit
+					if cluster.rep_unit == unit then
+						data.cluster_rep = true
+						data.score = data.score + CLUSTER_REP_PRIORITY_BONUS
+					else
+						data.cluster_member = true
 					end
 				end
 			end
 		end
-	end
 
-	for i = 1, num_units do
-		local unit = units[i]
-
-		if not visited[unit] and mod.detect_alive(unit) then
-			local entry = mod.enemy_cache[unit]
-			local breed = entry and entry.breed
-			local tags = breed and breed.tags
-
-			if not (tags and (tags.horde or tags.roamer)) then
-				goto continue
-			end
-
-			local z_samples = _z_samples
-			table_clear(z_samples)
-
-			local cluster_units = {}
-			local queue = _bfs_queue
-			table_clear(queue)
-			queue[1] = unit
-			visited[unit] = true
-
-			local sum_x, sum_y, sum_z = 0, 0, 0
-			local count = 0
-
-			local max_z = 0
-
-			local min_x = math.huge
-			local max_x = -math.huge
-			local min_y = math.huge
-			local max_y = -math.huge
-
-			-- Track top 2 heights
-			--local highest_z = -math.huge
-			--local second_highest_z = -math.huge
-
-			while #queue > 0 do
-				local current = queue[#queue]
-				queue[#queue] = nil
-
-				local e = mod.enemy_cache[current]
-				local wp = Unit.world_position(current, 1, _bfs_pos)
-
-				if wp then
-					local cx = wp.x
-					local cy = wp.y
-					local cz = wp.z
-
-					if e then
-						e.pos = Vector3(cx, cy, cz)
-					end
-
-					cluster_units[#cluster_units + 1] = current
-
-					sum_x = sum_x + cx
-					sum_y = sum_y + cy
-					sum_z = sum_z + cz
-					count = count + 1
-					z_samples[#z_samples + 1] = cz
-
-					if cx < min_x then
-						min_x = cx
-					end
-					if cx > max_x then
-						max_x = cx
-					end
-					if cy < min_y then
-						min_y = cy
-					end
-					if cy > max_y then
-						max_y = cy
-					end
-
-					local gx = math_floor(cx * INV_HASH_CELL_SIZE)
-					local gy = math_floor(cy * INV_HASH_CELL_SIZE)
-
-					for dx = -1, 1 do
-						for dy = -1, 1 do
-							local key = (gx + dx) * 73856093 + (gy + dy) * 19349663
-							local cell = spatial[key]
-
-							if cell then
-								local num_in_cell = #cell
-
-								for j = 1, num_in_cell do
-									local other = cell[j]
-
-									if not visited[other] then
-										local oe = mod.enemy_cache[other]
-										if oe and oe.breed == breed and mod.detect_alive(other) then
-											local op = Unit.world_position(other, 1, _bfs_other_pos)
-
-											if op then
-												local odx = op.x - cx
-												local ody = op.y - cy
-												local dist_sq = odx * odx + ody * ody
-
-												if dist_sq <= CLUSTER_RADIUS_SQ then
-													oe.pos = Vector3(op.x, op.y, op.z)
-													visited[other] = true
-													queue[#queue + 1] = other
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
-			end
-
-			if count >= HORDE_MIN_UNITS_FOR_CLUSTER then
-				local in_cluster = {}
-				for _j = 1, #cluster_units do
-					in_cluster[cluster_units[_j]] = true
-				end
-
-				local rep_unit = nil
-				for _j = 1, #cluster_units do
-					local _r = old_rep_of[cluster_units[_j]]
-					if _r and in_cluster[_r] and mod.detect_alive(_r) then
-						rep_unit = _r
-						break
-					end
-				end
-
-				if not rep_unit and player_pos then
-					local best_d = math.huge
-					for _j = 1, #cluster_units do
-						local _u = cluster_units[_j]
-						local _wp = Unit.world_position(_u, 1, _pos_vec)
-						if _wp then
-							local _dx = _wp.x - player_pos.x
-							local _dy = _wp.y - player_pos.y
-							local _dz = _wp.z - player_pos.z
-							local _d = _dx * _dx + _dy * _dy + _dz * _dz
-							if _d < best_d then
-								best_d = _d
-								rep_unit = _u
-							end
-						end
-					end
-				end
-
-				if not rep_unit then
-					rep_unit = cluster_units[1]
-				end
-
-				local inv = 1 / count
-
-				local cx = (min_x + max_x) * 0.5
-				local cy = (min_y + max_y) * 0.5
-				local avg_z = sum_z * inv
-
-				local width = max_x - min_x
-				local height = max_y - min_y
-
-				if width < 1.5 or height < 1.5 then
-					local rep = cluster_units[1]
-					if rep then
-						local entry = mod.enemy_cache[rep]
-						local pos = entry and entry.pos
-						if pos then
-							cx = cx * 0.7 + pos.x * 0.3
-							cy = cy * 0.7 + pos.y * 0.3
-						end
-					end
-				end
-
-				-- average
-				--local target_z = avg_z + 2.0
-
-				--max
-				--local target_z = max_z + 2.0
-
-				-- tallest / second tallest
-				-- Fallback if cluster is tiny or something went weird
-				--local base_z
-				--if second_highest_z > -math.huge then
-				--	base_z = (highest_z + second_highest_z) * 0.5
-				--else
-				--	base_z = highest_z
-				--end
-
-				--local target_z = base_z + 2.0
-
-				table.sort(z_samples)
-
-				local trim = math.floor(#z_samples * 0.2) -- trim 20% top/bottom
-				local start_i = 1 + trim
-				local end_i = #z_samples - trim
-
-				local trimmed_sum = 0
-				local trimmed_count = 0
-
-				for i = start_i, end_i do
-					trimmed_sum = trimmed_sum + z_samples[i]
-					trimmed_count = trimmed_count + 1
-				end
-
-				local avg_z = trimmed_count > 0 and (trimmed_sum / trimmed_count) or (sum_z * inv)
-				local target_z = avg_z + 2.0
-
-				local idx = #clusters + 1
-
-				local prev = clusters[idx] and clusters[idx].center
-
-				local smooth_z = target_z
-				if prev then
-					smooth_z = prev.z + (target_z - prev.z) * 0.2
-				end
-
-				local cluster = {
-					breed_name = breed.name,
-					units = cluster_units,
-					count = count,
-					rep_unit = rep_unit,
-					center = {
-						x = cx,
-						y = cy,
-						z = smooth_z,
-					},
-					total_current = 0,
-					total_max = 0,
-				}
-
-				clusters[idx] = cluster
-
-				for j = 1, #cluster_units do
-					_horde_cluster_by_unit[cluster_units[j]] = idx
-				end
-
-				local total_current = 0
-				local total_max = 0
-
-				for j = 1, #cluster_units do
-					local u = cluster_units[j]
-					local e = mod.enemy_cache[u]
-
-					if e and mod.detect_alive(u) then
-						local he = e.health_ext
-						if he then
-							local ok, v = pcall(he.current_health, he)
-							if ok then
-								total_current = total_current + (v or 0)
-							end
-							ok, v = pcall(he.max_health, he)
-							if ok then
-								total_max = total_max + (v or 0)
-							end
-						end
-					end
-				end
-
-				cluster.total_current = total_current
-				cluster.total_max = total_max
-			end
+		if candidate_count > 1 then
+			table.sort(candidates, _cull_sort)
 		end
 
-		::continue::
-	end
-end
+		local cache = mod.enemy_cache
+		local active = _active_widget_units
 
-mod.get_horde_cluster_for_unit = function(unit)
-	local idx = _horde_cluster_by_unit[unit]
-	return idx and _horde_clusters[idx] or nil
+		table_clear(active)
+
+		local kept = 0
+
+		for i = 1, candidate_count do
+			local data = candidates[i]
+			local unit = data.unit
+
+			if unit and HEALTH_ALIVE[unit] and Unit_alive(unit) then
+				local entry = cache[unit]
+
+				if not entry then
+					local breed = data.breed
+
+					entry = {
+						unit = unit,
+						seen = true,
+						dead = false,
+
+						health_ext = ScriptUnit_has_extension(unit, "health_system"),
+						unit_data_ext = data.unit_data_ext,
+						behavior_ext = ScriptUnit_has_extension(unit, "behavior_system"),
+
+						is_horde = _is_horde_from_breed(unit, breed),
+
+						breed = breed,
+						breed_name = breed and breed.name,
+						breed_type = data.breed_type,
+
+						_priority_score = data.score,
+
+						pos = {
+							x = data.x,
+							y = data.y,
+							z = data.z,
+						},
+
+						_ei_marker_created = false,
+						_los_ok = data.los_ok,
+						_los_checked_at = scan_time,
+
+						_ei_widget_active = false,
+					}
+
+					cache[unit] = entry
+					_register_enemy(unit)
+				else
+					entry.seen = true
+					entry._priority_score = data.score
+					entry._los_ok = data.los_ok
+					entry._dead_at = nil
+
+					mod.store_enemy_position(entry, data.x, data.y, data.z)
+				end
+
+				local is_aimed = mod.aimed_unit[unit] == true
+				local is_tagged = mod.tagged_units[unit] == true
+				local is_cluster_member = data.cluster_member == true
+
+				local keep_widgets = kept < MAX_ACTIVE_ENEMIES
+
+				if fs.markers_show_only_aimed then
+					keep_widgets = is_aimed
+				end
+
+				if not data.los_ok and (not is_aimed or not is_tagged) then
+					keep_widgets = false
+				end
+
+				if is_tagged then
+					keep_widgets = true
+				end
+
+				if is_cluster_member and not is_tagged and not is_aimed then
+					keep_widgets = false
+				end
+
+				if keep_widgets then
+					if not entry._ei_widget_active then
+						entry._ei_widget_active = true
+					end
+
+					active[#active + 1] = unit
+
+					if not is_cluster_member then
+						kept = kept + 1
+					end
+				else
+					if entry._ei_widget_active then
+						mod.force_remove_unit_markers(unit)
+					end
+
+					entry._ei_widget_active = false
+				end
+
+				mod.marked_dead[unit] = nil
+			end
+
+			data.unit = nil
+			data.unit_data_ext = nil
+			data.breed = nil
+			data.breed_type = nil
+
+			data.x = nil
+			data.y = nil
+			data.z = nil
+			data.dist_sq = nil
+			data.score = nil
+			data.forward_bonus = nil
+			data.los_ok = nil
+			data.cluster = nil
+			data.cluster_rep = nil
+			data.cluster_member = nil
+
+			local pool_count = _cull_pool_count
+
+			if pool_count < MAX_CULL_POOL then
+				pool_count = pool_count + 1
+				_cull_pool[pool_count] = data
+				_cull_pool_count = pool_count
+			end
+
+			candidates[i] = nil
+		end
+
+		_cull_candidate_count = 0
+	end
 end
 
 -----------------------------------------------------------------------
@@ -1550,151 +1727,212 @@ function string.starts(String, Start)
 end
 
 local _units_to_remove = {}
+local _dead_cleanup_cursor = 1
+
+local MAX_DEAD_CHECKS_PER_TICK = 32
+local DEAD_CLEANUP_INTERVAL = 0.1
 
 mod.remove_dead = function()
-	table_clear(_units_to_remove)
+	local player_pos_vec = Vector3.zero()
+	local player = Managers_player:local_player(1)
 
-	-- Get player
-	local player = Managers.player:local_player(1)
 	if not player then
 		return
 	end
 
 	local player_unit = player.player_unit
+
 	if not player_unit or not mod.detect_alive(player_unit) then
 		return
 	end
 
-	local player_pos = Unit.world_position(player_unit, 1)
-	local fs = mod.frame_settings
-	local max_dist_sq = (fs.draw_distance or 50) ^ 2
-	local keep_dead_window = fs.hb_show_dps or fs.widget_removal_delay > 0
-	local breed_dist_enabled = fs.breed_dist_enabled
-	local breed_dist_value = fs.breed_dist_value
-	local dead_window = math.max(fs.damage_number_duration or 0, fs.widget_removal_delay or 0)
+	local player_pos = Unit.world_position(player_unit, 1, player_pos_vec)
+
+	if not player_pos then
+		return
+	end
+
+	local player_x = player_pos.x
+	local player_y = player_pos.y
+	local player_z = player_pos.z
+
+	local settings = fs
+
+	local keep_dead_window = settings.hb_show_dps or settings.widget_removal_delay > 0
+
+	local dead_window = math_max(settings.damage_number_duration or 0, settings.widget_removal_delay or 0)
+
 	local t = mod.get_time()
-	local mark_dead = false
-	local remove_table = _units_to_remove
-	local clusters_enable = fs.horde_clusters_enable
 
-	-- Main loop
-	for unit, entry in next, mod.enemy_cache do
+	local cache = mod.enemy_cache
+	local enemy_list = _enemy_list
+
+	local markers = mod.enemy_markers
+	local healthbars = mod.enemy_healthbars
+	local debuffs = mod.enemy_debuffs
+
+	local clusters_enable = settings.horde_clusters_enable
+	local cleanup_health = mod._cleanup_unit_health_data
+
+	local count = #enemy_list
+
+	if count == 0 then
+		_dead_cleanup_cursor = 1
+		return
+	end
+
+	local index = _dead_cleanup_cursor
+
+	if index > count then
+		index = 1
+	end
+
+	local checked = 0
+	local visited = 0
+
+	while checked < MAX_DEAD_CHECKS_PER_TICK and visited < count do
+		local unit = enemy_list[index]
+		local entry = cache[unit]
+
 		local remove = false
-		local alive = mod.detect_alive(unit)
+		local mark_dead = false
 
-		-- Dead check
-		if not alive then
-			if keep_dead_window then
-				if not entry._dead_at then
-					entry._dead_at = t
-				end
-			else
-				remove = true
-				mark_dead = true
-			end
+		if not entry then
+			remove = true
 		else
-			local health_extension = entry and entry.health_ext
-			if health_extension then
-				local ok, pct = pcall(health_extension.current_health_percent, health_extension)
-				if ok and pct <= 0 then
-					if keep_dead_window then
-						if not entry._dead_at then
-							entry._dead_at = t
-						end
-					else
-						remove = true
-						mark_dead = true
+			local alive = HEALTH_ALIVE[unit] and Unit_alive(unit)
+
+			if not alive then
+				if keep_dead_window then
+					if not entry._dead_at then
+						entry._dead_at = t
 					end
+				else
+					remove = true
+					mark_dead = true
 				end
 			else
-				remove = true
-				mark_dead = true
+				local health_ext = entry.health_ext
+
+				if health_ext then
+					local health_percent = health_ext:current_health_percent() or 0
+
+					if health_percent and health_percent <= 0 then
+						if keep_dead_window then
+							if not entry._dead_at then
+								entry._dead_at = t
+							end
+						else
+							remove = true
+							mark_dead = true
+						end
+					end
+				else
+					remove = true
+					mark_dead = true
+				end
 			end
-		end
 
-		if not remove and entry._dead_at then
-			if dead_window > 0 and t - entry._dead_at > dead_window then
-				remove = true
-				mark_dead = true
+			-- Expired dead window
+			if not remove and entry._dead_at then
+				if dead_window <= 0 or t - entry._dead_at > dead_window then
+					remove = true
+					mark_dead = true
+				end
 			end
-		end
 
-		-- Distance check
-		if not remove and player_pos and alive then
-			local wp = Unit.world_position(unit, 1, _pos_vec)
-			local pos = wp
+			-- Distance cleanup using cached position
+			if not remove and alive then
+				local pos = entry.pos
 
-			if pos then
-				entry.pos = Vector3(pos.x, pos.y, pos.z)
-				local dx = pos.x - player_pos.x
-				local dy = pos.y - player_pos.y
-				local dz = pos.z - player_pos.z
-				local dist_sq = dx * dx + dy * dy + dz * dz
-				local breed_name = entry.breed_name
-				local effective_max_dist_sq = max_dist_sq
-				if breed_name and breed_dist_enabled[breed_name] then
-					local ind_dist = breed_dist_value[breed_name]
-					if ind_dist then
-						effective_max_dist_sq = ind_dist * ind_dist
+				if pos then
+					local dx = pos.x - player_x
+					local dy = pos.y - player_y
+					local dz = pos.z - player_z
+
+					local dist_sq = dx * dx + dy * dy + dz * dz
+
+					if dist_sq > _get_enemy_max_dist_sq(entry) then
+						remove = true
+
+						mod.disable_enemy_outlines(unit, entry)
+						mod.remove_alert_outline(entry)
+						mod.remove_stagger_outline(entry)
 					end
 				end
-
-				if dist_sq > effective_max_dist_sq then
-					remove = true
-
-					-- disable outlines too
-					mod.disable_enemy_outlines(unit, entry)
-					mod.remove_alert_outline(entry)
-					mod.remove_stagger_outline(entry)
-				end
-			end
-		end
-
-		if clusters_enable then
-			local cluster = mod.get_horde_cluster_for_unit(unit)
-			if cluster and cluster.rep_unit == unit then
-				cluster._healthbar_created = false
-				cluster._healthbar_marker_id = nil
 			end
 		end
 
 		if remove then
-			local id
-			id = mod.enemy_markers[unit]
-			if id then
-				Managers.event:trigger("remove_world_marker", id)
+			if entry and clusters_enable then
+				local cluster = mod.get_horde_cluster_for_unit(unit)
+
+				if cluster and cluster.rep_unit == unit then
+					cluster._healthbar_created = false
+					cluster._healthbar_marker_id = nil
+				end
 			end
-			id = mod.enemy_healthbars[unit]
-			if id then
-				Managers.event:trigger("remove_world_marker", id)
-			end
-			id = mod.enemy_debuffs[unit]
+
+			local id = markers[unit]
+
 			if id then
 				Managers.event:trigger("remove_world_marker", id)
 			end
 
-			remove_table[#remove_table + 1] = unit
-		end
-	end
+			id = healthbars[unit]
 
-	-- Cleanup
-	for _, unit in next, remove_table do
-		if mark_dead then
-			mod.marked_dead[unit] = true
+			if id then
+				Managers.event:trigger("remove_world_marker", id)
+			end
+
+			id = debuffs[unit]
+
+			if id then
+				Managers.event:trigger("remove_world_marker", id)
+			end
+
+			markers[unit] = nil
+			healthbars[unit] = nil
+			debuffs[unit] = nil
+
+			if cleanup_health then
+				cleanup_health(unit)
+			end
+
+			_unregister_enemy(unit)
+
+			cache[unit] = nil
+
+			if mark_dead then
+				mod.marked_dead[unit] = true
+			else
+				mod.marked_dead[unit] = nil
+			end
+
+			-- Swap removal: process the replacement at this index next.
+			count = #enemy_list
+
+			if index > count then
+				index = 1
+			end
 		else
-			mod.marked_dead[unit] = nil
+			index = index + 1
+
+			if index > count then
+				index = 1
+			end
 		end
 
-		mod.enemy_healthbars[unit] = nil
-		mod.enemy_debuffs[unit] = nil
-		mod.enemy_markers[unit] = nil
+		checked = checked + 1
+		visited = visited + 1
 
-		if mod._cleanup_unit_health_data then
-			mod._cleanup_unit_health_data(unit)
+		if count == 0 then
+			index = 1
+			break
 		end
-
-		mod.enemy_cache[unit] = nil
 	end
+
+	_dead_cleanup_cursor = index
 end
 
 mod.is_horde = function(unit)
@@ -1725,213 +1963,147 @@ mod.clear_caches = function()
 	table_clear(mod.enemy_cache)
 	table_clear(mod.marked_dead)
 
-	--table_clear(mod.latest_damaged_enemies)
-	--table_clear(mod.latest_damaged_enemies_set)
+	if mod.hit_positions then
+		table_clear(mod.hit_positions)
+	end
+
+	if mod.latest_damaged_enemies then
+		table_clear(mod.latest_damaged_enemies)
+	end
+	if mod.latest_damaged_enemies_set then
+		table_clear(mod.latest_damaged_enemies_set)
+	end
+
+	table_clear(_enemy_list)
+	table_clear(_enemy_list_index)
+	table_clear(_enemy_units_temp)
+	table_clear(_active_widget_units)
+
+	_last_enemy_index = 0
+
+	table_clear(_cull_cell_pool)
+	_cull_cell_pool_count = 0
+	table_clear(mod.clusters._old_rep_of)
+	table_clear(mod.clusters._cluster_members)
+
 	table_clear(mod.aimed_unit)
 	table_clear(mod.tagged_units)
-	table_clear(mod.crosshair_aimed)
-	mod.crosshair_target = nil
 
 	if mod._clear_unit_health_data then
 		mod._clear_unit_health_data()
 	end
 
 	table_clear(_enemy_units_temp)
-	table_clear(_horde_clusters)
-	table_clear(_horde_cluster_by_unit)
+	table_clear(mod.clusters._horde_clusters)
+	table_clear(mod.clusters._horde_cluster_by_unit)
 
-	table_clear(_spatial_hash)
-	table_clear(_visited)
-	table_clear(_z_samples)
-	table_clear(_bfs_queue)
+	table_clear(mod.clusters._spatial_hash)
+	table_clear(mod.clusters._visited)
+	table_clear(mod.clusters._z_samples)
+	table_clear(mod.clusters._bfs_queue)
 
 	table_clear(_cull_pool)
 	table_clear(_cull_cells)
 	table_clear(_units_to_remove)
 
+	_clear_active_outline_tracking()
+	_dead_cleanup_cursor = 1
+
 	mod._markers_by_id = nil
-	mod._world_markers = nil
 
 	if mod._clear_outline_caches then
 		mod._clear_outline_caches()
 	end
-end
 
-mod.update_horde_clusters = function(temp, to_process)
-	if fs.horde_clusters_enable then
-		_build_horde_clusters(temp, to_process)
-	else
-		table_clear(_horde_clusters)
-		table_clear(_horde_cluster_by_unit)
+	if mod.refresh_custom_names then
+		mod.refresh_custom_names()
 	end
 end
 
-mod.get_crosshair_shooting_vector = function(hud)
-	local player_extensions = hud and hud:player_extensions()
+-----------------------------------------------------------------------
+-- Candidate targeting
+-----------------------------------------------------------------------
 
-	if player_extensions then
-		local unit_data_extension = player_extensions.unit_data
-		local first_person_extension = player_extensions.first_person
-		local weapon_extension = player_extensions.weapon
-
-		if unit_data_extension and first_person_extension and weapon_extension then
-			local first_person_unit = first_person_extension:first_person_unit()
-
-			if first_person_unit and Unit_alive(first_person_unit) then
-				local shoot_position = Unit.world_position(first_person_unit, 1)
-				local shoot_rotation = Unit.world_rotation(first_person_unit, 1)
-
-				shoot_rotation = Recoil.apply_weapon_recoil_rotation(
-					weapon_extension:recoil_template(),
-					unit_data_extension:read_component("recoil"),
-					unit_data_extension:read_component("movement_state"),
-					unit_data_extension:read_component("locomotion"),
-					unit_data_extension:read_component("inair_state"),
-					shoot_rotation
-				)
-
-				shoot_rotation = Sway.apply_sway_rotation(
-					weapon_extension:sway_template(),
-					unit_data_extension:read_component("sway"),
-					shoot_rotation
-				)
-
-				return shoot_position, Quaternion_forward(shoot_rotation)
-			end
-		end
-	end
-
-	local camera = hud and hud:player_camera()
-
-	if camera then
-		return Camera.local_position(camera), Quaternion_forward(Camera.local_rotation(camera))
-	end
-
-	return nil, nil
-end
-
-mod.do_crosshair_hitscan = function()
-	mod.crosshair_target = nil
-	table_clear(mod.crosshair_aimed)
-
-	local ui_manager = Managers.ui
+mod.do_aim_raycast = function(candidates, candidate_count)
+	local ui_manager = Managers_ui
 	local hud = ui_manager and ui_manager:get_hud()
-	if not hud then
-		return
-	end
+	local world_markers = hud and hud._elements and hud:element("HudElementWorldMarkers")
 
-	local world = Managers.world:world("level_world")
-	local physics_world = world and World.get_data(world, "physics_world")
-	if not physics_world then
-		return
-	end
-
-	local player = Managers.player:local_player(1)
-	local player_unit = player and player.player_unit
-	if not player_unit or not mod.detect_alive(player_unit) then
-		return
-	end
-
-	local shoot_position, shoot_direction = mod.get_crosshair_shooting_vector(hud)
-	if not shoot_position or not shoot_direction then
-		return
-	end
-
-	local max_dist = fs.draw_distance_broadphase or fs.draw_distance
-
-	local hits = PhysicsWorld.raycast(
-		physics_world,
-		shoot_position,
-		shoot_direction,
-		max_dist,
-		"all",
-		"max_hits",
-		64,
-		"collision_filter",
-		"filter_player_character_shooting_raycast"
-	)
-
-	if not hits then
-		return
-	end
-	local closest_dist = math.huge
-	local num_hits = #hits
-
-	for i = 1, num_hits do
-		local hit = hits[i]
-		local hit_dist = hit[2]
-		local hit_actor = hit[4]
-		local hit_unit = hit_actor and Actor_unit(hit_actor)
-
-		if hit_dist and hit_dist > 0.1 and hit_unit ~= player_unit and hit_dist < closest_dist then
-			closest_dist = hit_dist
-		end
-	end
-
-	if closest_dist == math.huge then
-		return
-	end
-
-	for i = 1, num_hits do
-		local hit = hits[i]
-		local hit_dist = hit[2]
-		local hit_actor = hit[4]
-		local hit_unit = hit_actor and Actor_unit(hit_actor)
-
-		if hit_unit and hit_unit ~= player_unit and hit_dist and hit_dist <= closest_dist + 0.05 then
-			if HEALTH_ALIVE[hit_unit] and Unit_alive(hit_unit) then
-				mod.crosshair_aimed[hit_unit] = true
-
-				if not mod.crosshair_target then
-					mod.crosshair_target = hit_unit
-				end
-			end
-		end
-	end
-end
-
-mod.do_aim_raycast = function()
-	local ui_manager = Managers.ui
-	local hud = ui_manager and ui_manager:get_hud()
-	local world_markers = hud and hud:element("HudElementWorldMarkers")
 	if not world_markers then
 		return
 	end
 
 	local camera = world_markers:_get_camera()
+
 	if not camera then
 		return
 	end
 
 	local cam_pos = Camera.local_position(camera)
-	local px, py, pz = cam_pos.x, cam_pos.y, cam_pos.z
-	local forward = Quaternion.forward(Camera.local_rotation(camera))
-	local cone_cos = math.cos(math.rad(fs.aim_cone_angle or 8))
-	local draw_dist_sq = fs.draw_distance * fs.draw_distance
+	local forward = Quaternion_forward(Camera.local_rotation(camera))
 
-	for unit in pairs(mod.enemy_cache) do
-		if Unit_alive(unit) then
-			local enemy_pos = POSITION_LOOKUP[unit]
-			if enemy_pos then
-				local dx = enemy_pos.x - px
-				local dy = enemy_pos.y - py
-				local dz = (enemy_pos.z - pz) * 0.3
+	local px, py, pz = cam_pos.x, cam_pos.y, cam_pos.z
+
+	local cone_fov = (fs.markers_show_only_aimed and (fs.aim_cone_angle or 16)) or 45
+	local cone_cos = math.cos(math.rad(cone_fov))
+	local cone_cos_sq = cone_cos * cone_cos
+
+	local aimed = mod.aimed_unit
+
+	table_clear(aimed)
+
+	if candidates then
+		for i = 1, candidate_count do
+			local data = candidates[i]
+			local unit = data.unit
+
+			if unit then
+				local dx = data.x - px
+				local dy = data.y - py
+				local dz = data.z - pz
+				local cone_dz = dz * 0.3
+
 				local dist_sq = dx * dx + dy * dy + dz * dz
-				local entry = mod.enemy_cache[unit]
-				local effective_max_dist_sq = draw_dist_sq
-				local breed_name = entry and entry.breed_name
-				if breed_name and fs.breed_dist_enabled and fs.breed_dist_enabled[breed_name] then
-					local ind_dist = fs.breed_dist_value[breed_name]
-					if ind_dist then
-						effective_max_dist_sq = ind_dist * ind_dist
+				local cone_dist_sq = dx * dx + dy * dy + cone_dz * cone_dz
+				local distance = mod.resolved_draw_distance(data.breed and data.breed.name)
+				local max_dist_sq = distance * distance
+
+				if dist_sq > 0 and dist_sq <= max_dist_sq then
+					local dot = dx * forward.x + dy * forward.y + cone_dz * forward.z
+
+					if dot > 0 and dot * dot > cone_cos_sq * cone_dist_sq then
+						aimed[unit] = true
 					end
 				end
+			end
+		end
+	else
+		local enemy_list = _enemy_list
+		local cache = mod.enemy_cache
 
-				if dist_sq < effective_max_dist_sq and dist_sq > 0 then
-					local dist = math.sqrt(dist_sq)
-					local dot = (dx * forward.x + dy * forward.y + dz * forward.z) / dist
-					if dot > cone_cos then
-						mod.aimed_unit[unit] = true
+		for i = 1, #enemy_list do
+			local unit = enemy_list[i]
+			local entry = cache[unit]
+
+			if entry and entry.seen and mod.detect_alive(unit) then
+				local pos = entry.pos
+
+				if pos then
+					local dx = pos.x - px
+					local dy = pos.y - py
+					local dz = pos.z - pz
+					local cone_dz = dz * 0.3
+
+					local dist_sq = dx * dx + dy * dy + dz * dz
+					local cone_dist_sq = dx * dx + dy * dy + cone_dz * cone_dz
+					local max_dist_sq = _get_enemy_max_dist_sq(entry)
+
+					if dist_sq > 0 and dist_sq <= max_dist_sq then
+						local dot = dx * forward.x + dy * forward.y + cone_dz * forward.z
+
+						if dot > 0 and dot * dot > cone_cos_sq * cone_dist_sq then
+							aimed[unit] = true
+						end
 					end
 				end
 			end
@@ -1939,156 +2111,250 @@ mod.do_aim_raycast = function()
 	end
 end
 
--- Build a set of units that are currently tagged via the smart-tag system.
-mod.do_tagged_scan = function()
-	table_clear(mod.tagged_units)
+mod.do_tagged_scan = function(candidates, candidate_count)
+	local tagged = mod.tagged_units
 
-	local smart_tag_system = Managers.state.extension:system("smart_tag_system")
+	table_clear(tagged)
+
+	local extension_manager = Managers_state.extension
+
+	if not extension_manager then
+		return
+	end
+
+	local smart_tag_system = extension_manager:system("smart_tag_system")
+
 	if not smart_tag_system then
 		return
 	end
 
-	for unit in next, mod.enemy_cache do
-		if Unit_alive(unit) then
-			local tag_id = smart_tag_system:unit_tag_id(unit)
-			if tag_id then
-				mod.tagged_units[unit] = true
+	if candidates then
+		for i = 1, candidate_count do
+			local unit = candidates[i].unit
+
+			if unit and HEALTH_ALIVE[unit] and Unit_alive(unit) then
+				if smart_tag_system:unit_tag_id(unit) then
+					tagged[unit] = true
+				end
+			end
+		end
+	else
+		local enemy_list = _enemy_list
+		local cache = mod.enemy_cache
+
+		for i = 1, #enemy_list do
+			local unit = enemy_list[i]
+			local entry = cache[unit]
+
+			if entry and entry.seen and mod.detect_alive(unit) then
+				if smart_tag_system:unit_tag_id(unit) then
+					tagged[unit] = true
+				end
 			end
 		end
 	end
 end
 
------------------------------------------------------------------------
--- Main update orchestration
------------------------------------------------------------------------
-
 mod.update_enemies = function(dt, t)
 	mod.scan_enemies()
 
-	if not next(mod.enemy_cache) then
+	local cache = mod.enemy_cache
+	local temp = _active_widget_units
+	local count = #temp
+	local cache_count = #_enemy_list
+
+	if cache_count == 0 then
+		_last_enemy_index = 0
+		table_clear(mod.clusters._horde_clusters)
+		table_clear(mod.clusters._horde_cluster_by_unit)
 		return
 	end
 
-	local temp = _enemy_units_temp
-	local count = 0
+	local start_index = 1
 
-	for unit in next, mod.enemy_cache do
-		count = count + 1
-		temp[count] = unit
+	if count > 0 then
+		start_index = (_last_enemy_index % count) + 1
 	end
 
-	if count == 0 then
-		return
-	end
+	if fs.horde_clusters_enable then
+		_cluster_update_timer = _cluster_update_timer + dt
 
-	-- rotate index so we don't always process the same subset first
-	_last_enemy_index = (_last_enemy_index % count) + 1
+		if _cluster_update_timer >= CLUSTER_UPDATE_INTERVAL then
+			_cluster_update_timer = _cluster_update_timer % CLUSTER_UPDATE_INTERVAL
 
-	local to_process = math_min(count, MAX_ENEMIES_PER_FRAME)
+			mod.update_horde_clusters(_horde_units_all, #_horde_units_all)
+		end
+	else
+		_cluster_update_timer = 0
 
-	-- select a rotating window of units into first to_process entries
-	if to_process < count then
-		local idx = _last_enemy_index
-		for i = 1, to_process do
-			if idx > count then
-				idx = 1
-			end
-			-- swap into front
-			temp[i], temp[idx] = temp[idx], temp[i]
-			idx = idx + 1
+		if next(mod.clusters._horde_clusters) then
+			table_clear(mod.clusters._horde_clusters)
+			table_clear(mod.clusters._horde_cluster_by_unit)
 		end
 	end
 
-	-- trim any extra entries in temp
-	for i = to_process + 1, count do
-		temp[i] = nil
-	end
-
-	-- update horde clusters...
-	if fs.horde_clusters_enable then
-		mod.update_horde_clusters(_horde_units_all, #_horde_units_all)
-	end
-
-	local player = Managers.player:local_player(1)
+	local player = Managers_player:local_player(1)
 	local player_unit = player and player.player_unit
-	local wp = player_unit and Unit.world_position(player_unit, 1)
-	local player_pos = wp and Vector3(wp.x, wp.y, wp.z) or nil
 
-	local base_dist_sq = fs.draw_distance * fs.draw_distance
-	local breed_dist_enabled = fs.breed_dist_enabled
-	local breed_dist_value = fs.breed_dist_value
+	local player_pos = nil
+
+	if player_unit and Unit_alive(player_unit) then
+		player_pos = Unit.world_position(player_unit, 1, _update_player_pos_vec)
+	end
+
 	local outlines_enable = fs.outlines_enable
 	local healthbars_enable = fs.healthbar_enable or fs.show_damage_numbers
 	local debuffs_enable = fs.debuff_enable
+	local markers_enable = fs.markers_enable
+	local specials_enable = fs.marker_specials_enable or fs.outline_specials_enable or fs.healthbar_specials_enable
 
-	local ui_manager = Managers_ui
-	local hud = ui_manager and ui_manager:get_hud()
-	local world_markers = hud and hud:element("HudElementWorldMarkers")
+	local update_markers = mod.update_enemy_markers
+	local update_outlines = mod.update_enemy_outlines
+	local update_healthbars = mod.update_enemy_healthbars
+	local update_debuffs = mod.update_enemy_debuffs
+	local update_special = mod.update_special_attack_detection
+
+	local is_alive = mod.detect_alive
+	local get_position = Unit.world_position
+
+	local hud = Managers_ui and Managers_ui:get_hud()
+	local world_markers = hud and hud._elements and hud:element("HudElementWorldMarkers")
+
 	mod._markers_by_id = world_markers and world_markers._markers_by_id
 
-	-- go through enemy_cache and perform updates...
-	for i = 1, to_process do
-		local unit = temp[i]
-		local entry = mod.enemy_cache[unit]
+	local idx = start_index
 
-		if entry then
-			if player_pos and Unit_alive(unit) then
-				local wp = Unit.world_position(unit, 1, _pos_vec)
-				if wp then
-					entry.pos = Vector3(wp.x, wp.y, wp.z)
-				else
-					goto continue_enemy_loop
+	local processed = 0
+	local start_clock = os_clock()
+
+	while processed < count and processed < MAX_ENEMIES_PER_FRAME do
+		local unit = temp[idx]
+		local entry = cache[unit]
+
+		if entry and entry.seen then
+			if is_alive(unit) then
+				local widget_active = entry._ei_widget_active ~= false
+
+				if fs.markers_show_only_aimed then
+					widget_active = widget_active and mod.aimed_unit[unit]
 				end
-				local pos = wp
 
-				local dx = pos.x - player_pos.x
-				local dy = pos.y - player_pos.y
-				local dz = pos.z - player_pos.z
-				local dist_sq = dx * dx + dy * dy + dz * dz
+				if fs.only_tagged_enemies then
+					local is_tagged = mod.tagged_units[unit] == true
 
-				local breed_name = entry.breed_name
-				local effective_max_dist_sq = base_dist_sq
-				if breed_name and breed_dist_enabled[breed_name] then
-					local ind_dist = breed_dist_value[breed_name]
-					if ind_dist then
-						effective_max_dist_sq = ind_dist * ind_dist
+					if not is_tagged then
+						if
+							entry._ei_marker_created
+							or mod.enemy_markers[unit]
+							or mod.enemy_healthbars[unit]
+							or mod.enemy_debuffs[unit]
+						then
+							mod.force_remove_unit_markers(unit)
+						end
+					end
+
+					widget_active = widget_active and is_tagged
+				end
+
+				if player_pos then
+					local pos = entry.pos
+
+					if pos then
+						local px = pos.x
+						local py = pos.y
+						local pz = pos.z
+
+						local dx = px - player_pos.x
+						local dy = py - player_pos.y
+						local dz = pz - player_pos.z
+
+						local dist_sq = dx * dx + dy * dy + dz * dz
+
+						local max_dist_sq =
+							_get_enemy_max_dist_sq(entry)
+
+						if dist_sq <= max_dist_sq and widget_active then
+							if markers_enable then
+								update_markers(entry, t)
+							end
+
+							if outlines_enable then
+								update_outlines(entry, player_unit)
+								_refresh_outline_tracking(entry)
+							end
+
+							if healthbars_enable then
+								update_healthbars(entry, t)
+							end
+
+							if debuffs_enable then
+								update_debuffs(entry, t)
+							end
+
+							if specials_enable then
+								update_special(entry)
+							end
+						end
+					end
+				elseif widget_active then
+					if markers_enable then
+						update_markers(entry, t)
+					end
+
+					if outlines_enable then
+						update_outlines(entry, player_unit)
+						_refresh_outline_tracking(entry)
+					end
+
+					if healthbars_enable then
+						update_healthbars(entry, t)
+					end
+
+					if debuffs_enable then
+						update_debuffs(entry, t)
+					end
+
+					if specials_enable then
+						update_special(entry)
 					end
 				end
-
-				if dist_sq > effective_max_dist_sq then
-					goto continue_enemy_loop
-				end
-			end
-
-			if entry.seen then
-				mod.update_enemy_markers(entry, t)
-
-				if outlines_enable then
-					mod.update_enemy_outlines(entry, player_unit)
-				end
-
-				if healthbars_enable then
-					mod.update_enemy_healthbars(entry, t)
-				end
-
-				if debuffs_enable then
-					mod.update_enemy_debuffs(entry, t)
-				end
-
-				mod.update_special_attack_detection(entry)
 			end
 		end
 
-		::continue_enemy_loop::
+		idx = idx + 1
+
+		if idx > count then
+			idx = 1
+		end
+
+		processed = processed + 1
+
+		if processed % ENEMY_TIME_CHECK_INTERVAL == 0 then
+			if os_clock() - start_clock >= MAX_ENEMY_UPDATE_TIME then
+				break
+			end
+		end
 	end
 
-	-- Apply distance / stacking fade to all active markers
+	if count > 0 then
+		_last_enemy_index = (idx - 2) % count + 1
+	else
+		_last_enemy_index = 0
+	end
+
 	if fs.enable_depth_fading then
 		mod.apply_marker_fade()
 	end
 
 	mod._markers_by_id = nil
-	mod.remove_dead()
+
+	_dead_cleanup_timer = _dead_cleanup_timer + dt
+
+	if _dead_cleanup_timer >= DEAD_CLEANUP_INTERVAL then
+		_dead_cleanup_timer = _dead_cleanup_timer % DEAD_CLEANUP_INTERVAL
+
+		mod.remove_dead()
+	end
 end
 
 mod.get_unit_breed = function(unit)
@@ -2115,47 +2381,61 @@ mod.get_breed_tags = function(unit)
 	return nil
 end
 
-mod.find_breed_category = function(unit)
-	if unit then
-		if mod.is_vanguard(unit) then
-			return "shield"
+mod.find_breed_category = function(unit, breed)
+	if not unit then
+		return nil
+	end
+
+	if mod.is_vanguard(unit) then
+		return "shield"
+	end
+
+	breed = breed or mod.get_unit_breed(unit)
+
+	if not breed then
+		return nil
+	end
+
+	local tags = breed.tags
+
+	if not tags then
+		return "enemy"
+	end
+
+	if tags.horde or tags.roamer then
+		if tags.far or tags.close or breed.breed_name == "renegade_assault" then
+			return "ranged_horde"
 		end
 
-		local breed = mod.get_unit_breed(unit) or {}
-		local tags = breed.tags or {}
-		if tags.horde or tags.roamer then
-			if tags.far or tags.close or breed.breed_name == "renegade_assault" then
-				return "ranged_horde"
-			end
-			return "melee_horde"
-		elseif tags.captain or tags.cultist_captain then
-			return "captain"
-		elseif tags.witch then
-			return "witch"
-		elseif tags.monster then
-			return "monster"
-		elseif tags.disabler then
-			return "disabler"
-		elseif tags.special and tags.sniper then
-			return "sniper"
-		elseif
-			tags.elite and tags.far
-			or tags.special and tags.far
-			or tags.special and tags.close
-			or tags.elite and tags.close
-		then
-			return "far"
-		elseif tags.elite then
-			return "elite"
-		elseif tags.special then
-			return "special"
-		else
-			return "enemy"
-		end
+		return "melee_horde"
 	end
+
+	if tags.captain or tags.cultist_captain then
+		return "captain"
+	elseif tags.witch then
+		return "witch"
+	elseif tags.monster then
+		return "monster"
+	elseif tags.disabler then
+		return "disabler"
+	elseif tags.special and tags.sniper then
+		return "sniper"
+	elseif
+		(tags.elite and tags.far)
+		or (tags.special and tags.far)
+		or (tags.special and tags.close)
+		or (tags.elite and tags.close)
+	then
+		return "far"
+	elseif tags.elite then
+		return "elite"
+	elseif tags.special then
+		return "special"
+	end
+
+	return "enemy"
 end
 
--- Returns true if the unit is a weakened boss (spawned with reduced max health).
 mod.is_weakened = function(unit, breed)
 	local breed = breed or mod.get_unit_breed(unit)
 
@@ -2169,15 +2449,16 @@ mod.is_weakened = function(unit, breed)
 		return false
 	end
 
-	local ok, max_health = pcall(health_extension.max_health, health_extension)
+	local max_health = health_extension:max_health()
 
-	if not ok or not max_health then
+	if not max_health then
 		return false
 	end
 
-	local difficulty = Managers.state.difficulty
+	local state = Managers and Managers.state
+	local difficulty = state and state.difficulty
 
-	if not (breed.name and difficulty) then
+	if not difficulty or not breed.name then
 		return false
 	end
 
@@ -2187,26 +2468,17 @@ mod.is_weakened = function(unit, breed)
 		return true
 	end
 
-	local ok_havoc, parsed_havoc = pcall(function()
-		return difficulty:get_parsed_havoc_data()
-	end)
+	if difficulty:get_parsed_havoc_data() then
+		local game_mode_manager = state.game_mode
+		local game_mode = game_mode_manager and game_mode_manager:game_mode()
 
-	if ok_havoc and parsed_havoc then
-		local ok_game_mode, game_mode = pcall(function()
-			return Managers.state.game_mode:game_mode()
-		end)
+		if game_mode and game_mode.extension then
+			local havoc_extension = game_mode:extension("havoc")
 
-		if ok_game_mode and game_mode and game_mode.extension then
-			local ok_havoc_ext, havoc_extension = pcall(function()
-				return game_mode:extension("havoc")
-			end)
+			if havoc_extension then
+				local havoc_health_override_value = havoc_extension:get_modifier_value("modify_monster_health")
 
-			if ok_havoc_ext and havoc_extension then
-				local ok_value, havoc_health_override_value = pcall(function()
-					return havoc_extension:get_modifier_value("modify_monster_health")
-				end)
-
-				if ok_value and havoc_health_override_value then
+				if havoc_health_override_value then
 					local multiplied_max_health = initial_max_health + initial_max_health * havoc_health_override_value
 
 					if max_health < multiplied_max_health then
@@ -2222,11 +2494,10 @@ end
 
 local DEBUFF_CACHE_TTL = 0.2
 
--- Returns true if the unit currently has any active debuff tracked by the mod
 mod.unit_has_active_debuff = function(unit, t)
 	local debuffs = mod.debuffs
 
-	if not unit or not debuffs then
+	if not unit or not Unit_alive(unit) or not debuffs then
 		return false
 	end
 
@@ -2244,8 +2515,9 @@ mod.unit_has_active_debuff = function(unit, t)
 	local buff_extension = ScriptUnit_has_extension(unit, "buff_system")
 
 	if buff_extension then
-		local ok, keywords = pcall(buff_extension.keywords, buff_extension)
-		if ok and keywords then
+		local keywords = buff_extension:keywords()
+
+		if keywords then
 			for name, _ in pairs(keywords) do
 				if debuffs[name] then
 					result = true
@@ -2255,16 +2527,18 @@ mod.unit_has_active_debuff = function(unit, t)
 		end
 
 		if not result then
-			local ok2, buffs = pcall(buff_extension.buffs, buff_extension)
-			if ok2 and buffs then
+			local buffs = buff_extension:buffs()
+			if buffs then
 				local num_buffs = #buffs
 
 				for i = 1, num_buffs do
 					local buff = buffs[i]
-					local ok3, name = pcall(buff.template_name, buff)
-					if ok3 and name and debuffs[name] then
-						result = true
-						break
+					if buff then
+						local name = buff.template_name
+						if name and debuffs[name] then
+							result = true
+							break
+						end
 					end
 				end
 			end

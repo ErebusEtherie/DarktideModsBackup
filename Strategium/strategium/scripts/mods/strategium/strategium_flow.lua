@@ -111,10 +111,12 @@ local function solo()
 	return not ok or n == 0
 end
 
--- Should a session that started from the menu come back to it? Only when the
--- player asked for it, and (for missions) only when there is no strike team to
--- leave behind: teammates without the mod see a menu player as "not available".
--- Returns the answer and why, for the log.
+-- Should a session that started from the menu come back to it? When the
+-- player wants that (on by default), and with a strike team too unless they
+-- turned that off (on by default since 1.4.0, as Psych Ward did; teammates
+-- without the mod land in the Mourningstar, where the mission board won't
+-- start while someone's on character select, but starting from character
+-- select works). Returns the answer and why, for the log.
 local function return_decision()
 	if not S.return_to_menu then
 		return false, "it didn't start on character select"
@@ -123,6 +125,10 @@ local function return_decision()
 	elseif S.from_psykhanium then
 		return true, "Psykhanium"
 	elseif not solo() then
+		if mod:get("return_with_team") then
+			return true, "with your strike team, as the option asks"
+		end
+
 		return false, "you have a strike team"
 	end
 
@@ -139,9 +145,16 @@ Flow.should_return_to_menu = should_return_to_menu
 
 -- ------------------------------------------------------------------ difficulty
 
+-- The game's own levels, counted as the mods load: Controlled Chaos adds a
+-- level of its own to the list while the Psykhanium screen is open.
+local GAME_DANGERS = #DANGER_LEVELS
+
 Flow.danger_count = function ()
-	return #DANGER_LEVELS
+	return math.min(GAME_DANGERS, #DANGER_LEVELS)
 end
+
+-- The row's step after the game's levels: Havoc, for the Meat Grinder.
+Flow.HAVOC = GAME_DANGERS + 1
 
 Flow.danger = function (index)
 	return DANGER_LEVELS[index]
@@ -317,6 +330,168 @@ Flow.grinder_lock = function (profile)
 	return nil
 end
 
+-- ------------------------------------------------------------------ havoc
+
+--[[
+	The Meat Grinder at a Havoc rank, with the game's own Havoc. A Havoc
+	mission carries one line of Havoc data (Havoc.generate_havoc_data:
+	mission;rank;theme;faction;circumstances;modifiers;challenge;resistance)
+	and the game sets the rank up from it: the difficulty manager takes the
+	challenge and resistance, the game mode adds its Havoc extension (the
+	rank's enemy health, hit mass, attack speed and damage, and your health,
+	toughness and venting debuffs), and the mutator manager loads the
+	circumstances. The Meat Grinder's mechanism never reads that line (only
+	a mission's does), so ours hands it over (MechanismOnboarding.init,
+	below).
+
+	Fitted to the Meat Grinder: its own mission name, no theme or faction,
+	and none of a mission's random circumstances. The rank's own
+	circumstance (from 16 up) comes as a copy with only the mutators that
+	work on enemies: its others run a mission's pacing and spawn the twins
+	along its route, which the Meat Grinder doesn't have (the spawner errors
+	without one). A card of ours goes first, so the line always has one.
+	The tactical overlay reads every circumstance's icon and text when it
+	opens, so each of ours has them.
+--]]
+local HAVOC_SEED = 2023062419930608
+local HAVOC_CARD = "strategium_havoc_meat_grinder"
+local HAVOC_COPIES = {
+	mutator_increased_difficulty = "strategium_havoc_increased_difficulty",
+	mutator_highest_difficulty = "strategium_havoc_highest_difficulty",
+}
+local HAVOC_ENEMY_MUTATORS = {
+	havoc_higher_stagger_thresholds = true,
+	mutator_add_resistance = true,
+}
+
+-- The game's own highest rank (one modifier set per rank).
+Flow.havoc_max = function ()
+	return #require("scripts/settings/havoc/havoc_modifier_config")
+end
+
+-- Controlled Chaos has a Havoc rank of its own (its Havoc Level), for its
+-- Havoc on the Psykhanium screen. While it's on, ours is that same number,
+-- so both always agree.
+local function controlled_chaos()
+	local chaos = get_mod("controlled_chaos")
+
+	return chaos and chaos:is_enabled() and chaos or nil
+end
+
+Flow.havoc_rank = function ()
+	local chaos = controlled_chaos()
+	local rank = chaos and tonumber(chaos:get("havoc_level")) or tonumber(mod:get("havoc_rank"))
+	local max = Flow.havoc_max()
+
+	return math.clamp(math.floor((rank or max) + 0.5), 1, max)
+end
+
+Flow.set_havoc_rank = function (rank)
+	rank = math.clamp(math.floor(rank + 0.5), 1, Flow.havoc_max())
+
+	mod:set("havoc_rank", rank)
+
+	local chaos = controlled_chaos()
+
+	if chaos and tonumber(chaos:get("havoc_level")) ~= rank then
+		chaos:set("havoc_level", rank, true)
+	end
+
+	return rank
+end
+
+local function split(text, separator)
+	local parts, from = {}, 1
+
+	while true do
+		local at = string.find(text, separator, from, true)
+
+		if not at then
+			parts[#parts + 1] = string.sub(text, from)
+
+			return parts
+		end
+
+		parts[#parts + 1] = string.sub(text, from, at - 1)
+		from = at + 1
+	end
+end
+
+-- Our circumstances, added to the game's list once: the card, and the
+-- copies of the rank's own (enemy mutators only, the game's own text).
+local function havoc_circumstances()
+	local templates = require("scripts/settings/circumstance/circumstance_templates")
+
+	if not templates[HAVOC_CARD] then
+		templates[HAVOC_CARD] = {
+			name = HAVOC_CARD,
+			mutators = {},
+			mission_overrides = {},
+			ui = {
+				background = "content/ui/materials/backgrounds/mutators/havoc_emperor_01",
+				description = "strategium_havoc_card_description",
+				display_name = "strategium_havoc_card",
+				happening_display_name = "strategium_havoc_card",
+				icon = "content/ui/materials/icons/circumstances/havoc/havoc_mutator_fading_light_1",
+			},
+		}
+	end
+
+	for source, copy in pairs(HAVOC_COPIES) do
+		local original = templates[source]
+
+		if original and not templates[copy] then
+			local mutators = {}
+
+			for _, name in ipairs(original.mutators or {}) do
+				if HAVOC_ENEMY_MUTATORS[name] then
+					mutators[#mutators + 1] = name
+				end
+			end
+
+			templates[copy] = {
+				name = copy,
+				mutators = mutators,
+				mission_overrides = {},
+				ui = original.ui,
+			}
+		end
+	end
+
+	return templates
+end
+
+-- The rank's Havoc data for the Meat Grinder, and its challenge and
+-- resistance (the game's own, from the same line).
+Flow.havoc_data = function (rank)
+	local Havoc = require("scripts/utilities/havoc")
+	local fields = split(Havoc.generate_havoc_data(rank, HAVOC_SEED), ";")
+
+	if #fields ~= 8 or fields[6] == "" then
+		error("unexpected Havoc data: " .. table.concat(fields, ";"))
+	end
+
+	local templates = havoc_circumstances()
+	local circumstances = {
+		HAVOC_CARD,
+	}
+
+	for _, name in ipairs(split(fields[5], ":")) do
+		local copy = HAVOC_COPIES[name]
+
+		if copy and templates[copy] then
+			circumstances[#circumstances + 1] = copy
+		end
+	end
+
+	fields[1] = Flow.GRINDER_MISSION
+	fields[3] = "default"
+	fields[4] = "mixed"
+	fields[5] = table.concat(circumstances, ":")
+
+	return table.concat(fields, ";"), tonumber(fields[7]), tonumber(fields[8])
+end
+
 -- A launch is on its way (the session boots once the operative is synced).
 Flow.launching = function ()
 	return S.launch ~= nil
@@ -332,6 +507,17 @@ Flow.in_hub = function ()
 	local ok, name = pcall(game_mode.game_mode_name, game_mode)
 
 	return ok and name == "hub"
+end
+
+-- The Psykhanium screen asks the connection to reset its seed when hosting,
+-- but this build defines no reset_seed (the screen's own call never runs:
+-- it isn't the host there). Only if it's ever really there.
+local function reset_seed()
+	local connection = Managers.connection
+
+	if connection and connection:is_host() and type(connection.reset_seed) == "function" then
+		connection:reset_seed()
+	end
 end
 
 -- In the Mourningstar (the full view opens there too): what the
@@ -356,9 +542,7 @@ local function start_in_hub(context)
 		Managers.multiplayer_session:boot_singleplayer_session()
 	end
 
-	if Managers.connection:is_host() then
-		Managers.connection:reset_seed()
-	end
+	reset_seed()
 
 	Managers.mechanism:change_mechanism(mission_settings.mechanism_name, context)
 	Managers.mechanism:trigger_event("all_players_ready")
@@ -369,11 +553,32 @@ Flow.start_grinder = function (danger_index)
 		return false, "status_already_queued"
 	end
 
-	local level = DANGER_LEVELS[danger_index] or DANGER_LEVELS[1]
 	local context = {
 		mission_name = Flow.GRINDER_MISSION,
-		challenge_level = level.challenge,
 	}
+
+	if danger_index == Flow.HAVOC then
+		local rank = Flow.havoc_rank()
+		local ok, data, challenge, resistance = pcall(Flow.havoc_data, rank)
+
+		if not ok or not challenge or not resistance then
+			mod:error("the Meat Grinder could not start at Havoc %s: %s", tostring(rank), tostring(data))
+
+			return false, "status_unavailable"
+		end
+
+		context.challenge_level = challenge
+		context.strategium_havoc = {
+			rank = rank,
+			data = data,
+			challenge = challenge,
+			resistance = resistance,
+		}
+	else
+		local level = DANGER_LEVELS[danger_index] or DANGER_LEVELS[1]
+
+		context.challenge_level = level.challenge
+	end
 
 	if Flow.on_main_menu() then
 		launch_from_menu(context)
@@ -465,9 +670,7 @@ Flow.install = function ()
 
 					session_manager:boot_singleplayer_session()
 
-					if Managers.connection:is_host() then
-						Managers.connection:reset_seed()
-					end
+					reset_seed()
 
 					Managers.mechanism:change_mechanism(mission_settings.mechanism_name, launch)
 
@@ -536,6 +739,34 @@ Flow.install = function ()
 			debug("psykhanium %s booted from the menu", tostring(context.mission_name))
 		end
 	end)
+
+	-- The Meat Grinder at a Havoc rank (Flow.start_grinder): its mechanism
+	-- only takes the challenge, so the rank's Havoc data, challenge and
+	-- resistance go in once it's set up. StateGameplay hands them on from
+	-- there, and the game runs the rank as it runs a Havoc mission's.
+	mod:hook_safe(CLASS.MechanismOnboarding, "init", function (self)
+		local havoc = type(self._context) == "table" and self._context.strategium_havoc
+		local data = self._mechanism_data
+
+		if type(havoc) == "table" and type(data) == "table" then
+			data.havoc_data = havoc.data
+			data.challenge = havoc.challenge
+			data.resistance = havoc.resistance
+
+			debug("meat grinder at havoc %s", tostring(havoc.rank))
+		end
+	end)
+
+	-- Our circumstance card's text, for the tactical overlay (circumstance
+	-- text goes through the game's own Localize).
+	mod:add_global_localize_strings({
+		strategium_havoc_card = {
+			en = mod:localize("havoc_card"),
+		},
+		strategium_havoc_card_description = {
+			en = mod:localize("havoc_card_description"),
+		},
+	})
 
 	-- Every mission joined from character select counts as started there: the
 	-- ones we queue (auto-joined above) and the game's own Rejoin, which is how
@@ -611,21 +842,39 @@ Flow.install = function ()
 	end)
 
 	-- The Psykhanium's own options screen, opened from the menu: its start
-	-- button reads the hub's mission level, which doesn't exist here.
-	mod:hook(CLASS.TrainingGroundsOptionsView, "_start_training_grounds", function (func, self, mechanism_context)
-		if not mod:is_enabled() or not Flow.on_main_menu() then
-			return func(self, mechanism_context)
+	-- button reads the hub's mission level, which doesn't exist here, so ours
+	-- starts it instead. Hooked as the screen's file loads: DMF holds other
+	-- mods' hooks on a class until its first instance, and the newest hook
+	-- runs first, so theirs (Controlled Chaos switching its Havoc on, say)
+	-- wrap ours and still run, whatever order the mods load in. Ours goes
+	-- last, in the game's start's place. The game requires the file on every
+	-- open, so only once per class.
+	local hooked_screens = {}
+
+	mod:hook_require("scripts/ui/views/training_grounds_options_view/training_grounds_options_view", function (screen_class)
+		if hooked_screens[screen_class] then
+			return
 		end
 
-		local difficulty_stepper = self:_element("difficulty_selector")
-		local danger = difficulty_stepper and difficulty_stepper:get_current_selected_difficulty() or 1
-		local level = DANGER_LEVELS[danger] or DANGER_LEVELS[1]
-		local context = table.clone(mechanism_context)
+		hooked_screens[screen_class] = true
 
-		context.challenge_level = level.challenge
+		mod:hook(CLASS.TrainingGroundsOptionsView, "_start_training_grounds", function (func, self, mechanism_context)
+			if not mod:is_enabled() or not Flow.on_main_menu() then
+				return func(self, mechanism_context)
+			end
 
-		Managers.ui:close_all_views(false, MENU_VIEWS)
-		launch_from_menu(context)
+			-- Controlled Chaos's Havoc is a sixth level while its screen is open,
+			-- at Auric's challenge (its hook, run before ours, switched Havoc on).
+			local difficulty_stepper = self:_element("difficulty_selector")
+			local danger = difficulty_stepper and difficulty_stepper:get_current_selected_difficulty() or 1
+			local level = DANGER_LEVELS[danger] or DANGER_LEVELS[1]
+			local context = table.clone(mechanism_context)
+
+			context.challenge_level = level.challenge
+
+			Managers.ui:close_all_views(false, MENU_VIEWS)
+			launch_from_menu(context)
+		end)
 	end)
 end
 

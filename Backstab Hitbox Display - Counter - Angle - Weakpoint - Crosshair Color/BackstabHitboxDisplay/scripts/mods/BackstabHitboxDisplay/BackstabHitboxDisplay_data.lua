@@ -133,6 +133,16 @@ return {
 				unit_text = " m",
 			},
 			{
+				-- Fake line thickness by drawing this many copies of the head sphere, each
+				-- shifted one screen pixel. Same 1-5 range as cone_thickness. Default 1 keeps
+				-- the marker looking as it did before this setting existed.
+				setting_id = "head_marker_thickness",
+				type = "numeric",
+				default_value = 1,
+				range = { 1, 5 },
+				decimals_number = 0,
+			},
+			{
 				-- Fake line thickness by stacking this many copies of the cone.
 				setting_id = "cone_thickness",
 				type = "numeric",

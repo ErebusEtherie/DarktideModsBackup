@@ -447,6 +447,22 @@ function TextEdit.set_caret(index, extend)
 	ctx.undo_kind = nil
 end
 
+---@param line integer
+function TextEdit.caret_to_line(line)
+	if not ctx then
+		return
+	end
+	local text, from = ctx.text, 1
+	for _ = 2, line do
+		local newline = text:find("\n", from, true)
+		if not newline then
+			break
+		end
+		from = newline + 1
+	end
+	TextEdit.set_caret(str_len(text:sub(1, from - 1)) + 1)
+end
+
 ---@param anchor integer
 ---@param caret integer
 function TextEdit.set_selection(anchor, caret)

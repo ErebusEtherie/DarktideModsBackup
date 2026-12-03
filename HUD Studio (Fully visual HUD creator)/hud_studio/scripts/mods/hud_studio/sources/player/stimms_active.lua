@@ -8,6 +8,8 @@ end
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local Buff = mod:core(mod.hud_studio_player_buff_read, "sources/player/reads/buff_read")
 
+local buff_has_keyword, buff_remaining = Buff.has_keyword, Buff.remaining
+
 local SYRINGE_KEYWORD = "syringe"
 
 local STIMM_ID_BY_BUFF = {
@@ -31,8 +33,8 @@ local function read_active_stim(unit)
 	local active_buff = nil
 
 	for i = 1, #buffs do
-		if Buff.has_keyword(buffs[i], SYRINGE_KEYWORD) then
-			local progress, remaining = Buff.remaining(buffs[i])
+		if buff_has_keyword(buffs[i], SYRINGE_KEYWORD) then
+			local progress, remaining = buff_remaining(buffs[i])
 
 			if remaining > seconds_remaining then
 				seconds_remaining, percent_remaining = remaining, progress * 100
@@ -56,7 +58,10 @@ local Field = {
 			),
 			active = DataTypes.local_field("boolean", "whether an injected stim is currently active"),
 			active_seconds_remaining = DataTypes.local_field("number", "stim duration remaining"),
-			active_percent_remaining = DataTypes.local_field("number", "% stim duration remaining; 100 = full duration"),
+			active_percent_remaining = DataTypes.local_field(
+				"number",
+				"% stim duration remaining; 100 = full duration"
+			),
 		},
 	},
 	field_meta = {
@@ -65,18 +70,14 @@ local Field = {
 		["stimms.active_seconds_remaining"] = { section = "status" },
 		["stimms.active_percent_remaining"] = { section = "status" },
 	},
+	write = function(values, player, unit, time_now)
+		local stimms = values.stimms or {}
+		values.stimms = stimms
+
+		stimms.active_seconds_remaining, stimms.active_percent_remaining, stimms.active_id = read_active_stim(unit)
+		stimms.active = stimms.active_seconds_remaining > 0
+	end,
 }
-
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local stimms = values.stimms or {}
-	values.stimms = stimms
-
-	stimms.active_seconds_remaining, stimms.active_percent_remaining, stimms.active_id = read_active_stim(unit)
-	stimms.active = stimms.active_seconds_remaining > 0
-end
 
 mod.hud_studio_player_stimms_active = Field
 return Field

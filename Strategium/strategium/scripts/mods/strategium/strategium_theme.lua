@@ -16,7 +16,8 @@ local mod = get_mod("strategium")
 	  tiles       what the Strategium's rooms become (default: the interface)
 	  highlight   what the golds become; also the Strategium's accent
 	  text        what the greens become in text (default: the interface)
-	  panels      how solid the panel fills are
+	  panels      how solid the panel fills are (smoked: near-black, with a
+	              shade under each big panel)
 	  metal       a tint over the brass art
 	  frames      which parts of every frame show: line, corner brackets,
 	              a glow round the rooms
@@ -26,6 +27,9 @@ local mod = get_mod("strategium")
 	  backdrop    the light on the scene (strategium_backdrop)
 	  particles   dust, embers, snow, ash or motes (strategium_backdrop)
 	  scan line   the deck's scan line
+	  scene       the room behind the operative (strategium_backdrop), so
+	              a theme is a whole look: each has a room of its own, and
+	              a room can serve more than one theme
 
 	A colour module is a key colour. The game's own key is its body-text
 	green; a theme's key moves every green by the same turn of hue and
@@ -284,6 +288,11 @@ local SWATCHES = {
 		196,
 		186,
 	},
+	steel = {
+		150,
+		168,
+		192,
+	},
 	ash = {
 		178,
 		178,
@@ -381,7 +390,8 @@ local CLASS_HIGHLIGHT = {
 
 Theme.CLASS_HIGHLIGHT = CLASS_HIGHLIGHT
 
--- Panel fills: alpha and lightness scales for the backgrounds.
+-- Panel fills: alpha, lightness and saturation scales for the backgrounds,
+-- and the shade under each big panel (its black's alpha).
 local FILL_STYLES = {
 	glass = {
 		alpha = 1,
@@ -398,6 +408,19 @@ local FILL_STYLES = {
 	faint = {
 		alpha = 0.5,
 		light = 1,
+	},
+	-- Improved Character Menu's look: the fills near-black and nearly
+	-- colourless (the panel's 90,115,83 to about 24,26,24) at the game's own
+	-- alpha, and a 35% black under each big panel, so the room behind shows
+	-- at about half its light (the game's panel material shows its colour at
+	-- only about a fifth, so a darker colour alone would barely show).
+	smoked = {
+		alpha = 1,
+		light = 0.25,
+		sat = 0.2,
+		shade = 90,
+		-- (the faint grid behind rooms and tiles goes with the fills)
+		grid = true,
 	},
 }
 
@@ -590,7 +613,8 @@ Theme.FILL_STYLES = FILL_STYLES
 Theme.TILE_STYLES = TILE_STYLES
 Theme.METALS = METALS
 
--- The base themes: a value for every module.
+-- The base themes: a value for every module, a room each (the class rooms'
+-- themes wear their class's corners).
 local PRESETS = {
 	mourningstar = {
 		interface = "terminal",
@@ -605,7 +629,26 @@ local PRESETS = {
 		particles = "none",
 		backdrop = "game",
 		scan_line = "faint",
+		scene = "ship",
 	},
+	-- The game's own look made dark and see-through: Mourningstar with smoked
+	-- panels, the frames' line without corner brackets, no scan line.
+	shadow = {
+		interface = "terminal",
+		tiles = "interface",
+		highlight = "gold",
+		text = "interface",
+		panels = "smoked",
+		metal = "brass",
+		frames = "outline",
+		corners = "metal",
+		lettering = "proxima",
+		particles = "none",
+		backdrop = "game",
+		scan_line = "off",
+		scene = "ship",
+	},
+	-- (character creation's chamber is where the Inquisition processes you)
 	inquisition = {
 		interface = "crimson",
 		tiles = "dark",
@@ -614,11 +657,12 @@ local PRESETS = {
 		panels = "dark",
 		metal = "iron",
 		frames = "outline",
-		corners = "adamant",
+		corners = "metal",
 		lettering = "machine",
 		particles = "dust",
 		backdrop = "night",
 		scan_line = "off",
+		scene = "creation",
 	},
 	mechanicus = {
 		interface = "rust",
@@ -633,34 +677,7 @@ local PRESETS = {
 		particles = "embers",
 		backdrop = "forge",
 		scan_line = "normal",
-	},
-	ecclesiarchy = {
-		interface = "ochre",
-		tiles = "brass",
-		highlight = "crimson",
-		text = "bone",
-		panels = "solid",
-		metal = "gilded",
-		frames = "glow",
-		corners = "zealot",
-		lettering = "novarese",
-		particles = "motes",
-		backdrop = "candle",
-		scan_line = "off",
-	},
-	warp = {
-		interface = "violet",
-		tiles = "interface",
-		highlight = "cyan",
-		text = "lilac",
-		panels = "dark",
-		metal = "iron",
-		frames = "glow",
-		corners = "psyker",
-		lettering = "proxima",
-		particles = "motes",
-		backdrop = "warp",
-		scan_line = "faint",
+		scene = "foundry",
 	},
 	frost = {
 		interface = "ice",
@@ -675,6 +692,37 @@ local PRESETS = {
 		particles = "snow",
 		backdrop = "frost",
 		scan_line = "faint",
+		scene = "class_veteran",
+	},
+	ecclesiarchy = {
+		interface = "ochre",
+		tiles = "brass",
+		highlight = "crimson",
+		text = "bone",
+		panels = "solid",
+		metal = "gilded",
+		frames = "glow",
+		corners = "zealot",
+		lettering = "novarese",
+		particles = "motes",
+		backdrop = "candle",
+		scan_line = "off",
+		scene = "class_zealot",
+	},
+	warp = {
+		interface = "violet",
+		tiles = "interface",
+		highlight = "cyan",
+		text = "lilac",
+		panels = "dark",
+		metal = "iron",
+		frames = "glow",
+		corners = "psyker",
+		lettering = "proxima",
+		particles = "motes",
+		backdrop = "warp",
+		scan_line = "faint",
+		scene = "class_psyker",
 	},
 	ash = {
 		interface = "ash",
@@ -684,13 +732,30 @@ local PRESETS = {
 		panels = "dark",
 		metal = "iron",
 		frames = "clean",
-		corners = "none",
+		corners = "ogryn",
 		lettering = "proxima",
 		particles = "ash",
 		backdrop = "night",
 		scan_line = "off",
+		scene = "class_ogryn",
 	},
-	heretic = {
+	arbites = {
+		interface = "steel",
+		tiles = "dark",
+		highlight = "blue",
+		text = "white",
+		panels = "dark",
+		metal = "steel",
+		frames = "outline",
+		corners = "adamant",
+		lettering = "machine",
+		particles = "dust",
+		backdrop = "precinct",
+		scan_line = "normal",
+		scene = "class_adamant",
+	},
+	-- (Heretic until 1.4.0: the same look, now the Hive Scum's den)
+	underhive = {
 		interface = "blood",
 		tiles = "interface",
 		highlight = "red",
@@ -703,19 +768,45 @@ local PRESETS = {
 		particles = "embers",
 		backdrop = "blood",
 		scan_line = "faint",
+		scene = "class_broker",
+	},
+	skitarii = {
+		interface = "teal",
+		tiles = "dark",
+		highlight = "red",
+		text = "parchment",
+		panels = "dark",
+		metal = "verdigris",
+		frames = "brackets",
+		corners = "cryptic",
+		lettering = "mono",
+		particles = "motes",
+		backdrop = "data",
+		scan_line = "normal",
+		scene = "class_cryptic",
 	},
 }
 
 Theme.PRESETS = PRESETS
+-- (in the order of their rooms: the Mourningstar, character creation's
+-- chambers, then the class pick's rooms in its own order)
 Theme.PRESET_ORDER = {
 	"mourningstar",
+	"shadow",
 	"inquisition",
 	"mechanicus",
+	"frost",
 	"ecclesiarchy",
 	"warp",
-	"frost",
 	"ash",
-	"heretic",
+	"arbites",
+	"underhive",
+	"skitarii",
+}
+
+-- Themes saved under an older name.
+Theme.RENAMED = {
+	heretic = "underhive",
 }
 
 -- Each module: its setting, the choices it offers besides "theme" (and
@@ -734,6 +825,7 @@ Theme.MODULES = {
 			"violet",
 			"ice",
 			"teal",
+			"steel",
 			"ash",
 		},
 		custom = "theme_interface_custom",
@@ -753,6 +845,7 @@ Theme.MODULES = {
 			"violet",
 			"ice",
 			"teal",
+			"steel",
 			"ash",
 		},
 		custom = "theme_tiles_custom",
@@ -795,6 +888,7 @@ Theme.MODULES = {
 			"solid",
 			"dark",
 			"faint",
+			"smoked",
 		},
 	},
 	{
@@ -862,6 +956,8 @@ Theme.MODULES = {
 			"warp",
 			"frost",
 			"blood",
+			"precinct",
+			"data",
 		},
 	},
 	{
@@ -886,12 +982,37 @@ Theme.MODULES = {
 			"normal",
 		},
 	},
+	-- (strategium_backdrop's SCENE_ORDER: kept in step by the harness)
+	{
+		id = "scene",
+		setting = "scene",
+		choices = {
+			"ship",
+			"creation",
+			"foundry",
+			"class_veteran",
+			"class_zealot",
+			"class_psyker",
+			"class_ogryn",
+			"class_adamant",
+			"class_broker",
+			"class_cryptic",
+		},
+	},
 }
 
 Theme.MODULES_BY_ID = {}
 
+-- (what each module offers, to tell a value saved by an older version)
 for _, module in ipairs(Theme.MODULES) do
 	Theme.MODULES_BY_ID[module.id] = module
+	module.offers = {
+		custom = module.custom ~= nil,
+	}
+
+	for _, choice in ipairs(module.choices) do
+		module.offers[choice] = true
+	end
 end
 
 -- The custom colour pickers' defaults: the game's own colours, so opening
@@ -934,15 +1055,18 @@ Theme.CUSTOM_DEFAULTS = {
 Theme.preset_name = function ()
 	local name = mod:get("theme")
 
+	name = Theme.RENAMED[name or ""] or name
+
 	return PRESETS[name or ""] and name or "mourningstar"
 end
 
--- A module's value: its own setting, or the base theme's.
+-- A module's value: its own setting, or the base theme's (also for a
+-- value an older version saved that's no longer offered).
 Theme.choice = function (id)
 	local module = Theme.MODULES_BY_ID[id]
 	local value = module and mod:get(module.setting)
 
-	if value == nil or value == "theme" then
+	if value == nil or value == "theme" or not module.offers[value] then
 		return PRESETS[Theme.preset_name()][id]
 	end
 
@@ -1088,10 +1212,11 @@ local function cache_clear()
 	CACHE_SIZE = 0
 end
 
--- channel: "interface" or "tiles"; text: a text pass; returns themed rgb and
--- the alpha scale (the panels' fill).
-Theme.theme_rgb = function (r, g, b, channel, text)
-	local key = ((r * 256 + g) * 256 + b) * 4 + (channel == "tiles" and 2 or 0) + (text and 1 or 0)
+-- channel: "interface" or "tiles"; text: a text pass; grid: a line of the
+-- grid behind rooms and tiles (a fill where the panels take the grid with
+-- them); returns themed rgb and the alpha scale (the panels' fill).
+Theme.theme_rgb = function (r, g, b, channel, text, grid)
+	local key = ((r * 256 + g) * 256 + b) * 8 + (grid and 4 or 0) + (channel == "tiles" and 2 or 0) + (text and 1 or 0)
 	local hit = CACHE[key]
 
 	if hit then
@@ -1115,15 +1240,19 @@ Theme.theme_rgb = function (r, g, b, channel, text)
 				target = state.text
 			end
 
-			local fill = not text and FILLS[r * 65536 + g * 256 + b] and target.fill
+			local fill = target.fill
+			local is_fill = FILLS[r * 65536 + g * 256 + b] or grid and fill and fill.grid
+
+			fill = not text and is_fill and fill or nil
 
 			if fill then
-				-- a fill: the panels' lightness on top of the colour's own
+				-- a fill: the panels' lightness (and saturation) on top of
+				-- the colour's own
 				nr, ng, nb = retint(r, g, b, h, s, l, {
 					turn = target.turn,
 					around = target.around,
 					spread = target.spread,
-					sat = target.sat,
+					sat = target.sat * (fill.sat or 1),
 					light = target.light * fill.light,
 				}, green)
 				alpha_scale = fill.alpha
@@ -1271,6 +1400,13 @@ Theme.frames = function ()
 	return FRAMES[Theme.current and Theme.current.frames or "terminal"] or FRAMES.terminal
 end
 
+-- The shade's alpha under the big panels: the panels' (smoked), else none.
+Theme.shade = function ()
+	local fill = Theme.current and Theme.current.interface.fill
+
+	return fill and fill.shade or 0
+end
+
 Theme.lettering = function ()
 	return LETTERING[Theme.current and Theme.current.lettering or "proxima"] or LETTERING.proxima
 end
@@ -1313,6 +1449,20 @@ local function theme_style(style)
 	local channel = style.strategium_channel
 	local text = style.strategium_text
 
+	-- the shade under a big panel (Layouts.shade_pass): shown in the panels'
+	-- black while they're smoked
+	if style.strategium_smoke then
+		local shade = Theme.shade()
+
+		style.visible = shade > 0
+
+		if is_color(style.color) then
+			style.color[1] = shade
+		end
+
+		return
+	end
+
 	if style.strategium_metal then
 		local tint = Theme.current.metal
 		local color = style.color
@@ -1341,7 +1491,7 @@ local function theme_style(style)
 		local value = style[key]
 
 		if is_color(value) then
-			local r, g, b, alpha_scale = Theme.theme_rgb(src[2], src[3], src[4], channel, text)
+			local r, g, b, alpha_scale = Theme.theme_rgb(src[2], src[3], src[4], channel, text, style.strategium_grid)
 
 			value[1] = alpha_scale == 1 and src[1] or clamp(round(src[1] * alpha_scale), 0, 255)
 			value[2], value[3], value[4] = r, g, b
@@ -1360,6 +1510,12 @@ end
 -- Puts a style's colours (and frame parts, and lettering) back as the game
 -- gave them.
 local function restore_style(style)
+	if style.strategium_smoke then
+		style.visible = false
+
+		return
+	end
+
 	local was_visible = VISIBLE_ORIGINALS[style]
 
 	if was_visible then

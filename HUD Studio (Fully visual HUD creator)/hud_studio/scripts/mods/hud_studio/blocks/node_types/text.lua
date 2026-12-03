@@ -7,12 +7,24 @@ end
 
 local Registry = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
+local GuiDirect = mod:core(mod.hud_studio_gui_direct, "blocks/gui_direct")
 local Pixel = mod.dl.pixel
 local Color = mod.dl.colors
 
 local UIRenderer = require("scripts/managers/ui/ui_renderer")
-local Vector3 = Vector3
 local Vector2 = Vector2
+local math_rad = math.rad
+local math_cos = math.cos
+local math_sin = math.sin
+local math_floor = math.floor
+local math_ceil = math.ceil
+local math_clamp = math.clamp
+local string_format = string.format
+local table_concat = table.concat
+local tonumber = tonumber
+local tostring = tostring
+local type = type
+local pcall = pcall
 
 local RESOLUTION_LOOKUP = rawget(_G, "RESOLUTION_LOOKUP")
 
@@ -21,7 +33,7 @@ local draw_stats = mod.hud_studio_draw_stats or { quads = 0 }
 mod.hud_studio_draw_stats = draw_stats
 
 ---@class TextNodeStats
----@field label string
+---@field block_name string?   the profiler finds the block by it, for the row's label
 ---@field seconds number
 ---@field changes integer
 ---@field fit_misses integer
@@ -37,7 +49,7 @@ mod.hud_studio_draw_stats = draw_stats
 ---@field fit_misses integer
 ---@field prep number          seconds: string resolve + layout setup
 ---@field fit number           seconds: shrink-to-fit lookup / measuring
----@field engine number        seconds: UIRenderer.draw_text
+---@field engine number        seconds: the engine text draw (GuiDirect.text)
 ---@field nodes table<table, TextNodeStats>
 
 ---@type TextStats
@@ -55,8 +67,9 @@ local text_stats = mod.hud_studio_text_stats
 		engine = 0,
 		nodes = setmetatable({}, { __mode = "k" }),
 	}
+
+text_stats.clock = text_stats.clock or os.clock
 mod.hud_studio_text_stats = text_stats
-local clock = os.clock
 
 local DEFAULT_FONT = "proxima_nova_bold"
 local DEFAULT_FONT_SIZE = 22
@@ -154,8 +167,12 @@ local _fit_cache_scale = nil
 ---@field font_size number
 ---@field size number[]
 ---@field shadow boolean
+---@field shadow_mode string       "engine" (or unset), "text" or "fixed"
+---@field shadow_lightness number  "text": percent of the text colour
+---@field shadow_opacity number    "text": percent of the text's alpha
+---@field shadow_color number[]    "fixed"
 ---@field align string
----@field uvs string
+---@field flip "flip_none"|"flip_x"|"flip_y"|"flip_xy"  the mirror, by name (not a uv rect)
 ---@field rotation number
 
 ---@class TextNode : NodeType
@@ -177,6 +194,7 @@ local Text = {
 
 	value_editor = { kind = "text", modes = { "fixed", "localized" } },
 
+	fields_class = "TextFields",
 	style_knobs = {
 		"visible",
 		"offset",
@@ -186,10 +204,14 @@ local Text = {
 		"font_type",
 		"font_size",
 		"shadow",
+		"shadow_mode",
+		"shadow_lightness",
+		"shadow_opacity",
+		"shadow_color",
 		"shrink_to_fit",
 		"align",
 
-		"uvs",
+		"flip",
 		"rotation",
 	},
 	callbacks = {
@@ -206,12 +228,12 @@ local Text = {
 				"shadow",
 				"shrink_to_fit",
 				"align",
-				"uvs",
+				"flip",
 				"rotation",
 			},
-			scope = { "sources", "my", "state", "block", "t", "dt", "became_visible", "gamemode" },
+			scope = { "sources", "my", "state", "block", "node", "t", "dt", "became_visible", "gamemode" },
 		},
-		style = { scope = { "sources", "my", "value", "state", "block", "t", "dt", "became_visible", "gamemode" } },
+		style = { scope = { "sources", "my", "value", "state", "block", "node", "t", "dt", "became_visible", "gamemode" } },
 	},
 }
 
@@ -247,6 +269,41 @@ local function to_design_scale(ui_renderer)
 	return ui_renderer.inverse_scale or (1 / (ui_renderer.scale or 1))
 end
 
+local DEFAULT_SHADOW_LIGHTNESS = 25
+local DEFAULT_SHADOW_OPACITY = 100
+local DEFAULT_SHADOW_COLOR = { 255, 0, 0, 0 }
+
+local _shadow_color = {}
+
+---@param color number[]  { a, r, g, b }
+---@param style table?
+---@return number[]?
+function Text.shadow_color(color, style)
+	local mode = style and style.shadow_mode
+	local shade = _shadow_color
+	if mode == "fixed" then
+		local fixed = style.shadow_color or DEFAULT_SHADOW_COLOR
+		shade[1], shade[2], shade[3], shade[4] = fixed[1] * color[1] / 255, fixed[2], fixed[3], fixed[4]
+		return shade
+	elseif mode == "text" then
+		local lightness = (tonumber(style.shadow_lightness) or DEFAULT_SHADOW_LIGHTNESS) / 100
+		local opacity = (tonumber(style.shadow_opacity) or DEFAULT_SHADOW_OPACITY) / 100
+		return Color.shade(shade, color, lightness, opacity)
+	end
+	return nil
+end
+
+function Text.default_shadow_color()
+	return { 255, 0, 0, 0 }
+end
+
+---@param style table?
+---@return integer
+function Text.z_extra(style)
+	local mode = style and style.shadow_mode
+	return (mode == "text" or mode == "fixed") and 1 or 0
+end
+
 local FLIP_SIGNS = {
 	flip_x = { -1, 1 },
 	flip_y = { 1, -1 },
@@ -264,18 +321,18 @@ local FLIP_SIGNS = {
 
 ---@type TextTransform
 local _transform = { angle = 0, cosine = 1, sine = 0, flip_x = 1, flip_y = 1, pivot_x = 0, pivot_y = 0 }
-local _plate_pivot = { 0, 0 }
 
 ---@return TextTransform?
 local function resolve_transform(values, style, pivot_x, pivot_y)
 	local degrees = tonumber(values.rotation or (style and style.rotation)) or 0
-	local flip = FLIP_SIGNS[values.uv or (style and style.uv)]
+
+	local flip = FLIP_SIGNS[values.flip or values.uv or (style and style.uv)]
 	if degrees == 0 and not flip then
 		return nil
 	end
 	local transform = _transform
-	transform.angle = math.rad(degrees)
-	transform.cosine, transform.sine = math.cos(transform.angle), math.sin(transform.angle)
+	transform.angle = math_rad(degrees)
+	transform.cosine, transform.sine = math_cos(transform.angle), math_sin(transform.angle)
 	transform.flip_x, transform.flip_y = flip and flip[1] or 1, flip and flip[2] or 1
 	transform.pivot_x, transform.pivot_y = pivot_x, pivot_y
 	return transform
@@ -309,7 +366,7 @@ local function draw_plate(ui_renderer, x, y, z, w, h, color, transform)
 	draw_stats.quads = draw_stats.quads + 1
 	if not transform then
 		local px, py, pw, ph = Pixel.rect(x, y, w, h)
-		UIRenderer.draw_rect(ui_renderer, Vector3(px, py, z), Vector2(pw, ph), color)
+		GuiDirect.rect(ui_renderer, px, py, z, pw, ph, color)
 		return
 	end
 
@@ -320,11 +377,10 @@ local function draw_plate(ui_renderer, x, y, z, w, h, color, transform)
 		y = 2 * transform.pivot_y - y - h
 	end
 	if transform.angle == 0 then
-		UIRenderer.draw_rect(ui_renderer, Vector3(x, y, z), Vector2(w, h), color)
+		GuiDirect.rect(ui_renderer, x, y, z, w, h, color)
 		return
 	end
-	_plate_pivot[1], _plate_pivot[2] = transform.pivot_x - x, transform.pivot_y - y
-	UIRenderer.draw_rect_rotated(ui_renderer, Vector2(w, h), Vector3(x, y, z), transform.angle, _plate_pivot, color)
+	GuiDirect.rect_rotated(ui_renderer, x, y, z, w, h, transform.angle, transform.pivot_x - x, transform.pivot_y - y, color)
 end
 
 local _backing_scratch = { count = 0, widths = {}, row_h = 0, pitch = 0 }
@@ -546,10 +602,10 @@ local RESET_TAG = "{#reset()}"
 ---@param color number[]  { a, r, g, b }
 ---@return integer
 local function pack_argb(color)
-	local alpha = math.clamp(math.floor(tonumber(color[1]) or 255), 0, 255)
-	local red = math.clamp(math.floor(tonumber(color[2]) or 0), 0, 255)
-	local green = math.clamp(math.floor(tonumber(color[3]) or 0), 0, 255)
-	local blue = math.clamp(math.floor(tonumber(color[4]) or 0), 0, 255)
+	local alpha = math_clamp(math_floor(tonumber(color[1]) or 255), 0, 255)
+	local red = math_clamp(math_floor(tonumber(color[2]) or 0), 0, 255)
+	local green = math_clamp(math_floor(tonumber(color[3]) or 0), 0, 255)
+	local blue = math_clamp(math_floor(tonumber(color[4]) or 0), 0, 255)
 	return alpha * 16777216 + red * 65536 + green * 256 + blue
 end
 
@@ -720,7 +776,7 @@ local function segment_decimals(segment, style, patch)
 		return -1
 	end
 	local key = segment.decimals
-	return math.clamp(math.floor(tonumber((patch and patch[key]) or (style and style[key])) or 0), 0, 5)
+	return math_clamp(math_floor(tonumber((patch and patch[key]) or (style and style[key])) or 0), 0, 5)
 end
 
 ---@param segment TextPlanSegment
@@ -758,7 +814,7 @@ local function format_number(state, segment, raw, style, patch)
 	if state.number_raw[index] ~= raw or state.number_decimals[index] ~= decimals then
 		text_stats.formats = text_stats.formats + 1
 		state.number_raw[index], state.number_decimals[index] = raw, decimals
-		state.number_str[index] = string.format(DECIMAL_FMT[decimals], raw)
+		state.number_str[index] = string_format(DECIMAL_FMT[decimals], raw)
 	end
 	return state.number_str[index]
 end
@@ -784,16 +840,16 @@ local function segment_tag(state, segment, values, style, basis)
 	end
 	local px = 0
 	if segment.size and basis then
-		px = math.floor(basis * segment.size + 0.5)
+		px = math_floor(basis * segment.size + 0.5)
 	end
 	local index = segment.index
 	if state.tag_argb[index] ~= packed or state.tag_px[index] ~= px then
 		state.tag_argb[index], state.tag_px[index] = packed, px
 		local tag = false
 		if packed >= 0 then
-			local alpha = math.floor(packed / 16777216)
-			local red = math.floor(packed / 65536) % 256
-			local green = math.floor(packed / 256) % 256
+			local alpha = math_floor(packed / 16777216)
+			local red = math_floor(packed / 65536) % 256
+			local green = math_floor(packed / 256) % 256
 			tag = "color(" .. red .. "," .. green .. "," .. packed % 256
 			tag = tag .. (alpha < 255 and ("," .. alpha .. ")") or ")")
 		end
@@ -869,7 +925,7 @@ local function compose_text(plan, state, values, style, patch, basis)
 	if count == 0 then
 		return nil
 	end
-	return (count == 1) and buffer[1] or table.concat(buffer, "", 1, count)
+	return (count == 1) and buffer[1] or table_concat(buffer, "", 1, count)
 end
 
 ---@param node Node
@@ -921,7 +977,7 @@ function Text.segment_preview(node, slot)
 			local hidden = segment_hidden(segment, raw, values)
 			local color = segment.color_value and Color.rgba(values[segment.color_value]) or nil
 			if type(raw) == "number" then
-				return string.format(DECIMAL_FMT[segment_decimals(segment, node.style)], raw), hidden, color
+				return string_format(DECIMAL_FMT[segment_decimals(segment, node.style)], raw), hidden, color
 			end
 			return segment_string(segment, raw), hidden, color
 		end
@@ -935,6 +991,20 @@ function Text.chain_preview(node)
 	local state = _states[node]
 	local text = state and state.text
 	return text and strip_tags(text) or nil
+end
+
+---@param text string
+---@param state TextState?
+---@return string
+local function shadow_text(text, state)
+	if state and state.shadow_source == text then
+		return state.shadow_text
+	end
+	local plain = text:find("{#color", 1, true) and (text:gsub("{#color%b()}", "")) or text
+	if state then
+		state.shadow_source, state.shadow_text = text, plain
+	end
+	return plain
 end
 
 ---@param ui_renderer table
@@ -952,6 +1022,8 @@ function Text.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 		return
 	end
 	local timing = text_stats.timing
+
+	local clock = text_stats.clock
 	local t_start = timing and clock() or 0
 
 	local state = node and _states[node]
@@ -995,7 +1067,8 @@ function Text.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 	if shadow_on == nil then
 		shadow_on = style and style.shadow
 	end
-	DRAW_OPTIONS.shadow = shadow_on and true or nil
+	local shadow_color = shadow_on and Text.shadow_color(color, style) or nil
+	DRAW_OPTIONS.shadow = (shadow_on and not shadow_color) and true or nil
 
 	local align = values.align or (style and style.align)
 	local gui_align = GUI_ALIGN[align] or GUI_ALIGN[DEFAULT_ALIGN]
@@ -1113,7 +1186,7 @@ function Text.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 	end
 
 	local foot_w = (size and box_w or EXTENT_W) * scale
-	local foot_h = (size and box_h or math.ceil(authored_size)) * scale
+	local foot_h = (size and box_h or math_ceil(authored_size)) * scale
 	local transform = resolve_transform(values, style, x + foot_w * 0.5, y + foot_h * 0.5)
 
 	local backing_color = Color.rgba(values.backing_color) or (style and style.backing_color)
@@ -1136,32 +1209,39 @@ function Text.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 		)
 		text_z = z + 1
 	end
+	if shadow_color then
+		text_z = text_z + 1
+	end
 
 	draw_stats.quads = draw_stats.quads + 1
 	if transform then
 		local render_scale = ui_renderer.scale or 1
-		UIRenderer.script_draw_text_3d(
+		GuiDirect.text_3d(
 			ui_renderer,
 			text,
 			font_size,
 			font,
 			transform_matrix(ui_renderer, transform, draw_x, draw_y),
-			nil,
 			text_z,
 			Vector2(box_w * scale * render_scale, box_h * scale * render_scale),
-			color,
-			DRAW_OPTIONS
+			color
 		)
 	else
-		UIRenderer.draw_text(
+		GuiDirect.text(
 			ui_renderer,
 			text,
 			font_size,
 			font,
-			Vector3(Pixel.snap(draw_x), Pixel.snap(draw_y), text_z),
-			Vector2(box_w * scale, box_h * scale),
+			Pixel.snap(draw_x),
+			Pixel.snap(draw_y),
+			text_z,
+			box_w * scale,
+			box_h * scale,
 			color,
-			DRAW_OPTIONS
+			DRAW_OPTIONS,
+			node,
+			shadow_color,
+			shadow_color and shadow_text(text, state)
 		)
 	end
 
@@ -1173,7 +1253,7 @@ function Text.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 		s.engine = s.engine + (t_end - t_engine)
 		s.draws = s.draws + 1
 		s.chars = s.chars + #text
-		if DRAW_OPTIONS.shadow then
+		if shadow_on then
 			s.shadowed = s.shadowed + 1
 		end
 		if fit_missed then
@@ -1183,7 +1263,7 @@ function Text.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 			local per = s.nodes[node]
 			if not per then
 				per = {
-					label = tostring(block_name) .. "/" .. tostring(node.label or node.id),
+					block_name = block_name,
 					seconds = 0,
 					changes = 0,
 					fit_misses = 0,
@@ -1317,10 +1397,35 @@ local function transform_field_active(node, field, fixed_set)
 end
 
 ---@param node Node
+local function has_shadow(node)
+	return transform_field_active(node, "shadow", node.style ~= nil and node.style.shadow == true)
+end
+
+local function shadow_from_text(node)
+	return has_shadow(node) and node.style ~= nil and node.style.shadow_mode == "text"
+end
+
+local function shadow_shows_color(node)
+	return has_shadow(node) and not (node.style ~= nil and node.style.shadow_mode == "text")
+end
+
+local function shadow_is_engine(node)
+	return Text.z_extra(node.style) == 0
+end
+
+local function shadow_mode_options()
+	return {
+		{ value = "engine", text = mod:localize("shadow_mode_engine") },
+		{ value = "text", text = mod:localize("shadow_mode_text") },
+		{ value = "fixed", text = mod:localize("field_mode_fixed") },
+	}
+end
+
+---@param node Node
 local function transformed(node)
 	local style = node.style
 	return transform_field_active(node, "rotation", (tonumber(style and style.rotation) or 0) ~= 0)
-		or transform_field_active(node, "uvs", FLIP_SIGNS[style and style.uv] ~= nil)
+		or transform_field_active(node, "flip", FLIP_SIGNS[style and style.uv] ~= nil)
 end
 
 Text.fields = {
@@ -1350,6 +1455,43 @@ Text.fields = {
 		type = "bool",
 		label = mod:localize("field_label_shadow"),
 		tooltip = { id = "field_shadow_tooltip", perf = "low_to_medium" },
+	},
+	shadow_mode = {
+		type = "enum",
+		label = mod:localize("field_label_shadow_mode"),
+		enum = { options = shadow_mode_options, default = "engine", store = "style" },
+		tooltip = { id = "field_shadow_mode_tooltip", perf = "none" },
+		visible_when = has_shadow,
+		row_fields = { "shadow_lightness", "shadow_opacity" },
+		below_fields = { "shadow_color" },
+	},
+	shadow_lightness = {
+		type = "number",
+		label = mod:localize("field_label_shadow_lightness"),
+		store = "style",
+		number = { min = 0, max = 400, step = 5, default = DEFAULT_SHADOW_LIGHTNESS },
+		tooltip = { id = "field_shadow_lightness_tooltip", perf = "none" },
+		visible_when = shadow_from_text,
+		companion = true,
+	},
+	shadow_opacity = {
+		type = "number",
+		label = mod:localize("field_label_opacity"),
+		store = "style",
+		number = { min = 0, max = 100, step = 5, default = DEFAULT_SHADOW_OPACITY },
+		tooltip = { id = "field_shadow_opacity_tooltip", perf = "none" },
+		visible_when = shadow_from_text,
+		companion = true,
+	},
+	shadow_color = {
+		type = "color",
+		label = mod:localize("field_label_color"),
+		tooltip = { id = "field_shadow_color_tooltip", perf = "none" },
+		visible_when = shadow_shows_color,
+		disabled_when = shadow_is_engine,
+		disabled_id = "field_shadow_color_engine_disabled",
+		disabled_value = DEFAULT_SHADOW_COLOR,
+		companion = true,
 	},
 	shrink_to_fit = {
 		type = "bool",

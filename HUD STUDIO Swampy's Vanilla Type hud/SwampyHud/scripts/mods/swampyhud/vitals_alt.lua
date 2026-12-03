@@ -14,6 +14,8 @@ return {
 	label = "Vitals alt",
 	library_label = "Vitals alt",
 	localizations = {},
+	member_id = "vitals_alt_2",
+	mod_version = 2,
 	name = "vitals_alt",
 	nodes = {
 		{
@@ -645,7 +647,7 @@ return {
 						},
 					},
 					material = {
-						field = "ability.icon_frame_glow",
+						field = "ability.icon_glow",
 						kind = "source",
 						source = "player_spectated",
 					},
@@ -1130,7 +1132,6 @@ return {
 					50,
 					206,
 				},
-				fill_material = "content/ui/materials/buttons/background_selected_edge",
 				orientation = "right_left",
 				outline_color = {
 					208,
@@ -1969,14 +1970,15 @@ return {
 	screen_anchor = "bottom",
 	summary = "Contains Health, Toughness and Ability",
 	tags = {
-		"Health|Toughnesss|Ability",
+		"Health",
+		"Ability",
+		"Toughness",
 	},
-	version = 4,
+	version = 8,
 	visible = {
 		conditions = {
 			rows = {},
 		},
 		kind = "conditions",
-		on = false,
 	},
 }

@@ -1,6 +1,6 @@
 A block script is Lua that runs once per block tick, before anything else on the block. It works things out once and leaves them in `state` for the block's fields and nodes to read.
 
-It has no output. It does not draw, hide or move anything on its own.
+It has no output and does not change the block directly.
 
 ## When it runs
 
@@ -16,7 +16,7 @@ Because it keeps running while the block is hidden by its rules, a block script 
 
 `state` is the block script's own table. It keeps its contents between ticks.
 
-Everything else on the block reads the same table as `block.state`. That is the one way a block script hands work on.
+Everything else on the block reads the same table as `block.state`, which is how a block script passes on its results.
 
 ```lua
 -- block script
@@ -54,12 +54,12 @@ end
 
 Visibility, Scale, Position and Opacity each take a `Code` mode. Each assigns its own name.
 
-| Field      | Assign     | Type          | Notes                                              |
-| ---------- | ---------- | ------------- | -------------------------------------------------- |
-| Visibility | `visible`  | boolean       | nil or an error counts as visible                  |
-| Scale      | `scale`    | number        | clamped to 0.05 .. 20; nil uses the static value   |
-| Position   | `shift`    | `{ dx, dy }`  | pixels added to the block's position this tick     |
-| Opacity    | `opacity`  | number        | 0 .. 1; nil uses the static value                  |
+| Field      | Assign    | Type         | Notes                                            |
+| ---------- | --------- | ------------ | ------------------------------------------------ |
+| Visibility | `visible` | boolean      | nil or an error counts as visible                |
+| Scale      | `scale`   | number       | clamped to 0.05 .. 20; nil uses the static value |
+| Position   | `shift`   | `{ dx, dy }` | pixels added to the block's position this tick   |
+| Opacity    | `opacity` | number       | 0 .. 1; nil uses the static value                |
 
 Each of these has its **own private** `state`. Read the block script's table as `block.state`.
 
@@ -88,13 +88,13 @@ shift = { 0, bob_y }
 
 Opacity runs before the script, so it sees `block.state` from the last tick. Everything else sees this tick's.
 
-## Block script or variable?
+## Block scripts and variables
 
-| Use a block script for                       | Use a variable for                         |
-| -------------------------------------------- | ------------------------------------------ |
-| several values worked out together           | one value, read by name                    |
-| counting, timing, remembering between ticks  | a colour, text or number to restyle        |
-| values only code reads                       | values a field binds to with no code       |
+| Use a block script for                      | Use a variable for                   |
+| ------------------------------------------- | ------------------------------------ |
+| several values worked out together          | one value, read by name              |
+| counting, timing, remembering between ticks | a colour, text or number to restyle  |
+| values only code reads                      | values a field binds to with no code |
 
 A `Code` variable can read `block.state` too, so the two work together.
 
@@ -105,4 +105,4 @@ A `Code` variable can read `block.state` too, so the two work together.
 - A block script that errors stops at the error for that tick. What it wrote to `state` before the error stays.
 - `block` is read-only apart from `block.state`. A script cannot edit the block's layout.
 
-See _For Modders & Coders_ for every global and the full rules.
+See [For Modders & Coders](../scripting/index.md) for every global and the full rules.

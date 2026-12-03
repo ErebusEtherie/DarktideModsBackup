@@ -7,7 +7,7 @@ end
 
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
 local Singleton = mod:core(mod.hud_studio_layout_singleton, "hud/editor/elements/layout/singleton")
-local Geometry = mod:core(mod.hud_studio_editor_geometry, "hud/editor/geometry")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
 local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
 local IdeTarget = mod:core(mod.hud_studio_ide_target_component, "hud/editor/elements/ide/ide_target")
 
@@ -27,7 +27,7 @@ local OWNER_MAX_CHARS = 9
 ---@param target IdeTarget
 ---@return string full, string short  `short` capped at OWNER_MAX_CHARS
 local function owner(target)
-	local full = target.node and Geometry.node_label(target.node)
+	local full = target.node and NodeRow.label(target.node)
 		or (target.block and (target.block.label or target.block.name))
 		or (target.workspace_function and IdeTarget.function_owner_label(target))
 		or "?"
@@ -116,7 +116,7 @@ function Layout.prepare(model, x, y, w, ui_renderer)
 	local crumb = model.block and model.block.name or IdeTarget.function_owner_label(model.ide)
 	local node = model.node
 	if node then
-		crumb = crumb .. SEPARATOR .. (node.id or Geometry.node_label(node))
+		crumb = crumb .. SEPARATOR .. (node.id or NodeRow.label(node))
 	end
 	crumb = crumb .. SEPARATOR .. table.concat(model.segments, SEPARATOR)
 	if ui_renderer then

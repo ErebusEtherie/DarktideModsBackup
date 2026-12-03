@@ -22,10 +22,19 @@ local Signals = mod:core(mod.hud_studio_signals, "sources/signals")
 local Follow = mod:core(mod.hud_studio_follow, "blocks/follow")
 
 local Profiler = mod:core(mod.hud_studio_profiler, "hud/editor/profiler")
+local GuiDirect = mod:core(mod.hud_studio_gui_direct, "blocks/gui_direct")
 
 local RESOLUTION_LOOKUP = rawget(_G, "RESOLUTION_LOOKUP")
 
+local Player = mod.dl.player
+local player_local_player, player_archetype_name = Player.local_player, Player.archetype_name
+local archetypes_resolve = mod.dl.archetypes.resolve
+
 local time = mod.dl.time
+local math_clamp = math.clamp
+local next = next
+local pairs = pairs
+local pcall = pcall
 
 local ZERO = { 0, 0 }
 local EMPTY = {}
@@ -83,10 +92,17 @@ local function report(owner, block_name, what, err)
 	mod.dl.log.error("[%s] %s failed: %s", tostring(block_name), what, tostring(err))
 end
 
+---@class HudCanvas : HudElementBase
 local HudCanvas = class("HudCanvas", "HudElementBase")
 
 HudCanvas.init = function(self, parent, draw_layer, start_scale)
-	HudCanvas.super.init(self, parent, draw_layer, start_scale, {
+	---@class HudCanvas
+	self = self
+
+	local z_lift = mod:get("canvas_z_lift")
+	z_lift = type(z_lift) == "number" and math.floor(z_lift) or 0
+
+	HudCanvas.super.init(self, parent, draw_layer + 100 + z_lift, start_scale, {
 
 		scenegraph_definition = {
 			screen = UIWorkspaceSettings.screen,
@@ -127,8 +143,11 @@ HudCanvas.init = function(self, parent, draw_layer, start_scale)
 	self._last_force_hover = nil
 	---@type table<table, boolean>
 	self._last_force_nodes = {}
+	---@type table<table, boolean>
+	self._last_force_peers = {}
 
-	Session.reload()
+	local local_player = player_local_player()
+	Session.reload_for_archetype(local_player and archetypes_resolve(player_archetype_name(local_player)) or nil)
 	---@type Block[]
 	self._blocks = Session.blocks()
 end
@@ -136,7 +155,15 @@ end
 ---@param ui_renderer table
 HudCanvas.destroy = function(self, ui_renderer)
 	CompositeMaterial.release_renderer(ui_renderer)
+	GuiDirect.clear_retained()
 	HudCanvas.super.destroy(self, ui_renderer)
+end
+
+HudCanvas.set_visible = function(self, visible, ui_renderer, use_retained_mode)
+	if not visible then
+		GuiDirect.clear_retained()
+	end
+	HudCanvas.super.set_visible(self, visible, ui_renderer, use_retained_mode)
 end
 
 ---@param dt number
@@ -190,6 +217,22 @@ HudCanvas._force_preview_changes = function(self, blocks)
 		force(force_hover)
 		force(self._last_force_hover)
 		self._last_force_hover = force_hover
+	end
+
+	local peers, last_peers = Session.force_peers, self._last_force_peers
+	if peers then
+		for block in pairs(peers) do
+			if not last_peers[block] then
+				force(block)
+				last_peers[block] = true
+			end
+		end
+	end
+	for block in pairs(last_peers) do
+		if not (peers and peers[block]) then
+			force(block)
+			last_peers[block] = nil
+		end
 	end
 	local nodes, last = Session.force_nodes, self._last_force_nodes
 	local changed = false
@@ -249,7 +292,7 @@ end
 local function block_entry(block_stats, block)
 	local entry = block_stats[block]
 	if not entry then
-		entry = { label = tostring(block.name), visible = 0, nodes = 0, transform = 0 }
+		entry = { visible = 0, nodes = 0, transform = 0, draw = 0 }
 		block_stats[block] = entry
 	end
 	return entry
@@ -259,6 +302,11 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 	self._frame = self._frame + 1
 
 	time.tick()
+
+	if Profiler.frame_begin(dt) then
+		HudCanvas.super.update(self, dt, t, ui_renderer, render_settings, input_service)
+		return
+	end
 
 	Controls.poll()
 
@@ -295,7 +343,7 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 			if reason then
 				local entry = drivers[block]
 				if not entry then
-					entry = { label = tostring(block.name) }
+					entry = {}
 					drivers[block] = entry
 				end
 				entry[reason] = (entry[reason] or 0) + 1
@@ -342,6 +390,7 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 
 	local force_block = Session.force_block
 	local force_hover_block = Session.force_hover_block
+	local force_peers = Session.force_peers
 	ctx.force_nodes = Session.force_nodes
 
 	local hide_hidden = Session.hides_hidden_blocks()
@@ -355,7 +404,7 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 	if block_stats and tick then
 		eval_stats.ticks = eval_stats.ticks + 1
 	end
-	local clock = os.clock
+	local clock = Profiler.clock
 	local t_block
 
 	for b = 1, #blocks do
@@ -401,7 +450,13 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 		local blocked = block:missing_requires() ~= nil or Session.is_trashed(block)
 		local visible = false
 
-		ctx.force_shown = not hide_hidden and not blocked and (block == force_block or block == force_hover_block)
+		ctx.force_shown = not hide_hidden
+			and not blocked
+			and (
+				block == force_block
+				or block == force_hover_block
+				or (force_peers ~= nil and force_peers[block] == true)
+			)
 		if ctx.force_shown and folder_off then
 
 			block:hold_shown()
@@ -418,7 +473,7 @@ HudCanvas.update = function(self, dt, t, ui_renderer, render_settings, input_ser
 		local t_eval
 
 		hidden[block] = (not visible) or nil
-		if not visible and (blocked or hide_hidden or (block ~= force_block and block ~= force_hover_block)) then
+		if not visible and (blocked or hide_hidden or not ctx.force_shown) then
 			self._evaluated[b] = false
 			block:suspend_nodes()
 
@@ -510,12 +565,14 @@ end
 
 HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, position, size)
 	local blocks = self._blocks
-	if #blocks == 0 then
+	if #blocks == 0 or Profiler.canvas_off() then
+
+		GuiDirect.sweep_retained()
 		return
 	end
 
 	Profiler.draw_begin()
-	local profiling = Profiler.enabled()
+	local profiling = Profiler.timing()
 
 	local scale = HudScale.pct()
 	local block_scales = Session.block_scales
@@ -536,6 +593,9 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 	for b = 1, #blocks do
 		z_ceiling = z_ceiling + #blocks[b].nodes * NODE_Z_STEP
 	end
+
+	z_ceiling = z_ceiling + (self._z_extra or 0)
+	local z_extra = 0
 
 	local backdrop = mod.hud_studio_capture_backdrop
 	if backdrop then
@@ -586,6 +646,11 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 				local ev = evaluated and slot and evaluated[slot]
 
 				local style = effective_style(node, ev and ev.style)
+				if node_type and node_type.z_extra then
+					local extra = node_type.z_extra(style)
+					node_z = node_z + extra
+					z_extra = z_extra + extra
+				end
 
 				local hidden = (ev and ev.hidden) or (style and style.visible == false)
 				if node_type and node_type.draw and not hidden then
@@ -595,7 +660,7 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 
 					local node_shift_x, node_shift_y, node_z_boost = Session.node_shift_of(node)
 					if node_z_boost ~= 0 then
-						z = math.clamp(z + node_z_boost, z_base, z_ceiling)
+						z = math_clamp(z + node_z_boost, z_base, z_ceiling)
 					end
 					local x = bx + ((node_off[1] or 0) + node_shift_x) * node_scale
 					local y = by + ((node_off[2] or 0) + node_shift_y) * node_scale
@@ -619,17 +684,22 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 						rs.alpha_multiplier = prev_alpha * block_fade * node_fade
 						local ok_draw, draw_err
 						if profiling then
-							local started = os.clock()
+							local started = Profiler.clock()
 							ok_draw, draw_err =
 								pcall(node_type.draw, ui_renderer, x, y, z, node_scale, values, style, block.name, node)
-							Profiler.node_draw(node.type, os.clock() - started)
+							Profiler.node_draw(node.type, block, Profiler.clock() - started)
 						else
 							ok_draw, draw_err =
 								pcall(node_type.draw, ui_renderer, x, y, z, node_scale, values, style, block.name, node)
 						end
 						rs.alpha_multiplier = prev_alpha
 						if not ok_draw then
-							report(node, block.name, "draw of node '" .. tostring(node.id or node.type) .. "'", draw_err)
+							report(
+								node,
+								block.name,
+								"draw of node '" .. tostring(node.id or node.type) .. "'",
+								draw_err
+							)
 						end
 					end
 				end
@@ -637,6 +707,8 @@ HudCanvas._draw = function(self, pass, ui_renderer, ui_style, ui_content, positi
 		end
 	end
 
+	self._z_extra = z_extra
+	GuiDirect.sweep_retained()
 	Profiler.draw_end()
 end
 

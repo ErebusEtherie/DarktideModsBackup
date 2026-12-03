@@ -14,7 +14,9 @@ mod.on_all_mods_loaded = function(...)
 		on_all_mods_loaded(...)
 	end
 	local hud_studio = get_mod("hud_studio")
-	local blocks = hud_studio and hud_studio.register_blocks and mod:io_dofile("my_mod/hud_studio_blocks/hud_studio_blocks")
+	local blocks = hud_studio
+		and hud_studio.register_blocks
+		and mod:io_dofile("my_mod/hud_studio_blocks/hud_studio_blocks")
 	if blocks then
 		hud_studio.register_blocks(mod, blocks)
 	end
@@ -24,26 +26,16 @@ end
 What it does:
 
 - It runs in `on_all_mods_loaded`, so the load order of your mod and HUD Studio does not matter.
-- It calls the `on_all_mods_loaded` your script already set, then registers. This is why it goes last: a handler assigned after it would replace it.
+- It calls the `on_all_mods_loaded` your script already set, then registers. **This is why it goes last**: a handler assigned after it would replace it.
 - Without HUD Studio installed it does nothing.
-- `mod:io_dofile(...)` loads the registration list, `hud_studio_blocks/hud_studio_blocks.lua` in your mod. HUD Studio rewrites this file on every export, so do not edit it.
+- `mod:io_dofile(...)` loads the registration list, `hud_studio_blocks/hud_studio_blocks.lua` in your mod. HUD Studio rewrites this file on every export, so _do not edit it_.
 - `register_blocks(mod, blocks)` takes your mod and that list. The list's `blocks` array holds one path per exported block or group.
 
 Registering draws nothing. A registered block is a template the user copies onto their canvas from the library.
 
-## Adding more paths
+## Good to know
 
-To register a block file the generated list does not name, add its path to the `blocks` array before the call:
-
-```lua
-	if blocks then
-		table.insert(blocks.blocks, "scripts/mods/my_mod/blocks/extra_block")
-		hud_studio.register_blocks(mod, blocks)
-	end
-```
-
-- A path is relative to your mod's folder, without `.lua`. It cannot reach outside your mod.
-- The file must be a block or group file exported by HUD Studio.
 - A mod registers up to 64 entries. The rest are dropped.
+- The registration list path is relative to your mod's folder, without `.lua`. It cannot reach outside your mod.
 - An entry that cannot be used is dropped with a line in the mod log naming your mod and the entry. The other entries still register.
 - After you export from the editor, paths added this way are missing from your library until the game restarts. Your users are not affected.

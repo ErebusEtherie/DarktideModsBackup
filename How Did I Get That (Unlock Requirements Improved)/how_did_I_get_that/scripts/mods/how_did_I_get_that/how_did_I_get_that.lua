@@ -3,6 +3,10 @@
     Author: Alfthebigheaded
 ]]
 local mod = get_mod("how_did_I_get_that")
+
+local hold_packages = mod:io_dofile("how_did_I_get_that/scripts/mods/how_did_I_get_that/utils/package_hold")
+hold_packages()
+
 local ViewElementGrid = require("scripts/ui/view_elements/view_element_grid/view_element_grid")
 local Blueprints = mod:io_dofile("how_did_I_get_that/scripts/mods/how_did_I_get_that/how_did_I_get_that_blueprints")
 local Definitions = mod:io_dofile("how_did_I_get_that/scripts/mods/how_did_I_get_that/how_did_I_get_that_definitions")
@@ -11,15 +15,11 @@ local InventoryViewDefinitions =
 local AchievementUIHelper = require("scripts/managers/achievements/utility/achievement_ui_helper")
 local AchievementTypes = require("scripts/managers/achievements/achievement_types")
 local UIWidget = require("scripts/managers/ui/ui_widget")
-local UIFonts = require("scripts/managers/ui/ui_fonts")
 local MasterItems = require("scripts/backend/master_items")
 local Items = require("scripts/utilities/items")
-local ItemUtils = require("scripts/utilities/items")
 local InventoryCosmeticsView = require("scripts/ui/views/inventory_cosmetics_view/inventory_cosmetics_view")
-local InventoryCosmeticsViewDefinitions =
-	require("scripts/ui/views/inventory_cosmetics_view/inventory_cosmetics_view_definitions")
+local InventoryCosmeticsViewDefinitions = InventoryViewDefinitions
 
-local ViewElementBase = require("scripts/ui/view_elements/view_element_base")
 local Promise = require("scripts/foundation/utilities/promise")
 local Archetypes = require("scripts/settings/archetype/archetypes")
 
@@ -27,7 +27,20 @@ local PENANCE_TRACK_ID = "dec942ce-b6ba-439c-95e2-022c5d71394d"
 local commisary_cache
 local commisary_cache_promise
 local hestias_rewards_cache = {}
+local hestias_cache_promise
 local current_penance_points = 0
+
+local function _aspect_ratio()
+	local lookup = RESOLUTION_LOOKUP
+	local width = lookup and lookup.width
+	local height = lookup and lookup.height
+
+	if not width or not height or height == 0 then
+		return 0
+	end
+
+	return tonumber(string.format("%.1f", width / height)) or 0
+end
 
 mod.is_weapon_customization_installed = function(self)
 	self.weapon_customization = self.weapon_customization or get_mod("weapon_customization")
@@ -44,6 +57,7 @@ mod:hook_safe(CLASS.InventoryCosmeticsView, "on_exit", function(self)
 	commisary_cache = nil
 	commisary_cache_promise = nil
 	hestias_rewards_cache = {}
+	hestias_cache_promise = nil
 end)
 
 mod:hook_safe(CLASS.InventoryWeaponCosmeticsView, "on_enter", function(self)
@@ -58,6 +72,7 @@ mod:hook_safe(CLASS.InventoryWeaponCosmeticsView, "on_exit", function(self)
 	commisary_cache = nil
 	commisary_cache_promise = nil
 	hestias_rewards_cache = {}
+	hestias_cache_promise = nil
 end)
 
 ------------------------------------------------------------------------------------------------------
@@ -92,26 +107,41 @@ InventoryCosmeticsView._setup_side_panel = function(self, item, is_locked, dx, d
 
 	local y_offset = 0
 	local scenegraph_id = "side_panel_area"
-	local max_width = self._ui_scenegraph[scenegraph_id].size[1]
+	local scenegraph = self._ui_scenegraph and self._ui_scenegraph[scenegraph_id]
+	local max_width = scenegraph and scenegraph.size and scenegraph.size[1] or 0
 	local widgets = {}
 
+	dx = dx or 0
+	dy = dy or 0
 	self._side_panel_widgets = widgets
 
 	local function _add_text_widget(pass_template, text)
+		text = text or ""
+
 		local widget_definition = UIWidget.create_definition(pass_template, scenegraph_id, nil, { max_width, 0 })
 		local widget = self:_create_widget(string.format("side_panel_widget_%d", #widgets), widget_definition)
 
 		widget.content.text = text
 		widget.offset[2] = y_offset
 
-		local widget_text_style = widget.style.text
-		local _, text_height = self:_text_size(text, widget_text_style, {
-			max_width,
-			1080,
-		})
+		local widget_text_style = widget.style and widget.style.text
+		local text_height = 0
+
+		if widget_text_style then
+			local _, measured_height = self:_text_size(text, widget_text_style, {
+				max_width,
+				1080,
+			})
+
+			text_height = measured_height or 0
+		end
 
 		y_offset = y_offset + text_height
-		widget.content.size[2] = text_height
+
+		if widget.content.size then
+			widget.content.size[2] = text_height
+		end
+
 		widgets[#widgets + 1] = widget
 	end
 
@@ -119,8 +149,8 @@ InventoryCosmeticsView._setup_side_panel = function(self, item, is_locked, dx, d
 		y_offset = y_offset + height
 	end
 
-	local properties_text = ItemUtils.item_property_text(item, true)
-	local unlock_title, unlock_description = ItemUtils.obtained_display_name(item)
+	local properties_text = Items.item_property_text(item, true)
+	local unlock_title, unlock_description = Items.obtained_display_name(item)
 
 	if unlock_title and is_locked then
 		unlock_title = string.format("%s %s", "", unlock_title)
@@ -188,21 +218,27 @@ end
 
 -- Removes all default "Obtained from:" elements so that I can add my own easier and more consistently...
 local remove_obtained_from_elements = function(self)
-	local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+	local widgets = self._side_panel_widgets
 
-	if self._side_panel_widgets then
-		local widgets = self._side_panel_widgets
-		local i = #widgets
-		while i > 0 do
+	if widgets then
+		for i = #widgets, 1, -1 do
 			local widget = widgets[i]
+
+			if widget and widget.name and self._unregister_widget_name then
+				self:_unregister_widget_name(widget.name)
+			end
+
 			table.remove(widgets, i)
-			i = i - 1
 		end
 	end
 end
 
 mod.display_obtained_cosmetic_view = function(self)
 	local selected_item = self._previewed_item
+
+	if not selected_item then
+		return
+	end
 
 	local selected_item_source = selected_item.source -- 1 = Penance, 2 = Commisary, 3 = Commodore's Vestures, 4 = Hestia's Blessings
 
@@ -225,13 +261,9 @@ mod.display_obtained_cosmetic_view = function(self)
 		mod.fetch_unknown_item_source_text(self, selected_item, 0)
 	end
 
-	local side_panel_area_x = self._definitions.scenegraph_definition.side_panel_area.position[1]
-	local side_panel_area_y = self._definitions.scenegraph_definition.side_panel_area.position[2]
-
 	if self.penance_grid_view then
-		local w = RESOLUTION_LOOKUP.width
-		local h = RESOLUTION_LOOKUP.height
-		local aspect_ratio = tonumber(string.format("%.1f", w / h))
+		local aspect_ratio = _aspect_ratio()
+
 		if aspect_ratio > 2 and aspect_ratio < 2.5 then
 			self.penance_grid_view:set_pivot_offset(900, 800)
 		elseif aspect_ratio > 2.5 and aspect_ratio < 3 then
@@ -250,9 +282,7 @@ mod.display_obtained_cosmetic_view = function(self)
 	end
 end
 
-mod.display_obtained_weapon_cosmetic_view = function(self, real_item)
-	local selected_item = self._previewed_item
-	local presentation_item = self._presentation_item
+mod.display_obtained_weapon_cosmetic_view = function(self)
 	local real_item = self.real_item
 
 	-- Hide penance view if present
@@ -266,7 +296,7 @@ mod.display_obtained_weapon_cosmetic_view = function(self, real_item)
 			return
 		end
 
-		local source = real_item.source or real_item.__master_item.source
+		local source = real_item.source or (real_item.__master_item and real_item.__master_item.source)
 
 		-- sort out broken items
 		-- Fix "Plasma Canister" trinket being set as a Hestia's reward - when it's actually a penance reward.
@@ -292,16 +322,10 @@ mod.display_obtained_weapon_cosmetic_view = function(self, real_item)
 			mod.fetch_unknown_item_source_text(self, real_item, 1)
 		end
 
-		-- Adjust font sizes and position of new text
-		-- display_name and sub_display_name are the titles for items in the weapon view
-		-- changes if extended weapon customization is installed
-		local widgets_by_name = self._widgets_by_name
-
 		if self.weapon_customization then
 			if self.penance_grid_view then
-				local w = RESOLUTION_LOOKUP.width
-				local h = RESOLUTION_LOOKUP.height
-				local aspect_ratio = tonumber(string.format("%.1f", w / h))
+				local aspect_ratio = _aspect_ratio()
+
 				if aspect_ratio > 2 and aspect_ratio < 2.5 then
 					self.penance_grid_view:set_pivot_offset(1700, 20)
 				elseif aspect_ratio > 2.5 and aspect_ratio < 3 then
@@ -320,9 +344,8 @@ mod.display_obtained_weapon_cosmetic_view = function(self, real_item)
 			end
 		else
 			if self.penance_grid_view then
-				local w = RESOLUTION_LOOKUP.width
-				local h = RESOLUTION_LOOKUP.height
-				local aspect_ratio = tonumber(string.format("%.1f", w / h))
+				local aspect_ratio = _aspect_ratio()
+
 				if aspect_ratio > 2 and aspect_ratio < 2.5 then
 					self.penance_grid_view:set_pivot_offset(1000, 800)
 				elseif aspect_ratio > 2.5 and aspect_ratio < 3 then
@@ -356,44 +379,57 @@ end
 ---@param selected_item any The selected item from the _preview_element function.
 ------------------------------------------------------------------------------------------------------
 mod.display_commisary_inventory_view = function(self, selected_item)
-	local selected_slot = self._selected_slot
-	local selected_slot_name = selected_slot.name
-	local selected_item_sku_name = selected_item.display_name
+	local selected_item_sku_name = selected_item and selected_item.display_name
 	local selected_item_cost = 0
 	local offer_found = false
 
 	local function _display_offer(offers)
-		for i = 1, #offers do
-			local offer = offers[i]
-			local offer_sku_name = offer.sku.name
-			if selected_item_sku_name == offer_sku_name then
-				selected_item_cost = offer.price.amount.amount
+		if offers then
+			for i = 1, #offers do
+				local offer = offers[i]
+				local sku = offer and offer.sku
+				local price = offer and offer.price and offer.price.amount
 
-				local text = Localize("loc_cosmetics_vendor_view_title")
-					.. mod:localize("ordo_docket_amount_text"):gsub("!content", mod.format_number(selected_item_cost))
+				if sku and price and selected_item_sku_name == sku.name then
+					selected_item_cost = price.amount
 
-				local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
-				mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
-				mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text, -40)
-				offer_found = true
+					local text = Localize("loc_cosmetics_vendor_view_title")
+						.. mod:localize("ordo_docket_amount_text")
+							:gsub("!content", mod.format_number(selected_item_cost))
+
+					local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+					mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
+					mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text, -40)
+					offer_found = true
+
+					break
+				end
 			end
 		end
 
-		if not offer_found or selected_item_cost and selected_item_cost == 0 or selected_item_cost == nil then
+		if not offer_found or not selected_item_cost or selected_item_cost == 0 then
 			mod.fetch_unknown_item_source_text(self, selected_item, 0)
 		end
 	end
 
-	if commisary_cache ~= nil then
-		_display_offer(commisary_cache.offers)
+	local cache = commisary_cache
+
+	if cache then
+		_display_offer(cache.offers)
 	else
-		mod.cache_commissary_cosmetics(self):next(function(cache)
-			if cache then
-				_display_offer(cache.offers)
-			else
-				mod.fetch_unknown_item_source_text(self, selected_item, 0)
-			end
-		end)
+		local promise = mod.cache_commissary_cosmetics(self)
+
+		if promise then
+			promise:next(function(result)
+				if result then
+					_display_offer(result.offers)
+				else
+					mod.fetch_unknown_item_source_text(self, selected_item, 0)
+				end
+			end)
+		else
+			mod.fetch_unknown_item_source_text(self, selected_item, 0)
+		end
 	end
 end
 
@@ -403,120 +439,121 @@ end
 ------------------------------------------------------------------------------------------------------
 mod.display_penances_inventory_view = function(self, selected_item)
 	local penance_list = {}
-
-	local item_penance = AchievementUIHelper.get_achievement_by_reward_item(selected_item)
+	local item_penance = selected_item and AchievementUIHelper.get_achievement_by_reward_item(selected_item)
 
 	if item_penance then
 		local requiredPenances = {}
 
 		if item_penance.achievements then
-			requiredPenances = item_penance.achievements
-			requiredPenances = table.keys(requiredPenances)
-		else
-			table.insert(requiredPenances, 1, item_penance.id)
+			requiredPenances = table.keys(item_penance.achievements)
+		elseif item_penance.id then
+			requiredPenances[1] = item_penance.id
 		end
 
-		Definitions = mod:io_dofile("how_did_I_get_that/scripts/mods/how_did_I_get_that/how_did_I_get_that_definitions")
-
+		local achievement_manager = Managers.achievements
+		local player_manager = Managers.player
 		local penance_grid_settings = Definitions.penance_grid_settings
-		local layer = 100
 
-		self.penance_grid_view = self:_add_element(ViewElementGrid, "penance_grid", layer, penance_grid_settings)
-		self.penance_grid_view:present_grid_layout({}, {})
-		self.penance_grid_view:set_visibility(true)
+		if self.penance_grid_view and self._remove_element then
+			self:_remove_element("penance_grid")
+		end
+
+		self.penance_grid_view = nil
+
+		local penance_grid_view = self:_add_element(ViewElementGrid, "penance_grid", 100, penance_grid_settings)
+
+		if not penance_grid_view then
+			mod.fetch_unknown_item_source_text(self, selected_item, 0)
+
+			return
+		end
+
+		self.penance_grid_view = penance_grid_view
+		penance_grid_view:present_grid_layout({}, {})
+		penance_grid_view:set_visibility(true)
 
 		for i = 1, #requiredPenances do
 			local currentAchievement = AchievementUIHelper.achievement_definition_by_id(requiredPenances[i])
 
-			local achievement_id = currentAchievement.id
+			if currentAchievement and currentAchievement.id and achievement_manager and player_manager then
+				local achievement_id = currentAchievement.id
+				local achievement_definition = achievement_manager:achievement_definition(achievement_id)
 
-			local achievement_definition = Managers.achievements:achievement_definition(achievement_id)
+				if achievement_definition then
+					local progress = 0
+					local goal = 1
+					local player = player_manager:local_player_safe(1)
+					local type_settings = AchievementTypes[achievement_definition.type]
+					local has_progress_bar = player and type_settings and type_settings.get_progress ~= nil
 
-			local progress = 0
-			local goal = 1
-			local player = Managers.player:local_player_safe(1)
+					if has_progress_bar then
+						local current_progress, current_goal =
+							type_settings.get_progress(achievement_definition, player)
 
-			local type = AchievementTypes[achievement_definition.type]
-			local has_progress_bar = type.get_progress ~= nil
-
-			local is_completed = Managers.achievements:achievement_completed(player, achievement_id)
-
-			if has_progress_bar then
-				progress, goal = type.get_progress(achievement_definition, player)
-			end
-
-			--if is_completed and progress < goal then
-			--	progress = goal
-			--end
-
-			penance_list[#penance_list + 1] = {
-				widget_type = "penance_list_item",
-				achievement_definition = achievement_definition,
-				progress = progress,
-				goal = goal,
-			}
-
-			-- ADD SUB PENANCES
-			local sub_achievements = achievement_definition.achievements
-			if sub_achievements then
-				for sub_achievement_id, _ in pairs(sub_achievements) do
-					local sub_achievement_definition = Managers.achievements:achievement_definition(sub_achievement_id)
-
-					local sub_progress = 0
-					local sub_goal = 1
-					local sub_player = Managers.player:local_player_safe(1)
-
-					local sub_type = AchievementTypes[sub_achievement_definition.type]
-					local sub_has_progress_bar = sub_type.get_progress ~= nil
-
-					local sub_is_completed = Managers.achievements:achievement_completed(sub_player, sub_achievement_id)
-
-					if sub_has_progress_bar then
-						sub_progress, sub_goal = sub_type.get_progress(sub_achievement_definition, sub_player)
-					end
-					if sub_is_completed and sub_progress < sub_goal then
-						sub_progress = sub_goal
+						progress = current_progress or progress
+						goal = current_goal or goal
 					end
 
 					penance_list[#penance_list + 1] = {
-						widget_type = "sub_penance_list_item",
-						achievement_definition = sub_achievement_definition,
-						progress = sub_progress,
-						goal = sub_goal,
+						widget_type = "penance_list_item",
+						achievement_definition = achievement_definition,
+						progress = progress,
+						goal = goal,
 					}
-				end
-			end
-		end
 
-		-- Remove any previous "Obtained From:" elements in _side_panel_widgets
-		local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+					local sub_achievements = achievement_definition.achievements
 
-		if self._side_panel_widgets then
-			local widgets = self._side_panel_widgets
-			local i = #widgets
-			while i > 0 do
-				local widget = widgets[i]
-				table.remove(widgets, i)
+					if sub_achievements then
+						for sub_achievement_id, _ in pairs(sub_achievements) do
+							local sub_achievement_definition =
+								achievement_manager:achievement_definition(sub_achievement_id)
 
-				if widget and widget.content and widget.content.text and type(widget.content.text) == "string" then
-					-- Remove if matches or contains the localized "Obtained From:" string
-					if string.find(widget.content.text, obtained_desc, 1, true) then
-						table.remove(widgets, i)
-						table.remove(widgets, i)
+							if sub_achievement_definition then
+								local sub_progress = 0
+								local sub_goal = 1
+								local sub_player = player_manager:local_player_safe(1)
+								local sub_type_settings = AchievementTypes[sub_achievement_definition.type]
+								local sub_has_progress_bar = sub_player
+									and sub_type_settings
+									and sub_type_settings.get_progress ~= nil
+
+								if sub_has_progress_bar then
+									local current_sub_progress, current_sub_goal =
+										sub_type_settings.get_progress(sub_achievement_definition, sub_player)
+
+									sub_progress = current_sub_progress or sub_progress
+									sub_goal = current_sub_goal or sub_goal
+								end
+
+								local sub_is_completed = sub_player
+									and achievement_manager:achievement_completed(sub_player, sub_achievement_id)
+
+								if sub_is_completed and sub_progress < sub_goal then
+									sub_progress = sub_goal
+								end
+
+								penance_list[#penance_list + 1] = {
+									widget_type = "sub_penance_list_item",
+									achievement_definition = sub_achievement_definition,
+									progress = sub_progress,
+									goal = sub_goal,
+								}
+							end
+						end
 					end
 				end
-				i = i - 1
 			end
 		end
 
-		-- Add new title and description...
-		local text = ""
+		remove_obtained_from_elements(self)
 
-		text = text .. mod:localize("penance_amount_singular_text")
+		local text = mod:localize("penance_amount_singular_text")
 
 		if #penance_list > 1 then
 			text = mod:localize("penance_amount_multiple_text"):gsub("!content", mod.format_number(#penance_list))
 		end
+
+		local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
 
 		if text ~= "" then
 			mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
@@ -524,12 +561,14 @@ mod.display_penances_inventory_view = function(self, selected_item)
 
 			self.penance_grid_view:present_grid_layout(penance_list, Blueprints)
 		else
+			self.penance_grid_view:set_visibility(false)
 			mod.fetch_unknown_item_source_text(self, selected_item, 0)
 		end
 	else
 		if self.penance_grid_view then
 			self.penance_grid_view:set_visibility(false)
 		end
+
 		mod.fetch_unknown_item_source_text(self, selected_item, 0)
 	end
 end
@@ -540,39 +579,58 @@ end
 ------------------------------------------------------------------------------------------------------
 mod.display_hestias_blessings_inventory_view = function(self, selected_item)
 	local hestias_penance = {}
+	local item_name = selected_item and selected_item.name
 
 	if #hestias_rewards_cache < 1 then
-		mod.cache_hestias(self)
-	else
-		-- Find hestias penance for the selected item
-		for i = 1, #hestias_rewards_cache do
-			for j = 1, #hestias_rewards_cache[i].items do
-				if hestias_rewards_cache[i].items[j].name == selected_item.name then
-					hestias_penance = hestias_rewards_cache[i]
+		local promise = mod.cache_hestias(self)
+
+		if promise then
+			promise:next(function()
+				local previewed_item = self._previewed_item
+
+				if #hestias_rewards_cache > 0 and previewed_item and previewed_item.name == item_name then
+					mod.display_hestias_blessings_inventory_view(self, previewed_item)
+				end
+			end)
+		end
+
+		return
+	end
+
+	for i = 1, #hestias_rewards_cache do
+		local reward = hestias_rewards_cache[i]
+		local items = reward and reward.items
+
+		if items then
+			for j = 1, #items do
+				local item = items[j]
+
+				if item and item.name == item_name then
+					hestias_penance = reward
+
+					break
 				end
 			end
 		end
 
-		-- Add Cost of hestias item
-		if hestias_penance and hestias_penance.points_required then
-			-- add new widgets...
-
-			-- "OBTAINED FROM"
-			local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
-			mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
-
-			-- "HESTIAS BLESSINGS"
-			local text_required = mod:localize("hestias_blessings_obtained_text")
-				:gsub("!content", mod.format_number(hestias_penance.points_required))
-			mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text_required, -40)
-
-			-- Add current amount of hestias points
-			local text_available = mod:localize("hestias_blessings_current_text")
-				:gsub("!content", mod.format_number(current_penance_points))
-			mod.create_text_widget(self, InventoryViewDefinitions.small_body_text_pass, text_available, -10)
-		else
-			mod.fetch_unknown_item_source_text(self, selected_item, 0)
+		if hestias_penance == reward then
+			break
 		end
+	end
+
+	if hestias_penance and hestias_penance.points_required then
+		local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+		mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
+
+		local text_required = mod:localize("hestias_blessings_obtained_text")
+			:gsub("!content", mod.format_number(hestias_penance.points_required))
+		mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text_required, -40)
+
+		local text_available = mod:localize("hestias_blessings_current_text")
+			:gsub("!content", mod.format_number(current_penance_points))
+		mod.create_text_widget(self, InventoryViewDefinitions.small_body_text_pass, text_available, -10)
+	else
+		mod.fetch_unknown_item_source_text(self, selected_item, 0)
 	end
 end
 
@@ -585,43 +643,58 @@ mod.display_commisary_weapon_view = function(self, selected_item)
 		return
 	end
 
-	local item_name = selected_item.display_name or selected_item.__master_item.display_name or nil
+	local item_name = selected_item.display_name
+		or (selected_item.__master_item and selected_item.__master_item.display_name)
 	local selected_item_cost = 0
 	local offer_found = false
 
 	local function _display_offer(offers)
-		for i = 1, #offers do
-			local offer = offers[i]
-			local offer_sku_name = offer.sku.name
+		if offers then
+			for i = 1, #offers do
+				local offer = offers[i]
+				local sku = offer and offer.sku
+				local price = offer and offer.price and offer.price.amount
 
-			if item_name == offer_sku_name then
-				selected_item_cost = offer.price.amount.amount
+				if sku and price and item_name == sku.name then
+					selected_item_cost = price.amount
 
-				local text = Localize("loc_cosmetics_vendor_view_title")
-					.. mod:localize("ordo_docket_amount_text"):gsub("!content", mod.format_number(selected_item_cost))
+					local text = Localize("loc_cosmetics_vendor_view_title")
+						.. mod:localize("ordo_docket_amount_text")
+							:gsub("!content", mod.format_number(selected_item_cost))
 
-				local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
-				mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
-				mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text, -40)
-				offer_found = true
+					local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+					mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
+					mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text, -40)
+					offer_found = true
+
+					break
+				end
 			end
 		end
 
-		if not offer_found or (selected_item_cost and selected_item_cost == 0) or selected_item_cost == nil then
+		if not offer_found or not selected_item_cost or selected_item_cost == 0 then
 			mod.fetch_unknown_item_source_text(self, selected_item, 1)
 		end
 	end
 
-	if commisary_cache ~= nil then
-		_display_offer(commisary_cache.offers)
+	local cache = commisary_cache
+
+	if cache then
+		_display_offer(cache.offers)
 	else
-		mod.cache_commissary_cosmetics(self):next(function(cache)
-			if cache then
-				_display_offer(cache.offers)
-			else
-				mod.fetch_unknown_item_source_text(self, selected_item, 1)
-			end
-		end)
+		local promise = mod.cache_commissary_cosmetics(self)
+
+		if promise then
+			promise:next(function(result)
+				if result then
+					_display_offer(result.offers)
+				else
+					mod.fetch_unknown_item_source_text(self, selected_item, 1)
+				end
+			end)
+		else
+			mod.fetch_unknown_item_source_text(self, selected_item, 1)
+		end
 	end
 end
 
@@ -630,130 +703,130 @@ end
 ---@param selected_item any The selected item from the _preview_element function.
 ------------------------------------------------------------------------------------------------------
 mod.display_penances_weapon_view = function(self, selected_item)
-	local penance_list = {}
-
 	if not selected_item then
 		return
 	end
 
+	local penance_list = {}
 	local item_penance = AchievementUIHelper.get_achievement_by_reward_item(selected_item)
 
 	if item_penance then
 		local requiredPenances = {}
 
 		if item_penance.achievements then
-			requiredPenances = item_penance.achievements
-			requiredPenances = table.keys(requiredPenances)
-		else
-			table.insert(requiredPenances, 1, item_penance.id)
+			requiredPenances = table.keys(item_penance.achievements)
+		elseif item_penance.id then
+			requiredPenances[1] = item_penance.id
 		end
 
-		Definitions = mod:io_dofile("how_did_I_get_that/scripts/mods/how_did_I_get_that/how_did_I_get_that_definitions")
-
+		local achievement_manager = Managers.achievements
+		local player_manager = Managers.player
 		local penance_grid_settings = Definitions.penance_grid_settings
-		local layer = 100
 
-		self.penance_grid_view = self:_add_element(ViewElementGrid, "penance_grid", layer, penance_grid_settings)
-		self.penance_grid_view:present_grid_layout({}, {})
-		self.penance_grid_view:set_visibility(true)
+		if self.penance_grid_view and self._remove_element then
+			self:_remove_element("penance_grid")
+		end
+
+		self.penance_grid_view = nil
+
+		local penance_grid_view = self:_add_element(ViewElementGrid, "penance_grid", 100, penance_grid_settings)
+
+		if not penance_grid_view then
+			mod.fetch_unknown_item_source_text(self, selected_item, 0)
+
+			return
+		end
+
+		self.penance_grid_view = penance_grid_view
+		penance_grid_view:present_grid_layout({}, {})
+		penance_grid_view:set_visibility(true)
 
 		for i = 1, #requiredPenances do
 			local currentAchievement = AchievementUIHelper.achievement_definition_by_id(requiredPenances[i])
 
-			local achievement_id = currentAchievement.id
+			if currentAchievement and currentAchievement.id and achievement_manager and player_manager then
+				local achievement_id = currentAchievement.id
+				local achievement_definition = achievement_manager:achievement_definition(achievement_id)
 
-			local achievement_definition = Managers.achievements:achievement_definition(achievement_id)
+				if achievement_definition then
+					local progress = 0
+					local goal = 1
+					local player = player_manager:local_player_safe(1)
+					local type_settings = AchievementTypes[achievement_definition.type]
+					local has_progress_bar = player and type_settings and type_settings.get_progress ~= nil
+					local is_completed = player and achievement_manager:achievement_completed(player, achievement_id)
 
-			local progress = 0
-			local goal = 1
-			local player = Managers.player:local_player_safe(1)
+					if has_progress_bar then
+						local current_progress, current_goal =
+							type_settings.get_progress(achievement_definition, player)
 
-			local type = AchievementTypes[achievement_definition.type]
-			local has_progress_bar = type.get_progress ~= nil
+						progress = current_progress or progress
+						goal = current_goal or goal
 
-			local is_completed = Managers.achievements:achievement_completed(player, achievement_id)
-
-			if has_progress_bar then
-				progress, goal = type.get_progress(achievement_definition, player)
-
-				if is_completed then
-					if progress < goal then
-						progress = goal
-					end
-				end
-			end
-
-			penance_list[#penance_list + 1] = {
-				widget_type = "penance_list_item",
-				achievement_definition = achievement_definition,
-				progress = progress,
-				goal = goal,
-			}
-
-			-- ADD SUB PENANCES
-			local sub_achievements = achievement_definition.achievements
-			if sub_achievements then
-				for sub_achievement_id, _ in pairs(sub_achievements) do
-					local sub_achievement_definition = Managers.achievements:achievement_definition(sub_achievement_id)
-
-					local sub_progress = 0
-					local sub_goal = 1
-					local sub_player = Managers.player:local_player_safe(1)
-
-					local sub_type = AchievementTypes[sub_achievement_definition.type]
-					local sub_has_progress_bar = sub_type.get_progress ~= nil
-
-					local sub_is_completed = Managers.achievements:achievement_completed(sub_player, sub_achievement_id)
-
-					if sub_has_progress_bar then
-						sub_progress, sub_goal = sub_type.get_progress(sub_achievement_definition, sub_player)
-
-						if sub_is_completed then
-							if sub_progress < sub_goal then
-								sub_progress = sub_goal
-							end
+						if is_completed and progress < goal then
+							progress = goal
 						end
 					end
 
 					penance_list[#penance_list + 1] = {
-						widget_type = "sub_penance_list_item",
-						achievement_definition = sub_achievement_definition,
-						progress = sub_progress,
-						goal = sub_goal,
+						widget_type = "penance_list_item",
+						achievement_definition = achievement_definition,
+						progress = progress,
+						goal = goal,
 					}
-				end
-			end
-		end
 
-		-- Remove any previous "Obtained From:" elements in _side_panel_widgets
-		local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+					local sub_achievements = achievement_definition.achievements
 
-		if self._side_panel_widgets then
-			local widgets = self._side_panel_widgets
-			local i = #widgets
-			while i > 0 do
-				local widget = widgets[i]
-				table.remove(widgets, i)
+					if sub_achievements then
+						for sub_achievement_id, _ in pairs(sub_achievements) do
+							local sub_achievement_definition =
+								achievement_manager:achievement_definition(sub_achievement_id)
 
-				if widget and widget.content and widget.content.text and type(widget.content.text) == "string" then
-					-- Remove if matches or contains the localized "Obtained From:" string
-					if string.find(widget.content.text, obtained_desc, 1, true) then
-						table.remove(widgets, i)
-						table.remove(widgets, i)
+							if sub_achievement_definition then
+								local sub_progress = 0
+								local sub_goal = 1
+								local sub_player = player_manager:local_player_safe(1)
+								local sub_type_settings = AchievementTypes[sub_achievement_definition.type]
+								local sub_has_progress_bar = sub_player
+									and sub_type_settings
+									and sub_type_settings.get_progress ~= nil
+								local sub_is_completed = sub_player
+									and achievement_manager:achievement_completed(sub_player, sub_achievement_id)
+
+								if sub_has_progress_bar then
+									local current_sub_progress, current_sub_goal =
+										sub_type_settings.get_progress(sub_achievement_definition, sub_player)
+
+									sub_progress = current_sub_progress or sub_progress
+									sub_goal = current_sub_goal or sub_goal
+
+									if sub_is_completed and sub_progress < sub_goal then
+										sub_progress = sub_goal
+									end
+								end
+
+								penance_list[#penance_list + 1] = {
+									widget_type = "sub_penance_list_item",
+									achievement_definition = sub_achievement_definition,
+									progress = sub_progress,
+									goal = sub_goal,
+								}
+							end
+						end
 					end
 				end
-				i = i - 1
 			end
 		end
 
-		-- Add new title and description...
-		local text = ""
+		remove_obtained_from_elements(self)
 
-		text = text .. mod:localize("penance_amount_singular_text")
+		local text = mod:localize("penance_amount_singular_text")
 
 		if #penance_list > 1 then
 			text = mod:localize("penance_amount_multiple_text"):gsub("!content", mod.format_number(#penance_list))
 		end
+
+		local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
 
 		mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
 		mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text, -40)
@@ -763,6 +836,7 @@ mod.display_penances_weapon_view = function(self, selected_item)
 		if self.penance_grid_view then
 			self.penance_grid_view:set_visibility(false)
 		end
+
 		mod.fetch_unknown_item_source_text(self, selected_item, 1)
 	end
 end
@@ -784,59 +858,69 @@ end
 ---@param selected_item any The selected item from the _preview_element function.
 ------------------------------------------------------------------------------------------------------
 mod.display_hestias_blessings_weapon_view = function(self, selected_item)
-	local hestias_penance = {}
-
-	local item_name = nil
-	local item = nil
-
 	if not selected_item then
 		return
 	end
 
-	if selected_item and selected_item.__master_item and selected_item.__master_item.name then
-		item_name = selected_item.__master_item.name
-		item = selected_item.__master_item
-	elseif selected_item and selected_item.name then
-		item_name = selected_item.name
-		item = selected_item
-	end
+	local hestias_penance = {}
+	local item_name = selected_item.__master_item and selected_item.__master_item.name or selected_item.name
 
-	if item_name == nil then
+	if not item_name then
 		return
 	end
 
 	if #hestias_rewards_cache < 1 then
-		mod.cache_hestias(self)
-	else
-		-- Find hestias penance for the selected item
-		for i = 1, #hestias_rewards_cache do
-			for j = 1, #hestias_rewards_cache[i].items do
-				if hestias_rewards_cache[i].items[j].name == selected_item.name then
-					hestias_penance = hestias_rewards_cache[i]
+		local promise = mod.cache_hestias(self)
+
+		if promise then
+			promise:next(function()
+				local previewed_item = self.real_item or self._previewed_item
+				local previewed_name = previewed_item
+					and (previewed_item.__master_item and previewed_item.__master_item.name or previewed_item.name)
+
+				if #hestias_rewards_cache > 0 and previewed_name == item_name then
+					mod.display_hestias_blessings_weapon_view(self, previewed_item)
+				end
+			end)
+		end
+
+		return
+	end
+
+	for i = 1, #hestias_rewards_cache do
+		local reward = hestias_rewards_cache[i]
+		local items = reward and reward.items
+
+		if items then
+			for j = 1, #items do
+				local item = items[j]
+
+				if item and item.name == item_name then
+					hestias_penance = reward
+
+					break
 				end
 			end
 		end
 
-		-- Add Cost of hestias item
-		if hestias_penance and hestias_penance.points_required then
-			-- add new widgets...
-
-			-- "OBTAINED FROM"
-			local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
-			mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
-
-			-- "HESTIAS BLESSINGS"
-			local text_required = mod:localize("hestias_blessings_obtained_text")
-				:gsub("!content", mod.format_number(hestias_penance.points_required))
-			mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text_required, -40)
-
-			-- Add current amount of hestias points
-			local text_available = mod:localize("hestias_blessings_current_text")
-				:gsub("!content", mod.format_number(current_penance_points))
-			mod.create_text_widget(self, InventoryViewDefinitions.small_body_text_pass, text_available, -10)
-		else
-			mod.fetch_unknown_item_source_text(self, selected_item, 1)
+		if hestias_penance == reward then
+			break
 		end
+	end
+
+	if hestias_penance and hestias_penance.points_required then
+		local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
+		mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
+
+		local text_required = mod:localize("hestias_blessings_obtained_text")
+			:gsub("!content", mod.format_number(hestias_penance.points_required))
+		mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, text_required, -40)
+
+		local text_available = mod:localize("hestias_blessings_current_text")
+			:gsub("!content", mod.format_number(current_penance_points))
+		mod.create_text_widget(self, InventoryViewDefinitions.small_body_text_pass, text_available, -10)
+	else
+		mod.fetch_unknown_item_source_text(self, selected_item, 1)
 	end
 end
 
@@ -845,26 +929,39 @@ mod.fetch_unknown_item_source_text = function(self, selected_item, source)
 		return
 	end
 
+	local item_name = selected_item.name or (selected_item.__master_item and selected_item.__master_item.name)
+
+	if not item_name then
+		return
+	end
+
 	local obtained_desc = string.upper(Localize("loc_item_source_obtained_title"))
-	local name = selected_item.name:lower()
+	local name = item_name:lower()
+	local widgets = self._side_panel_widgets
 
-	-- for adding new items to the listtttt
-	--Clipboard.put(name)
-
-	-- Remove any previous "Obtained From:" elements in _side_panel_widgets
-	if self._side_panel_widgets then
-		local widgets = self._side_panel_widgets
-		local i = #widgets
-		while i > 0 do
+	if widgets then
+		for i = #widgets, 1, -1 do
 			local widget = widgets[i]
-			if widget and widget.content and widget.content.text and type(widget.content.text) == "string" then
-				-- Remove if matches or contains the localized "Obtained From:" string
+
+			if widget and widget.content and type(widget.content.text) == "string" then
 				if string.find(widget.content.text, obtained_desc, 1, true) then
+					if widget.name and self._unregister_widget_name then
+						self:_unregister_widget_name(widget.name)
+					end
+
 					table.remove(widgets, i)
-					table.remove(widgets, i)
+
+					local next_widget = widgets[i]
+
+					if next_widget then
+						if next_widget.name and self._unregister_widget_name then
+							self:_unregister_widget_name(next_widget.name)
+						end
+
+						table.remove(widgets, i)
+					end
 				end
 			end
-			i = i - 1
 		end
 	end
 
@@ -1146,37 +1243,48 @@ mod.fetch_unknown_item_source_text = function(self, selected_item, source)
 		{ -- live_event_arcane_ruin
 			patterns = {},
 			desc_key = "live_event_arcane_ruin",
-			extra_names = { "content/items/2d/portrait_frames/events_torment_global_01" },
+			extra_names = {
+				"content/items/2d/portrait_frames/events_torment_global_01",
+				"content/items/weapons/player/trinkets/live_event/trinket_live_event_torment_01",
+			},
 		},
 		{ -- warhammer_plus
-			patterns = {"warhammerplus"},
+			patterns = { "warhammerplus" },
 			desc_key = "warhammer_plus",
 			extra_names = { "content/items/2d/portrait_frames/portrait_frame_warhammerplus" },
+		},
+		{ -- live_event_allies_adversaries
+			patterns = {},
+			desc_key = "live_event_allies_adversaries",
+			extra_names = { "content/items/2d/insignias/insignia_event_play_spillway" },
 		},
 	}
 
 	local found = false
 
-	for _, entry in ipairs(special_sources) do
-		for _, pat in ipairs(entry.patterns) do
-			if string.find(name, pat, 1, true) then
+	for i = 1, #special_sources do
+		local entry = special_sources[i]
+		local patterns = entry.patterns
+
+		for j = 1, #patterns do
+			if string.find(name, patterns[j], 1, true) then
 				found = entry
 				break
 			end
 		end
 
 		if not found and entry.extra_names then
-			for _, ename in ipairs(entry.extra_names) do
-				if selected_item.name and selected_item.name == ename then
+			for j = 1, #entry.extra_names do
+				if item_name == entry.extra_names[j] then
 					found = entry
 					break
 				end
 			end
 		end
 
-		if not found then
-			for _, pat in ipairs(entry.patterns) do
-				if selected_item.source and string.find(selected_item.source, pat, 1, true) then
+		if not found and type(selected_item.source) == "string" then
+			for j = 1, #patterns do
+				if string.find(selected_item.source, patterns[j], 1, true) then
 					found = entry
 					break
 				end
@@ -1188,13 +1296,23 @@ mod.fetch_unknown_item_source_text = function(self, selected_item, source)
 		end
 	end
 
-	local description = found and found.desc_key and mod:localize(found.desc_key) or mod:localize("redacted")
+	-- use base-game new localisations for live event rewards if found...
+	local base_desc = nil
+	if selected_item and selected_item.name then
+		if selected_item.source and selected_item.source == "live_event" or not found then
+			base_desc = Items.obtained_display_name(selected_item)
+		end
+	elseif selected_item and selected_item.__master_item and selected_item.__master_item.name then
+		if selected_item.__master_item.source and selected_item.__master_item.source == "live_event" or not found then
+			base_desc = Items.obtained_display_name(selected_item.__master_item)
+		end
+	end
 
-	-- 0 = character, 1 = weapon.
-	if source == 0 then
-		mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
-		mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, description, -40)
-	elseif source == 1 then
+	local description = base_desc
+		or (found and found.desc_key and mod:localize(found.desc_key))
+		or (mod:localize("redacted"))
+
+	if source == 0 or source == 1 then
 		mod.create_text_widget(self, InventoryViewDefinitions.big_header_text_pass, obtained_desc, -70)
 		mod.create_text_widget(self, InventoryViewDefinitions.big_body_text_pass, description, -40)
 	end
@@ -1206,93 +1324,141 @@ end
 ---@return string any formatted number with comma separators.
 ------------------------------------------------------------------------------------------------------
 mod.format_number = function(number)
-	if number then
+	if type(number) == "number" then
 		return tostring(math.floor(number)):reverse():gsub("(%d%d%d)", "%1,"):gsub(",(%-?)$", "%1"):reverse()
 	end
+
+	return "0"
 end
 
 ------------------------------------------------------------------------------------------------------
 --- Caches items of the hestias blessings rewards.
 ------------------------------------------------------------------------------------------------------
 mod.cache_hestias = function(self)
-	mod._fetch_penance_track_account_state():next(function(response)
-		current_penance_points = response.state.xpTracked
-	end)
+	if hestias_cache_promise then
+		return hestias_cache_promise
+	end
 
-	if #hestias_rewards_cache < 1 then
-		Managers.data_service.penance_track:get_track(PENANCE_TRACK_ID):next(function(data)
-			self._track_data = data
-			local points_per_reward = 100
+	local state_promise = mod._fetch_penance_track_account_state()
+		:next(function(response)
+			local state = response and response.state
+			current_penance_points = state and state.xpTracked or 0
+		end)
+		:catch(function()
+			current_penance_points = 0
 
-			if self._track_data then
-				local tiers = self._track_data.tiers
+			return nil
+		end)
 
-				if tiers then
-					local archetype_name = self:_player():archetype_name()
+	if #hestias_rewards_cache > 0 then
+		hestias_cache_promise = state_promise
 
-					for i = 1, #tiers do
-						local tier = tiers[i]
-						local tier_rewards = tier.rewards
-						local xp_limit = tier.xpLimit
-						local items = {}
+		return hestias_cache_promise
+	end
 
-						for reward_name, reward in pairs(tier_rewards) do
-							if reward.type == "item" then
-								local item_id = reward.id
-								local item = MasterItems.get_item(item_id)
+	local penance_track_service = Managers.data_service and Managers.data_service.penance_track
 
-								if #items > 0 then
-									local first_item_archetypes = items[1].archetypes
-									local first_item_has_matching_archetype = false
+	if not penance_track_service or not penance_track_service.get_track then
+		hestias_cache_promise = state_promise
 
-									if first_item_archetypes then
-										for j = 1, #first_item_archetypes do
-											local item_archetype = first_item_archetypes[j]
+		return hestias_cache_promise
+	end
+
+	local track_request = penance_track_service:get_track(PENANCE_TRACK_ID)
+
+	if not track_request then
+		hestias_cache_promise = state_promise
+
+		return hestias_cache_promise
+	end
+
+	local track_promise = track_request:next(function(data)
+		self._track_data = data
+		local track_data = self._track_data
+		local tiers = track_data and track_data.tiers
+
+		if not tiers then
+			return
+		end
+
+		local player = self._player and self:_player()
+		local archetype_name = player and player:archetype_name()
+
+		for i = 1, #tiers do
+			local tier = tiers[i]
+			local tier_rewards = tier and tier.rewards
+			local items = {}
+
+			if tier_rewards then
+				for reward_name, reward in pairs(tier_rewards) do
+					if reward and reward.type == "item" then
+						local item = MasterItems.get_item(reward.id)
+
+						if item then
+							if #items > 0 then
+								local first_item_archetypes = items[1].archetypes
+								local first_item_has_matching_archetype = false
+
+								if first_item_archetypes then
+									for j = 1, #first_item_archetypes do
+										local item_archetype = first_item_archetypes[j]
+
+										if item_archetype == archetype_name then
+											first_item_has_matching_archetype = true
+
+											break
+										end
+									end
+								end
+
+								if not first_item_has_matching_archetype then
+									local archetypes = item.archetypes
+									local added_item = false
+
+									if archetypes then
+										for j = 1, #archetypes do
+											local item_archetype = archetypes[j]
 
 											if item_archetype == archetype_name then
-												first_item_has_matching_archetype = true
+												items[#items + 1] = items[1]
+												items[1] = item
+												added_item = true
 
 												break
 											end
 										end
 									end
 
-									if not first_item_has_matching_archetype then
-										local archetypes = item.archetypes
-										local added_item = false
-
-										if archetypes then
-											for j = 1, #archetypes do
-												local item_archetype = archetypes[j]
-
-												if item_archetype == archetype_name then
-													items[#items + 1] = items[1]
-													items[1] = item
-													added_item = true
-
-													break
-												end
-											end
-										end
-
-										if not added_item then
-											items[#items + 1] = item
-										end
-									else
+									if not added_item then
 										items[#items + 1] = item
 									end
 								else
 									items[#items + 1] = item
 								end
+							else
+								items[#items + 1] = item
 							end
 						end
-
-						hestias_rewards_cache[i] = { points_required = xp_limit, items = items }
 					end
 				end
 			end
+
+			hestias_rewards_cache[i] = { points_required = tier and tier.xpLimit, items = items }
+		end
+	end)
+
+	hestias_cache_promise = Promise.all(state_promise, track_promise)
+		:next(function()
+			return hestias_rewards_cache
 		end)
-	end
+		:catch(function(error)
+			mod:error("Failed to cache hestias rewards: " .. tostring(error))
+			hestias_cache_promise = nil
+
+			return nil
+		end)
+
+	return hestias_cache_promise
 end
 
 ------------------------------------------------------------------------------------------------------
@@ -1308,7 +1474,16 @@ mod.cache_commissary_cosmetics = function(self)
 	end
 
 	local all_promises = {}
-	local store_service = Managers.data_service.store
+	local data_service = Managers.data_service
+	local store_service = data_service and data_service.store
+
+	if
+		not store_service
+		or not store_service.get_credits_cosmetics_store
+		or not store_service.get_credits_weapon_cosmetics_store
+	then
+		return Promise.resolved({ offers = {} })
+	end
 
 	for archetype_name, _ in pairs(Archetypes) do
 		local cosmetics_promise = store_service:get_credits_cosmetics_store(archetype_name):catch(function(error)
@@ -1334,7 +1509,7 @@ mod.cache_commissary_cosmetics = function(self)
 		:next(function(results)
 			local combined_offers = {}
 			for i = 1, #results do
-				local offers = results[i].offers
+				local offers = results[i] and results[i].offers
 				if offers then
 					for j = 1, #offers do
 						combined_offers[#combined_offers + 1] = offers[j]
@@ -1360,9 +1535,14 @@ end
 ---@param text any Text to be contained.
 ------------------------------------------------------------------------------------------------------
 mod.create_text_widget = function(self, pass_template, text, y_offset)
+	text = text or ""
+
 	local scenegraph_id = "side_panel_area"
-	local max_width = self._ui_scenegraph[scenegraph_id].size[1]
-	local widgets = self._side_panel_widgets
+	local scenegraph = self._ui_scenegraph and self._ui_scenegraph[scenegraph_id]
+	local max_width = scenegraph and scenegraph.size and scenegraph.size[1] or 0
+	local widgets = self._side_panel_widgets or {}
+
+	self._side_panel_widgets = widgets
 
 	-- Calculate y_offset to place the new widget underneath existing widgets
 	local calculated_y_offset = 0
@@ -1387,14 +1567,22 @@ mod.create_text_widget = function(self, pass_template, text, y_offset)
 	widget.content.text = text
 	widget.offset[2] = calculated_y_offset
 
-	local widget_text_style = widget.style.text
+	local widget_text_style = widget.style and widget.style.text
+	local text_height = 0
 
-	local _, text_height = self:_text_size(text, widget_text_style, {
-		max_width,
-		1080,
-	})
+	if widget_text_style then
+		local _, measured_height = self:_text_size(text, widget_text_style, {
+			max_width,
+			1080,
+		})
 
-	widget.content.size[2] = text_height
+		text_height = measured_height or 0
+	end
+
+	if widget.content.size then
+		widget.content.size[2] = text_height
+	end
+
 	widgets[#widgets + 1] = widget
 
 	return widget
@@ -1404,15 +1592,15 @@ end
 --- Grabs the current penance details (e.g. penance points)
 ------------------------------------------------------------------------------------------------------
 mod._fetch_penance_track_account_state = function(self)
-	local backend_interface = Managers.backend.interfaces
-	local penance_track = backend_interface.tracks
-	local promise = penance_track:get_track_state(PENANCE_TRACK_ID):next(function(response)
-		return response
-	end)
+	local backend_manager = Managers.backend
+	local backend_interface = backend_manager and backend_manager.interfaces
+	local penance_track = backend_interface and backend_interface.tracks
 
-	return promise:next(function(response)
-		return response
-	end)
+	if not penance_track or not penance_track.get_track_state then
+		return Promise.resolved(nil)
+	end
+
+	return penance_track:get_track_state(PENANCE_TRACK_ID)
 end
 
 local add_definitions = function(definitions)

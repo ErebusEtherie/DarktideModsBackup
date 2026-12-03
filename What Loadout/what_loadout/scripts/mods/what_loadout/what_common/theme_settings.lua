@@ -15,6 +15,8 @@ Settings.GROUPS = {
 	{id = "buttons", roles = {"button_ground", "button_ground_hover", "button_ground_selected",
 		"button_ground_disabled"}},
 	{id = "boards", roles = {"row_stripe", "row_highlight", "bar", "bar_leader", "bar_worst"}},
+	{id = "charts", roles = {"chart_player_1", "chart_player_2", "chart_player_3", "chart_player_4",
+		"chart_other", "chart_grid", "chart_selected", "chart_dim", "chart_downed", "chart_disabled", "chart_bar_text"}},
 	{id = "stat_labels", roles = {"stat_damage", "stat_health", "stat_toughness", "stat_crit",
 		"stat_weakspot", "stat_coherency", "stat_stamina", "stat_combat_ability", "stat_corruption", "stat_wounds"}},
 	{id = "cards", roles = {"card_ground", "card_border", "card_rule", "card_header",
@@ -92,6 +94,9 @@ local function palette(p)
 		button_ground_selected = color("selected"), button_ground_disabled = color("dark", 190),
 		row_stripe = color("hover"), row_highlight = color("accent", 24),
 		bar = color("muted", 18), bar_leader = color("accent", 32), bar_worst = color("red", 32),
+		chart_player_2 = color("blue"), chart_player_3 = color("green"), chart_player_4 = color("yellow"),
+		chart_other = color("muted"), chart_grid = color("muted", 55), chart_selected = color("accent", 35),
+		chart_dim = color("000000", 140), chart_downed = color("green", 45), chart_disabled = color("yellow", 45), chart_bar_text = color("dark"),
 		card_ground = color("surface"), card_border = color("border"), card_rule = color("border", 180),
 		card_header = color("dark"), card_header_glow = color("accent", 45),
 		cell = color("dark", 170), cell_rule = color("border", 140), cell_border = color("border", 180),
@@ -111,6 +116,7 @@ local function palette(p)
 	local yellow = color("yellow")
 	for channel = 2, 4 do warm[channel] = math.floor((warm[channel] + yellow[channel]) / 2 + 0.5) end
 	result.stat_damage = warm
+	result.chart_player_1 = {warm[1], warm[2], warm[3], warm[4]}
 	result.stat_stamina = color("red")
 	local ground = {255}
 	for channel = 2, 4 do ground[channel] = result.panel[channel] * Settings.TEXTURE_SHOWS end
@@ -167,7 +173,7 @@ local PRESETS = {
 local function applies(group, owner)
 	if owner == "what_stats" then return group.id ~= "cards" and group.id ~= "dialogs" end
 	if owner == "what_loadout" then
-		return group.id ~= "boards" and group.id ~= "feed" and group.id ~= "stat_labels"
+		return group.id ~= "boards" and group.id ~= "charts" and group.id ~= "feed" and group.id ~= "stat_labels"
 	end
 	return true
 end

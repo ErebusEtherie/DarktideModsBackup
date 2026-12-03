@@ -15,11 +15,12 @@ local Pacing = mod:core(mod.hud_studio_pacing, "blocks/pacing")
 local Bindings = mod:core(mod.hud_studio_form_bindings, "hud/editor/forms/bindings")
 local ThresholdFields = mod:core(mod.hud_studio_threshold_fields, "hud/editor/forms/threshold_fields")
 local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
-local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
-local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
+local ImagePicker = mod:core(mod.hud_studio_image_picker, "hud/editor/forms/image_picker")
 local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
 local History = mod:core(mod.hud_studio_history, "document/history")
 local Schema = mod:core(mod.hud_studio_schema, "document/schema")
+local AnchorGrids = mod:core(mod.hud_studio_anchor_grids, "hud/editor/forms/anchor_grids")
+local Migrate = mod:core(mod.hud_studio_migrate, "document/migrate")
 
 local cap_first = Bindings.cap_first
 local shape_prim = Bindings.shape_prim
@@ -227,10 +228,10 @@ local FIELDS = {
 		no_data_source = true,
 	},
 
-	uvs = {
+	flip = {
 		type = "dropdown",
-		label = mod:localize("field_label_uvs"),
-		tooltip = { id = "field_uvs_tooltip", perf = "none" },
+		label = mod:localize("field_label_flip"),
+		tooltip = { id = "field_flip_tooltip", perf = "none" },
 	},
 
 	opacity = {
@@ -339,8 +340,6 @@ FIXED_CONTROLS.number = function(node, prefix, field, is_knob, spec, label)
 	end
 	return { value_number(node, prefix, field, label, opts) }
 end
-
-local image_controls
 
 FIXED_CONTROLS.enum = function(node, prefix, field, is_knob, spec, label)
 	local enum = spec.enum or NO_ENUM
@@ -547,156 +546,6 @@ local function text_value_control(node, prefix, label, mode_name, store_field, m
 	})
 end
 
----@type table[]|nil
-local image_mod_options_cache = nil
-
-local function image_mod_options()
-	if not image_mod_options_cache then
-		local File = mod.dl.file
-		image_mod_options_cache = {}
-		local enabled_mods = mod.dl.mods.enabled()
-		for i = 1, #enabled_mods do
-			local name = enabled_mods[i]:get_name()
-			local option = { value = name, text = name }
-
-			if enabled_mods[i] == mod then
-				table.insert(image_mod_options_cache, 1, option)
-			elseif File.is_dir(File.mods(name .. "/assets")) or File.is_dir(File.user_mods(name .. "/assets")) then
-				image_mod_options_cache[#image_mod_options_cache + 1] = option
-			end
-		end
-	end
-	return image_mod_options_cache
-end
-
----@param reference string
----@return DropdownGridSlotDrawCallback
-local function image_slot_draw(reference)
-	return function(x, y, z, w, h, slot_state)
-		local d = slot_state.draw
-		local descriptor = SimpleAssets.resolve(reference)
-		if descriptor and MaterialDeps.ready_to_draw(descriptor.material) then
-			local material = CompositeMaterial.resolve(d.ui_renderer, descriptor)
-			if material then
-				d:texture(material, x, y, z, w, h)
-			end
-		end
-	end
-end
-
-local function image_file_options(parts)
-	local memo_files, memo_path, memo_options = nil, nil, nil
-	return function()
-		local mod_name, path = parts()
-		local files, listed = SimpleAssets.files(mod_name)
-		if files == memo_files and path == memo_path then
-			return memo_options
-		end
-		local options = {}
-		local found = path == ""
-		for i = 1, #files do
-			options[i] = {
-				value = files[i],
-				text = files[i],
-				slot_draw = image_slot_draw(SimpleAssets.join(mod_name, files[i])),
-			}
-			found = found or files[i] == path
-		end
-
-		if listed and not found then
-			table.insert(options, 1, { value = path, text = mod:localize("image_file_missing", path) })
-		end
-		if #options == 0 then
-
-			local key = (not SimpleAssets.available() and "image_simple_assets_missing")
-				or (listed and "image_files_none")
-				or "image_files_loading"
-			options[1] = { value = "", text = mod:localize(key), disabled = true }
-		end
-		memo_files, memo_path, memo_options = files, path, options
-		return options
-	end
-end
-
-local function font_file_options(parts)
-	local memo_files, memo_path, memo_landed, memo_options = nil, nil, nil, nil
-	return function()
-		local mod_name, path = parts()
-		local files = SimpleAssets.font_files(mod_name)
-		local landed = SimpleAssets.fonts_landed()
-		if files == memo_files and path == memo_path and landed == memo_landed then
-			return memo_options
-		end
-		local options = {}
-		local found = path == ""
-		for i = 1, #files do
-			local file = files[i]
-			options[i] = {
-				value = file,
-				text = (file:sub(#SimpleAssets.FONTS_FOLDER + 1):gsub("%.[sS][lL][uU][gG]$", "")),
-				font = SimpleAssets.font(SimpleAssets.join(mod_name, file)),
-			}
-			found = found or file == path
-		end
-
-		if not found then
-			table.insert(options, 1, { value = path, text = mod:localize("image_file_missing", path) })
-		end
-		if #options == 0 then
-			options[1] = { value = "", text = mod:localize("font_files_none"), disabled = true }
-		end
-		memo_files, memo_path, memo_landed, memo_options = files, path, landed, options
-		return options
-	end
-end
-
----@param get fun(): any
----@param set fun(reference: string)
----@param hidden? fun(): boolean
----@param trailing? FormControl  rides at the row's end (the fill's Flip)
----@param fonts? boolean  pick a .slug font from the mod's fonts folder instead (a Text node's Custom font)
-function image_controls(get, set, hidden, trailing, fonts)
-	local function parts()
-		return SimpleAssets.split(get())
-	end
-	local row = {
-		Control.dropdown({
-			searchable = true,
-			weight = 2,
-			tooltip = { id = fonts and "font_mod_tooltip" or "image_mod_tooltip" },
-			options = image_mod_options,
-			get = function()
-				local mod_name = parts()
-				return mod_name
-			end,
-
-			set = function(v)
-				set(SimpleAssets.join(v, ""))
-			end,
-		}),
-		Control.dropdown({
-			weight = 3,
-			dropdown_grid = not fonts and { columns = 5, close_on_click = true } or nil,
-			tooltip = { id = fonts and "font_file_tooltip" or "image_file_tooltip" },
-			options = fonts and font_file_options(parts) or image_file_options(parts),
-			get = function()
-				local _, path = parts()
-				return path
-			end,
-			set = function(v)
-				local mod_name = parts()
-				set(SimpleAssets.join(mod_name, v))
-			end,
-		}),
-	}
-	if trailing then
-		trailing.weight = 2
-		row[3] = trailing
-	end
-	row.hidden = hidden
-	return row
-end
-
 local OWN_OPTIONS_TYPES = { enum = true, dropdown = true, clip = true }
 
 ---@param rec table|nil
@@ -774,6 +623,8 @@ local function binding_clipboard(node, node_type, field, label, controls, target
 			local own = own_get()
 			local rec = History.copy(own.record) or {}
 			rec.kind, rec.source, rec.field = "source", foreign.source, foreign.field
+
+			rec.options = History.copy(foreign.options)
 			return { record = rec, statics = own.statics }
 		end
 		local spec = value.record and value.record.thresholds
@@ -797,6 +648,8 @@ end
 ---@param group FormGroup
 ---@param predicate fun(): boolean
 ---@param disabled_id string?
+local each_control = Rows.each_control
+
 local function disable_group_when(group, predicate, disabled_id)
 	local function gate(control)
 		local own = control.disabled
@@ -813,16 +666,89 @@ local function disable_group_when(group, predicate, disabled_id)
 		end
 	end
 	gate(group.mode)
-	for i = 1, #group.controls do
-		local control = group.controls[i]
-		if control.kind == nil and control[1] then
-			for j = 1, #control do
-				gate(control[j])
+	each_control(group.controls, gate)
+end
+
+local function companion_control(node, prefix, field)
+	local spec = field_spec(node_type_of(node), field)
+	local control = fixed_controls(node, prefix, field, true)[1]
+	local visible_when = spec.visible_when
+	control.hidden = function()
+		return not visible_when(node)
+	end
+	local disabled_when = spec.disabled_when
+	if disabled_when then
+		local function disabled()
+			return disabled_when(node)
+		end
+		disable_group_when({ mode = control, controls = {} }, disabled, spec.disabled_id)
+		local stored = control.get
+		control.get = function()
+			if disabled() then
+				return spec.disabled_value
 			end
-		else
-			gate(control)
+			return stored()
 		end
 	end
+	return control
+end
+
+local function companion_rows(node, prefix, definition)
+	local row = {}
+	for i = 1, #definition.row_fields do
+		row[#row + 1] = companion_control(node, prefix, definition.row_fields[i])
+	end
+
+	row.hidden = row[1].hidden
+	local rows = { row }
+	local below = definition.below_fields or {}
+	for i = 1, #below do
+		local control = companion_control(node, prefix, below[i])
+		control.label = nil
+		rows[#rows + 1] = control
+	end
+	return rows
+end
+
+local STATIC_SIZE_TOOLTIP = { id = "field_size_static_tooltip" }
+
+---@return FormSplit
+local function size_code_row(node, prefix, field, is_knob, cursor, mode_get)
+	local row = fixed_controls(node, prefix, field, is_knob)[1]
+	for i = 1, #row do
+		row[i].disabled = true
+		row[i].tooltip = STATIC_SIZE_TOOLTIP
+	end
+	row[#row + 1] = AnchorGrids.size_anchor_dropdown(cursor, mode_get, prefix .. "/size_anchor." .. field)
+	row.hidden = function()
+		return mode_get() ~= "code"
+	end
+	return row
+end
+
+---@return FormControl
+local function size_delta_checkbox(cursor, field, mode_get, token)
+	return Control.checkbox({
+		label = mod:localize("field_label_delta"),
+		token = token,
+		tooltip = { id = "field_size_delta_tooltip" },
+		rebinds = true,
+		hidden = function()
+			return mode_get() ~= "code"
+		end,
+		get = function()
+			local rec = cursor.get()
+			return rec ~= nil and rec.delta == true
+		end,
+		set = function(on)
+			local rec = cursor.ensure()
+			local from = Schema.code_result(field, rec)
+			rec.delta = on and true or nil
+			if rec.body then
+				rec.body = Migrate.rename_local(rec.body, from, Schema.code_result(field, rec))
+			end
+		end,
+	})
 end
 
 local function field_group(node, node_type, prefix, field, bindable, is_knob)
@@ -874,12 +800,15 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 		nil,
 		image_store,
 		definition.screen == true,
-		fonts and "font" or "image"
+		fonts and "font" or "image",
+		definition.tint and definition.tint.mode
 	)
 	local mode_get = spec.get
 	local controls = {}
 
 	local statics = {}
+
+	local slot_mode = nil
 
 	local visible_when = definition.visible_when
 	local group_hidden = visible_when and function()
@@ -903,6 +832,11 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 		statics = { fixed_text, controls[#controls] }
 	elseif not no_fixed then
 		local fixed = fixed_controls(node, prefix, field, is_knob)
+		if definition.row_fields then
+			slot_mode = fixed[1]
+			slot_mode.label = nil
+			fixed = companion_rows(node, prefix, definition)
+		end
 		statics = fixed
 		for i = 1, #fixed do
 			local c = fixed[i]
@@ -917,6 +851,22 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 			end
 			controls[#controls + 1] = c
 		end
+		local tint = definition.tint
+		if tint then
+			local row = companion_rows(node, prefix, { row_fields = { tint.lightness, tint.opacity } })[1]
+			controls[#controls + 1] = row
+			statics[#statics + 1] = row
+
+			statics[#statics + 1] = {
+				kind = "style_key",
+				get = function()
+					return node.style and node.style[tint.mode]
+				end,
+				set = function(v)
+					ensure_style(node)[tint.mode] = v
+				end,
+			}
+		end
 		if image_store then
 			local function slots(ensure)
 				if image_store == "style" then
@@ -924,7 +874,7 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 				end
 				return ensure and ensure_values(node) or node.values
 			end
-			controls[#controls + 1] = image_controls(function()
+			controls[#controls + 1] = ImagePicker.controls(function()
 				local tbl = slots()
 				return tbl and tbl[field]
 			end, function(reference)
@@ -939,6 +889,11 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 		local sc = source_controls(cursor, target_type, mode_get)
 		for i = 1, #sc do
 			controls[#controls + 1] = sc[i]
+		end
+
+		local option_controls = Rows.source_option_controls(cursor, mode_get, prefix .. "/option." .. field .. ".")
+		for i = 1, #option_controls do
+			controls[#controls + 1] = option_controls[i]
 		end
 	end
 	if has_var then
@@ -983,11 +938,26 @@ local function field_group(node, node_type, prefix, field, bindable, is_knob)
 		})
 	end
 	if bindable then
-		controls[#controls + 1] = code_control(node, field, nil, mode_get)
+
+		local row = Bindings.code_row(
+			code_control(node, field, nil, mode_get),
+			Bindings.node_value(node, field),
+			target_type,
+			mode_get,
+			prefix .. "/code_preview." .. field
+		)
+		if definition.size_anchor then
+			controls[#controls + 1] = size_code_row(node, prefix, field, is_knob, cursor, mode_get)
+			table.insert(row, 1, size_delta_checkbox(cursor, field, mode_get, prefix .. "/size_delta." .. field))
+		end
+		controls[#controls + 1] = row
 	end
 
-	local group = Rows.group(field, label, mode_control(spec), controls)
+	local group = Rows.group(field, label, slot_mode or mode_control(spec), controls)
 	group.hidden = group_hidden
+	if slot_mode then
+		statics[#statics + 1] = slot_mode
+	end
 	group.clipboard = binding_clipboard(node, node_type, field, label, controls, target_type, statics, spec.options)
 	local disabled_when = definition.disabled_when
 	if disabled_when then
@@ -1005,14 +975,10 @@ local function disable_while_pinned(group, node, node_type)
 	disable_group_when(group, function()
 		return node_type.screen_box(node) ~= nil
 	end)
-	for i = 1, #group.controls do
-		local control = group.controls[i]
 
-		if control.kind == nil and control[1] then
-			for j = 1, #control do
-				control[j].tooltip = POSITION_PINNED_TOOLTIP
-			end
-		end
+	local origin = group.controls[1]
+	for j = 1, #origin do
+		origin[j].tooltip = POSITION_PINNED_TOOLTIP
 	end
 end
 
@@ -1053,10 +1019,11 @@ function NodeForm.mirror_group(node, node_type, prefix, field, label)
 	group.label = label
 	group.mode.disabled = always_disabled
 	group.mode.tooltip = MIRROR_TOOLTIP
-	for i = 1, #group.controls do
-		group.controls[i].disabled = always_disabled
-		group.controls[i].tooltip = MIRROR_TOOLTIP
-	end
+
+	each_control(group.controls, function(control)
+		control.disabled = always_disabled
+		control.tooltip = MIRROR_TOOLTIP
+	end)
 	return group
 end
 
@@ -1096,7 +1063,7 @@ local VALUE_MODE_W = 90
 
 local function value_mode_action(node)
 	return Control.button({
-		action = "open_menu",
+		action = "cycle_field",
 		width = VALUE_MODE_W,
 		text = function()
 			return mod:localize("value_mode_action", mod:localize("value_mode_" .. value_mode(node)))
@@ -1361,9 +1328,10 @@ local function segment_color_controls(node, node_type, prefix, slot)
 	end
 	local cursor = field_cursor(node, key)
 	local has_src = type_has_any_source("color")
+	local has_var = Bindings.type_reads_variables("color")
 	local spec = field_mode_spec(node, cursor, key, "color", true, false, has_src, true, function()
 		ensure_threshold_spec(node, node_type, key, "color")
-	end)
+	end, nil, nil, has_var)
 	local function mode_get()
 		local mode = spec.get()
 		if mode ~= "fixed" then
@@ -1414,6 +1382,18 @@ local function segment_color_controls(node, node_type, prefix, slot)
 		end,
 	})
 	local binding = has_src and source_controls(cursor, "color", mode_get) or {}
+	if has_var then
+
+		local function not_variable()
+			return mode_get() ~= "variable"
+		end
+		local token = prefix .. "/variable_alpha." .. key
+		local picker = Bindings.variable_control(cursor, "color", mode_get)
+		picker.weight = 2
+		binding[#binding + 1] = picker
+		binding[#binding + 1] = Bindings.lightness_control(cursor.get, token .. ".lightness", not_variable)
+		binding[#binding + 1] = Bindings.alpha_control(cursor.get, token, not_variable)
+	end
 
 	binding[#binding + 1] = Control.thresholds({
 		field = key,
@@ -1457,6 +1437,13 @@ end
 ---@return ChainSegmentControls
 local function segment_controls(node, node_type, prefix, slot)
 	local content = field_group(node, node_type, prefix, seg_field(slot), true, false)
+
+	for i = 1, #content.controls do
+		local ctrl = content.controls[i]
+		if ctrl.kind == nil and ctrl[1] ~= nil then
+			content.controls[i] = ctrl[1]
+		end
+	end
 
 	local max_chars = node_type and node_type.segment_max_chars
 	if max_chars then
@@ -1690,8 +1677,7 @@ end
 function NodeForm.build(node, node_type, prefix, block)
 	Bindings.set_block(block)
 
-	image_mod_options_cache = nil
-	SimpleAssets.refresh_listings()
+	ImagePicker.refresh()
 
 	local frozen = Session.is_mod_block(block)
 
@@ -1744,7 +1730,9 @@ function NodeForm.build(node, node_type, prefix, block)
 			local knob = node_type.style_knobs[i]
 			if knob ~= "visible" and knob ~= "offset" then
 				is_style_knob[knob] = true
-				rows[#rows + 1] = field_group(node, node_type, prefix, knob, bindable[knob] == true, true)
+				if not field_spec(node_type, knob).companion then
+					rows[#rows + 1] = field_group(node, node_type, prefix, knob, bindable[knob] == true, true)
+				end
 			end
 		end
 		local has_patch = node_type.callbacks and node_type.callbacks.style ~= nil

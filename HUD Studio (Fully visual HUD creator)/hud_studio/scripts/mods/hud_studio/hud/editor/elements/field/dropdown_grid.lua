@@ -49,7 +49,7 @@ local GAP = 3
 local SLOT_INSET = 3
 local SCROLLBAR_W = 3
 local DEFAULT_COLUMNS = 5
-local DEFAULT_VISIBLE_ROWS = 4
+local DEFAULT_VISIBLE_ROWS = 7
 local DEFAULT_SLOT_SIZE = 44
 
 local DropdownGrid = {}
@@ -171,7 +171,7 @@ end
 local function open_view(options, current, columns, visible_rows, max_scroll)
 	local view = { scroll = 0, accum = 0 }
 	for index = 1, #options do
-		if not options[index].is_spacer and options[index].value == current then
+		if not options[index].is_spacer and not options[index].action and options[index].value == current then
 			view.scroll = math.floor((index - 1) / columns) - math.floor(visible_rows / 2)
 			break
 		end
@@ -196,7 +196,7 @@ local function draw_slot_cell(d, id, index, option, current, slot_x, slot_y, z, 
 
 	local selected = eval(opts.selected, state)
 	if selected == nil then
-		selected = option.value == current
+		selected = not option.action and option.value == current
 	end
 	state.selected = selected and true or false
 
@@ -267,18 +267,29 @@ function DropdownGrid.draw(d, id, x, y, z, options, opts)
 	Scroll.wheel(d, view, layout.max_scroll, 1)
 	layout = DropdownGrid.layout(count, opts, Scroll.clamp(view, layout.max_scroll))
 
-	local clicked_value
+	local clicked_value, clicked_option
 	local any_clicked = false
 	for index = layout.first, layout.last do
 		local option = options[index]
 
 		if not option.is_spacer then
 			local slot_x, slot_y = DropdownGrid.slot_position(layout, x, y, index)
-			local cell_clicked =
-				draw_slot_cell(d, slot_id(id, index), index, option, current, slot_x, slot_y, z + 1, layout.slot_size, opts)
+			local cell_clicked = draw_slot_cell(
+				d,
+				slot_id(id, index),
+				index,
+				option,
+				current,
+				slot_x,
+				slot_y,
+				z + 1,
+				layout.slot_size,
+				opts
+			)
 			if cell_clicked then
 				any_clicked = true
 				clicked_value = option.value
+				clicked_option = option
 			end
 		end
 	end
@@ -306,7 +317,7 @@ function DropdownGrid.draw(d, id, x, y, z, options, opts)
 
 	d:outline(x, y, z + 6, layout.w, layout.h, card_outline and card_outline.color)
 
-	return any_clicked, clicked_value
+	return any_clicked, clicked_value, clicked_option
 end
 
 mod.hud_studio_dropdown_grid_component = DropdownGrid

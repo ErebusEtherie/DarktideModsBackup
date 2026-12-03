@@ -18,7 +18,7 @@ local EditorCanvas = mod:core(mod.hud_studio_editor_canvas_component, "hud/edito
 
 local to_canvas = EditorCanvas.to_canvas
 
----@alias ContextMenuTargetScope "canvas"|"folder"|"trash"|"block"|"blocks"|"node"|"bin"|"delnode"
+---@alias ContextMenuTargetScope "canvas"|"guide"|"folder"|"trash"|"block"|"blocks"|"node"|"bin"|"delnode"
 
 ---@class ContextMenuTarget
 ---@field scope ContextMenuTargetScope
@@ -27,6 +27,8 @@ local to_canvas = EditorCanvas.to_canvas
 ---@field ni integer|nil
 ---@field di integer|nil       a deleted node's position in its block's bin
 ---@field folder string|nil
+---@field axis "h"|"v"|nil     guide scope: the guide's axis and id
+---@field id integer|nil
 ---@field in_panel boolean|nil the cursor is over the tree, so it names no canvas position
 ---@field grouping ContextMenuGrouping|nil  node scope, set as the menu opens
 
@@ -75,6 +77,8 @@ local function target_at(d, tree, selection)
 		end
 	elseif (kind == "block" or kind == "scale") and Session.block_at(hit.bi) then
 		return { scope = "block", bi = hit.bi }
+	elseif kind == "guide" then
+		return { scope = "guide", axis = hit.axis, id = hit.id }
 	end
 	return { scope = "canvas" }
 end
@@ -139,6 +143,7 @@ local function items_for(target)
 		vis_mode, vis_on, vis_dynamic, eye = nil, true, multi.vis_dynamic, multi.eye
 	elseif
 		target.scope == "canvas"
+		or target.scope == "guide"
 		or target.scope == "trash"
 		or target.scope == "delnode"
 		or target.scope == "bin"
@@ -209,18 +214,30 @@ local function grouping_for(selection, target)
 		return nil
 	end
 	local nodes = block.nodes
-	local grouping = { grouped = NodeGroups.run(nodes, target.ni) ~= nil, indices = {}, unlock = true }
+	local run_first, run_last = NodeGroups.run(nodes, target.ni)
+	local grouping =
+		{ run_first = run_first, run_last = run_last, in_tree = target.in_panel == true, indices = {}, unlock = true }
 	local members = Selection.members(selection)
 	local lowest, highest = math.huge, 0
+	local selected = {}
 	for i = 1, #members do
 		local member = members[i]
 		lowest = math.min(lowest, member.ni or 0)
 		highest = math.max(highest, member.ni or 0)
 		if member.node then
+			selected[member.ni] = true
 			grouping.indices[#grouping.indices + 1] = member.ni
 
 			grouping.unlock = grouping.unlock and member.node.locked == true
 		end
+	end
+	if run_first then
+		grouping.whole = true
+		for ni = run_first, run_last do
+			grouping.whole = grouping.whole and selected[ni] == true
+		end
+
+		grouping.edge = not selection.multi.extra and (target.ni == run_first or target.ni == run_last)
 	end
 
 	if #members > 1 and highest - lowest + 1 == #members then
@@ -275,6 +292,22 @@ function ContextMenuController.open_field(target, cx, cy)
 	return target
 end
 
+---@param profiles ProfileEntry[]
+---@param active string?
+---@param x number
+---@param y number
+---@return table menu
+function ContextMenuController.open_profiles(profiles, active, x, y)
+	local class_text = {}
+	local options = Visibility.class_options()
+	for i = 1, #options do
+		class_text[options[i].value] = options[i].text
+	end
+	local items = ContextMenuRegistry.profile_items(profiles, active, class_text)
+	local menu_x, menu_y = card_origin(x, y, items)
+	return { scope = "profiles", items = items, x = menu_x, y = menu_y }
+end
+
 ---@param d Draw
 ---@param tree BlocksTree
 ---@param selection SelectionState
@@ -298,7 +331,7 @@ function ContextMenuController.open(d, tree, selection, cx, cy)
 		target.scope = "blocks"
 	end
 
-	if target.scope == "canvas" then
+	if target.scope == "canvas" or target.scope == "guide" then
 	elseif target.scope == "blocks" then
 
 		target.members = Selection.members(selection)
@@ -337,6 +370,11 @@ function ContextMenuController.open(d, tree, selection, cx, cy)
 
 		place_x = (not target.in_panel) and (ccx - dcx) or nil,
 		place_y = (not target.in_panel) and (ccy - dcy) or nil,
+
+		guide_x = cx / screen_w,
+		guide_y = cy / screen_h,
+		guide_axis = target.axis,
+		guide_id = target.id,
 		scope = target.scope,
 		folder = target.folder,
 		bi = target.bi,

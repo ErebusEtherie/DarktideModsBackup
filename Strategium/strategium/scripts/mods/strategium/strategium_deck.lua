@@ -687,9 +687,10 @@ local function tile_passes(t, w, h)
 				hover_color = C("terminal_text_body"),
 				locked_color = table.clone(LOCKED),
 			}),
+			-- (a god roll in the bright accent)
 			change_function = function (content, style)
 				if content.waiting and not content.locked then
-					paint("text")(content, style)
+					paint(content.bright and "edge" or "text")(content, style)
 				else
 					tile_color("text")(content, style)
 				end
@@ -788,6 +789,8 @@ local function map_passes(w, h, step)
 		passes[#passes + 1] = {
 			pass_type = "rect",
 			style = {
+				-- (the grid's lines: a fill under Panels: Smoked)
+				strategium_grid = true,
 				color = {
 					16,
 					121,
@@ -811,6 +814,8 @@ local function map_passes(w, h, step)
 		passes[#passes + 1] = {
 			pass_type = "rect",
 			style = {
+				-- (the grid's lines: a fill under Panels: Smoked)
+				strategium_grid = true,
 				color = {
 					16,
 					121,
@@ -1300,11 +1305,22 @@ local function maelstrom_pop_passes(m)
 	return passes
 end
 
+-- Havoc on the difficulty row (the Meat Grinder's only): all five pips in
+-- one colour past Auric's.
+local HAVOC_COLOR = {
+	255,
+	205,
+	32,
+	48,
+}
+
+Deck.HAVOC_COLOR = HAVOC_COLOR
+
 local function pips_passes(size, gap)
 	local passes = {}
 	local levels = DangerSettings.danger_levels
 
-	for i = 1, #levels do
+	for i = 1, Flow.danger_count() do
 		local level_color = levels[i].color or {
 			255,
 			217,
@@ -1333,6 +1349,7 @@ local function pips_passes(size, gap)
 					90,
 					90,
 				},
+				havoc_color = table.clone(HAVOC_COLOR),
 				size = {
 					size[1],
 					size[2],
@@ -1346,7 +1363,9 @@ local function pips_passes(size, gap)
 			change_function = function (content, style)
 				local color
 
-				if content.max_danger and i > content.max_danger then
+				if content.havoc then
+					color = style.havoc_color
+				elseif content.max_danger and i > content.max_danger then
 					color = style.locked_color
 				elseif i <= (content.danger or 0) then
 					color = style.on_color
@@ -1545,6 +1564,19 @@ end
 
 Deck.quickplay_layout = quickplay_layout
 
+-- At Havoc the Maelstrom box's place holds the rank: [-] RANK 40 [+], the
+-- buttons the row's arrows' size, the rank between them.
+local function rank_layout(q, l)
+	return {
+		down = l.toggle,
+		text = l.toggle + q.arrow,
+		text_w = l.toggle_w - 2 * q.arrow,
+		up = l.toggle + l.toggle_w - q.arrow,
+	}
+end
+
+Deck.rank_layout = rank_layout
+
 -- The deck's drawing parts, for the other layouts (strategium_layouts), so
 -- every layout is drawn with the same art, colours and accent.
 Deck.H = {
@@ -1573,6 +1605,7 @@ Deck.H = {
 	button_definition = button_definition,
 	checkbox_definition = checkbox_definition,
 	info_passes = info_passes,
+	map_passes = map_passes,
 }
 
 -- Adds the deck's nodes and widgets to a definitions table. The rooms are
@@ -1650,6 +1683,31 @@ Deck.build = function (scenegraph, widgets, spec)
 			scenegraph[p .. "qp_maelstrom"] = node(p .. "qp_row", l.toggle, 0, l.toggle_w, q.arrow, "left", "center", 1)
 			widgets[p .. "qp_maelstrom"] = checkbox_definition(p .. "qp_maelstrom", q.arrow, q.toggle_font)
 
+			local r = rank_layout(q, l)
+
+			scenegraph[p .. "qp_rank_down"] = node(p .. "qp_row", r.down, 0, q.arrow, q.arrow, "left", "center", 1)
+			scenegraph[p .. "qp_rank"] = node(p .. "qp_row", r.text, 0, r.text_w, q.arrow, "left", "center", 1)
+			scenegraph[p .. "qp_rank_up"] = node(p .. "qp_row", r.up, 0, q.arrow, q.arrow, "left", "center", 1)
+			widgets[p .. "qp_rank_down"] = button_definition(p .. "qp_rank_down", q.arrow_font)
+			widgets[p .. "qp_rank_up"] = button_definition(p .. "qp_rank_up", q.arrow_font)
+			widgets[p .. "qp_rank"] = UIWidget.create_definition({
+				{
+					pass_type = "text",
+					value_id = "text",
+					value = "",
+					style = text_style(q.toggle_font, C("terminal_text_header"), "center", "center", { 0, 0, 3 }),
+				},
+			}, p .. "qp_rank")
+
+			-- shown at Havoc only, in the box's place
+			for _, name in ipairs({
+				"qp_rank_down",
+				"qp_rank",
+				"qp_rank_up",
+			}) do
+				widgets[p .. name].content.visible = false
+			end
+
 			local m = spec.maelstrom_pop
 
 			if m then
@@ -1718,12 +1776,16 @@ local EVENT_REFRESH = 0.5
 local function saved_danger()
 	local d = tonumber(mod:get("saved_danger"))
 
-	if not d or d < 1 or d > #DangerSettings.danger_levels then
+	if not d or d < 1 or d > Flow.HAVOC then
 		return 4
 	end
 
 	return d
 end
+
+-- Holding [-] or [+] runs through the ranks: after a moment, then steadily.
+local RANK_HOLD_DELAY = 0.4
+local RANK_HOLD_STEP = 0.08
 
 --[[
 	view:   the BaseView that owns the widgets (MainMenuView or StrategiumView)
@@ -1804,6 +1866,31 @@ Controller._wire = function (self)
 		right.content.original_text = ">"
 		right.content.hotspot.pressed_callback = function ()
 			self:step_danger(1)
+		end
+	end
+
+	-- (a quick second click is a double click to the game's buttons: it
+	-- steps too, or fast clicking would only count every other one)
+	for name, step in pairs({
+		qp_rank_down = -1,
+		qp_rank_up = 1,
+	}) do
+		local widget = self:_w(name)
+
+		if widget then
+			local function press()
+				self:step_havoc_rank(step)
+
+				self._rank_hold = {
+					widget = widget,
+					step = step,
+					t = RANK_HOLD_DELAY,
+				}
+			end
+
+			widget.content.original_text = step < 0 and "-" or "+"
+			widget.content.hotspot.pressed_callback = press
+			widget.content.hotspot.double_click_callback = press
 		end
 	end
 
@@ -2023,13 +2110,18 @@ end
 -- ------------------------------------------------------------------ difficulty
 
 -- With Maelstrom ticked the arrows step between the levels that have a
--- Maelstrom mission up; otherwise between every unlocked level.
+-- Maelstrom mission up; otherwise between every unlocked level, and one
+-- step past the last: Havoc, for the Meat Grinder (nothing queues for it).
 Controller.step_danger = function (self, step)
-	local count = #DangerSettings.danger_levels
+	local count = Flow.danger_count()
 	local max = math.max(1, math.min(count, self:_max_danger() or count))
 	local d
 
-	if D.maelstrom then
+	if self._danger == Flow.HAVOC then
+		d = step < 0 and max or nil
+	elseif step > 0 and self._danger >= max and not D.maelstrom then
+		d = Flow.HAVOC
+	elseif D.maelstrom then
 		local _, list = Board.maelstrom_dangers()
 
 		if step > 0 then
@@ -2057,6 +2149,50 @@ Controller.step_danger = function (self, step)
 		self._danger = d
 
 		mod:set("saved_danger", d)
+	end
+end
+
+Controller.step_havoc_rank = function (self, step)
+	if Flow.is_busy() or Flow.launching() then
+		return
+	end
+
+	Flow.set_havoc_rank(Flow.havoc_rank() + step)
+end
+
+-- Holding a rank button: one more step every RANK_HOLD_STEP once it's been
+-- held RANK_HOLD_DELAY. Let go (or the button goes away) and it stops. The
+-- game's button only reports a hold from the frame after the press, so a
+-- press that never shows one within RANK_HOLD_GRACE was a click.
+local RANK_HOLD_GRACE = 0.2
+
+Controller._update_rank_hold = function (self, dt)
+	local hold = self._rank_hold
+
+	if not hold then
+		return
+	end
+
+	local content = hold.widget.content
+	local held = content.hotspot.is_held == true
+
+	hold.age = (hold.age or 0) + dt
+	hold.seen = hold.seen or held
+
+	if content.visible == false or content.hotspot.disabled or not held and (hold.seen or hold.age > RANK_HOLD_GRACE) then
+		self._rank_hold = nil
+
+		return
+	elseif not held then
+		return
+	end
+
+	hold.t = hold.t - dt
+
+	while hold.t <= 0 do
+		hold.t = hold.t + RANK_HOLD_STEP
+
+		self:step_havoc_rank(hold.step)
 	end
 end
 
@@ -2131,6 +2267,10 @@ Controller.on_quickplay_pressed = function (self)
 		return
 	elseif Flow.is_busy() then
 		return
+	elseif self._danger == Flow.HAVOC then
+		self:flash(mod:localize("status_havoc"))
+
+		return
 	end
 
 	local max = self:_max_danger()
@@ -2170,7 +2310,24 @@ Controller.on_quickplay_pressed = function (self)
 	end
 end
 
+-- Havoc's name, the game's own (in the game's language).
+local function havoc_name()
+	local ok, text = pcall(Localize, "loc_havoc_name")
+
+	if ok and type(text) == "string" and text ~= "" and not string.find(text, "^<") then
+		return text
+	end
+
+	return mod:localize("danger_havoc")
+end
+
+Deck.havoc_name = havoc_name
+
 Controller._level_name = function (self, danger)
+	if danger == Flow.HAVOC then
+		return mod:localize("havoc_level", havoc_name(), Flow.havoc_rank())
+	end
+
 	local level = DangerSettings.danger_levels[danger]
 
 	return level and mod:localize("danger_" .. level.name) or ""
@@ -2216,7 +2373,9 @@ Controller.on_play_event = function (self)
 		return
 	end
 
-	local mission = Board.pick_event(self._danger)
+	-- (at Havoc: the event mission nearest Auric)
+	local wanted = math.min(self._danger, Flow.danger_count())
+	local mission = Board.pick_event(wanted)
 
 	if not mission then
 		self:flash(mod:localize("status_unavailable"))
@@ -2227,7 +2386,7 @@ Controller.on_play_event = function (self)
 	local ok, why = Flow.start_mission(mission.id)
 
 	if ok then
-		local _, danger = Board.pick_event(self._danger)
+		local _, danger = Board.pick_event(wanted)
 
 		self._queued_label = mod:localize("queued_event", self:_level_name(danger), Board.describe(mission).name)
 	else
@@ -2615,7 +2774,7 @@ Controller.update = function (self, dt, t)
 		if widget then
 			local content = widget.content
 			local lock = self._locks[i]
-			local line, waiting = Hints.get(room.hint, true)
+			local line, waiting, bright = Hints.get(room.hint, true)
 			local marks_done, marks_total = Hints.marks(room.hint)
 
 			if lock or not marks_total or marks_total > MAX_MARKS then
@@ -2642,6 +2801,7 @@ Controller.update = function (self, dt, t)
 			end
 
 			content.waiting = waiting
+			content.bright = bright
 			content.icon = (icons_ready or room.icon_from_menu) and room.icon or nil
 
 			-- Without a status line (or marks) the icon and name centre on
@@ -2665,8 +2825,9 @@ Controller.update = function (self, dt, t)
 
 	local maelstrom_box = self:_w("qp_maelstrom")
 
-	self._maelstrom_hover = maelstrom_box ~= nil and maelstrom_box.content.hotspot.is_hover == true
+	self._maelstrom_hover = maelstrom_box ~= nil and maelstrom_box.content.visible ~= false and maelstrom_box.content.hotspot.is_hover == true
 
+	self:_update_rank_hold(dt)
 	self:_update_living(dt)
 	self:_update_maelstrom_pop(dt)
 	self:_update_event(dt)
@@ -3029,6 +3190,29 @@ Controller._fit_button = function (self, widget, text, entry)
 	widget.style.text.font_size = size
 end
 
+-- At Havoc the Maelstrom box steps aside for the rank: [-] RANK 40 [+].
+Controller._update_rank = function (self, havoc, locked)
+	local box = self:_w("qp_maelstrom")
+	local down, text, up = self:_w("qp_rank_down"), self:_w("qp_rank"), self:_w("qp_rank_up")
+
+	if box then
+		box.content.visible = not havoc
+	end
+
+	if not (down and text and up) then
+		return
+	end
+
+	local rank = Flow.havoc_rank()
+
+	text.content.text = upper(mod:localize("havoc_rank", rank))
+	text.content.visible = havoc
+	down.content.visible = havoc
+	up.content.visible = havoc
+	down.content.hotspot.disabled = locked or rank <= 1
+	up.content.hotspot.disabled = locked or rank >= Flow.havoc_max()
+end
+
 Controller._update_quickplay = function (self)
 	local levels = DangerSettings.danger_levels
 	local max = self:_max_danger()
@@ -3043,18 +3227,24 @@ Controller._update_quickplay = function (self)
 	local busy = Flow.is_busy()
 	local launching = Flow.launching()
 	local maelstrom = D.maelstrom
+	local havoc = self._danger == Flow.HAVOC
 
-	if name and level then
+	if name and havoc then
+		name.content.text = upper(havoc_name())
+	elseif name and level then
 		name.content.text = upper(mod:localize("danger_" .. level.name))
 	end
 
 	if pips then
 		pips.content.danger = self._danger
 		pips.content.max_danger = max
+		pips.content.havoc = havoc
 	end
 
+	self:_update_rank(havoc, busy or launching)
+
 	local left, right = self:_w("qp_left"), self:_w("qp_right")
-	local lowest, highest = 1, math.min(#levels, max or #levels)
+	local lowest, highest = 1, Flow.HAVOC
 
 	if maelstrom and #list > 0 then
 		lowest, highest = list[1], list[#list]
@@ -3082,7 +3272,9 @@ Controller._update_quickplay = function (self)
 		end
 
 		self:_fit_button(button, upper(text), self._spec.quickplay_button)
-		button.content.hotspot.disabled = busy and state ~= "matchmaking" or launching
+		-- (nothing queues for Havoc; a search already running can still be
+		-- cancelled)
+		button.content.hotspot.disabled = state ~= "matchmaking" and (busy or havoc) or launching
 	end
 
 	local grinder_lock, grinder_arg
@@ -3112,8 +3304,10 @@ Controller._update_quickplay = function (self)
 				text = mod:localize("status_starting")
 			elseif grinder_hover and grinder_lock then
 				text = mod:localize(grinder_lock, grinder_arg)
-			elseif grinder_hover and level then
-				text = mod:localize("status_grinder", grinder_name(), mod:localize("danger_" .. level.name))
+			elseif grinder_hover and (level or havoc) then
+				text = mod:localize("status_grinder", grinder_name(), self:_level_name(self._danger))
+			elseif havoc then
+				text = mod:localize("status_havoc")
 			elseif max and self._danger > max then
 				text = mod:localize("status_difficulty_locked")
 			elseif maelstrom and set[self._danger] and level then

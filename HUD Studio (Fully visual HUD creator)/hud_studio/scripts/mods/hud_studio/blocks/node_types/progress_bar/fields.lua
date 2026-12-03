@@ -43,7 +43,7 @@ end
 local function has_ghost(node)
 	local bindings = node.callbacks and node.callbacks.value
 	local binding = bindings and bindings.ghost_color
-	return (node.style ~= nil and node.style.ghost_color ~= nil)
+	return (node.style ~= nil and (node.style.ghost_color ~= nil or node.style.ghost_mode ~= nil))
 		or (binding ~= nil and binding.kind ~= nil and binding.kind ~= "fixed")
 end
 
@@ -171,23 +171,44 @@ end
 
 ---@param options DropdownGridOption[]
 ---@param stored any
----@param by_reference table<string, DropdownGridOption[]>
+---@param by_value table<string, DropdownGridOption[]>
+---@param at integer
 ---@return DropdownGridOption[]
-local function with_image_option(options, stored, by_reference)
-	if not SimpleAssets.is_ref(stored) then
+local function with_stored_option(options, stored, by_value, at)
+	if type(stored) ~= "string" then
 		return options
 	end
-	local extended = by_reference[stored]
-	if not extended then
-		extended = {}
-		for i = 1, #options do
-			extended[i] = options[i]
-		end
-		local _, path = SimpleAssets.split(stored)
-		extended[#extended + 1] = { value = stored, text = path, slot_draw = stored }
-		by_reference[stored] = extended
+	local extended = by_value[stored]
+	if extended then
+		return extended
 	end
+	for i = 1, #options do
+		if options[i].value == stored then
+			return options
+		end
+	end
+	local text
+	if SimpleAssets.is_ref(stored) then
+		local _, path = SimpleAssets.split(stored)
+		text = path
+	else
+		text = mod.dl.str.machine_to_human_text(stored:match("([^/]+)$"))
+	end
+	extended = {}
+	for i = 1, #options do
+		extended[i] = options[i]
+	end
+	table.insert(extended, at, { value = stored, text = text, slot_draw = stored })
+	by_value[stored] = extended
 	return extended
+end
+
+local BROWSE_SLOT_TEXT_SIZE = 20
+local BROWSE_SLOT_TEXT_COLOR = { 255, 200, 200, 200 }
+
+---@type DropdownGridSlotDrawCallback
+local function browse_slot_draw(slot_x, slot_y, slot_z, slot_w, slot_h, slot_state)
+	slot_state.draw:text_center("...", BROWSE_SLOT_TEXT_SIZE, slot_x, slot_y, slot_z, slot_w, slot_h, BROWSE_SLOT_TEXT_COLOR)
 end
 
 local function flip_options()
@@ -208,7 +229,7 @@ local function flip_control(field, flip_key)
 		return Control.dropdown({
 		trailing = true,
 		trailing_w = FILL_FLIP_W,
-		tooltip = { id = "field_uvs_tooltip" },
+		tooltip = { id = "field_flip_tooltip" },
 		options = flip_options,
 		hidden = function()
 			return not has_material(node, field)
@@ -329,14 +350,21 @@ local function build(bar)
 
 	---@type DropdownGridOption[]?
 	local material_cache = nil
-	local material_images = {}
+	local material_picks = {}
 
 	---@param field string
 	---@return fun(node: Node): DropdownGridOption[]
 	local function material_options(field)
 		return function(node)
 			if not material_cache then
-				local options = { { value = nil, text = mod:localize("fill_material_solid") } }
+				local options = {
+					{ value = nil, text = mod:localize("fill_material_solid") },
+					{
+						action = "open_texture_browser",
+						text = mod:localize("texture_browser_open_tooltip"),
+						slot_draw = browse_slot_draw,
+					},
+				}
 				for _, path in ipairs(bar.fill_materials()) do
 					options[#options + 1] = {
 						value = path,
@@ -346,11 +374,13 @@ local function build(bar)
 				end
 				material_cache = options
 			end
-			return with_image_option(material_cache, node.style and node.style[field], material_images)
+			return with_stored_option(material_cache, node.style and node.style[field], material_picks, 3)
 		end
 	end
 
-	return {
+	local fields = {
+
+		size = { type = "vector", label = mod:localize("field_label_size"), size_anchor = true },
 		color = {
 			type = "color",
 			label = mod:localize("field_label_color"),
@@ -374,8 +404,7 @@ local function build(bar)
 				trailing = flip_control("bg_material", "bg_flip"),
 				image = true,
 			},
-		},
-		outline_color = {
+		},		outline_color = {
 			type = "color",
 			label = mod:localize("field_label_outline_color"),
 			tooltip = { id = "field_outline_color_tooltip", perf = "none" },
@@ -515,6 +544,32 @@ local function build(bar)
 			},
 		},
 	}
+
+	for field, tint in pairs(bar.TINTS) do
+		local function follows_fill(node)
+			return node.style ~= nil and node.style[tint.mode] == bar.FOLLOW_FILL
+		end
+		fields[field].tint = tint
+		fields[tint.lightness] = {
+			type = "number",
+			label = mod:localize("field_label_shadow_lightness"),
+			store = "style",
+			number = { min = 0, max = 400, step = 5, default = tint.default_lightness },
+			tooltip = { id = "field_tint_lightness_tooltip", perf = "none" },
+			visible_when = follows_fill,
+			companion = true,
+		}
+		fields[tint.opacity] = {
+			type = "number",
+			label = mod:localize("field_label_opacity"),
+			store = "style",
+			number = { min = 0, max = 100, step = 5, default = tint.default_opacity },
+			tooltip = { id = "field_tint_opacity_tooltip", perf = "none" },
+			visible_when = follows_fill,
+			companion = true,
+		}
+	end
+	return fields
 end
 
 mod.hud_studio_progress_bar_fields = build

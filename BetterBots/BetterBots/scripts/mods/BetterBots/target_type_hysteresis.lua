@@ -27,6 +27,7 @@ local function _hook_require_now(path, callback)
 end
 
 local _debug_log
+local _unit_label
 local _debug_enabled
 local _fixed_time
 local _is_enabled
@@ -39,7 +40,6 @@ local _anti_armor_ranged_policy
 local _close_range_ranged_policy
 local _immediate_melee_pressure_distance
 local _warned_errors = {}
-local BOT_PERCEPTION_PATCH_SENTINEL = "__bb_target_type_hysteresis_installed"
 local INVENTORY_SWITCH_PATCH_SENTINEL = "__bb_target_type_hysteresis_inventory_switch_installed"
 
 local function _load_runtime_deps()
@@ -89,6 +89,9 @@ local function _calculate_common_score(unit, target_unit, target_breed, t, bot_g
 
 	local monster_weight = BotTargetSelection.monster_weight(unit, target_unit, target_breed, t)
 	score = score + monster_weight
+
+	local invulnerable_weight = BotTargetSelection.invulnerable_weight(target_unit)
+	score = score + invulnerable_weight
 
 	local current_target_weight = BotTargetSelection.current_target_weight(target_unit, current_target_enemy)
 	score = score + current_target_weight
@@ -257,6 +260,12 @@ local function _calculate_score(
 		+ _calculate_melee_score(unit, target_unit, melee_gestalt, target_breed, target_distance_sq, target_ally)
 	local ranged_score = common_score
 		+ _calculate_ranged_score(unit, target_unit, ranged_gestalt, target_breed, target_distance_sq, threat_units)
+
+	-- invulnerable_weight is -math.huge (utilities/bot_target_selection.lua:150); type policies
+	-- must not lift such a target back into contention (or turn its score into NaN).
+	if common_score == -math.huge then
+		return melee_score, ranged_score, nil, nil
+	end
 
 	local policy = nil
 	local weapon_template
@@ -502,6 +511,7 @@ end
 function M.init(deps)
 	_mod = deps.mod
 	_debug_log = deps.debug_log
+	_unit_label = deps.unit_label
 	_debug_enabled = deps.debug_enabled
 	_fixed_time = deps.fixed_time
 	_is_enabled = deps.is_enabled
@@ -575,7 +585,7 @@ local function _log_anti_armor_ranged_skip(unit, stabilized, t)
 
 	_debug_log(
 		"anti_armor_ranged_skip:"
-			.. tostring(unit)
+			.. _unit_label(unit)
 			.. ":"
 			.. tostring(diagnostic.breed)
 			.. ":"
@@ -616,7 +626,7 @@ local function _log_close_range_ranged_skip(unit, stabilized, t)
 	local bot_slot = _bot_slot_for_unit and _bot_slot_for_unit(unit) or "unknown"
 	_debug_log(
 		"close_range_ranged_skip:"
-			.. tostring(unit)
+			.. _unit_label(unit)
 			.. ":"
 			.. tostring(diagnostic.family)
 			.. ":"
@@ -650,72 +660,6 @@ local function _log_close_range_ranged_skip(unit, stabilized, t)
 	)
 end
 
--- Kept for unit tests: installs a standalone hook that calls post_update_target_enemy.
--- Production registration lives in BetterBots.lua's consolidated _update_target_enemy hook
--- (DMF dedupes hook registrations by (mod, obj, method), so per-feature install functions
--- would silently discard all but the first).
-function M.install_bot_perception_hooks(BotPerceptionExtension)
-	if not BotPerceptionExtension or rawget(BotPerceptionExtension, BOT_PERCEPTION_PATCH_SENTINEL) == M then
-		return
-	end
-
-	local original = BotPerceptionExtension._update_target_enemy
-	if type(original) ~= "function" then
-		return
-	end
-
-	BotPerceptionExtension[BOT_PERCEPTION_PATCH_SENTINEL] = M
-
-	_mod:hook(
-		BotPerceptionExtension,
-		"_update_target_enemy",
-		function(
-			func,
-			self,
-			self_unit,
-			self_position,
-			perception_component,
-			behavior_component,
-			enemies_in_proximity,
-			side,
-			bot_group,
-			dt,
-			t
-		)
-			local pre_state = {
-				target_enemy = perception_component.target_enemy,
-				target_enemy_type = perception_component.target_enemy_type,
-				target_enemy_reevaluation_t = perception_component.target_enemy_reevaluation_t,
-			}
-			func(
-				self,
-				self_unit,
-				self_position,
-				perception_component,
-				behavior_component,
-				enemies_in_proximity,
-				side,
-				bot_group,
-				dt,
-				t
-			)
-			M.post_update_target_enemy(
-				self,
-				pre_state,
-				self_unit,
-				self_position,
-				perception_component,
-				behavior_component,
-				enemies_in_proximity,
-				side,
-				bot_group,
-				dt,
-				t
-			)
-		end
-	)
-end
-
 -- Called by the consolidated _update_target_enemy hook in BetterBots.lua, after
 -- the original runs. pre_state is a snapshot of perception_component fields
 -- captured before the original.
@@ -736,43 +680,75 @@ function M.post_update_target_enemy(
 		return
 	end
 
+	-- Vanilla _update_incoming_projectile (bot_perception_extension.lua:221-227) retargets
+	-- onto an incoming projectile after target selection so the bot shoots it down.
+	local vanilla_target_enemy = perception_component.target_enemy
+	if vanilla_target_enemy ~= nil and vanilla_target_enemy == perception_component.incoming_projectile then
+		return
+	end
+
 	local previous_target_enemy = pre_state.target_enemy
 	previous_target_enemy = HEALTH_ALIVE[previous_target_enemy] and previous_target_enemy or nil
 	local previous_target_type = pre_state.target_enemy_type
 	local previous_reevaluation_t = pre_state.target_enemy_reevaluation_t
 
-	if
-		previous_target_type
+	local steady = previous_target_type
 		and perception_component.target_enemy_type == previous_target_type
 		and previous_target_enemy
-		and perception_component.target_enemy == previous_target_enemy
-	then
+		and vanilla_target_enemy == previous_target_enemy
+
+	-- Vanilla kept (target, type). Its own type pick ignores the anti-armor and close-range
+	-- policies, so re-check them for the kept target, but only on vanilla's full-reevaluation
+	-- frames (bot_target_selection_template.lua:30) to keep the cost at that 0.3 s cadence.
+	if steady and not (previous_reevaluation_t and t > previous_reevaluation_t) then
 		return
 	end
 
 	local perf_t0 = _perf and _perf.begin() or nil
 	local ok, err = pcall(function()
-		local reevaluation_view = {
-			target_enemy = previous_target_enemy,
-			target_enemy_type = previous_target_type,
-			target_enemy_reevaluation_t = previous_reevaluation_t,
-			target_ally = perception_component.target_ally,
-		}
-		local stabilized = _collect_stabilized_choice(
-			self_unit,
-			self_position,
-			side,
-			reevaluation_view,
-			behavior_component,
-			side.ai_target_units or {},
-			t,
-			self._threat_units,
-			bot_group,
-			previous_target_enemy
-		)
+		local stabilized
+		if steady then
+			-- The template just set target_enemy_reevaluation_t = t + 0.3
+			-- (bot_target_selection_template.lua:89), so this scores only the kept target.
+			stabilized = _collect_stabilized_choice(
+				self_unit,
+				self_position,
+				side,
+				perception_component,
+				behavior_component,
+				side.ai_target_units or {},
+				t,
+				self._threat_units,
+				bot_group,
+				previous_target_enemy
+			)
 
-		if not stabilized then
-			return
+			if not stabilized or stabilized.target_enemy_type == previous_target_type then
+				return
+			end
+		else
+			local reevaluation_view = {
+				target_enemy = previous_target_enemy,
+				target_enemy_type = previous_target_type,
+				target_enemy_reevaluation_t = previous_reevaluation_t,
+				target_ally = perception_component.target_ally,
+			}
+			stabilized = _collect_stabilized_choice(
+				self_unit,
+				self_position,
+				side,
+				reevaluation_view,
+				behavior_component,
+				side.ai_target_units or {},
+				t,
+				self._threat_units,
+				bot_group,
+				previous_target_enemy
+			)
+
+			if not stabilized then
+				return
+			end
 		end
 
 		perception_component.target_enemy = stabilized.target_enemy
@@ -781,15 +757,19 @@ function M.post_update_target_enemy(
 
 		if previous_target_type ~= stabilized.target_enemy_type and _debug_enabled and _debug_enabled() then
 			_debug_log(
-				"target_type_flip:" .. tostring(self_unit),
+				"target_type_flip:" .. _unit_label(self_unit),
 				_fixed_time and _fixed_time() or t or 0,
-				"type flip " .. tostring(previous_target_type) .. " -> " .. tostring(stabilized.target_enemy_type),
+				"type flip "
+					.. tostring(previous_target_type)
+					.. " -> "
+					.. tostring(stabilized.target_enemy_type)
+					.. (steady and " (policy re-check on kept target)" or ""),
 				nil,
 				"debug"
 			)
 		elseif stabilized.suppressed_raw_flip and previous_target_type and _debug_enabled and _debug_enabled() then
 			_debug_log(
-				"target_type_hold:" .. tostring(self_unit),
+				"target_type_hold:" .. _unit_label(self_unit),
 				_fixed_time and _fixed_time() or t or 0,
 				"type hold "
 					.. tostring(previous_target_type)
@@ -812,7 +792,7 @@ function M.post_update_target_enemy(
 			and _debug_enabled()
 		then
 			_debug_log(
-				"close_range_ranged_family:" .. tostring(self_unit),
+				"close_range_ranged_family:" .. _unit_label(self_unit),
 				_fixed_time and _fixed_time() or t or 0,
 				"close-range ranged family kept ranged target type (family="
 					.. tostring(stabilized.close_range_ranged_family)
@@ -835,7 +815,7 @@ function M.post_update_target_enemy(
 			and _debug_enabled()
 		then
 			_debug_log(
-				"anti_armor_ranged_target:" .. tostring(self_unit),
+				"anti_armor_ranged_target:" .. _unit_label(self_unit),
 				_fixed_time and _fixed_time() or t or 0,
 				"anti-armor ranged family kept ranged target type (family="
 					.. tostring(stabilized.anti_armor_ranged_family)
@@ -868,7 +848,7 @@ function M.post_update_target_enemy(
 		end
 		if _debug_enabled and _debug_enabled() then
 			_debug_log(
-				"target_type_hysteresis_error:" .. tostring(self_unit),
+				"target_type_hysteresis_error:" .. _unit_label(self_unit),
 				_fixed_time and _fixed_time() or t or 0,
 				key,
 				nil,
@@ -916,7 +896,7 @@ function M.register_hooks()
 					end
 
 					_debug_log(
-						"inventory_switch_enter:" .. tostring(unit),
+						"inventory_switch_enter:" .. _unit_label(unit),
 						_fixed_time and _fixed_time() or t or 0,
 						"bot "
 							.. tostring(bot_slot)

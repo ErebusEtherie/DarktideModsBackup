@@ -4,8 +4,8 @@ local _loc = {
         ["zh-cn"] = "视觉特效控制",
     },
     mod_description = {
-        en = "85+ individual on/off toggles for every VFX category, plus range-circle / smoke-circle / shield-circle replacements with adjustable colors. Hooks particles by resource name and explosion templates, no global particle valve. Author: josef0464 (Bilibili @josef0464)",
-        ["zh-cn"] = "85+ 个独立开关逐类控制所有视觉特效，附范围圈 / 烟雾圈 / 盾圈替换且颜色可调。\n按资源名与爆炸模板精准钩子，绝不碰全局粒子阀。作者：josef0464（B站 @josef0464）",
+        en = "Toggles every visual effect category.\nAuthor: Bilibili / Douyin josef0464",
+        ["zh-cn"] = "逐类开关所有视觉特效。\n作者：B站、抖音 josef0464",
     },
 
 -- ============================ 分组标题 ============================

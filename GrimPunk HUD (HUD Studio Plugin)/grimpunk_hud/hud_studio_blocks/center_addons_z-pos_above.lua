@@ -58,10 +58,10 @@ return {
 					},
 					style = {
 						color = {
-							225,
 							255,
-							50,
-							255,
+							147,
+							187,
+							150,
 						},
 						size = {
 							90,
@@ -287,6 +287,7 @@ return {
 					type = "rect",
 					values = {
 						material = "content/ui/materials/icons/pocketables/hud/syringe_ability",
+						rotation = 0,
 					},
 				},
 				{
@@ -344,12 +345,12 @@ return {
 			},
 			offset = {
 				30,
-				-2,
+				-51,
 			},
 			rate_cap = "data",
 			save_name = "active_stimm",
 			screen_anchor = "right",
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -1812,7 +1813,7 @@ end\
 				fade_in = 0.29999999999999999,
 				fade_out = 0.29999999999999999,
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -1888,57 +1889,6 @@ end\
 			member_id = "equipment_meter_overheat_arbites_shield",
 			name = "equipment_meter_overheat_arbites_shield",
 			nodes = {
-				{
-					id = "bottom",
-					label = "Bottom",
-					offset = {
-						-118,
-						-33,
-					},
-					style = {
-						color = {
-							255,
-							105,
-							105,
-							105,
-						},
-						size = {
-							98,
-							49,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-					},
-				},
-				{
-					id = "top",
-					label = "Top",
-					offset = {
-						-118,
-						-231,
-					},
-					style = {
-						color = {
-							255,
-							105,
-							105,
-							105,
-						},
-						size = {
-							98,
-							49,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/skull_rendered_03_divider",
-						uv = "flip_y",
-					},
-				},
 				{
 					callbacks = {
 						value = {
@@ -2146,120 +2096,11 @@ end\
 					},
 				},
 				{
-					id = "warning_backpanel",
-					label = "Warning backpanel",
-					offset = {
-						-116,
-						-464,
-					},
-					style = {
-						color = {
-							255,
-							228,
-							228,
-							228,
-						},
-						size = {
-							92,
-							61,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/pricetag",
-						rotation = 0,
-					},
-				},
-				{
-					id = "warning_backpanel_fill",
-					label = "Warning backpanel fill",
-					offset = {
-						-108,
-						-449,
-					},
-					style = {
-						color = {
-							255,
-							228,
-							228,
-							228,
-						},
-						size = {
-							75,
-							59,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/item_info_upper_slots_2",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-						},
-					},
-					id = "frame_color_correction",
-					label = "Frame Color Correction",
-					offset = {
-						-99,
-						-450,
-					},
-					style = {
-						color = {
-							22,
-							230,
-							96,
-							0,
-						},
-						size = {
-							59,
-							58,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/backgrounds/scanner/scanner_drill_circle_filled",
-					},
-				},
-				{
-					id = "panel_frame",
-					label = "Panel Frame",
-					offset = {
-						-118,
-						-473,
-					},
-					style = {
-						color = {
-							255,
-							154,
-							154,
-							154,
-						},
-						size = {
-							96,
-							34,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/dividers/horizontal_frame_big_upper",
-					},
-				},
-				{
 					id = "backpanel",
 					label = "Backpanel",
 					offset = {
 						-101,
-						-185,
+						-188,
 					},
 					style = {
 						color = {
@@ -2270,7 +2111,7 @@ end\
 						},
 						size = {
 							62,
-							159,
+							162,
 						},
 					},
 					type = "rect",
@@ -2784,31 +2625,6 @@ end\
 					},
 				},
 				{
-					id = "------------------------------------------------------------------_copy",
-					label = "------------------------------------------------------------------",
-					offset = {
-						-135,
-						-203,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							10,
-							10,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/buttons/arrow_01",
-					},
-				},
-				{
 					callbacks = {
 						value = {
 							color = {
@@ -2818,11 +2634,11 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "faint_glow",
 					label = "Faint glow",
 					offset = {
-						-137,
+						-138,
 						-221,
 					},
 					style = {
@@ -2851,11 +2667,11 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "rect_1",
 					offset = {
-						-93,
-						-179,
+						-94,
+						-178,
 					},
 					style = {
 						color = {
@@ -2883,11 +2699,11 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "rect_4",
 					offset = {
-						-94,
-						-180,
+						-95,
+						-179,
 					},
 					style = {
 						color = {
@@ -2915,11 +2731,11 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "rect_2",
 					offset = {
-						-95,
-						-181,
+						-96,
+						-180,
 					},
 					style = {
 						color = {
@@ -2959,11 +2775,11 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "progress_bar_1",
 					offset = {
-						-88,
-						-173,
+						-89,
+						-172,
 					},
 					style = {
 						bg_color = {
@@ -3019,11 +2835,11 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "progress_bar_1_copy",
 					offset = {
-						-88,
-						-174,
+						-89,
+						-173,
 					},
 					style = {
 						bg_color = {
@@ -3069,12 +2885,12 @@ end\
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "inner_glow",
 					label = "Inner glow",
 					offset = {
-						-90,
-						-176,
+						-91,
+						-175,
 					},
 					style = {
 						color = {
@@ -3097,18 +2913,18 @@ end\
 					callbacks = {
 						value = {
 							color = {
-								body = "color = block.state.get_color()\
+								body = "color = block.state.get_color(200)\
 ",
 								kind = "code",
 							},
 						},
 					},
-					group = 2,
+					group = 1,
 					id = "outer_glow",
 					label = "Outer glow",
 					offset = {
-						-100,
-						-187,
+						-101,
+						-186,
 					},
 					style = {
 						color = {
@@ -3138,8 +2954,11 @@ end\
 			screen_anchor = "right",
 			script = {
 				body = "setup ({\
-    green = { 255, 77, 204, 77 },\
-    red = { 255, 225, 54, 49 },\
+    green = { 255, 70, 255, 70 },\
+    yellow = { 255, 200, 200, 40 },\
+    orange = { 255, 255, 100, 40 }, \
+    red = { 255, 255, 40, 40 },\
+    \
     mode = 2,\
 \
     shield_conditions = function()\
@@ -3189,40 +3008,57 @@ end\
         return math.floor(current/(100/block.state.get_segments()))\
     end, \
     \
-    copy_color = function(color)\
-        local new = {}\
-        new[1] = color[1]\
-        new[2] = color[2]\
-        new[3] = color[3]\
-        new[4] = color[4]\
-        return new\
+    -- copy_color = function(color)\
+    --     local new = {}\
+    --     new[1] = color[1]\
+    --     new[2] = color[2]\
+    --     new[3] = color[3]\
+    --     new[4] = color[4]\
+    --     return new\
+    -- end,\
+    \
+    get_shield_color = function()\
+        if my.equipment.melee_special_charges >= my.equipment.melee_special_charges_max/2 then\
+            return block.state.green\
+        else\
+            return block.state.red\
+        end\
     end,\
     \
+    get_overheat_color = function()\
+        if my.equipment.ranged_overheat_percent>=85 then\
+            return block.state.red\
+        elseif my.equipment.ranged_overheat_percent>=65 then\
+            return block.state.orange\
+        elseif my.equipment.ranged_overheat_percent>=25 then\
+            return block.state.yellow\
+        else\
+            return block.state.green\
+        end\
+    end,\
+        \
     get_color = function(alpha)\
         local template\
         local color\
         if block.state.mode==1 then\
-            if my.equipment.melee_special_charges >= my.equipment.melee_special_charges_max/2 then\
-                template = block.state.green\
-            else\
-                template = block.state.red\
-            end\
+            template = block.state.get_shield_color()\
         elseif block.state.mode==2 then\
-            template = block.state.red\
+            template = block.state.get_overheat_color()\
         end\
-        color = block.state.copy_color(template)\
+        color = workspace.copy_color(template)\
         if alpha then\
             color[1] = alpha\
         end\
         return color\
     end,\
-})",
+})\
+",
 			},
 			transition = {
 				fade_in = 0.25,
 				fade_out = 0.25,
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				body = "visible = block.state.get_visible()",
 				kind = "code",
@@ -3735,7 +3571,7 @@ end\
 				fade_out = 0.34999999999999998,
 				linger = 0.75,
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -3837,11 +3673,11 @@ end\
 							},
 						},
 					},
-					id = "glow",
+					id = "glow_copy",
 					label = "Glow",
 					offset = {
-						-421,
-						-185,
+						-335,
+						-99,
 					},
 					style = {
 						color = {
@@ -3851,14 +3687,15 @@ end\
 							255,
 						},
 						size = {
-							409,
-							409,
+							238,
+							238,
 						},
 					},
 					type = "rect",
 					update_rate = "data",
 					values = {
 						material = "content/ui/materials/hud/stamina_glow",
+						opacity = 0.69999999999999996,
 					},
 				},
 				{
@@ -3926,105 +3763,7 @@ end\
 					update_rate = "data",
 					values = {
 						material = "content/ui/materials/effects/crafting_recipe_background",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "thresholds",
-								thresholds = {
-									behaviour = "gradient",
-									current = {
-										field = "status.peril_percent",
-										kind = "source",
-										source = "player_1",
-										value = 0,
-									},
-									list = {
-										{
-											color = {
-												0,
-												255,
-												255,
-												255,
-											},
-											pct = 50,
-										},
-										{
-											color = {
-												255,
-												255,
-												255,
-												255,
-											},
-											pct = 100,
-										},
-									},
-									max = {
-										kind = "fixed",
-										value = 100,
-									},
-									payload = "color",
-									scale = "percent",
-								},
-							},
-						},
-					},
-					id = "warp_lines_2",
-					label = "Warp Lines 2",
-					offset = {
-						-387,
-						-106,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							359,
-							240,
-						},
-					},
-					type = "rect",
-					update_rate = "data",
-					values = {
-						material = "content/ui/materials/effects/crafting_recipe_background",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								kind = "fixed",
-							},
-						},
-					},
-					id = "warp_lines_preview",
-					label = "Warp Lines Preview",
-					offset = {
-						-387,
-						-106,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							359,
-							240,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/effects/crafting_recipe_background",
+						opacity = 0.59999999999999998,
 					},
 				},
 				{
@@ -4140,6 +3879,7 @@ end\
 					type = "rect",
 					values = {
 						material = "content/ui/materials/masks/gradient_radial_invert",
+						opacity = 0.90000000000000002,
 					},
 				},
 				{
@@ -4212,6 +3952,7 @@ end\
 					update_rate = "data",
 					values = {
 						material = "content/ui/materials/masks/gradient_radial_invert",
+						opacity = 0.69999999999999996,
 					},
 				},
 				{
@@ -4321,8 +4062,8 @@ end\
 				},
 			},
 			offset = {
-				-79,
-				188,
+				-89.942397435892161,
+				182.05760256410781,
 			},
 			rate_cap = "data",
 			save_name = "peril__overheat",
@@ -4331,6 +4072,7 @@ end\
 				kind = "code",
 				value = 1,
 			},
+			scale_anchor = "center",
 			screen_anchor = "right",
 			shift = {
 				body = "state.shift = anim.shake(((my.status.peril_percent / 100) - 0.5) * 5, state.shift or {})\
@@ -4338,7 +4080,7 @@ state.shift = state.shift \
 shift = state.shift",
 				kind = "code",
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				conditions = {
 					rows = {
@@ -4378,6 +4120,321 @@ shift = state.shift",
 			member_id = "single_shot_reload",
 			name = "reload",
 			nodes = {
+				{
+					callbacks = {
+						value = {
+							current = {
+								kind = "fixed",
+							},
+							max = {
+								kind = "fixed",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					group = 2,
+					id = "filler_right",
+					label = "Filler Right",
+					offset = {
+						1,
+						-45,
+					},
+					style = {
+						bg_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						color = {
+							255,
+							211,
+							221,
+							210,
+						},
+						fill_texture = "square",
+						orientation = "semicircle_right_reversed",
+						outline_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						outline_thickness = 0,
+						rotation = -2,
+						segment_gap = 0,
+						segments = 1,
+						shape = "curved",
+						size = {
+							50,
+							95,
+						},
+						thickness = 0.035000000000000003,
+					},
+					type = "progress_bar",
+					update_rate = "data",
+					values = {
+						current = 1,
+						max = 1,
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							current = {
+								kind = "fixed",
+							},
+							max = {
+								kind = "fixed",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					group = 2,
+					id = "filler_left",
+					label = "Filler Left",
+					offset = {
+						-51,
+						-45,
+					},
+					style = {
+						bg_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						color = {
+							255,
+							211,
+							221,
+							210,
+						},
+						orientation = "semicircle_left",
+						outline_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						outline_thickness = 0,
+						rotation = 2,
+						segment_gap = 0,
+						segments = 1,
+						shape = "curved",
+						size = {
+							50,
+							95,
+						},
+						thickness = 0.035000000000000003,
+					},
+					type = "progress_bar",
+					update_rate = "data",
+					values = {
+						current = 1,
+						max = 1,
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							current = {
+								body = "\
+current = block.state.get_full_current()-block.state.get_full_max()/2",
+								kind = "code",
+							},
+							max = {
+								body = "max = block.state.get_full_max()/2",
+								kind = "code",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					group = 1,
+					id = "full_right",
+					label = "Full Right",
+					offset = {
+						1,
+						-45,
+					},
+					style = {
+						bg_color = {
+							0,
+							211,
+							221,
+							210,
+						},
+						color = {
+							255,
+							215,
+							0,
+							0,
+						},
+						fill_texture = "square",
+						orientation = "semicircle_right",
+						outline_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						outline_thickness = 0,
+						rotation = -2,
+						segment_gap = 0,
+						segments = 1,
+						shape = "curved",
+						size = {
+							50,
+							95,
+						},
+						thickness = 0.035000000000000003,
+					},
+					type = "progress_bar",
+					update_rate = "data",
+					values = {
+						current = 60,
+						max = 50,
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							current = {
+								body = "local total_current = 0\
+\
+current = block.state.get_full_current()",
+								kind = "code",
+							},
+							max = {
+								body = "max = block.state.get_full_max()/2\
+\
+",
+								kind = "code",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					group = 1,
+					id = "full_left",
+					label = "Full Left",
+					offset = {
+						-51,
+						-45,
+					},
+					style = {
+						bg_color = {
+							0,
+							211,
+							221,
+							210,
+						},
+						color = {
+							255,
+							215,
+							0,
+							0,
+						},
+						orientation = "semicircle_left_reversed",
+						outline_color = {
+							0,
+							0,
+							0,
+							0,
+						},
+						outline_thickness = 0,
+						rotation = 2,
+						segment_gap = 0,
+						segments = 1,
+						shape = "curved",
+						size = {
+							50,
+							95,
+						},
+						thickness = 0.035000000000000003,
+					},
+					type = "progress_bar",
+					update_rate = "data",
+					values = {
+						current = 60,
+						max = 50,
+					},
+				},
 				{
 					callbacks = {
 						value = {
@@ -4440,12 +4497,12 @@ shift = state.shift",
 								},
 							},
 							current = {
-								body = "current = block.state.get_right_current()\
+								body = "current = block.state.get_single_current()\
 ",
 								kind = "code",
 							},
 							max = {
-								body = "max = block.state.get_max()",
+								body = "max = block.state.get_single_max()",
 								kind = "code",
 							},
 							visible = {
@@ -4454,8 +4511,9 @@ shift = state.shift",
 							},
 						},
 					},
-					id = "single_round_reload_left_2",
-					label = "Single Round Reload Left",
+					group = 3,
+					id = "single_round_right",
+					label = "Single Round Right",
 					offset = {
 						1,
 						-46,
@@ -4561,11 +4619,11 @@ shift = state.shift",
 								},
 							},
 							current = {
-								body = "current = block.state.get_left_current()",
+								body = "current = block.state.get_single_current()-50",
 								kind = "code",
 							},
 							max = {
-								body = "max = block.state.get_max()",
+								body = "max = block.state.get_single_max()",
 								kind = "code",
 							},
 							visible = {
@@ -4574,8 +4632,9 @@ shift = state.shift",
 							},
 						},
 					},
-					id = "single_round_reload_left",
-					label = "Single Round Reload Left",
+					group = 3,
+					id = "single_round_left",
+					label = "Single Round Left",
 					offset = {
 						-51,
 						-46,
@@ -4679,8 +4738,20 @@ shift = state.shift",
 								},
 							},
 							visible = {
-								body = "visible = my.equipment.ammo_mag_remaining>0",
-								kind = "code",
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.is_reloading",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "true",
+										},
+									},
+								},
+								kind = "conditions",
 							},
 						},
 					},
@@ -4701,13 +4772,106 @@ shift = state.shift",
 							76,
 							76,
 						},
-						transition = {
-							linger = 2,
-						},
 					},
 					type = "rect",
 					values = {
 						material = "content/ui/materials/hud/communication_wheel/icons/ammo",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "cross_shadow",
+					label = "Cross Shadow",
+					offset = {
+						-42,
+						-41,
+					},
+					style = {
+						color = {
+							116,
+							255,
+							255,
+							255,
+						},
+						size = {
+							87,
+							87,
+						},
+					},
+					type = "rect",
+					values = {
+						material = "content/ui/materials/masks/gradient_radial_invert",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "cross",
+					label = "Cross",
+					offset = {
+						-27,
+						-26,
+					},
+					style = {
+						color = {
+							184,
+							255,
+							255,
+							255,
+						},
+						size = {
+							56,
+							56,
+						},
+					},
+					type = "rect",
+					values = {
+						material = "content/ui/materials/icons/items/salvage_middle",
 					},
 				},
 				{
@@ -4782,7 +4946,17 @@ shift = state.shift",
 							},
 							visible = {
 								conditions = {
-									rows = {},
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.is_reloading",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "true",
+										},
+									},
 								},
 								kind = "conditions",
 							},
@@ -4813,9 +4987,6 @@ shift = state.shift",
 							100,
 							30,
 						},
-						transition = {
-							linger = 1,
-						},
 					},
 					type = "text",
 					values = {
@@ -4837,21 +5008,12 @@ shift = state.shift",
 			script = {
 				body = "\
 setup({\
-    odd_buffer = 0,\
-    even_buffer = 0,\
     \
-    get_left_current = function()\
-        --return sources.player_1.equipment.ammo_mag_remaining-block.state.get_max()\
-        return my.equipment.progress_percent_to_full_reload-50\
-    end,\
-\
-    get_right_current = function()\
-        --return sources.player_1.equipment.ammo_mag_remaining\
+    get_single_current = function()\
         return my.equipment.progress_percent_to_full_reload\
     end,\
     \
-    get_max = function()\
-        --return sources.player_1.equipment.ammo_mag_max/2\
+    get_single_max = function()\
         return 50\
     end,\
 \
@@ -4863,424 +5025,6 @@ setup({\
             return false\
         end\
     end,\
-})",
-			},
-			variables = {
-				{
-					binding = {
-						kind = "fixed",
-						value = "",
-					},
-					id = "variable_1",
-					type = "enum",
-				},
-			},
-			version = 5,
-			visible = {
-				body = "visible = my.equipment.is_reloading -- and my.equipment.ammo_mag_remaining>0 --and block.state.single_reload()\
-",
-				kind = "code",
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
-			gamemodes = {
-				meatgrinder = true,
-				mission = true,
-			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Full Reload",
-			library_label = "Full Reload",
-			localizations = {},
-			member_id = "full_reload",
-			name = "full_reload",
-			nodes = {
-				{
-					callbacks = {
-						value = {
-							text = {
-								body = "text = \
-    \"remaining_seconds: \" ..my.equipment.reload_time_remaining_seconds \
-    ..\", reload_total_time: \" ..my.equipment.reload_total_time \
-    ..\", smallest: \" ..tostring(block.state.smallest)\
-    ..\", largest: \" ..tostring(block.state.largest)\
-    ..\", get_current(): \" ..block.state.get_current()\
-    ..\", get_max(): \" ..block.state.get_max()\
-    ..\", get_remaining(): \"\
-    \
-    \
-    \
-",
-								kind = "code",
-							},
-						},
-					},
-					id = "test_output",
-					label = "(Test output)",
-					offset = {
-						-288,
-						-494,
-					},
-					style = {
-						shadow = true,
-						size = {
-							234,
-							333,
-						},
-						visible = false,
-					},
-					type = "text",
-					values = {
-						mode = "fixed",
-						text = "Text",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							current = {
-								kind = "fixed",
-							},
-							max = {
-								kind = "fixed",
-							},
-						},
-					},
-					group = 1,
-					id = "filler_right",
-					label = "Filler Right",
-					offset = {
-						1,
-						-46,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						fill_texture = "square",
-						orientation = "semicircle_right_reversed",
-						outline_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						outline_thickness = 0,
-						rotation = -2,
-						segment_gap = 0,
-						segments = 1,
-						shape = "curved",
-						size = {
-							50,
-							95,
-						},
-						thickness = 0.035000000000000003,
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 1,
-						max = 1,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							current = {
-								kind = "fixed",
-							},
-							max = {
-								kind = "fixed",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					group = 1,
-					id = "filler_left",
-					label = "Filler Left",
-					offset = {
-						-51,
-						-46,
-					},
-					style = {
-						bg_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						color = {
-							255,
-							211,
-							221,
-							210,
-						},
-						orientation = "semicircle_left",
-						outline_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						outline_thickness = 0,
-						rotation = 2,
-						segment_gap = 0,
-						segments = 1,
-						shape = "curved",
-						size = {
-							50,
-							95,
-						},
-						thickness = 0.035000000000000003,
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 1,
-						max = 1,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							current = {
-								body = "\
-current = block.state.get_current()-block.state.get_max()/2",
-								kind = "code",
-							},
-							max = {
-								body = "max = block.state.get_max()/2",
-								kind = "code",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					group = 2,
-					id = "clockwise_right",
-					label = "Clockwise Right",
-					offset = {
-						1,
-						-46,
-					},
-					style = {
-						bg_color = {
-							0,
-							211,
-							221,
-							210,
-						},
-						color = {
-							255,
-							215,
-							0,
-							0,
-						},
-						fill_texture = "square",
-						orientation = "semicircle_right",
-						outline_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						outline_thickness = 0,
-						rotation = -2,
-						segment_gap = 0,
-						segments = 1,
-						shape = "curved",
-						size = {
-							50,
-							95,
-						},
-						thickness = 0.035000000000000003,
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 50,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							current = {
-								body = "local total_current = 0\
-\
-current = block.state.get_current()",
-								kind = "code",
-							},
-							max = {
-								body = "max = block.state.get_max()/2\
-\
-",
-								kind = "code",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					group = 2,
-					id = "clockwise_left",
-					label = "Clockwise Left",
-					offset = {
-						-51,
-						-46,
-					},
-					style = {
-						bg_color = {
-							0,
-							211,
-							221,
-							210,
-						},
-						color = {
-							255,
-							215,
-							0,
-							0,
-						},
-						orientation = "semicircle_left_reversed",
-						outline_color = {
-							0,
-							0,
-							0,
-							0,
-						},
-						outline_thickness = 0,
-						rotation = 2,
-						segment_gap = 0,
-						segments = 1,
-						shape = "curved",
-						size = {
-							50,
-							95,
-						},
-						thickness = 0.035000000000000003,
-					},
-					type = "progress_bar",
-					update_rate = "data",
-					values = {
-						current = 60,
-						max = 50,
-					},
-				},
-				{
-					group = 3,
-					id = "shadow",
-					label = "Shadow",
-					offset = {
-						-42,
-						-42,
-					},
-					style = {
-						color = {
-							116,
-							255,
-							255,
-							255,
-						},
-						size = {
-							87,
-							87,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/masks/gradient_radial_invert",
-					},
-				},
-				{
-					group = 3,
-					id = "ammo_icon_2",
-					label = "Ammo Icon 2",
-					offset = {
-						-38,
-						-37,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							29,
-							29,
-						},
-						size = {
-							76,
-							76,
-						},
-						visible = false,
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/communication_wheel/icons/ammo",
-					},
-				},
-				{
-					group = 3,
-					id = "cross",
-					label = "Cross",
-					offset = {
-						-27,
-						-27,
-					},
-					style = {
-						color = {
-							184,
-							255,
-							255,
-							255,
-						},
-						size = {
-							56,
-							56,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/icons/items/salvage_middle",
-					},
-				},
-			},
-			offset = {
-				0,
-				1,
-			},
-			rate_cap = "data",
-			save_name = "full_reload",
-			scale_anchor = "origin",
-			screen_anchor = "right",
-			script = {
-				body = "setup ({\
     \
     -- Smallest and largest reload time left between reload start and reload finish\
     smallest = nil,\
@@ -5289,7 +5033,7 @@ current = block.state.get_current()",
     reloading = false, -- Is there a reload (active or interrupted) going on?\
     \
     -- Get the current uninterrupted reload time left (for progress bar Current value)\
-    get_current = function()\
+    get_full_current = function()\
         local current\
         if block.state.smallest==nil then\
             if my.equipment.reload_total_time>0 then\
@@ -5309,7 +5053,7 @@ current = block.state.get_current()",
     end,\
     \
     -- Get the total uninterrupted reload time (for progess bar Max value)\
-    get_max = function()\
+    get_full_max = function()\
         local max\
         if block.state.largest==nil then -- Record total reload time at start of reload\
             -- if my.equipment.reload_time_remaining_seconds>0 then\
@@ -5350,19 +5094,37 @@ current = block.state.get_current()",
     --     return max_time\
     -- end,\
     \
-})",
-			},
-			version = 5,
-			visible = {
-				body = "if my.equipment.ammo_mag_remaining == 0 then\
-    block.state.toggle_reloading(true)\
-    visible = true\
-else\
-    block.state.toggle_reloading(false)\
-    visible = false\
-end\
+})\
+\
+block.state.toggle_reloading(my.equipment.ammo_mag_remaining==0)\
 ",
-				kind = "code",
+			},
+			variables = {
+				{
+					binding = {
+						kind = "fixed",
+						value = "",
+					},
+					id = "variable_1",
+					type = "enum",
+				},
+			},
+			version = 8,
+			visible = {
+				conditions = {
+					rows = {
+						{
+							join = "and",
+							lhs = {
+								field = "equipment.ranged_uses_ammo",
+								kind = "source",
+								source = "player_1",
+							},
+							op = "true",
+						},
+					},
+				},
+				kind = "conditions",
 			},
 		},
 		{
@@ -5372,372 +5134,46 @@ end\
 				2560,
 				1440,
 			},
-			events = {
-				{
-					actions = {
-						{
-							kind = "wwise",
-							sound = "wwise/events/player/play_warp_charge_build_up_warning",
-						},
-					},
-					when = {
-						conditions = {
-							rows = {},
-						},
-						kind = "conditions",
-					},
-				},
-			},
 			grid_cols = 0,
 			grid_rows = 0,
-			label = "Overheat Warning",
+			label = "Experimental Reload",
 			localizations = {},
-			member_id = "overheat_warning",
-			name = "overheat_warning",
+			member_id = "experimental_reload",
+			name = "experimental_reload",
 			nodes = {
 				{
-					group = 4,
-					id = "warning_frame_copy",
-					label = "Warning Frame",
-					offset = {
-						-22,
-						-6,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							45,
-							45,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/achievements/wintrack_claimed_reward_display_reward_background",
-					},
-				},
-				{
-					group = 4,
-					id = "reflector",
-					label = "Reflector",
-					offset = {
-						-14,
-						3,
-					},
-					style = {
-						color = {
-							55,
-							255,
-							255,
-							255,
-						},
-						size = {
-							28,
-							28,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/interactions/frames/pulse_effect",
-					},
-				},
-				{
-					group = 4,
-					id = "bulb_dropshadow",
-					label = "Bulb Dropshadow",
-					offset = {
-						-7,
-						11,
-					},
-					style = {
-						color = {
-							255,
-							0,
-							0,
-							0,
-						},
-						size = {
-							13,
-							13,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/masks/gradient_radial_invert",
-						rotation = 0,
-					},
-				},
-				{
-					group = 4,
-					id = "bulb_reflection_2",
-					label = "Bulb Reflection",
-					offset = {
-						-8,
-						10,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							17,
-							17,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/circular_glass_reflection",
-						rotation = 39,
-					},
-				},
-				{
-					group = 4,
-					id = "glass_reflection",
-					label = "Glass Reflection",
-					offset = {
-						-39,
-						-24,
-					},
-					style = {
-						color = {
-							209,
-							255,
-							255,
-							255,
-						},
-						size = {
-							77,
-							77,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/circular_glass_reflection",
-						rotation = 39,
-					},
-				},
-				{
-					group = 4,
-					id = "warning_frame",
-					label = "Warning Frame",
-					offset = {
-						-40,
-						-24,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							80,
-							80,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/frames/talents/circle_center_stimm_frame",
-						rotation = 0,
-					},
-				},
-				{
 					callbacks = {
 						value = {
-							color = {
-								body = "local color_o = group_vars.red\
-color = block.state.copy_color(color_o)\
-alpha = 50\
-color[1] = alpha\
+							text = {
+								body = "text = \
+    \"remaining_seconds: \" ..my.equipment.reload_time_remaining_seconds \
+    ..\", reload_total_time: \" ..my.equipment.reload_total_time\
+    \
+    \
+    \
 ",
 								kind = "code",
 							},
 						},
 					},
-					group = 4,
-					id = "warning_faint_glow",
-					label = "Warning Faint Glow",
+					id = "test_output",
+					label = "(Test output)",
 					offset = {
-						-45,
-						-27,
+						-288,
+						-493,
 					},
 					style = {
-						color = {
-							255,
-							120,
-							220,
-							255,
-						},
+						shadow = true,
 						size = {
-							90,
-							79,
+							234,
+							333,
 						},
+						visible = false,
 					},
-					type = "rect",
+					type = "text",
 					values = {
-						material = "content/ui/materials/hud/stamina_glow",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								body = "local color_o = group_vars.red\
-color = block.state.copy_color(color_o)\
-alpha = 75\
-color[1] = block.state.warning_flash()*alpha",
-								kind = "code",
-							},
-						},
-					},
-					group = 4,
-					id = "shadow_removal",
-					label = "Shadow Removal",
-					offset = {
-						-19,
-						-3,
-					},
-					style = {
-						color = {
-							74,
-							255,
-							112,
-							112,
-						},
-						size = {
-							38,
-							38,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/backgrounds/scanner/scanner_drill_circle_filled",
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								body = "local color_o = group_vars.red\
-color = block.state.copy_color(color_o)\
-alpha = 225\
-color[1] = block.state.warning_flash()*alpha\
-",
-								kind = "code",
-							},
-						},
-					},
-					group = 4,
-					id = "warning_glow_large",
-					label = "Warning Glow Large",
-					offset = {
-						-61,
-						-43,
-					},
-					style = {
-						color = {
-							255,
-							120,
-							220,
-							255,
-						},
-						size = {
-							120,
-							120,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/stamina_glow",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								body = "local alpha\
-local color_o = group_vars.red\
-color = block.state.copy_color(color_o)\
-alpha = color_o[1]\
-color[1] = block.state.warning_flash()*alpha",
-								kind = "code",
-								scope = "group",
-							},
-							visible = {
-								conditions = {
-									rows = {},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					group = 4,
-					id = "warning_reflector_glow",
-					label = "Warning Reflector Glow",
-					offset = {
-						-29,
-						-13,
-					},
-					style = {
-						color = {
-							255,
-							120,
-							220,
-							255,
-						},
-						size = {
-							60,
-							60,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/effects/premium_store/circular_glow",
-						rotation = 0,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							color = {
-								body = "color = { 255, 255, 255, 255 }\
-color[1] = block.state.warning_flash()*255",
-								kind = "code",
-							},
-						},
-					},
-					group = 4,
-					id = "warning_bulb_glow",
-					label = "Warning Bulb Glow",
-					offset = {
-						-16,
-						1,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							30,
-							30,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/effects/premium_store/circular_glow",
-						rotation = 0,
+						mode = "fixed",
+						text = "Text",
 					},
 				},
 			},
@@ -5748,24 +5184,17 @@ color[1] = block.state.warning_flash()*255",
 			scale_anchor = "origin",
 			screen_anchor = "right",
 			script = {
-				body = "setup ({\
-    --red = { 255, 225, 54, 49 },\
+				body = "-- setup ({\
     \
-    copy_color = function(color)\
-        local new = {}\
-        new[1] = color[1]\
-        new[2] = color[2]\
-        new[3] = color[3]\
-        new[4] = color[4]\
-        return new\
-    end,\
+--     local WeaponTemplates = require(\"scripts/settings/equipment/weapon_templates/weapon_templates\"),\
+--     local ReloadStates = require(\"scripts/extension_systems/weapon/utilities/reload_states\"),\
     \
-    warning_flash = function()\
-        return anim.osc(1, 0, 1)\
-    end,\
-})",
+--     local get_reload_states = function()\
+        \
+--     end,\
+-- })",
 			},
-			version = 5,
+			version = 8,
 			visible = {
 				kind = "conditions",
 				on = false,
@@ -5774,7 +5203,9 @@ color[1] = block.state.warning_flash()*255",
 	},
 	kind = "folder",
 	label = "Popups",
-	mod_version = 11,
+	mod_version = 14,
+	summary = "Independent elements showing up on the screen in different situations and weapon states. Contains:\
+Reload, Psyker peril, Stamina and Dodge count when blocking, Active stimm, Equipment meter (visual reflection of meters on Arbites shield or Plasmagun), Charge pendant (melee available special charges)",
 	variables = {
 		{
 			binding = {

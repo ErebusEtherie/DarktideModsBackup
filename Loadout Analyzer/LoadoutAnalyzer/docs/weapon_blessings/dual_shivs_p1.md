@@ -1,0 +1,461 @@
+# dual_shivs_p1
+
+Kind: melee. Weapons in the game files: `dual_shivs_p1_m1`, `dual_shivs_p1_m2`.
+
+9 blessings. Tier 1 is the base value and tier 4 the maximum. Weapon names are only known for weapons in `loadouts.json`.
+
+## Executor
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/chained_weakspot_hits_increases_power`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_chained_weakspot_hits_increases_power`
+- Mechanism: `adds a child stack on on_hit`, `triggered by on_hit`, `weapon_trait_activated_parent_proc_buff`
+- Loadout Analyzer: Stateful: it grants stats or keywords that switch on and off, so the report shows when it was on and what it added.
+
+In-game description, with each tier filled in:
+
+- Tier 1: +4.5% Strength on Repeated Weak Spot Hit. Stacks 5 times.
+- Tier 2: +5% Strength on Repeated Weak Spot Hit. Stacks 5 times.
+- Tier 3: +5.5% Strength on Repeated Weak Spot Hit. Stacks 5 times.
+- Tier 4: +6% Strength on Repeated Weak Spot Hit. Stacks 5 times.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| power_level | +4.5% | +5% | +5.5% | +6% |
+| stacks | 5 | 5 | 5 | 5 |
+| time | 2.5 | 2.5 | 2.5 | 2.5 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_chained_weakspot_hits_increases_power_parent`:
+
+- `add_child_proc_events.on_hit`: function ([source](functions.md#f-base_weapon_trait_buff_templates-232))
+- `child_buff_template`: weapon_trait_bespoke_dual_shivs_p1_chained_weakspot_hits_increases_power_child
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `max_stacks`: 1
+- `proc_events.on_hit`: 1
+- `stacks_to_remove`: 5
+- `stat_buffs.power_level_modifier`: 0.045 / 0.05 / 0.055 / 0.06  (tier 1 / 2 / 3 / 4)
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_chained_weakspot_hits_increases_power_parent`
+Template as defined in the game files (before any tier override):
+
+- `active_proc_func.on_hit` = function ([source](functions.md#f-base_weapon_trait_buff_templates-241))
+- `add_child_proc_events.on_hit` = function ([source](functions.md#f-base_weapon_trait_buff_templates-232))
+- `child_buff_template` = weapon_trait_bespoke_dual_shivs_p1_chained_weakspot_hits_increases_power_child
+- `child_duration` = 2.5
+- `class_name` = weapon_trait_activated_parent_proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `max_stacks` = 1
+- `predicted` = false
+- `proc_events.on_hit` = 1
+- `reset_update_func` = function ([source](functions.md#f-base_weapon_trait_buff_templates-60))
+- `stack_offset` = -1
+- `stacks_to_remove` = 5
+- `start_func` = function ([source](functions.md#f-base_weapon_trait_buff_templates-52))
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `stat_buffs.power_level_modifier` | 0.045 | 0.05 | 0.055 | 0.06 |
+
+---
+
+## Flesh Tearer
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/bleed_on_crit`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_bleed_on_crit`
+- Mechanism: `proc_buff`, `triggered by on_hit`
+- Loadout Analyzer: Proc effect: it grants no stat or keyword, so the report counts how often it fired plus whatever it moved (toughness, ammo, heat, peril).
+
+In-game description, with each tier filled in:
+
+- Tier 1: 5 Bleed Stacks on Critical Hit.
+- Tier 2: 6 Bleed Stacks on Critical Hit.
+- Tier 3: 7 Bleed Stacks on Critical Hit.
+- Tier 4: 8 Bleed Stacks on Critical Hit.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| stacks | 5 | 6 | 7 | 8 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_bleed_on_crit`:
+
+- `check_proc_func`: `check_proc_functions.all()` ([source](functions.md#h-check_proc_functions-all))
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `proc_events.on_hit`: 1
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_bleed_on_crit`
+Template as defined in the game files (before any tier override):
+
+- `check_proc_func` = `check_proc_functions.all()` ([source](functions.md#h-check_proc_functions-all))
+- `class_name` = proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `predicted` = false
+- `proc_events.on_hit` = 1
+- `proc_func` = `buff_utils.add_debuff_on_hit_proc` ([source](functions.md#h-buff_utils-add_debuff_on_hit_proc))
+- `start_func` = `buff_utils.add_debuff_on_hit_start` ([source](functions.md#h-buff_utils-add_debuff_on_hit_start))
+- `target_buff_data.allow_weapon_special` = false
+- `target_buff_data.internal_buff_name` = bleed
+- `target_buff_data.max_stacks` = 31
+- `target_buff_data.num_stacks_on_proc` = 1
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `target_buff_data.num_stacks_on_proc` | 5 | 6 | 7 | 8 |
+
+---
+
+## Haymaker
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/heavy_chained_hits_increases_killing_blow_chance`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_heavy_chained_hits_increases_killing_blow_chance`
+- Mechanism: `adds a child stack on on_hit`, `triggered by on_hit`, `weapon_trait_activated_parent_proc_buff`
+- Loadout Analyzer: Proc effect: it grants no stat or keyword, so the report counts how often it fired plus whatever it moved (toughness, ammo, heat, peril).
+
+In-game description, with each tier filled in:
+
+- Tier 1: +1% to Instakill human-sized enemies on Chained Heavy Hit. Stacks 5 times. Note that other potential triggers will not be activated on Instakill.
+- Tier 2: +2% to Instakill human-sized enemies on Chained Heavy Hit. Stacks 5 times. Note that other potential triggers will not be activated on Instakill.
+- Tier 3: +3% to Instakill human-sized enemies on Chained Heavy Hit. Stacks 5 times. Note that other potential triggers will not be activated on Instakill.
+- Tier 4: +4% to Instakill human-sized enemies on Chained Heavy Hit. Stacks 5 times. Note that other potential triggers will not be activated on Instakill.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| proc_chance | +1% | +2% | +3% | +4% |
+| stacks | 5 | 5 | 5 | 5 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_heavy_chained_hits_increases_killing_blow_chance_parent`:
+
+- `add_child_proc_events.on_hit`: function ([source](functions.md#f-base_weapon_trait_buff_templates-285))
+- `child_buff_template`: weapon_trait_bespoke_dual_shivs_p1_heavy_chained_hits_increases_killing_blow_chance_child
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `max_stacks`: 5
+- `proc_events.on_hit`: 1
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_heavy_chained_hits_increases_killing_blow_chance_parent`
+Template as defined in the game files (before any tier override):
+
+- `active_proc_func.on_hit` = function ([source](functions.md#f-base_weapon_trait_buff_templates-294))
+- `add_child_proc_events.on_hit` = function ([source](functions.md#f-base_weapon_trait_buff_templates-285))
+- `child_buff_template` = weapon_trait_bespoke_dual_shivs_p1_heavy_chained_hits_increases_killing_blow_chance_child
+- `child_duration` = 5
+- `class_name` = weapon_trait_activated_parent_proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `max_stacks` = 5
+- `predicted` = false
+- `proc_events.on_hit` = 1
+- `stack_offset` = -1
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `target_buff_data.killing_blow_chance` | 0.01 | 0.02 | 0.03 | 0.04 |
+
+---
+
+## Lacerate
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/bleed_on_non_weakspot_hit`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_bleed_on_non_weakspot_hit`
+- Mechanism: `proc_buff`, `triggered by on_hit`
+- Loadout Analyzer: Proc effect: it grants no stat or keyword, so the report counts how often it fired plus whatever it moved (toughness, ammo, heat, peril).
+
+In-game description, with each tier filled in:
+
+- Tier 1: 1 Bleed Stacks on non-Weak Spot Hits.
+- Tier 2: 2 Bleed Stacks on non-Weak Spot Hits.
+- Tier 3: 3 Bleed Stacks on non-Weak Spot Hits.
+- Tier 4: 4 Bleed Stacks on non-Weak Spot Hits.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| stacks | 1 | 2 | 3 | 4 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_bleed_on_non_weakspot_hit`:
+
+- `check_proc_func`: `check_proc_functions.all()` ([source](functions.md#h-check_proc_functions-all))
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `proc_events.on_hit`: 1
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_bleed_on_non_weakspot_hit`
+Template as defined in the game files (before any tier override):
+
+- `check_proc_func` = `check_proc_functions.all()` ([source](functions.md#h-check_proc_functions-all))
+- `class_name` = proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `predicted` = false
+- `proc_events.on_hit` = 1
+- `proc_func` = `buff_utils.add_debuff_on_hit_proc` ([source](functions.md#h-buff_utils-add_debuff_on_hit_proc))
+- `start_func` = `buff_utils.add_debuff_on_hit_start` ([source](functions.md#h-buff_utils-add_debuff_on_hit_start))
+- `target_buff_data.internal_buff_name` = bleed
+- `target_buff_data.max_stacks` = 31
+- `target_buff_data.num_stacks_on_proc` = 1
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `target_buff_data.num_stacks_on_proc` | 1 | 2 | 3 | 4 |
+
+---
+
+## Mercy Killer
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/increased_weakspot_damage_against_bleeding`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_increased_weakspot_damage_against_bleeding`
+- Loadout Analyzer: Passive: nothing switches it on or off while the weapon is wielded, so the report shows only what it added.
+
+In-game description, with each tier filled in:
+
+- Tier 1: +52.5% Weak Spot Damage (Enemies with Bleed Stacks).
+- Tier 2: +55% Weak Spot Damage (Enemies with Bleed Stacks).
+- Tier 3: +57.50% Weak Spot Damage (Enemies with Bleed Stacks).
+- Tier 4: +60% Weak Spot Damage (Enemies with Bleed Stacks).
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| damage | +52.5% | +55% | +57.50% | +60% |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_increased_weakspot_damage_against_bleeding`:
+
+- `conditional_stat_buffs.melee_weakspot_damage_vs_bleeding`: 0.525 / 0.55 / 0.575 / 0.6  (tier 1 / 2 / 3 / 4)
+- `conditional_stat_buffs_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_increased_weakspot_damage_against_bleeding`
+Template as defined in the game files (before any tier override):
+
+- `class_name` = buff
+- `conditional_stat_buffs.melee_weakspot_damage_vs_bleeding` = 1
+- `conditional_stat_buffs_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `hide_icon_in_hud` = true
+- `predicted` = false
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `conditional_stat_buffs.melee_weakspot_damage_vs_bleeding` | 0.525 | 0.55 | 0.575 | 0.6 |
+
+---
+
+## Precognition
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/dodge_grants_finesse_damage`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_dodge_grants_finesse_bonus` (paired by placeholders and 6 families, because the item list does not name its template: check the numbers in game)
+- Mechanism: `proc_buff`, `triggered by on_successful_dodge`
+- Loadout Analyzer: Stateful: it grants stats or keywords that switch on and off, so the report shows when it was on and what it added.
+
+In-game description, with each tier filled in:
+
+- Tier 1: +30% Finesse Damage for 2s on successful Dodge.
+- Tier 2: +35% Finesse Damage for 2s on successful Dodge.
+- Tier 3: +40% Finesse Damage for 2s on successful Dodge.
+- Tier 4: +45% Finesse Damage for 2s on successful Dodge.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| damage | +30% | +35% | +40% | +45% |
+| time | 2 | 2 | 2 | 2 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_dodge_grants_finesse_bonus`:
+
+- `active_duration`: 2
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `proc_events.on_successful_dodge`: 1
+- `proc_stat_buffs.finesse_modifier_bonus`: 0.3 / 0.35 / 0.4 / 0.45  (tier 1 / 2 / 3 / 4)
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_dodge_grants_finesse_bonus`
+Template as defined in the game files (before any tier override):
+
+- `active_duration` = 5
+- `allow_proc_while_active` = true
+- `class_name` = proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `predicted` = false
+- `proc_events.on_successful_dodge` = 1
+- `proc_stat_buffs.finesse_modifier_bonus` = 0.05
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `proc_stat_buffs.finesse_modifier_bonus` | 0.3 | 0.35 | 0.4 | 0.45 |
+
+Tier overrides that are the same on every tier:
+
+- `active_duration` = 2
+
+---
+
+## Riposte
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/dodge_grants_crit_chance`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_dodge_grants_critical_strike_chance` (paired by placeholders and 6 families, because the item list does not name its template: check the numbers in game)
+- Mechanism: `proc_buff`, `triggered by on_successful_dodge`
+- Loadout Analyzer: Stateful: it grants stats or keywords that switch on and off, so the report shows when it was on and what it added.
+
+In-game description, with each tier filled in:
+
+- Tier 1: +12.5% Critical Chance for 6s on successful Dodge.
+- Tier 2: +15% Critical Chance for 6s on successful Dodge.
+- Tier 3: +17.5% Critical Chance for 6s on successful Dodge.
+- Tier 4: +20% Critical Chance for 6s on successful Dodge.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| crit_chance | +12.5% | +15% | +17.5% | +20% |
+| time | 6 | 6 | 6 | 6 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_dodge_grants_critical_strike_chance`:
+
+- `active_duration`: 6
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `proc_events.on_successful_dodge`: 1
+- `proc_stat_buffs.critical_strike_chance`: 0.125 / 0.15 / 0.175 / 0.2  (tier 1 / 2 / 3 / 4)
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_dodge_grants_critical_strike_chance`
+Template as defined in the game files (before any tier override):
+
+- `active_duration` = 6
+- `allow_proc_while_active` = true
+- `class_name` = proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `predicted` = false
+- `proc_events.on_successful_dodge` = 1
+- `proc_stat_buffs.critical_strike_chance` = 0.05
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `proc_stat_buffs.critical_strike_chance` | 0.125 | 0.15 | 0.175 | 0.2 |
+
+---
+
+## Ruthless Backstab
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/rending_on_backstabs`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_rending_on_backstab` (paired by placeholders and 2 families, because the item list does not name its template: check the numbers in game)
+- Loadout Analyzer: Passive: nothing switches it on or off while the weapon is wielded, so the report shows only what it added.
+
+In-game description, with each tier filled in:
+
+- Tier 1: +70% Rending on Backstab Hit.
+- Tier 2: +80% Rending on Backstab Hit.
+- Tier 3: +90% Rending on Backstab Hit.
+- Tier 4: +100% Rending on Backstab Hit.
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| rending | +70% | +80% | +90% | +100% |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_rending_on_backstab`:
+
+- `conditional_stat_buffs.backstab_rending_multiplier`: 0.7 / 0.8 / 0.9 / 1  (tier 1 / 2 / 3 / 4)
+- `conditional_stat_buffs_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `keywords[1]`: allow_backstabbing
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_rending_on_backstab`
+Template as defined in the game files (before any tier override):
+
+- `class_name` = buff
+- `conditional_stat_buffs.backstab_rending_multiplier` = 1
+- `conditional_stat_buffs_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `hide_icon_in_hud` = true
+- `keywords[1]` = allow_backstabbing
+- `predicted` = false
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `conditional_stat_buffs.backstab_rending_multiplier` | 0.7 | 0.8 | 0.9 | 1 |
+
+---
+
+## Uncanny Strike
+
+- Item: `content/items/traits/bespoke_dual_shivs_p1/stacking_rending_on_weakspot`
+- Trait template: `weapon_trait_bespoke_dual_shivs_p1_stacking_rending_on_weakspot`
+- Mechanism: `proc_buff`, `triggered by on_hit`
+- Loadout Analyzer: Proc effect: it grants no stat or keyword, so the report counts how often it fired plus whatever it moved (toughness, ammo, heat, peril).
+
+In-game description, with each tier filled in:
+
+- Tier 1: Hitting an enemy's weakspot applies 1 stacks of 2.5% Brittleness. Duration 5 seconds. 16 max stacks. 
+- Tier 2: Hitting an enemy's weakspot applies 2 stacks of 2.5% Brittleness. Duration 5 seconds. 16 max stacks. 
+- Tier 3: Hitting an enemy's weakspot applies 3 stacks of 2.5% Brittleness. Duration 5 seconds. 16 max stacks. 
+- Tier 4: Hitting an enemy's weakspot applies 4 stacks of 2.5% Brittleness. Duration 5 seconds. 16 max stacks. 
+
+| Value | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| max_stacks | 16 | 16 | 16 | 16 |
+| rending | 2.5% | 2.5% | 2.5% | 2.5% |
+| stacks | 1 | 2 | 3 | 4 |
+| time | 5 | 5 | 5 | 5 |
+
+### At a glance (effective value on each tier)
+
+Buff `weapon_trait_bespoke_dual_shivs_p1_stacking_rending_on_weakspot_parent`:
+
+- `check_proc_func`: `check_proc_functions.all()` ([source](functions.md#h-check_proc_functions-all))
+- `conditional_proc_func`: `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `proc_events.on_hit`: 1
+
+### Full buff templates
+
+#### Buff `weapon_trait_bespoke_dual_shivs_p1_stacking_rending_on_weakspot_parent`
+Template as defined in the game files (before any tier override):
+
+- `check_proc_func` = `check_proc_functions.all()` ([source](functions.md#h-check_proc_functions-all))
+- `class_name` = proc_buff
+- `conditional_proc_func` = `conditional_functions.is_item_slot_wielded` ([source](functions.md#h-conditional_functions-is_item_slot_wielded))
+- `predicted` = false
+- `proc_events.on_hit` = 1
+- `proc_func` = `buff_utils.add_debuff_on_hit_proc` ([source](functions.md#h-buff_utils-add_debuff_on_hit_proc))
+- `start_func` = `buff_utils.add_debuff_on_hit_start` ([source](functions.md#h-buff_utils-add_debuff_on_hit_start))
+- `target_buff_data.internal_buff_name` = rending_debuff
+- `target_buff_data.max_stacks` = 31
+- `target_buff_data.num_stacks_on_proc` = 1
+
+Tier overrides that change (tier 1 = base, tier 4 = max):
+
+| Field | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---|---|---|---|
+| `target_buff_data.num_stacks_on_proc` | 1 | 2 | 3 | 4 |
+
+---

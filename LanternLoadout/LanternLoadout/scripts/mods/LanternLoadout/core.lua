@@ -117,6 +117,16 @@ function M.url(s)
     return "https://darktide.gameslantern.com/builds/" .. id .. (slug and "/" .. slug or ""), nil, id
 end
 function M.build_id(url) return type(url) == "string" and url:lower():match("/builds/(" .. UUID .. ")") or nil end
+-- The path of a saved build page, typed or copied (Explorer's Ctrl+Shift+C adds quotes).
+function M.saved_page_path(text)
+    if type(text) ~= "string" or #text > 1024 then return nil end
+    local path = text:gsub("^%s+", ""):gsub("%s+$", ""):gsub('^"(.*)"$', "%1")
+    return path:match('^%a:[\\/][^\r\n"<>|?*]*%.[Hh][Tt][Mm][Ll]?$') and path or nil
+end
+-- Cloudflare's "Just a moment..." page: a browser check the mod can't (and won't) pass.
+function M.is_bot_check(html)
+    return type(html) == "string" and (html:find("challenges.cloudflare.com", 1, true) or html:find("<title>Just a moment...</title>", 1, true)) ~= nil
+end
 -- Darktide's fonts have no emoji glyphs; drop 4-byte UTF-8 sequences from titles.
 function M.display_text(s)
     return (M.clean(s):gsub("[\240-\244][\128-\191][\128-\191][\128-\191]", ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))

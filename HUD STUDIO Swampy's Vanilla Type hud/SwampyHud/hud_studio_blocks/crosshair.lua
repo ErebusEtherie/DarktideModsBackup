@@ -240,7 +240,7 @@ return {
 			tags = {
 				"Crosshair",
 			},
-			version = 4,
+			version = 8,
 		},
 		{
 			design_aspect = 2.3703703703703702,
@@ -502,7 +502,7 @@ return {
 			tags = {
 				"Crosshair",
 			},
-			version = 4,
+			version = 8,
 		},
 		{
 			design_aspect = 2.3703703703703702,
@@ -510,6 +510,10 @@ return {
 			design_resolution = {
 				2560,
 				1080,
+			},
+			follow = {
+				camera = true,
+				camera_strength = 0.20000000000000001,
 			},
 			grid_cols = 0,
 			grid_rows = 0,
@@ -558,14 +562,14 @@ return {
 					label = "Mag Counter Glow",
 					offset = {
 						-68,
-						149,
+						103,
 					},
 					style = {
 						color = {
-							147,
-							177,
-							177,
-							177,
+							110,
+							128,
+							128,
+							128,
 						},
 						size = {
 							133,
@@ -575,6 +579,7 @@ return {
 							fade_out = 0.29999999999999999,
 							linger = 0.5,
 						},
+						visible = false,
 					},
 					type = "rect",
 					values = {
@@ -673,14 +678,14 @@ return {
 					label = "Mag Counter",
 					offset = {
 						-52,
-						165,
+						119,
 					},
 					style = {
 						color = {
 							255,
-							255,
-							255,
-							255,
+							202,
+							202,
+							202,
 						},
 						orientation = "left_right",
 						outline_color = {
@@ -700,6 +705,7 @@ return {
 							fade_out = 0.29999999999999999,
 							linger = 0.5,
 						},
+						visible = false,
 					},
 					type = "progress_bar",
 					values = {
@@ -751,7 +757,7 @@ return {
 					label = "Mag count text",
 					offset = {
 						-76,
-						177,
+						131,
 					},
 					style = {
 						align = "center",
@@ -764,11 +770,89 @@ return {
 						transition = {
 							fade_out = 0.29999999999999999,
 						},
+						visible = false,
 					},
 					type = "text",
 					values = {
 						mode = "fixed",
 						text = "A",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							text = {
+								field = "equipment.ammo_mag_remaining",
+								kind = "source",
+								source = "player_1",
+							},
+							text3 = {
+								field = "equipment.ammo_mag_max",
+								kind = "source",
+								source = "player_1",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ranged_uses_ammo",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "true",
+										},
+										{
+											join = "and",
+											lhs = {
+												field = "equipment.ammo_mag_remaining_percent",
+												kind = "source",
+												source = "player_1",
+											},
+											negate = true,
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = 100,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "mag_count_text_overall",
+					label = "Mag count text Overall",
+					offset = {
+						-76,
+						153,
+					},
+					style = {
+						align = "center",
+						font_size = 20,
+						segment_order = {
+							1,
+							2,
+							3,
+						},
+						shadow = true,
+						size = {
+							150,
+							50,
+						},
+						transition = {
+							fade_out = 0.29999999999999999,
+						},
+					},
+					type = "text",
+					values = {
+						mode = "fixed",
+						mode3 = "fixed",
+						text = "A",
+						text2 = "/",
+						value_mode = "chain",
 					},
 				},
 			},
@@ -778,7 +862,27 @@ return {
 			},
 			save_name = "mag_counter",
 			scale_anchor = "origin",
-			version = 4,
+			version = 8,
+			visible = {
+				conditions = {
+					rows = {
+						{
+							join = "and",
+							lhs = {
+								field = "equipment.ammo_rounds_remaining_percent",
+								kind = "source",
+								source = "player_1",
+							},
+							op = ">",
+							rhs = {
+								kind = "fixed",
+								value = 0,
+							},
+						},
+					},
+				},
+				kind = "conditions",
+			},
 		},
 		{
 			design_aspect = 2.3703703703703702,
@@ -786,6 +890,10 @@ return {
 			design_resolution = {
 				2560,
 				1080,
+			},
+			follow = {
+				camera = true,
+				camera_strength = 0.20000000000000001,
 			},
 			grid_cols = 0,
 			grid_rows = 0,
@@ -795,6 +903,71 @@ return {
 			member_id = "melee_speciel_overheat",
 			name = "melee_speciel_overheat",
 			nodes = {
+				{
+					callbacks = {
+						value = {
+							current = {
+								field = "combo.progress_percent_to_heavy_max",
+								kind = "source",
+								source = "player_1",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "combo.progress_percent_to_heavy_max",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "charge_bar",
+					label = "Charge Bar",
+					offset = {
+						-30,
+						8,
+					},
+					style = {
+						color = {
+							255,
+							196,
+							196,
+							196,
+						},
+						orientation = "semicircle_bottom_reversed",
+						outline_color = {
+							0,
+							120,
+							120,
+							120,
+						},
+						rotation = 0,
+						segments = 1,
+						shape = "curved",
+						size = {
+							60,
+							30,
+						},
+						visible = false,
+					},
+					type = "progress_bar",
+					values = {
+						current = 60,
+						max = 100,
+					},
+				},
 				{
 					callbacks = {
 						value = {
@@ -930,7 +1103,7 @@ return {
 					id = "progress_bar_1_copy_copy_2_copy_2",
 					label = "Melee Speciel Meter",
 					offset = {
-						87,
+						66,
 						0,
 					},
 					style = {
@@ -952,77 +1125,13 @@ return {
 						segments = 23,
 						shape = "curved",
 						size = {
-							125,
-							125,
+							100,
+							100,
 						},
 						transition = {
 							fade_in = 1,
 							fade_out = 1,
 							linger = 3,
-						},
-					},
-					type = "progress_bar",
-					values = {
-						current = 60,
-						max = 100,
-					},
-				},
-				{
-					callbacks = {
-						value = {
-							current = {
-								field = "combo.progress_percent_to_heavy_max",
-								kind = "source",
-								source = "player_1",
-							},
-							visible = {
-								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "combo.progress_percent_to_heavy_max",
-												kind = "source",
-												source = "player_1",
-											},
-											op = ">",
-											rhs = {
-												kind = "fixed",
-												value = 0,
-											},
-										},
-									},
-								},
-								kind = "conditions",
-							},
-						},
-					},
-					id = "charge_bar",
-					label = "Charge Bar",
-					offset = {
-						-51,
-						11,
-					},
-					style = {
-						color = {
-							255,
-							196,
-							196,
-							196,
-						},
-						orientation = "curved_bottom_left",
-						outline_color = {
-							255,
-							120,
-							120,
-							120,
-						},
-						rotation = 45,
-						segments = 1,
-						shape = "curved",
-						size = {
-							50,
-							50,
 						},
 					},
 					type = "progress_bar",
@@ -1129,8 +1238,8 @@ return {
 						rotation = 45,
 						shape = "curved",
 						size = {
-							125,
-							125,
+							100,
+							100,
 						},
 						transition = {
 							linger = 1,
@@ -1246,8 +1355,8 @@ return {
 						rotation = 45,
 						shape = "curved",
 						size = {
-							125,
-							125,
+							100,
+							100,
 						},
 						transition = {
 							linger = 1,
@@ -1366,8 +1475,8 @@ return {
 						rotation = 45,
 						shape = "curved",
 						size = {
-							125,
-							125,
+							100,
+							100,
 						},
 						transition = {
 							linger = 1,
@@ -1389,7 +1498,7 @@ return {
 			tags = {
 				"Crosshair",
 			},
-			version = 4,
+			version = 8,
 		},
 		{
 			design_aspect = 2.3703703703703702,
@@ -1397,6 +1506,10 @@ return {
 			design_resolution = {
 				2560,
 				1080,
+			},
+			follow = {
+				camera = true,
+				camera_strength = 0.20000000000000001,
 			},
 			grid_cols = 0,
 			grid_rows = 0,
@@ -1458,23 +1571,7 @@ return {
 							},
 							visible = {
 								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "status.stamina",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "<",
-											rhs = {
-												field = "status.stamina_max",
-												kind = "source",
-												source = "player_1",
-												value = "",
-											},
-										},
-									},
+									rows = {},
 								},
 								kind = "conditions",
 							},
@@ -1484,9 +1581,15 @@ return {
 					label = "Stamina",
 					offset = {
 						-76,
-						11,
+						61,
 					},
 					style = {
+						bg_color = {
+							255,
+							101,
+							101,
+							101,
+						},
 						color = {
 							255,
 							181,
@@ -1508,10 +1611,10 @@ return {
 							75,
 						},
 						transition = {
-							fade_in = 0.20000000000000001,
-							fade_out = 0.20000000000000001,
-							linger = 0.5,
+							fade_out = 1,
+							linger = 1,
 						},
+						visible = true,
 					},
 					type = "progress_bar",
 					values = {
@@ -1571,9 +1674,15 @@ return {
 					label = "Dodge refill",
 					offset = {
 						-101,
-						8,
+						58,
 					},
 					style = {
+						bg_color = {
+							255,
+							99,
+							99,
+							99,
+						},
 						color = {
 							158,
 							255,
@@ -1655,21 +1764,7 @@ return {
 							},
 							visible = {
 								conditions = {
-									rows = {
-										{
-											join = "and",
-											lhs = {
-												field = "status.dodge_refresh_percent",
-												kind = "source",
-												source = "player_1",
-											},
-											op = "<",
-											rhs = {
-												kind = "fixed",
-												value = 99,
-											},
-										},
-									},
+									rows = {},
 								},
 								kind = "conditions",
 							},
@@ -1679,7 +1774,7 @@ return {
 					label = "Dodge Counter",
 					offset = {
 						-101,
-						8,
+						58,
 					},
 					style = {
 						bg_color = {
@@ -1709,10 +1804,10 @@ return {
 							100,
 						},
 						transition = {
-							fade_in = 0.29999999999999999,
-							fade_out = 0.29999999999999999,
-							linger = 0.25,
+							fade_out = 1,
+							linger = 1,
 						},
+						visible = true,
 					},
 					type = "progress_bar",
 					values = {
@@ -1723,14 +1818,52 @@ return {
 			},
 			offset = {
 				0,
-				0,
+				-4,
 			},
 			save_name = "dodge_and_stamina",
 			scale_anchor = "origin",
 			tags = {
 				"Crosshair",
 			},
-			version = 4,
+			transition = {
+				fade_in = 0.10000000000000001,
+				fade_out = 0.40000000000000002,
+				linger = 2,
+			},
+			version = 8,
+			visible = {
+				conditions = {
+					rows = {
+						{
+							join = "and",
+							lhs = {
+								field = "status.stamina_percent",
+								kind = "source",
+								source = "player_1",
+							},
+							op = "<",
+							rhs = {
+								kind = "fixed",
+								value = 100,
+							},
+						},
+						{
+							join = "or",
+							lhs = {
+								field = "status.dodge_refresh_percent",
+								kind = "source",
+								source = "player_1",
+							},
+							op = "<",
+							rhs = {
+								kind = "fixed",
+								value = 100,
+							},
+						},
+					},
+				},
+				kind = "conditions",
+			},
 		},
 		{
 			design_aspect = 2.3703703703703702,
@@ -1738,6 +1871,10 @@ return {
 			design_resolution = {
 				2560,
 				1080,
+			},
+			follow = {
+				camera = true,
+				camera_strength = 0.20000000000000001,
 			},
 			grid_cols = 0,
 			grid_rows = 0,
@@ -1958,10 +2095,10 @@ return {
 			},
 			offset = {
 				0,
-				0,
+				4,
 			},
 			scale_anchor = "origin",
-			version = 4,
+			version = 8,
 		},
 		{
 			design_aspect = 2.3703703703703702,
@@ -1970,9 +2107,13 @@ return {
 				2560,
 				1080,
 			},
+			follow = {
+				camera_strength = 0.20000000000000001,
+			},
 			grid_cols = 0,
 			grid_rows = 0,
 			label = "Scum Knife",
+			library_label = "Scum Knife",
 			localizations = {},
 			member_id = "scum_knife",
 			name = "scum_knife",
@@ -1993,9 +2134,9 @@ return {
 										{
 											color = {
 												255,
-												101,
-												101,
-												101,
+												37,
+												37,
+												37,
 											},
 											pct = 0,
 										},
@@ -2052,7 +2193,7 @@ return {
 					label = "Scum Knife R",
 					offset = {
 						0,
-						218,
+						256,
 					},
 					style = {
 						color = {
@@ -2087,9 +2228,9 @@ return {
 										{
 											color = {
 												255,
-												101,
-												101,
-												101,
+												37,
+												37,
+												37,
 											},
 											pct = 0,
 										},
@@ -2146,7 +2287,7 @@ return {
 					label = "Scum Knife M",
 					offset = {
 						-38,
-						218,
+						256,
 					},
 					style = {
 						color = {
@@ -2181,9 +2322,9 @@ return {
 										{
 											color = {
 												255,
-												101,
-												101,
-												101,
+												37,
+												37,
+												37,
 											},
 											pct = 0,
 										},
@@ -2240,7 +2381,7 @@ return {
 					label = "Scum Knife L",
 					offset = {
 						-75,
-						218,
+						256,
 					},
 					style = {
 						color = {
@@ -2264,13 +2405,426 @@ return {
 				0,
 				0,
 			},
+			save_name = "scum_knife",
 			scale_anchor = "origin",
-			version = 4,
+			version = 8,
+		},
+		{
+			design_aspect = 2.3703703703703702,
+			design_hud_scale = 0.75,
+			design_resolution = {
+				2560,
+				1080,
+			},
+			follow = {
+				camera_strength = 0.5,
+			},
+			label = "Zealot Until Death",
+			localizations = {},
+			member_id = "zealot_until_death",
+			name = "zealot_until_death",
+			nodes = {
+				{
+					callbacks = {
+						value = {
+							current = {
+								field = "talents.zealot_resist_death.cooldown_progress_percent",
+								kind = "source",
+								source = "player_1",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "identity.archetype",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = "Zealot",
+											},
+										},
+										{
+											join = "and",
+											lhs = {
+												field = "talents.zealot_resist_death.cooldown_seconds",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "until_death_bar_copy",
+					label = "Until Death Bar",
+					offset = {
+						-50,
+						412,
+					},
+					style = {
+						color = {
+							255,
+							184,
+							99,
+							255,
+						},
+						orientation = "center",
+						segment_gap = 0,
+						segments = 1,
+						size = {
+							100,
+							16,
+						},
+					},
+					type = "progress_bar",
+					values = {
+						current = 60,
+						max = 100,
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							current = {
+								field = "talents.zealot_resist_death.active_progress_percent",
+								kind = "source",
+								source = "player_1",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "identity.archetype",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = "Zealot",
+											},
+										},
+										{
+											join = "and",
+											lhs = {
+												field = "talents.zealot_resist_death.active_progress_percent",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "unkillable_bar",
+					label = "Unkillable Bar",
+					offset = {
+						-50,
+						412,
+					},
+					style = {
+						color = {
+							255,
+							184,
+							99,
+							255,
+						},
+						orientation = "center",
+						segment_gap = 0,
+						segments = 1,
+						size = {
+							100,
+							16,
+						},
+					},
+					type = "progress_bar",
+					values = {
+						current = 60,
+						max = 100,
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							color = {
+								kind = "fixed",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "identity.archetype",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = "Zealot",
+											},
+										},
+										{
+											join = "and",
+											lhs = {
+												field = "talents.zealot_resist_death.cooldown_seconds",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+										{
+											join = "or",
+											lhs = {
+												field = "talents.zealot_resist_death.active_progress_percent",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "border",
+					label = "Border",
+					offset = {
+						-51,
+						411,
+					},
+					style = {
+						color = {
+							255,
+							184,
+							99,
+							255,
+						},
+						size = {
+							101,
+							17,
+						},
+					},
+					type = "rect",
+					values = {
+						material = "content/ui/materials/frames/line_thin",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							color = {
+								kind = "fixed",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "identity.archetype",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = "Zealot",
+											},
+										},
+										{
+											join = "and",
+											lhs = {
+												field = "talents.zealot_resist_death.cooldown_seconds",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+										{
+											join = "or",
+											lhs = {
+												field = "talents.zealot_resist_death.active_progress_percent",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "icon",
+					label = "Icon",
+					offset = {
+						-25,
+						362,
+					},
+					style = {
+						color = {
+							255,
+							184,
+							99,
+							255,
+						},
+						size = {
+							50,
+							50,
+						},
+					},
+					type = "rect",
+					values = {
+						material = "content/ui/materials/icons/classes/zealot_terminal_shadow",
+					},
+				},
+				{
+					callbacks = {
+						value = {
+							text = {
+								field = "talents.zealot_resist_death.cooldown_seconds",
+								kind = "source",
+								source = "player_1",
+							},
+							visible = {
+								conditions = {
+									rows = {
+										{
+											join = "and",
+											lhs = {
+												field = "identity.archetype",
+												kind = "source",
+												source = "player_1",
+											},
+											op = "==",
+											rhs = {
+												kind = "fixed",
+												value = "Zealot",
+											},
+										},
+										{
+											join = "and",
+											lhs = {
+												field = "talents.zealot_resist_death.cooldown_seconds",
+												kind = "source",
+												source = "player_1",
+											},
+											op = ">",
+											rhs = {
+												kind = "fixed",
+												value = 0,
+											},
+										},
+									},
+								},
+								kind = "conditions",
+							},
+						},
+					},
+					id = "cooldown",
+					label = "Cooldown #",
+					offset = {
+						-48,
+						432,
+					},
+					style = {
+						align = "top_center",
+						color = {
+							255,
+							228,
+							195,
+							255,
+						},
+						shadow = true,
+						size = {
+							100,
+							26,
+						},
+					},
+					type = "text",
+					values = {
+						mode = "fixed",
+						text = "Text",
+					},
+				},
+			},
+			offset = {
+				0,
+				0,
+			},
+			scale_anchor = "origin",
+			version = 8,
+			visible = {
+				conditions = {
+					rows = {
+						{
+							join = "and",
+							lhs = {
+								field = "identity.archetype",
+								kind = "source",
+								source = "player_1",
+							},
+							op = "==",
+							rhs = {
+								kind = "fixed",
+								value = "Zealot",
+							},
+						},
+					},
+				},
+				kind = "conditions",
+			},
 		},
 	},
 	kind = "folder",
 	label = "Crosshair",
+	mod_version = 4,
 	tags = {
-		"Crosshair",
+		"Stamina",
+		"Dodge",
+		"Mag Count",
+		"Melee Speciel",
+		"Overheat",
+		"Peril",
 	},
 }

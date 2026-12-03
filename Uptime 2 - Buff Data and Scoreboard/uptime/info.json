@@ -1,0 +1,63 @@
+{
+	"name": "Uptime 2",
+	"description": "This mod measures how long your buffs are active during combat and compares this with team mission performance stats.",
+	"version": "2.18",
+	"author": "GideonAriphael",
+	"homepage": "https://www.nexusmods.com/warhammer40kdarktide/mods/898",
+	"nexusId": "898",
+	"dependencies": {
+		"required": [],
+		"self_after": [],
+		"self_before": []
+	},
+	"localization": {
+		"de": {
+			"description": "Dieser Mod misst, wie lange Ihre Buffs im Kampf aktiv sind, und vergleicht dies mit den Missionsleistungsstatistiken des Teams.",
+			"name": "Uptime 2"
+		},
+		"en": {
+			"description": "This mod measures how long your buffs are active during combat and compares this with team mission performance stats.",
+			"name": "Uptime 2"
+		},
+		"es": {
+			"description": "Este mod mide cuánto tiempo están activos tus beneficios durante el combate y lo compara con las estadísticas de rendimiento de la misión en equipo.",
+			"name": "Uptime 2"
+		},
+		"fr": {
+			"description": "Ce mod mesure la durée d'activation de vos buffs pendant le combat et les compare aux statistiques de performance de mission de l'équipe.",
+			"name": "Uptime 2"
+		},
+		"it": {
+			"description": "Questa mod misura per quanto tempo i tuoi buff sono attivi durante il combattimento e li confronta con le statistiche delle prestazioni della missione di squadra.",
+			"name": "Uptime 2"
+		},
+		"ja": {
+			"description": "このMODは、戦闘中のバフのアクティブ時間を測定し、チームのミッションパフォーマンス統計と比較します。",
+			"name": "アップタイム2"
+		},
+		"ko": {
+			"description": "이 모드는 전투 중 버프가 활성화된 시간을 측정하고 이를 팀 미션 성능 통계와 비교합니다.",
+			"name": "업타임 2"
+		},
+		"pl": {
+			"description": "Ten mod mierzy, jak długo twoje buffy są aktywne podczas walki i porównuje to ze statystykami wydajności misji drużyny.",
+			"name": "Uptime 2"
+		},
+		"pt-br": {
+			"description": "Este mod mede por quanto tempo seus buffs estão ativos durante o combate e compara isso com as estatísticas de desempenho da missão da equipe.",
+			"name": "Uptime 2"
+		},
+		"ru": {
+			"description": "Uptime 2 - Этот мод измеряет время активности ваших баффов в бою и сравнивает это с показателями эффективности миссии команды.",
+			"name": "Время работы 2"
+		},
+		"zh-cn": {
+			"description": "此模组测量战斗中增益效果的持续时间，并将其与队伍任务表现统计数据进行比较。",
+			"name": "正常运行时间2"
+		},
+		"zh-tw": {
+			"description": "此模組測量戰鬥中增益效果的持續時間，並將其與隊伍任務表現統計數據進行比較。",
+			"name": "正常運行時間2"
+		}
+	}
+}

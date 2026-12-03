@@ -5,28 +5,25 @@ if mod.hud_studio_player_wounds then
 	return mod.hud_studio_player_wounds
 end
 
-local Player = mod.dl.player
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+
+local player_wounds, player_max_wounds = mod.dl.player.wounds, mod.dl.player.max_wounds
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		status = {
-			wounds = DataTypes.field("integer", "current health segments"),
-			wounds_max = DataTypes.field("integer", "maximum health segments"),
+			wounds = DataTypes.integer({ short = "Current health segments" }),
+			wounds_max = DataTypes.integer({ short = "Maximum health segments" }),
 		},
 	},
+	write = function(values, player, unit, time_now)
+		local status = values.status or {}
+		values.status = status
+		status.wounds = player and player_wounds(player) or 0
+		status.wounds_max = player and player_max_wounds(player) or 0
+	end,
 }
-
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local status = values.status or {}
-	values.status = status
-	status.wounds = player and Player.wounds(player) or 0
-	status.wounds_max = player and Player.max_wounds(player) or 0
-end
 
 mod.hud_studio_player_wounds = Field
 return Field

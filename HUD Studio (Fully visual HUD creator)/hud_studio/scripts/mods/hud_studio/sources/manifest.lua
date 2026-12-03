@@ -7,7 +7,6 @@ end
 
 local sources = {
 	"players", 
-	"effects", 
 	"controls", 
 	"signals", 
 	"subtitles", 

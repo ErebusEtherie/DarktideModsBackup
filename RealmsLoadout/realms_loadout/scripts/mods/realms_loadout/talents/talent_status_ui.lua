@@ -27,9 +27,11 @@ function Status.lines(model, tr)
 	elseif role == "client" and model.draft and model.enabled then
 		status = "draft"
 	end
+	local awaiting_rules = role == "client" and not model.has_rules
 	return {
-		tr("tpm_status_heading", tr("tpm_role_" .. role), model.spent, model.cap),
-		tr("tpm_status_choices", tr(model.auras and "tpm_multi" or "tpm_single"), tr(model.keystones and "tpm_multi" or "tpm_single")),
+		tr("tpm_status_heading", tr("tpm_role_" .. role), model.spent, awaiting_rules and "—" or model.cap),
+		tr("tpm_status_choices", awaiting_rules and "—" or tr(model.auras and "tpm_multi" or "tpm_single"),
+			awaiting_rules and "—" or tr(model.keystones and "tpm_multi" or "tpm_single")),
 		status == "members" and tr("tpm_status_members", model.confirmed, model.total) or tr("tpm_status_" .. status),
 		role == "host" and tr("tpm_status_guest_budget", model.guest_cap)
 			or role == "client" and tr(model.has_rules and "tpm_status_host_scope" or "tpm_status_native_scope")

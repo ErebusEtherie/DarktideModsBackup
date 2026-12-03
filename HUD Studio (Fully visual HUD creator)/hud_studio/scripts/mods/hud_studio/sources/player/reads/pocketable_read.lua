@@ -5,7 +5,7 @@ if mod.hud_studio_player_pocketable_read then
 	return mod.hud_studio_player_pocketable_read
 end
 
-local Player = mod.dl.player
+local player_extensions = mod.dl.player.extensions
 
 ---@class PocketableRead
 local Pocketable = {}
@@ -22,7 +22,7 @@ local color_table = {
 ---@param slot string
 ---@return string | nil, string | nil, string | nil, table | nil, string | nil
 function Pocketable.read(unit, slot)
-	local unit_data, visual_loadout = Player.extensions(unit, "unit_data_system", "visual_loadout_system")
+	local unit_data, visual_loadout = player_extensions(unit, "unit_data_system", "visual_loadout_system")
 
 	if not unit_data or not visual_loadout then
 		return nil, nil

@@ -6,6 +6,7 @@ local M = {}
 
 local _mod
 local _debug_log
+local _unit_label
 local _debug_enabled
 local _fixed_time
 local _bot_slot_for_unit
@@ -17,6 +18,9 @@ local _is_non_aggroed_daemonhost
 local TAG_FAILURE_BACKOFF_S = 2.0
 local MIN_TAG_HOLD_S = 2.0
 local TAG_TEMPLATE = "enemy_companion_target"
+-- Engine view-check constants, extension_systems/smart_tag/smart_tag_system.lua:30-31.
+local VIEW_CHECK_MIN_DISTANCE = 3
+local VIEW_CHECK_MIN_DOT = 0.75
 -- Fallback; overwritten from bot_targeting.PERCEPTION_SLOTS in init().
 local TAG_SLOTS = { "priority_target_enemy", "opportunity_target_enemy", "urgent_target_enemy", "target_enemy" }
 local _last_tag_failure_t_by_bot = setmetatable({}, { __mode = "k" })
@@ -34,6 +38,7 @@ local DAEMONHOST_BREED_NAMES = {
 function M.init(deps)
 	_mod = deps.mod
 	_debug_log = deps.debug_log
+	_unit_label = deps.unit_label
 	_debug_enabled = deps.debug_enabled
 	_fixed_time = deps.fixed_time
 	_bot_slot_for_unit = deps.bot_slot_for_unit
@@ -120,7 +125,7 @@ local function _log_skip_once(unit, fixed_t, reason, target_unit)
 	local bot_slot = _bot_slot_for_unit and _bot_slot_for_unit(unit) or "unknown"
 	local target_name = _target_name(target_unit)
 	local skip_key = reason .. ":" .. target_name
-	local throttle_key = skip_key .. ":" .. tostring(unit)
+	local throttle_key = skip_key .. ":" .. _unit_label(unit)
 
 	if _last_skip_log_key_by_bot[unit] == skip_key then
 		return
@@ -189,6 +194,35 @@ local function _unit_tag_id(smart_tag_system, target_unit)
 	end
 
 	return smart_tag_system:unit_tag_id(target_unit)
+end
+
+-- Mirrors the flat facing test of _tagger_is_looking_at_target
+-- (extension_systems/smart_tag/smart_tag_system.lua:62-104). The server's set_tag drops a
+-- breed tag that fails it without raising (:270-272), and replace_tag cancels the existing
+-- tag before calling set_tag (:284-288), so a failing tag would delete a human's tag and
+-- leave nothing in its place. Missing data passes, as it does in the engine.
+local function _tagger_faces_target(unit, target_unit)
+	local unit_data_extension = ScriptUnit.has_extension(unit, "unit_data_system")
+	local first_person_component = unit_data_extension and unit_data_extension:read_component("first_person")
+	if not first_person_component then
+		return true
+	end
+
+	if Unit.get_data(target_unit, "smart_tag_target_type") ~= "breed" then
+		return true
+	end
+
+	local to_target = Vector3.flat(Unit.world_position(target_unit, 1) - Unit.world_position(unit, 1))
+	if Vector3.length(to_target) < VIEW_CHECK_MIN_DISTANCE then
+		return true
+	end
+
+	local forward = Vector3.flat(Quaternion.forward(first_person_component.rotation))
+	if Vector3.length(forward) < 0.001 then
+		return true
+	end
+
+	return Vector3.dot(Vector3.normalize(forward), Vector3.normalize(to_target)) >= VIEW_CHECK_MIN_DOT
 end
 
 local function _slot_index_for_target(perception, target_unit)
@@ -321,7 +355,7 @@ function M.update(unit, blackboard)
 	if hold_active and not target_unit then
 		if _debug_enabled() then
 			_debug_log(
-				"companion_tag_hold:" .. tostring(unit),
+				"companion_tag_hold:" .. _unit_label(unit),
 				fixed_t,
 				"holding existing companion tag on "
 					.. _target_name(held_target)
@@ -342,9 +376,25 @@ function M.update(unit, blackboard)
 	if last_tagged and last_tagged.target == target_unit and _has_companion_tag(smart_tag_system, target_unit) then
 		if _debug_enabled() then
 			_debug_log(
-				"companion_tag_hold:" .. tostring(unit),
+				"companion_tag_hold:" .. _unit_label(unit),
 				fixed_t,
 				"holding existing companion tag on " .. _target_name(target_unit)
+			)
+		end
+		return
+	end
+
+	if not _tagger_faces_target(unit, target_unit) then
+		_last_tag_failure_t_by_bot[unit] = fixed_t
+		if _debug_enabled() then
+			_debug_log(
+				"companion_tag_not_facing:" .. _unit_label(unit),
+				fixed_t,
+				"bot "
+					.. tostring(_bot_slot_for_unit and _bot_slot_for_unit(unit) or "unknown")
+					.. " deferred companion tag on "
+					.. _target_name(target_unit)
+					.. " (not facing target; engine would reject)"
 			)
 		end
 		return
@@ -369,7 +419,13 @@ function M.update(unit, blackboard)
 		success, err = pcall(smart_tag_system.set_tag, smart_tag_system, TAG_TEMPLATE, unit, target_unit, nil)
 	end
 
-	if success then
+	-- A clean return is not acceptance: set_tag can still drop the tag after the facing test
+	-- (aim sweep, smart_tag_system.lua:37-60), and trigger_tag_interaction replies to or
+	-- cancels the tag instead of replacing it when the tag has no tagger or no overriding
+	-- template resolves (:341-377). The candidate had no companion tag before the call.
+	local rejected = success and not _has_companion_tag(smart_tag_system, target_unit)
+
+	if success and not rejected then
 		_last_tagged_target_by_bot[unit] = {
 			target = target_unit,
 			tagged_t = fixed_t,
@@ -379,7 +435,7 @@ function M.update(unit, blackboard)
 		_last_skip_log_key_by_bot[unit] = nil
 	else
 		_last_tag_failure_t_by_bot[unit] = fixed_t
-		if not _tag_call_failed_warned and _mod and _mod.warning then
+		if not success and not _tag_call_failed_warned and _mod and _mod.warning then
 			_tag_call_failed_warned = true
 			_mod:warning("BetterBots: companion tag call failed (" .. tostring(err) .. ")")
 		end
@@ -389,15 +445,26 @@ function M.update(unit, blackboard)
 		local bot_slot = _bot_slot_for_unit and _bot_slot_for_unit(unit) or "unknown"
 		local target_name = _target_name(target_unit)
 
-		if success then
+		if success and not rejected then
 			_debug_log(
-				"companion_tag:" .. tostring(unit),
+				"companion_tag:" .. _unit_label(unit),
 				fixed_t,
 				string.format("bot %s companion-tagged %s (reason: %s)", tostring(bot_slot), target_name, reason)
 			)
+		elseif rejected then
+			_debug_log(
+				"companion_tag_rejected:" .. _unit_label(unit),
+				fixed_t,
+				string.format(
+					"bot %s companion tag for %s rejected by engine (no tag created, reason: %s)",
+					tostring(bot_slot),
+					target_name,
+					reason
+				)
+			)
 		else
 			_debug_log(
-				"companion_tag_fail:" .. tostring(unit),
+				"companion_tag_fail:" .. _unit_label(unit),
 				fixed_t,
 				string.format("bot %s companion tag fail for %s: %s", tostring(bot_slot), target_name, tostring(err))
 			)

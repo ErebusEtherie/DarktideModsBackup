@@ -1,11 +1,11 @@
-Sources: `signals_player_1`
+Sources: `signals`
 
 ### Blocked Hit
-`defence.blocked_hit` · boolean · **true | false**
+`defence.blocked_hit` · `boolean` · `true | false`
 
-once per update in which you blocked an attack
+You blocked an attack?
 
 ### Dodged Melee Attack
-`defence.dodged_melee_attack` · boolean · **true | false**
+`defence.dodged_melee_attack` · `boolean` · `true | false`
 
-once per melee attack your dodge beat
+Your dodge beat a melee attack?

@@ -5,7 +5,6 @@ return {
 		2560,
 		1080,
 	},
-	export_mod = "SwampyHud",
 	gamemodes = {
 		meatgrinder = true,
 		mission = true,
@@ -13,7 +12,10 @@ return {
 	grid_cols = 0,
 	grid_rows = 0,
 	label = "Equipment",
+	library_label = "Equipment",
 	localizations = {},
+	member_id = "equipment",
+	mod_version = 2,
 	name = "equipment",
 	nodes = {
 		{
@@ -178,9 +180,7 @@ return {
 						conditions = {
 							rows = {},
 						},
-						field = "stimms.held",
 						kind = "conditions",
-						source = "player_1",
 					},
 				},
 			},
@@ -262,9 +262,7 @@ return {
 						conditions = {
 							rows = {},
 						},
-						field = "pocketables.deployable_is_held",
 						kind = "conditions",
-						source = "player_1",
 					},
 				},
 			},
@@ -303,39 +301,6 @@ return {
 				value = {
 					color = {
 						kind = "fixed",
-						thresholds = {
-							current = {
-								field = "equipment.ranged_is_equipped",
-								kind = "source",
-								source = "player_1",
-								value = false,
-							},
-							list = {
-								{
-									color = {
-										222,
-										236,
-										133,
-										60,
-									},
-									pct = 0,
-								},
-								{
-									color = {
-										255,
-										152,
-										195,
-										154,
-									},
-									pct = 0,
-								},
-							},
-							max = {
-								kind = "fixed",
-								value = 100,
-							},
-							scale = "boolean",
-						},
 					},
 				},
 			},
@@ -497,43 +462,13 @@ return {
 				value = {
 					color = {
 						kind = "fixed",
-						thresholds = {
-							current = {
-								field = "equipment.melee_is_equipped",
-								kind = "source",
-								source = "player_1",
-								value = false,
-							},
-							list = {
-								{
-									color = {
-										80,
-										234,
-										149,
-										90,
-									},
-									pct = 0,
-								},
-								{
-									color = {
-										255,
-										175,
-										211,
-										171,
-									},
-									pct = 0,
-								},
-							},
-							max = {
-								kind = "fixed",
-								value = 100,
-							},
-							scale = "boolean",
-						},
 					},
 					material = {
-						field = "equipment.ranged_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "ranged",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -589,44 +524,13 @@ return {
 				value = {
 					color = {
 						kind = "fixed",
-						thresholds = {
-							current = {
-								field = "equipment.ranged_is_equipped",
-								kind = "source",
-								source = "player_1",
-								value = false,
-							},
-							list = {
-								{
-									color = {
-										255,
-										234,
-										149,
-										90,
-									},
-									pct = 0,
-								},
-								{
-									color = {
-										255,
-										175,
-										211,
-										171,
-									},
-									pct = 0,
-								},
-							},
-							max = {
-								kind = "fixed",
-								value = 100,
-							},
-							payload = "color",
-							scale = "boolean",
-						},
 					},
 					material = {
-						field = "equipment.melee_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "melee",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -652,9 +556,7 @@ return {
 								},
 							},
 						},
-						field = "equipment.ranged_uses_ammo",
 						kind = "conditions",
-						source = "player_1",
 					},
 				},
 			},
@@ -684,43 +586,13 @@ return {
 				value = {
 					color = {
 						kind = "fixed",
-						thresholds = {
-							current = {
-								field = "equipment.melee_is_equipped",
-								kind = "source",
-								source = "player_1",
-								value = false,
-							},
-							list = {
-								{
-									color = {
-										80,
-										234,
-										149,
-										90,
-									},
-									pct = 0,
-								},
-								{
-									color = {
-										255,
-										175,
-										211,
-										171,
-									},
-									pct = 0,
-								},
-							},
-							max = {
-								kind = "fixed",
-								value = 100,
-							},
-							scale = "boolean",
-						},
 					},
 					material = {
-						field = "equipment.melee_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "melee",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -776,43 +648,13 @@ return {
 				value = {
 					color = {
 						kind = "fixed",
-						thresholds = {
-							current = {
-								field = "equipment.ranged_is_equipped",
-								kind = "source",
-								source = "player_1",
-								value = false,
-							},
-							list = {
-								{
-									color = {
-										255,
-										234,
-										149,
-										90,
-									},
-									pct = 0,
-								},
-								{
-									color = {
-										255,
-										175,
-										211,
-										171,
-									},
-									pct = 0,
-								},
-							},
-							max = {
-								kind = "fixed",
-								value = 100,
-							},
-							scale = "boolean",
-						},
 					},
 					material = {
-						field = "equipment.ranged_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "ranged",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -838,9 +680,7 @@ return {
 								},
 							},
 						},
-						field = "equipment.ranged_uses_ammo",
 						kind = "conditions",
-						source = "player_1",
 					},
 				},
 			},
@@ -905,8 +745,11 @@ return {
 						},
 					},
 					material = {
-						field = "equipment.ranged_icon",
+						field = "equipment.icon",
 						kind = "source",
+						options = {
+							weapon = "ranged",
+						},
 						source = "player_1",
 					},
 					visible = {
@@ -924,9 +767,7 @@ return {
 								},
 							},
 						},
-						field = "equipment.ranged_uses_ammo",
 						kind = "conditions",
-						source = "player_1",
 					},
 				},
 			},
@@ -1027,10 +868,7 @@ return {
 						},
 					},
 					font_size = {
-						body = "",
-						field = "ability.progress_percent_to_max_charges",
 						kind = "fixed",
-						source = "player_1",
 					},
 					text = {
 						field = "equipment.ammo_mag_remaining",
@@ -1043,19 +881,6 @@ return {
 						source = "player_1",
 					},
 					visible = {
-						conditions = {
-							rows = {
-								{
-									join = "and",
-									lhs = {
-										field = "ability.charges",
-										kind = "source",
-										source = "player_1",
-									},
-									op = "==",
-								},
-							},
-						},
 						field = "equipment.ranged_uses_ammo",
 						kind = "source",
 						source = "player_1",
@@ -1097,73 +922,6 @@ return {
 								field = "equipment.ranged_is_equipped",
 								kind = "source",
 								source = "player_1",
-								value = false,
-							},
-							list = {
-								{
-									color = {
-										80,
-										234,
-										149,
-										90,
-									},
-									pct = 0,
-								},
-								{
-									color = {
-										49,
-										175,
-										211,
-										171,
-									},
-									pct = 0,
-								},
-							},
-							max = {
-								kind = "fixed",
-								value = 100,
-							},
-							scale = "boolean",
-						},
-					},
-				},
-			},
-			id = "ammo_reserve_frame_copy",
-			label = "Ammo reserve frame",
-			offset = {
-				-20,
-				159,
-			},
-			style = {
-				color = {
-					255,
-					152,
-					195,
-					154,
-				},
-				size = {
-					277,
-					15,
-				},
-			},
-			type = "rect",
-			values = {
-				material = "content/ui/materials/frames/line_thin",
-				rotation = 0,
-			},
-		},
-		{
-			callbacks = {
-				value = {
-					color = {
-						field = "pocketables.color",
-						kind = "thresholds",
-						source = "player_1",
-						thresholds = {
-							current = {
-								field = "equipment.ranged_is_equipped",
-								kind = "source",
-								source = "player_1",
 								value = true,
 							},
 							list = {
@@ -1199,14 +957,9 @@ return {
 						source = "player_1",
 					},
 					segments = {
-						field = "equipment.ammo_mag_max",
 						kind = "fixed",
-						source = "player_1",
 					},
 					visible = {
-						conditions = {
-							rows = {},
-						},
 						field = "equipment.ranged_uses_ammo",
 						kind = "source",
 						source = "player_1",
@@ -1237,6 +990,87 @@ return {
 			values = {
 				current = 60,
 				max = 100,
+			},
+		},
+		{
+			callbacks = {
+				value = {
+					color = {
+						kind = "thresholds",
+						thresholds = {
+							current = {
+								field = "equipment.ranged_is_equipped",
+								kind = "source",
+								source = "player_1",
+								value = false,
+							},
+							list = {
+								{
+									color = {
+										222,
+										236,
+										133,
+										60,
+									},
+									pct = 0,
+								},
+								{
+									color = {
+										255,
+										152,
+										195,
+										154,
+									},
+									pct = 0,
+								},
+							},
+							max = {
+								kind = "fixed",
+								value = 100,
+							},
+							scale = "boolean",
+						},
+					},
+					visible = {
+						conditions = {
+							rows = {
+								{
+									join = "and",
+									lhs = {
+										field = "equipment.ranged_uses_ammo",
+										kind = "source",
+										source = "player_1",
+									},
+									op = "true",
+								},
+							},
+						},
+						kind = "conditions",
+					},
+				},
+			},
+			id = "ammo_reserve_frame_copy",
+			label = "Ammo reserve frame",
+			offset = {
+				-20,
+				159,
+			},
+			style = {
+				color = {
+					255,
+					152,
+					195,
+					154,
+				},
+				size = {
+					277,
+					15,
+				},
+			},
+			type = "rect",
+			values = {
+				material = "content/ui/materials/frames/line_thin",
+				rotation = 0,
 			},
 		},
 		{
@@ -1621,9 +1455,7 @@ return {
 						conditions = {
 							rows = {},
 						},
-						field = "blitz.is_ready",
 						kind = "conditions",
-						source = "player_1",
 					},
 				},
 			},
@@ -1860,18 +1692,55 @@ return {
 			type = "rect",
 			values = {},
 		},
+		{
+			callbacks = {
+				value = {
+					text = {
+						field = "blitz.count",
+						kind = "source",
+						source = "player_1",
+					},
+				},
+			},
+			id = "blitz_count",
+			label = "Blitz Count",
+			offset = {
+				192,
+				-25,
+			},
+			style = {
+				align = "top_center",
+				color = {
+					255,
+					175,
+					211,
+					171,
+				},
+				shadow = true,
+				size = {
+					76,
+					66,
+				},
+			},
+			type = "text",
+			values = {
+				mode = "fixed",
+				text = "Text",
+			},
+		},
 	},
 	offset = {
 		945,
 		450,
 	},
+	save_name = "equipment",
 	scale_anchor = "bottom_right",
 	screen_anchor = "bottom",
 	summary = "Contains weapon, ammo, blitz, stim, and crates",
 	tags = {
 		"Equipment",
 	},
-	version = 2,
+	version = 8,
 	visible = {
 		conditions = {
 			rows = {

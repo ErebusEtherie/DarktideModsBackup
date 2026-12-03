@@ -1,8 +1,7 @@
--- File: ZipIt2/scripts/mods/ZipIt2/ZipIt2.lua
 local mod = get_mod("ZipIt2")
 if not mod then return end
 
-mod.version = "ZipIt2 version 1.6.2"
+mod.version = "ZipIt2 version 1.6.4"
 
 if mod._zipit2_loaded then return end
 mod._zipit2_loaded = true

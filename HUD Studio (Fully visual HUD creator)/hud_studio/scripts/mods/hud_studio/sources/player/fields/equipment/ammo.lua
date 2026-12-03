@@ -5,6 +5,8 @@ if mod.hud_studio_ammo_fields then
 	return mod.hud_studio_ammo_fields
 end
 
+local pcall, require = pcall, require
+
 local utility_ready = false
 local max_ammo_in_reserve, max_ammo_in_clips, current_ammo_in_clips, current_ammo_in_reserve
 

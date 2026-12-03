@@ -169,6 +169,12 @@ return function(mod)
 	end
 
 	---@param path string
+	---@return boolean removed
+	function File.remove(path)
+		return type(_os.remove) == "function" and _os.remove(File.sanitize_path(path)) ~= nil
+	end
+
+	---@param path string
 	---@param text string
 	---@return boolean ok
 	---@return string? err
@@ -368,12 +374,19 @@ return function(mod)
 	end
 
 	---@param format string?  defaults to "%Y-%m-%d_%H-%M-%S"
+	---@param time number?  unix seconds; defaults to now
 	---@return string?
-	function File.stamp(format)
+	function File.stamp(format, time)
 		if type(_os.date) ~= "function" then
 			return nil
 		end
-		local ok, stamp = pcall(_os.date, format or "%Y-%m-%d_%H-%M-%S")
+		format = format or "%Y-%m-%d_%H-%M-%S"
+		local ok, stamp
+		if time then
+			ok, stamp = pcall(_os.date, format, time)
+		else
+			ok, stamp = pcall(_os.date, format)
+		end
 		if ok and type(stamp) == "string" then
 			return stamp
 		end

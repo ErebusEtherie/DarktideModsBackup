@@ -173,6 +173,20 @@ local loc = {
 		["zh-cn"] = "标签穿墙显示",
 		["zh-tw"] = "標籤穿牆顯示",
 	},
+	label_opacity = {
+		en = "Label opacity (percent)",
+		de = "Deckkraft der Beschriftungen (Prozent)",
+		es = "Opacidad de las etiquetas (porcentaje)",
+		fr = "Opacité des étiquettes (pourcentage)",
+		it = "Opacità delle etichette (percentuale)",
+		ja = "ラベルの不透明度（パーセント）",
+		ko = "라벨 불투명도 (퍼센트)",
+		pl = "Krycie etykiet (procent)",
+		["pt-br"] = "Opacidade dos rótulos (porcentagem)",
+		ru = "Непрозрачность подписей (проценты)",
+		["zh-cn"] = "标签不透明度（百分比）",
+		["zh-tw"] = "標籤不透明度（百分比）",
+	},
 
 	draw_distance = {
 		en = "Draw distance ahead (meters along the route)",
@@ -331,6 +345,22 @@ local loc = {
 		ru = "(задержан)",
 		["zh-cn"] = "（暂缓）",
 		["zh-tw"] = "（暫緩）",
+	},
+	-- Echoed once per kind when a modifier fills that kind along the route and its chances cannot be given.
+	-- %s is the kind's label (label_monster, label_patrol or label_witch in the same language).
+	fill_off_notice = {
+		en = "Boss Thresholds: %s chances are off for this mission, so those lines are not drawn.",
+		de = "Boss Thresholds: Chancen für diese Mission aus: %s. Diese Linien werden nicht gezeichnet.",
+		es = "Boss Thresholds: probabilidades desactivadas en esta misión: %s. Esas líneas no se dibujan.",
+		fr = "Boss Thresholds : probabilités désactivées pour cette mission : %s. Ces lignes ne sont pas affichées.",
+		it = "Boss Thresholds: probabilità disattivate per questa missione: %s. Quelle linee non vengono disegnate.",
+		ja = "Boss Thresholds: このミッションでは次の確率表示がオフです: %s。そのラインは表示されません。",
+		ko = "Boss Thresholds: 이번 임무에서 꺼진 확률 표시: %s. 해당 라인은 표시되지 않습니다.",
+		pl = "Boss Thresholds: szanse wyłączone w tej misji: %s. Te linie nie są rysowane.",
+		["pt-br"] = "Boss Thresholds: chances desligadas nesta missão: %s. Essas linhas não são desenhadas.",
+		ru = "Boss Thresholds: шансы в этой миссии отключены: %s. Эти линии не рисуются.",
+		["zh-cn"] = "BOSS阈值：本次任务已关闭以下几率：%s。这些拌线不会绘制。",
+		["zh-tw"] = "BOSS閾值：本次任務已關閉以下機率：%s。這些絆線不會繪製。",
 	},
 	-- Echoed once when a mission has a captain modifier but the captain chances cannot be given.
 	captains_off_notice = {

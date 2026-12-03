@@ -16,7 +16,7 @@ local ConditionBuilderLayout = {}
 local TITLE_H = PANEL.TITLE_H
 local PAD = 8
 
-local ROW_H = 24
+local ROW_H = 18
 local ROW_GAP = 6
 local GROUP_GAP = 10 
 local EXPANDED_TOP_GAP = 10 

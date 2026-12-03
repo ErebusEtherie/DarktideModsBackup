@@ -7,6 +7,8 @@ end
 
 local UIHudSettings = mod:original_require("scripts/settings/ui/ui_hud_settings")
 
+local math_ceil = math.ceil
+
 local FULL = UIHudSettings.color_tint_ammo_full
 local LOW = UIHudSettings.color_tint_ammo_low
 local MEDIUM = UIHudSettings.color_tint_ammo_medium
@@ -26,7 +28,7 @@ function AmmoTint.read(player, current, maximum)
 		return FULL
 	end
 
-	local status = math.ceil(current / maximum / (1 / 3))
+	local status = math_ceil(current / maximum / (1 / 3))
 	if status <= 0 then
 		return HIGH
 	elseif status <= 1 then

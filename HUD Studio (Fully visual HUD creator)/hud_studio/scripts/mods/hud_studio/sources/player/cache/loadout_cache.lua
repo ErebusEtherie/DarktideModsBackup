@@ -7,6 +7,9 @@ end
 
 local Player = mod.dl.player
 
+local pcall = pcall
+local player_profile = Player.profile
+
 local Cache = {}
 
 ---@type table<table, table>
@@ -23,7 +26,7 @@ function Cache.item(player, visual_loadout, slot)
 
 	local items = items_by_player[player]
 
-	local profile = Player.profile(player)
+	local profile = player_profile(player)
 	if items and profile and items.seen_under_profile ~= profile then
 		items = nil
 		items_by_player[player] = nil

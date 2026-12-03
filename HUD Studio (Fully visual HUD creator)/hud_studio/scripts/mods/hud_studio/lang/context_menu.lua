@@ -12,6 +12,9 @@ return {
 	cm_actions = {
 		en = "Actions",
 	},
+	cm_grouped_nodes = {
+		en = "Grouped Nodes",
+	},
 	cm_insert = {
 		en = "Insert",
 	},
@@ -33,6 +36,15 @@ return {
 
 	cm_add_block = {
 		en = "Block",
+	},
+	cm_add_guide_h = {
+		en = "Horizontal Guide",
+	},
+	cm_add_guide_v = {
+		en = "Vertical Guide",
+	},
+	cm_remove_guide = {
+		en = "Remove Guide",
 	},
 	cm_add_node_text = {
 		en = "Text",
@@ -182,6 +194,15 @@ return {
 	cm_ungroup_nodes = {
 		en = "Ungroup Nodes",
 	},
+	cm_duplicate_nodes = {
+		en = "Duplicate Nodes",
+	},
+	cm_duplicate_group = {
+		en = "Duplicate Group",
+	},
+	cm_leave_group = {
+		en = "Remove From Group",
+	},
 	cm_lock_node = {
 		en = "Lock Node",
 	},
@@ -206,5 +227,61 @@ return {
 	},
 	cm_paste_field_value = {
 		en = "Paste %s",
+	},
+	cm_row_color = {
+		en = "Color Tag",
+	},
+	cm_row_color_red = {
+		en = "Red",
+	},
+	cm_row_color_orange = {
+		en = "Orange",
+	},
+	cm_row_color_mint = {
+		en = "Mint",
+	},
+	cm_row_color_purple = {
+		en = "Purple",
+	},
+	cm_row_color_light_blue = {
+		en = "Light Blue",
+	},
+	cm_row_color_white = {
+		en = "White",
+	},
+	cm_row_color_black = {
+		en = "Black",
+	},
+	cm_row_color_lime = {
+		en = "Lime",
+	},
+	cm_row_color_blue = {
+		en = "Blue",
+	},
+	cm_row_color_none = {
+		en = "No Color",
+	},
+	cm_tags = {
+		en = "Tags",
+	},
+	cm_row_tag = {
+		en = "Glyph Tag",
+	},
+	cm_row_tag_pick = {
+		en = "Choose Glyph...",
+	},
+	cm_row_tag_none = {
+		en = "No Glyph",
+	},
+
+	cm_profiles = {
+		en = "Profiles",
+	},
+
+	cm_profile_edit = {
+		en = "Edit '%s'...",
+	},
+	cm_profile_new = {
+		en = "New Profile...",
 	},
 }

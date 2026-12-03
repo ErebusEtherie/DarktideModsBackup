@@ -49,6 +49,26 @@ return {
     medical_crate_deployed_description = {
         en = "Send a message when you deploy a medical crate",
     },
+    health_station_tagged = { en = "Medicae Tagged" },
+    health_station_tagged_description = {
+        en = "Send a message once per charged Medicae station you tag",
+    },
+    med_stimm_tagged = { en = "Med Stimm Tagged" },
+    med_stimm_tagged_description = {
+        en = "Send a message once per Med Stimm you tag",
+    },
+    grenade_tagged = { en = "Grenade Pickup Tagged" },
+    grenade_tagged_description = {
+        en = "Send a message once per grenade pickup you tag",
+    },
+    boss_spawned = { en = "Boss Spawned" },
+    boss_spawned_description = {
+        en = "Warn once when a Beast of Nurgle, Chaos Spawn, Plague Ogryn, or Pack Master spawns",
+    },
+    daemonhost_tagged = { en = "Daemonhost Tagged" },
+    daemonhost_tagged_description = {
+        en = "Warn once per normal Daemonhost you tag before it starts waking up",
+    },
     help = { en = "Help" },
     help_description = {
         en = "Send a message when you need help",

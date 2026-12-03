@@ -24,8 +24,19 @@ local LAST_SCROLL = "browser_last_scroll_row"
 local LAST_SEARCH = "browser_last_search"
 local SEARCH_TOKEN = "material_browser/search"
 
+local SECTIONS = { "materials", "textures" }
+local COLLAPSED = { materials = "browser_collapsed_materials", textures = "browser_collapsed_textures" }
+
+local HEADINGS = { materials = { section = "materials" }, textures = { section = "textures" } }
+
+local WINDOW_ROWS = 20
+
 local SEARCH_MIN_LENGTH = 3
 local SEARCH_MAX_HITS = 50
+
+local HEADING_HEIGHT = 1
+
+local NO_SPANS = {}
 
 ---@class MaterialBrowserCategory
 ---@field id string        the category id, also its localization key
@@ -33,6 +44,10 @@ local SEARCH_MAX_HITS = 50
 ---@field mats table[]     grid cells: a material path, a `{ group = loc_key }` heading, or
 
 ---@field paths string[]   just the material paths, for loading / counting / lookup
+---@field row_heights number[]  each grid row's height as a fraction of a square tile (see build_cat)
+---@field spans table<integer, integer>  `mats` index -> cells that tile covers across; absent is 1
+---@field section string   the sidebar section it sits under ("materials" | "textures")
+---@field windowed boolean? load only the rows around the scroll position (see WINDOW_ROWS)
 ---@field search_paths string[]?  `paths` in search form, filled by the first search
 
 ---@class MaterialBrowserState : ScrollView
@@ -41,7 +56,12 @@ local SEARCH_MAX_HITS = 50
 ---@field accum number        fractional wheel delta not yet worth a whole row
 ---@field search string?      the search box's value; nil is no search
 ---@field hits table[]?       the grid cells visible_mats last built
+---@field hit_heights number[]?  `hits`' row heights
+---@field hit_spans table<integer, integer>?  `hits`' spans
 ---@field hits_key any        the cat or "?"..query `hits` was built for
+---@field hits_row integer?   the scroll row a windowed category's load was built for
+---@field cat_view ScrollView the sidebar's scroll, in rows
+---@field rows table[]?       the sidebar rows (see sidebar_rows); nil = rebuild
 
 ---@class MaterialBrowserCtx
 ---@field state MaterialBrowserState?      nil when the browser is closed
@@ -58,16 +78,42 @@ local MaterialBrowserController = {}
 
 ---@param id string
 ---@param entry table   the raw category table (array of paths + named group tables)
+---@param section string  the sidebar section it goes under
+---@param windowed boolean?  see MaterialBrowserCategory.windowed
 ---@return MaterialBrowserCategory
-function MaterialBrowserController.build_cat(id, entry)
+function MaterialBrowserController.build_cat(id, entry, section, windowed)
 	local cols = MaterialBrowserLayout.COLS
-	local mats, paths = {}, {}
-	local function add(p)
-		mats[#mats + 1] = p
-		paths[#paths + 1] = p
+	local mats, paths, row_heights, spans = {}, {}, {}, {}
+	local function end_row()
+		while #mats % cols ~= 0 do
+			mats[#mats + 1] = false
+		end
+	end
+	---@param item string|table  a material path, or `{ path, tile_span?, tile_height? }`
+	---@param list table  the category or group `item` sits in
+	local function add(item, list)
+		local tile = type(item) == "table" and item or list
+		local span = math.min(tile.tile_span or list.tile_span or entry.tile_span or 1, cols)
+		local height = tile.tile_height or list.tile_height or entry.tile_height or 1
+		local row_used = #mats % cols
+		if row_used > 0 and (row_used + span > cols or row_heights[#row_heights] ~= height) then
+			end_row()
+		end
+		if #mats % cols == 0 then
+			row_heights[#row_heights + 1] = height
+		end
+		local path = type(item) == "table" and item[1] or item
+		mats[#mats + 1] = path
+		paths[#paths + 1] = path
+		if span > 1 then
+			spans[#mats] = span
+		end
+		for _ = 2, span do
+			mats[#mats + 1] = false
+		end
 	end
 	for i = 1, #entry do
-		add(entry[i])
+		add(entry[i], entry)
 	end
 	local groups = {}
 	for key, list in pairs(entry) do
@@ -79,19 +125,61 @@ function MaterialBrowserController.build_cat(id, entry)
 	for i = 1, #groups do
 		local key = groups[i]
 
-		while #mats % cols ~= 0 do
-			mats[#mats + 1] = false
-		end
+		end_row()
+		row_heights[#row_heights + 1] = HEADING_HEIGHT
 		mats[#mats + 1] = { group = key }
-		while #mats % cols ~= 0 do
-			mats[#mats + 1] = false
-		end
+		end_row()
 		local list = entry[key]
 		for j = 1, #list do
-			add(list[j])
+			add(list[j], list)
 		end
 	end
-	return { id = id, label = try_localize(id, prettify), mats = mats, paths = paths }
+	return {
+		id = id,
+		label = try_localize(id, prettify),
+		mats = mats,
+		paths = paths,
+		row_heights = row_heights,
+		spans = spans,
+		section = section,
+		windowed = windowed,
+	}
+end
+
+---@param ctx MaterialBrowserCtx
+---@return (table|integer)[]
+function MaterialBrowserController.sidebar_rows(ctx)
+	local state = ctx.state
+	if state.rows then
+		return state.rows
+	end
+	local rows = {}
+	for s = 1, #SECTIONS do
+		local section = SECTIONS[s]
+		rows[#rows + 1] = HEADINGS[section]
+		if not mod:get(COLLAPSED[section]) then
+			for i = 1, #ctx.cats do
+				if ctx.cats[i].section == section then
+					rows[#rows + 1] = i
+				end
+			end
+		end
+	end
+	state.rows = rows
+	return rows
+end
+
+---@param section string
+---@return boolean
+function MaterialBrowserController.is_collapsed(section)
+	return mod:get(COLLAPSED[section]) == true
+end
+
+---@param ctx MaterialBrowserCtx
+---@param section string
+function MaterialBrowserController.toggle_section(ctx, section)
+	mod:set(COLLAPSED[section], not MaterialBrowserController.is_collapsed(section))
+	ctx.state.rows = nil
 end
 
 ---@param ctx MaterialBrowserCtx
@@ -148,22 +236,44 @@ local function search_paths(cats, query)
 	return hits
 end
 
+---@param mats table[]
+---@param row integer
+---@return string[]
+local function window_paths(mats, row)
+	local cols = MaterialBrowserLayout.COLS
+	local paths = {}
+	for i = row * cols + 1, math.min(#mats, (row + WINDOW_ROWS) * cols) do
+		if type(mats[i]) == "string" then
+			paths[#paths + 1] = mats[i]
+		end
+	end
+	return paths
+end
+
 ---@param ctx MaterialBrowserCtx
 ---@return table[]
 function MaterialBrowserController.visible_mats(ctx)
 	local state = ctx.state
 	local query = active_query(state)
 	local key = query and ("?" .. query) or state.cat
-	if state.hits_key ~= key then
-		local cat = ctx.cats[state.cat]
-		local hits, paths = cat.mats, cat.paths
+	local cat = ctx.cats[state.cat]
+	local row = (not query and cat.windowed) and (state.scroll or 0) or nil
+	if state.hits_key ~= key or state.hits_row ~= row then
+		local hits, paths, row_heights, spans = cat.mats, cat.paths, cat.row_heights, cat.spans
 		if query then
 			hits = search_paths(ctx.cats, query)
 			paths = hits
+			row_heights, spans = {}, NO_SPANS
+			for r = 1, math.ceil(#hits / MaterialBrowserLayout.COLS) do
+				row_heights[r] = 1
+			end
+		elseif row then
+			paths = window_paths(hits, row)
 		end
 
 		BrowserLoader.load_set(paths)
-		state.hits, state.hits_key = hits, key
+		state.hits, state.hits_key, state.hits_row = hits, key, row
+		state.hit_heights, state.hit_spans = row_heights, spans
 	end
 	return state.hits
 end
@@ -222,10 +332,20 @@ function MaterialBrowserController.layout(ctx)
 		end
 	end
 	local panel = ctx.panel
-	local lay = MaterialBrowserLayout.layout(panel.x, panel.y, panel.w, #ctx.cats)
-	lay.n_mats = #MaterialBrowserController.visible_mats(ctx)
-	lay.max_scroll = MaterialBrowserLayout.max_scroll(lay.n_mats, lay.grid.visible_rows)
-	Scroll.clamp(state, lay.max_scroll)
+	local cat_view = state.cat_view
+	local lay = MaterialBrowserLayout.layout(
+		panel.x,
+		panel.y,
+		panel.w,
+		#MaterialBrowserController.sidebar_rows(ctx),
+		cat_view.scroll or 0
+	)
+	cat_view.scroll = lay.row_scroll
+	MaterialBrowserController.visible_mats(ctx)
+	local row_heights = state.hit_heights
+	lay.grid_rows = #row_heights
+	lay.max_scroll = MaterialBrowserLayout.max_scroll(lay.grid, row_heights)
+	MaterialBrowserLayout.place_tiles(lay, row_heights, Scroll.clamp(state, lay.max_scroll))
 	return lay
 end
 
@@ -251,7 +371,13 @@ function MaterialBrowserController.open(ctx, material)
 	end
 
 	local scroll = (ci == mod:get(LAST_CAT) and mod:get(LAST_SCROLL)) or 0
-	return { cat = ci, scroll = scroll, accum = 0, search = mod:get(LAST_SEARCH) }
+	return {
+		cat = ci,
+		scroll = scroll,
+		accum = 0,
+		search = mod:get(LAST_SEARCH),
+		cat_view = { scroll = 0, accum = 0 },
+	}
 end
 
 ---@param ctx MaterialBrowserCtx
@@ -282,6 +408,10 @@ function MaterialBrowserController.handle_scroll(ctx, d)
 	if not lay or not state then
 		return false
 	end
+	local n_rows = #MaterialBrowserController.sidebar_rows(ctx)
+	if Scroll.wheel(d, state.cat_view, MaterialBrowserLayout.max_sidebar_scroll(n_rows, lay.sidebar_rows), 2) then
+		return true
+	end
 	if not Scroll.wheel(d, state, lay.max_scroll or 0, 4) then
 		return false
 	end
@@ -305,7 +435,14 @@ function MaterialBrowserController.draw(d, ctx, z)
 	MaterialBrowserPanel.draw(d, ctx.panel, z, lay, PanelHeader.dragging(d, ctx.panel), {
 		title = title,
 		cats = ctx.cats,
+		rows = MaterialBrowserController.sidebar_rows(ctx),
+		cat_view = state.cat_view,
+		is_collapsed = MaterialBrowserController.is_collapsed,
+		on_toggle_section = function(section)
+			MaterialBrowserController.toggle_section(ctx, section)
+		end,
 		mats = mats,
+		spans = state.hit_spans,
 		cat_index = state.cat,
 		search_ctrl = MaterialBrowserController.search_ctrl(state),
 		search_focused = TextEdit.is_focused(SEARCH_TOKEN),

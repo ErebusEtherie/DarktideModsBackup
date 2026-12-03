@@ -3,7 +3,7 @@ local Breeds = require("scripts/settings/breed/breeds")
 
 local localization = {
 	mod_name = {
-		en = "Aim Assist",
+		en = "Aim",
 	},
 	mod_description = {
 		en = "Enables aim assistance when using ranged weapons.",
@@ -44,6 +44,12 @@ local localization = {
 	assist_cone_very_wide = {
 		en = "Very wide (18 degrees)",
 	},
+	assist_cone_extra_wide = {
+		en = "Extra wide (45 degrees)",
+	},
+	assist_cone_absolutely_huge = {
+		en = "Absolutely huge (GOD)",
+	},
 	target_range = {
 		en = "Target Range",
 	},
@@ -58,6 +64,9 @@ local localization = {
 	},
 	target_range_long = {
 		en = "Long (70 m)",
+	},
+	target_range_very_long = {
+		en = "Very Long (100 m)",
 	},
 	adaptive_weapon_handling = {
 		en = "Adaptive Weapon Handling",

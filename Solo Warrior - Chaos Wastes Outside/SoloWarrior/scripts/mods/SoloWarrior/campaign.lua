@@ -19,7 +19,7 @@ local nodes = {
 	{ id = "smelter_complex", mission = "dm_forge", label = "Smelter Complex", tier = 2, expedition = "none", special_condition = "plasma_smugglers_default", special_condition_display = "Outgunned", requires = { "power_matrix" } },
 	{ id = "archivum_sycorax", mission = "cm_archives", label = "Archivum Sycorax", tier = 2, expedition = "none", special_condition = "bolstering_minions_01", special_condition_display = "Rampaging Enemies", requires = { "comms_plex" } },
 	{ id = "hab_dreyko", mission = "cm_habs", label = "Hab Dreyko", tier = 2, expedition = "lightning", special_condition = "darkness_01", special_condition_display = "Power Supply Interruption", requires = { "ascension_riser" } },
-	{ id = "chasm_station", mission = "km_station", label = "Chasm Station", tier = 3, expedition = "lightning", requires = { "hab_dreyko" } },
+	{ id = "chasm_station", mission = "km_station", label = "Chasm Station", tier = 2, expedition = "lightning", requires = { "hab_dreyko" } },
 	{ id = "rolling_steel", mission = "op_train", label = "Rolling Steel", tier = 3, expedition = "none", requires = { "smelter_complex", "archivum_sycorax", "chasm_station" } },
 	{ id = "clandestium", mission_candidates = { "core_research", "clandestium_gloriana", "cm_clandestium" }, label = "Clandestium Gloriana", tier = 3, expedition = "none", requires = { "rolling_steel" } },
 	{ id = "silo_cluster", mission = "dm_stockpile", label = "Silo Cluster", tier = 3, expedition = "nurgle_flies", special_condition = "rotten_armor", requires = { "clandestium" } },

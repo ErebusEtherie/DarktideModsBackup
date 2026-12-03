@@ -13,6 +13,9 @@ local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_d
 local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local Color = mod.dl.colors
+local math_max = math.max
+local math_min = math.min
+local type = type
 
 ---@class RectFields
 ---@field visible boolean
@@ -22,8 +25,8 @@ local Color = mod.dl.colors
 ---@field material string
 ---@field material_fallback string
 ---@field color_fallback number[]
----@field uvs number[]
----@field clip number
+---@field flip "flip_none"|"flip_x"|"flip_y"|"flip_xy"  the mirror, by name (not a uv rect)
+---@field clip number[][]  the uv rect to keep, { {u0, v0}, {u1, v1} }: build it with the `uv` global (uv.clip_left(0.5))
 ---@field rotation number
 
 ---@class RectNode : NodeType
@@ -34,6 +37,7 @@ local Rect = {
 	value_editor = { kind = "material_browser" },
 
 	style_knobs = { "visible", "offset", "size", "color" },
+	fields_class = "RectFields",
 	callbacks = {
 		value = {
 
@@ -43,15 +47,17 @@ local Rect = {
 				"color",
 				"size",
 				"material",
-				"uvs",
+				"flip",
 				"clip",
 				"rotation",
 				"material_fallback",
 				"color_fallback",
 			},
-			scope = { "sources", "my", "state", "block", "t", "dt", "became_visible", "gamemode" },
+			scope = { "sources", "my", "state", "block", "node", "t", "dt", "became_visible", "gamemode" },
 		},
-		style = { scope = { "sources", "my", "value", "state", "block", "t", "dt", "became_visible", "gamemode" } },
+		style = {
+			scope = { "sources", "my", "value", "state", "block", "node", "t", "dt", "became_visible", "gamemode" },
+		},
 	},
 }
 
@@ -88,7 +94,7 @@ local clip_builders = {
 }
 
 local function percent_to_frac(percent)
-	return math.min(math.max(percent / 100, 0), 1)
+	return math_min(math_max(percent / 100, 0), 1)
 end
 
 local flip_transforms = {
@@ -114,7 +120,7 @@ end
 
 local function build_uvs(values, style)
 	local uvs = resolve_clip(values, style)
-	local flip = values.uv or (style and style.uv)
+	local flip = values.flip or values.uv or (style and style.uv)
 	local transform = flip and flip_transforms[flip]
 	if transform then
 		uvs = transform(uvs or UV.none())
@@ -144,7 +150,7 @@ local function resolve_uvs(values, style, node)
 	local mode = values.clip_mode or (style and style.clip_mode)
 	local amount = values.clip_amount or (style and style.clip_amount)
 	local amount_y = values.clip_amount_y or (style and style.clip_amount_y)
-	local flip = values.uv or (style and style.uv)
+	local flip = values.flip or values.uv or (style and style.uv)
 	local entry = _uv_memo[node]
 	if not entry then
 		entry = {}
@@ -252,12 +258,14 @@ function Rect.draw(ui_renderer, x, y, z, scale, values, style, block_name, node)
 		local size = values.size or (style and style.size) or DEFAULT_SIZE
 		w = (size[1] or 0) * scale
 		h = (size[2] or 0) * scale
+		local shift_x, shift_y = HudScale.size_anchor_shift(node, w, h, scale)
+		x, y = x + shift_x, y + shift_y
 	end
 
-	local is_image = SimpleAssets.is_ref(material)
+	local authored = material
 	material = drawable_material(material, ui_renderer)
 
-	if is_image and not material then
+	if not material and (SimpleAssets.is_ref(authored) or CompositeMaterial.is_texture(authored)) then
 		return
 	end
 
@@ -322,7 +330,7 @@ end
 
 Rect.fields = {
 
-	size = { type = "vector", label = mod:localize("field_label_size"), screen = true },
+	size = { type = "vector", label = mod:localize("field_label_size"), screen = true, size_anchor = true },
 	material = {
 		type = "material",
 		label = mod:localize("field_label_material"),
@@ -341,10 +349,10 @@ Rect.fields = {
 		tooltip = { id = "field_fallback_tooltip", perf = "none" },
 		visible_when = has_fallback_material,
 	},
-	uvs = {
+	flip = {
 		type = "dropdown",
-		label = mod:localize("field_label_uvs"),
-		tooltip = { id = "field_uvs_tooltip", perf = "none" },
+		label = mod:localize("field_label_flip"),
+		tooltip = { id = "field_flip_tooltip", perf = "none" },
 		visible_when = has_material,
 	},
 	clip = {

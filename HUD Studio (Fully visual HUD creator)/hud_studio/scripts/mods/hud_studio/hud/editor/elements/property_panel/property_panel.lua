@@ -16,12 +16,15 @@ local PropertyForm = mod:core(mod.hud_studio_property_form, "hud/editor/forms/pr
 local NodeForm = mod:core(mod.hud_studio_node_form, "hud/editor/forms/node_form")
 local BlockForm = mod:core(mod.hud_studio_block_form, "hud/editor/forms/block_form")
 local FolderForm = mod:core(mod.hud_studio_folder_form, "hud/editor/forms/folder_form")
+local GuidesForm = mod:core(mod.hud_studio_guides_form, "hud/editor/forms/guides_form")
+local Guides = mod:core(mod.hud_studio_guides, "document/guides")
 local BlockSaveForm = mod:core(mod.hud_studio_block_save_form, "hud/editor/forms/block_save_form")
 local Kinds = mod:core(mod.hud_studio_field_kinds, "hud/editor/elements/field/kinds")
 local Dropdown = mod:core(mod.hud_studio_dropdown_component, "hud/editor/elements/field/dropdown")
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
 local SideToolbar = mod:core(mod.hud_studio_side_toolbar_component, "hud/editor/elements/panel/side_toolbar")
-local ToolbarConstants = mod:core(mod.hud_studio_toolbar_constants, "hud/editor/elements/panel/toolbar_constants")
+local SidePanel = mod:core(mod.hud_studio_side_panel_component, "hud/editor/elements/panel/side_panel")
+local ToolbarConstants =mod:core(mod.hud_studio_toolbar_constants, "hud/editor/elements/panel/toolbar_constants")
 local FeatureNotice =
 	mod:core(mod.hud_studio_property_feature_notice, "hud/editor/elements/property_panel/feature_notice")
 
@@ -79,6 +82,7 @@ local MIN_BODY_CAP = 200
 ---@field form_group FolderData|nil  the selected group's record, when it is the user's to save
 ---@field actions_for Block|FolderData|nil  what side_items was built for
 ---@field script_broken boolean|nil  form_block's script was broken last frame
+---@field guides_revision integer|nil  the Guides.revision the guides' form was built at
 ---@field workspace_record Block|FolderData|nil  what the title bar's workspace selector edits
 ---@field workspace_ctrl FormControl|nil         built once per record (its popup is keyed by it)
 ---@field dodge boolean|nil       hold the panel back one frame, then move it clear of the cursor
@@ -168,6 +172,16 @@ function PropertyPanel.invalidate(state)
 end
 
 ---@param state PropertyPanelState
+---@param panel EditorPanel
+---@param ui_renderer table|nil
+---@param frame integer|nil
+local function lay_out_form(state, panel, ui_renderer, frame)
+	local _, screen_h = HudScale.screen()
+	local room = screen_h - SCREEN_MARGIN - panel.y - PANEL.TITLE_H - PANEL.PAD * 2
+	PropertyForm.layout(state.form, panel, ui_renderer, math.max(MIN_BODY_CAP, room), frame)
+end
+
+---@param state PropertyPanelState
 ---@param selection SelectionState
 ---@param panel EditorPanel
 ---@param ui_renderer table|nil
@@ -176,6 +190,10 @@ function PropertyPanel.layout(state, selection, panel, ui_renderer, frame)
 
 	if selection.multi.armed then
 		PropertyPanel.invalidate(state)
+		return
+	end
+	if selection.sel_guides then
+		PropertyPanel.layout_guides(state, panel, ui_renderer, frame)
 		return
 	end
 	local folder = selection.sel_folder
@@ -218,9 +236,23 @@ function PropertyPanel.layout(state, selection, panel, ui_renderer, frame)
 		PropertyForm.set_sections(state.form, owner, mode, sections, block or false)
 	end
 
-	local _, screen_h = HudScale.screen()
-	local room = screen_h - SCREEN_MARGIN - panel.y - PANEL.TITLE_H - PANEL.PAD * 2
-	PropertyForm.layout(state.form, panel, ui_renderer, math.max(MIN_BODY_CAP, room), frame)
+	lay_out_form(state, panel, ui_renderer, frame)
+end
+
+---@param state PropertyPanelState
+---@param panel EditorPanel
+---@param ui_renderer table|nil
+---@param frame integer|nil
+function PropertyPanel.layout_guides(state, panel, ui_renderer, frame)
+	state.form_block, state.form_group = nil, nil
+	sync_side_toolbar(state)
+	sync_workspace(state, nil, false)
+	local revision = Guides.revision()
+	if PropertyForm.stale(state.form, GuidesForm.OWNER, "guides") or state.guides_revision ~= revision then
+		state.guides_revision = revision
+		PropertyForm.set_sections(state.form, GuidesForm.OWNER, "guides", GuidesForm.build(), false)
+	end
+	lay_out_form(state, panel, ui_renderer, frame)
 end
 
 ---@param state PropertyPanelState
@@ -435,6 +467,8 @@ function PropertyPanel.draw(d, state, panel, z, dragging, field_ctx)
 		SideToolbar.draw(d, state.side_toolbar, panel, z - 4, panel.y, state.side_items, state.on_side_press)
 	end
 	PropertyForm.draw(d, state.form, z + 2, field_ctx)
+
+	SidePanel.draw(d, state.form.built_for, panel, PropertyPanel.height(state), z, field_ctx)
 	FeatureNotice.draw(d, "properties", panel, PropertyPanel.height(state), z)
 end
 

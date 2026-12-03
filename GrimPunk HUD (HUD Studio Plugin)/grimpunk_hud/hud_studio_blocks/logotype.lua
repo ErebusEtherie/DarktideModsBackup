@@ -7,135 +7,15 @@ return {
 				2560,
 				1440,
 			},
-			grid_cols = 0,
-			grid_rows = 0,
-			label = "Background Thumbnail",
-			localizations = {},
-			member_id = "background_thumbnail",
-			name = "background_thumbnail",
-			nodes = {
-				{
-					id = "rect_1",
-					offset = {
-						-470,
-						-354,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							504,
-							284,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/backgrounds/voice_matrix",
-					},
-				},
-				{
-					id = "rect_1_copy_copy_2",
-					offset = {
-						-471,
-						-355,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							284,
-							284,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/backgrounds/voice_matrix_fluff",
-					},
-				},
-				{
-					id = "rect_1_copy_copy",
-					offset = {
-						-249,
-						-355,
-					},
-					style = {
-						color = {
-							255,
-							255,
-							255,
-							255,
-						},
-						size = {
-							284,
-							284,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/backgrounds/voice_matrix_fluff",
-						uv = "flip_xy",
-					},
-				},
-				{
-					id = "rect",
-					offset = {
-						-467,
-						-351,
-					},
-					style = {
-						color = {
-							84,
-							255,
-							255,
-							255,
-						},
-						size = {
-							500,
-							278,
-						},
-					},
-					type = "rect",
-					values = {
-						material = "content/ui/materials/hud/backgrounds/objective_update",
-					},
-				},
-			},
-			offset = {
-				213,
-				-224,
-			},
-			scale_anchor = "origin",
-			screen_anchor = "top",
-			version = 5,
-			visible = {
-				kind = "conditions",
-				on = false,
-			},
-		},
-		{
-			design_aspect = 1.7777777777777777,
-			design_hud_scale = 1,
-			design_resolution = {
-				2560,
-				1440,
-			},
 			gamemodes = {
 				mourningstar = true,
 			},
 			grid_cols = 0,
 			grid_rows = 0,
-			label = "Large",
+			label = "GrimPunk",
 			localizations = {},
-			member_id = "large",
-			name = "large",
+			member_id = "grimpunk",
+			name = "grimpunk",
 			nodes = {
 				{
 					id = "chain_copy",
@@ -550,17 +430,17 @@ return {
 					},
 				},
 				{
-					id = "rect_copy",
+					id = "rect_copy_copy",
 					offset = {
 						-295,
 						-291,
 					},
 					style = {
 						color = {
-							255,
-							84,
-							191,
+							220,
 							0,
+							91,
+							137,
 						},
 						size = {
 							182,
@@ -765,8 +645,8 @@ return {
 					},
 				},
 				{
-					id = "grades_copy",
-					label = "Grades",
+					id = "centerpoint",
+					label = "Centerpoint",
 					offset = {
 						-321,
 						-238,
@@ -790,15 +670,19 @@ return {
 				},
 			},
 			offset = {
-				204,
-				-218,
+				208,
+				-212,
 			},
 			scale_anchor = "origin",
 			screen_anchor = "top",
-			version = 5,
+			version = 8,
+			visible = {
+				kind = "conditions",
+			},
 		},
 	},
 	kind = "folder",
-	label = "Logotype",
-	mod_version = 6,
+	label = "GrimPunk Logotype",
+	mod_version = 9,
+	summary = "The GrimPunk HUD logotype, showing on top of screen in the Mourningstar hub.",
 }

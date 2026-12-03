@@ -7,7 +7,7 @@ end
 
 local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
-local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
+local BlockLibrary = mod:core(mod.hud_studio_block_library, "document/block_library")
 local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
 local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
 
@@ -16,7 +16,7 @@ local BlockRebindForm = {}
 
 local REBIND_WARNING = mod:localize("b_form_rebind_warning")
 
-local rebind = { block = nil, from = nil, to = nil, code = false, script = false }
+local rebind = { block = nil, from = nil, to = nil, code = true, script = true }
 
 ---@return boolean|"bindings"|"script"
 local function code_flag()
@@ -26,26 +26,28 @@ local function code_flag()
 	return rebind.code and "bindings" or rebind.script and "script" or false
 end
 
-local function used_source_options()
-	local ids = rebind.block and Rebind.rebind_candidates(rebind.block) or {}
-	local out = {}
-	local any_player = false
+---@param ids string[]
+---@param out table[]
+---@return table[]
+local function add_source_options(ids, out)
 	for i = 1, #ids do
 		local source = Registry.get(ids[i])
 		out[#out + 1] = {
 			value = ids[i],
 			text = source and source.label or ids[i],
 		}
-		any_player = any_player or string.match(ids[i], "^player_%d+$") ~= nil
-	end
-
-	if any_player then
-		table.insert(out, 1, {
-			value = Rebind.ANY_PLAYER,
-			text = mod:localize("b_form_rebind_any_player"),
-		})
 	end
 	return out
+end
+
+local function used_source_options()
+	local ids = rebind.block and Rebind.rebind_candidates(rebind.block) or {}
+	return add_source_options(ids, {
+		{
+			value = Rebind.ANY_PLAYER,
+			text = mod:localize("b_form_rebind_any_player"),
+		},
+	})
 end
 
 local function rebind_button_text()
@@ -85,7 +87,7 @@ local function rebind_group()
 				label = mod:localize("field_label_to"),
 				tooltip = { id = "b_form_rebind_to_tooltip" },
 				options = function()
-					return FieldOptions.sources(nil)
+					return add_source_options(BlockLibrary.PLAYER_SLOTS, {})
 				end,
 				get = function()
 					return rebind.to
@@ -157,7 +159,7 @@ end
 ---@param block Block
 function BlockRebindForm.seed(block)
 	if rebind.block ~= block then
-		rebind.block, rebind.from, rebind.to = block, nil, nil
+		rebind.block, rebind.from, rebind.to = block, Rebind.ANY_PLAYER, nil
 	end
 end
 
@@ -173,7 +175,7 @@ function BlockRebindForm.pending()
 end
 
 function BlockRebindForm.clear()
-	rebind.from, rebind.to = nil, nil
+	rebind.from, rebind.to = Rebind.ANY_PLAYER, nil
 end
 
 mod.hud_studio_block_rebind_form = BlockRebindForm

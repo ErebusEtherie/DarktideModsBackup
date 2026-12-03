@@ -15,7 +15,7 @@ return {
         en = "Dark Mission Lighting",
     },
     power_interruption_mode_tooltip = {
-        en = "Applies to Power Interruption and similar dark mission conditions. No Changes keeps the original darkness. Atmospheric Lighting turns on mission lights while preserving the dark, moody atmosphere. Standard Mission Lighting turns on mission lights and removes the dark visual treatment. Changes apply when the mission loads and cannot be switched during a mission.",
+        en = "Applies to Power Interruption and similar dark mission conditions. No Changes keeps the original darkness. Atmospheric Lighting keeps the mission's lights on as in a standard mission while preserving the dark, moody atmosphere. Standard Mission Lighting makes the mission look and sound like a standard mission. Changes take effect when the mission loads.",
     },
     power_interruption_mode_off = {
         en = "No Changes",
@@ -30,25 +30,25 @@ return {
         en = "Dawn: Replace with standard environment",
     },
     normalize_dawn_tooltip = {
-        en = "On: Uses the mission's standard lighting and environment instead of Dawn. Any accompanying mission modifiers and gameplay effects are unchanged. Changes take effect when the mission loads.",
+        en = "On: Uses the mission's standard lighting, environment and ambience instead of Dawn. Any accompanying mission modifiers and gameplay effects are unchanged. Changes take effect when the mission loads.",
     },
     normalize_inferno = {
         en = "Inferno: Replace with standard environment",
     },
     normalize_inferno_tooltip = {
-        en = "On: Uses the mission's standard lighting and environment instead of Inferno, and removes Inferno's decorative fires, smoke and weather effects, and their ambient sounds. Enemies, fire barrels, damaging fire, and other gameplay effects are unchanged. Changes take effect when the mission loads.",
+        en = "On: Uses the mission's standard lighting, environment and ambience instead of Inferno, and removes Inferno's decorative fires, fire glow, smoke and weather effects, and their sounds. Enemies, fire barrels, damaging fire, and other gameplay effects are unchanged. Changes take effect when the mission loads.",
     },
     remove_ventilation_purge_fog = {
         en = "Ventilation Purge: Replace with standard environment",
     },
     remove_ventilation_purge_fog_tooltip = {
-        en = "On: Uses the mission's standard environment instead of the foggy Ventilation Purge environment. The line-of-sight modifier and all other gameplay effects are unchanged. Changes take effect when the mission loads.",
+        en = "On: Uses the mission's standard lighting, environment and ambience instead of the foggy Ventilation Purge environment. The line-of-sight modifier and all other gameplay effects are unchanged. Changes take effect when the mission loads.",
     },
     normalize_toxic_gas = {
         en = "Toxic Gas: Replace with standard environment",
     },
     normalize_toxic_gas_tooltip = {
-        en = "On: Uses the mission's standard environment instead of the Toxic Gas environment. The gas clouds, their damage, and all other gameplay effects are unchanged. Changes take effect when the mission loads.",
+        en = "On: Uses the mission's standard lighting, environment and ambience instead of the Toxic Gas environment. The gas clouds, their damage, and all other gameplay effects are unchanged. Changes take effect when the mission loads.",
     },
     power_interruption_atmospheric_lighting_active = {
         en = "Let There Be Light: Darkness mission lights enabled",

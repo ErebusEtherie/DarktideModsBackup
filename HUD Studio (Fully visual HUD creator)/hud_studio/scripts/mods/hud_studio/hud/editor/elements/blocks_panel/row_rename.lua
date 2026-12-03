@@ -214,7 +214,8 @@ local function input_box(state, tree, panel)
 
 	local block = target.folder == nil and target.ni == nil and Session.block_at(target.bi)
 	local has_icon = target.folder ~= nil or (block and block.locked) == true
-	return Row.label_rect(panel.x, row_y, panel.w, indent, true, has_chip, has_icon)
+
+	return Row.label_rect(panel.x, row_y, panel.w, indent, true, has_chip, has_icon, true)
 end
 
 ---@param d Draw

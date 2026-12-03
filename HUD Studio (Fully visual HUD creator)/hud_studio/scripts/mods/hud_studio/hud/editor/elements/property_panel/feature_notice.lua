@@ -24,6 +24,48 @@ local search_glyph = mod.dl.icons.icons.magnifying_glass
 ---@type FeatureNotice[]
 local NOTICES = {
 	{
+		id = "blocks_panel_profiles",
+		panel = "blocks",
+		title = "Profiles",
+		lines = {
+			"- Switch entire HUD setups in one click",
+			"- Define and auto-pick a profile per-class",
+			"- Work is saved per-profile, nothing shared",
+			"- Create a profile at the top of this window",
+		},
+	},
+	{
+		id = "blocks_panel_row_tag",
+		panel = "blocks",
+		title = "Row Tagging",
+		lines = {
+			"- Rows can be color & icon coded",
+			"- Right click a row, menu at the bottom",
+			"- Color: shows as a strip on the left edge",
+			"- Glyph: shows an icon before the name",
+		},
+	},
+	{
+		id = "guides",
+		panel = "properties",
+		title = "Guide Lines + Snap to Guides",
+		lines = {
+			"- Block grids are gone",
+			"- In the Blocks Tree, click the grid icon",
+			"- Define guide lines there and/or generate a grid",
+			"- Guides are draggable. Hold Shift to snap to guides.",
+		},
+	},
+	{
+		id = "properties_single_click",
+		panel = "properties",
+		title = "Single-click Canvas Deselect",
+		lines = {
+			"- Single clicks on canvas deselect blocks and nodes",
+			"- On by default, switch back in mod settings",
+		},
+	},
+	{
 		id = "blocks_panel_compact_rows",
 		panel = "blocks",
 		title = "Compact Rows",
@@ -111,7 +153,7 @@ local SEEN_KEY = "feature_notices_seen"
 local TITLE_H = C.PANEL.TITLE_H
 local PAD = C.PANEL.PAD
 
-local Z_LIFT = 40
+local Z_LIFT = 15
 local DIM = { 250, 30, 30, 30 }
 local TEXT = { 255, 225, 225, 225 }
 local HEADING_H, LINE_H, GAP, BUTTON_W, BUTTON_H = 24, 22, 8, 80, 22
@@ -170,12 +212,12 @@ function FeatureNotice.draw(d, target, panel, height, z)
 		SEEN_KEY .. target .. "_idc",
 		button_x + BUTTON_W + 6,
 		cursor_y + GAP,
-		z + 1,
+		z,
 		BUTTON_W,
 		BUTTON_H,
 		"I don't care..."
 	)
-	local cc = Button.draw(d, SEEN_KEY .. target .. "_c", button_x, cursor_y + GAP, z + 1, BUTTON_W, BUTTON_H, "Cool!")
+	local cc = Button.draw(d, SEEN_KEY .. target .. "_c", button_x, cursor_y + GAP, z, BUTTON_W, BUTTON_H, "Cool!")
 	if c or cc then
 		_seen[notice.id] = true
 		mod:set(SEEN_KEY, _seen, false)

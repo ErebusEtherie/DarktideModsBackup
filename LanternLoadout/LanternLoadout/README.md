@@ -1,4 +1,4 @@
-# Lantern Loadout — Darktide mod, version 2.2.1
+# Lantern Loadout — Darktide mod, version 2.4.2
 
 Imports a public or unlisted Gameslantern build into the **currently selected existing loadout slot**. Default hotkey: **Numpad 4**, configurable in Mod Options. The mod provides a native Darktide GUI, inventory comparison, current-tree talent validation, selectable crafting operations, separate confirmations, a local snapshot, and backend result verification.
 
@@ -111,7 +111,7 @@ The file contains the original preset metadata, original two weapon IDs, all sel
 | `/ll_report` | Copy a bug report (versions, build link, review, last apply; no account IDs or user folder) to the clipboard |
 | `/ll_file <absolute-path>` | Read a saved Gameslantern `.html` page as data; never execute downloaded Lua/code |
 
-To use the saved-page fallback, open the accessible build in your browser, save its HTML page to disk, and invoke `/ll_file` with the saved file's absolute path, for example `/ll_file "C:\Users\YourName\Downloads\Veteran build.html"`. Ordinary single spaces in the path are supported. This fallback is untested on Proton. Saved pages can become stale; the same validation and consent gates still apply.
+While Gameslantern lets only web browsers in (a Cloudflare check; the mod doesn't try to pass it), a blocked download opens the build in your default browser instead, and for the next 30 minutes imports go there directly. Press Ctrl+S on the build page and pick "Webpage, HTML only" once (one small file, saved instantly; "Webpage, Complete" also downloads every image and can take a minute; the browser remembers the choice). While the window is open, the mod checks your Downloads folder every 2 seconds for a build page saved since its last look and imports it (the page's canonical link identifies the build, so History, favorites and update checks work as for a download). After the mod opens the browser, Downloads is also watched for 10 minutes with the window closed; a page found then waits for the window, with a notification. The block is remembered between game sessions. Pages that were already in Downloads when the game started are never picked up, and files are only read, never moved or deleted. On Browse, Open website opens the class's builds on Gameslantern. A saved page elsewhere can still be imported by pasting its path (Explorer: Ctrl+Shift+C) into the link field, or with `/ll_file "C:\Users\YourName\Desktop\Veteran build.html"`. Saved pages go through the same validation and consent gates.
 
 To uninstall, remove the `LanternLoadout` line from the load order, restart Darktide, and remove this mod's folder. Keep your snapshot files. No synced project reference files are required.
 
@@ -125,7 +125,7 @@ To uninstall, remove the `LanternLoadout` line from the load order, restart Dark
 - `view.lua` / `view_definitions.lua`: native GUI (rect/text/hotspot passes only; no extra packages), tabs, step tracker and talent graph.
 - `tests/`: offline LuaJIT tests. Development only: install Python and `lupa`, then run `python tests/run_tests.py` from this directory. `tests/test_fetch.py` performs real public downloads; `tests/test_corpus.py` checks saved build pages against a local copy of the game's talent trees. See [TESTING.md](TESTING.md).
 
-- `scripts/mods/AutoMaxMastery/`: the bundled Auto Max Mastery mod (registered by `LanternLoadout.mod` under its own name unless a standalone copy is already loaded). Its tests are in `tests/amm/`.
+- `scripts/mods/AutoMaxMastery/`: the included Auto Max Mastery (registered by `LanternLoadout.mod` under its own name, so it has its own Mod Options section). Its tests are in `tests/amm/`.
 - `tools/build_release.py`: builds `dist/LanternLoadout-<version>.zip` for Nexus Mods / Vortex (runtime files only) after running the tests and checking versions, script references and the Vortex install layout. `nexus/` holds the Nexus page text and the upload checklist.
 
 This is independent original mod source. It calls game-owned scripts at runtime; it does not redistribute the game scripts or another mod's implementation. See [RESEARCH.md](RESEARCH.md) for sources and verified signatures.

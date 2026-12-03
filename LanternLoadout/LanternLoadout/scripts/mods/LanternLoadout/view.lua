@@ -134,6 +134,12 @@ View.on_enter = function(self)
             url.input_text, url.caret_position = "", 1
             return
         end
+        local page = C.saved_page_path(url.input_text)
+        if page then
+            if mod.import_file(page) then self._tab = "overview" end
+            url.input_text, url.caret_position = "", 1
+            return
+        end
         -- On Browse, text that isn't a link searches the build list.
         if is_browse(self._tab) and not C.url(url.input_text) then
             self._tab, self._page = "browse", 1
@@ -148,11 +154,11 @@ View.on_enter = function(self)
     bind("close", function() Managers.ui:close_view(self.view_name) end)
     bind("paste", function()
         local text = (Clipboard.get() or ""):gsub("[\r\n]+", " ")
-        local link = C.url(text)
+        local link = C.url(text) or C.saved_page_path(text)
         url.input_text = link or text:sub(1, 4096)
         url.caret_position = #url.input_text + 1
-        -- A valid link imports straight away; anything else stays for editing.
-        if link then import_field() else mod.message("The clipboard doesn't contain a Gameslantern build link.", "warn") end
+        -- A valid link or saved page imports straight away; anything else stays for editing.
+        if link then import_field() else mod.message("The clipboard doesn't contain a Gameslantern build link or a saved page's path.", "warn") end
     end)
     bind("import", import_field)
     bind("source", function() local link = mod.state.build and C.url(mod.state.build.source); if link then WebBrowser.open(link) end end)
@@ -192,7 +198,9 @@ View.on_enter = function(self)
     bind("mq_refresh", function() mod.mastery_refresh() end)
     bind("br_prev_class", function() self._page = 1; mod.browse_class(-1) end)
     bind("br_next_class", function() self._page = 1; mod.browse_class(1) end)
-    bind("br_refresh", function() mod.browse_load({page = self._page}) end)
+    bind("br_refresh", function()
+        if mod.state.br.blocked then mod.open_builds_page(mod.state.br.class) else mod.browse_load({page = self._page}) end
+    end)
     bind("br_favs", function() self:_select_tab(self._tab == "favourites" and "browse" or "favourites") end)
     bind("br_clear", function() self._tab, self._page = "browse", 1; mod.browse_load({query = "", page = 1, favs = false}) end)
     -- Filters: each button opens a drop-down of the options the shown class can
@@ -1181,11 +1189,12 @@ View._browse = function(self, state)
     widgets.br_clear_filters.content.hotspot.disabled = br.loading == true or not any_filter
     self:_dropdown(br, on_tab and not favs and not br.loading)
     widgets.br_clear.content.hotspot.disabled = br.loading == true or not br.query or br.query == ""
+    widgets.br_refresh.content.text = br.blocked and not favs and "Open website" or "Refresh"
     widgets.br_empty.visible = on_tab and #entries == 0
     set(widgets.br_empty, favs and "No favourites for this class yet. Press Fav on a build to keep it here."
-        or br.loading and "Loading builds from Gameslantern..." or br.error and ("Could not load builds: " .. br.error)
+        or br.loading and "Loading builds from Gameslantern..." or br.blocked and br.error or br.error and ("Could not load builds: " .. br.error)
         or (br.query and br.query ~= "" and ('No builds found for "' .. br.query .. '".'))
-        or (self:_any_filter(br) and "No builds with these filters. Press Clear filters below.") or "No builds found.", br.error and not favs and "error" or "muted")
+        or (self:_any_filter(br) and "No builds with these filters. Press Clear filters below.") or "No builds found.", br.error and not favs and (br.blocked and "warn" or "error") or "muted")
     local note = favs and "Your favourite " .. class_name .. " builds. Click one for its preview."
         or br.loading and #entries > 0 and "Loading..." or br.error and #entries > 0 and ("Could not load that page: " .. br.error)
         or "Click a build to preview it."

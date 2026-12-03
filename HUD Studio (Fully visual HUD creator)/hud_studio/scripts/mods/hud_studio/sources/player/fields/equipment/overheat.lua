@@ -13,6 +13,7 @@ local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player
 local MELEE_SLOT = WieldedSlot.MELEE
 local RANGED_SLOT = WieldedSlot.RANGED
 local LOCKOUT_STATE = "lockout"
+local pcall, require = pcall, require
 
 local function ready_utility()
 	if not utility_ready then

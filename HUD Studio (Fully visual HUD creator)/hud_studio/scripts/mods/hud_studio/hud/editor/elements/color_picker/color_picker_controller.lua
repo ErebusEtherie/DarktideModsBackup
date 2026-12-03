@@ -65,6 +65,17 @@ local function note(state, color)
 	held[1], held[2], held[3], held[4] = color[1], color[2], color[3], color[4]
 end
 
+---@return integer|nil
+local function saved_index_of(color)
+	local list = ColorPickerController.saved()
+	for i = 1, #list do
+		local c = list[i]
+		if c[1] == color[1] and c[2] == color[2] and c[3] == color[3] and c[4] == color[4] then
+			return i
+		end
+	end
+end
+
 ---@return ColorPickerState
 function ColorPickerController.seed(ctrl)
 	local color = ctrl.get()
@@ -72,6 +83,7 @@ function ColorPickerController.seed(ctrl)
 	local state = { ctrl = ctrl, h = h, s = s, l = l, a = a, held = {} }
 	if color then
 		note(state, color)
+		state.saved_index = saved_index_of(color)
 	end
 	return state
 end
@@ -86,7 +98,7 @@ function ColorPickerController.sync(state)
 		return
 	end
 	state.h, state.s, state.l, state.a = mod.dl.colors.argb_to_hsla(color)
-	state.saved_index = nil
+	state.saved_index = saved_index_of(color)
 	note(state, color)
 end
 
@@ -133,12 +145,10 @@ function ColorPickerController.save_color(state, box)
 	local lay = ColorPicker.layout(box.x, box.y, box.w, box.h)
 	local list = ColorPickerController.saved()
 	local color = mod.dl.colors.hsla_to_argb(state.h, state.s, state.l, state.a)
-	for i = 1, #list do
-		local c = list[i]
-		if c[1] == color[1] and c[2] == color[2] and c[3] == color[3] and c[4] == color[4] then
-			state.saved_index = i
-			return
-		end
+	local existing = saved_index_of(color)
+	if existing then
+		state.saved_index = existing
+		return
 	end
 	if #list >= ColorPicker.saved_capacity(lay.saved) then
 		mod:notify(mod:localize("cp_saved_full"))

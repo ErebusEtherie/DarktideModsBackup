@@ -55,6 +55,14 @@ local TextChainController = {}
 local EMPTY = {}
 local BAND = {}
 
+local STRIP_CELLS = {}
+
+---@param ctrl FormControl
+---@return boolean
+local function shown(ctrl)
+	return not (ctrl.hidden and ctrl.hidden())
+end
+
 local node_type_of = NodeForm.node_type_of
 local segment_key = NodeForm.segment_key
 
@@ -389,22 +397,44 @@ function TextChainController.layout(ctx)
 
 	local strip = geo.secondary
 	local band = Band.reset(BAND, strip.x, strip.w, 0, Layout.CELL_GAP)
-	local function pack(ctrl, width, side)
-		if ctrl.hidden and ctrl.hidden() then
-			return
-		end
-		local rect = { x = side(band, width), y = strip.y, w = width, h = strip.h }
+	local function place_cell(ctrl, x, width)
+		local rect = { x = x, y = strip.y, w = width, h = strip.h }
 		items[#items + 1] = item(ctrl, rect)
 		if ctrl.label or ctrl.hint then
 			label_above(rect, ctrl.label, ctrl.hint)
 		end
 	end
-	pack(controls.color_mode, Layout.COLOR_MODE_W, Band.left)
-	pack(controls.color, Layout.COLOR_W, Band.left)
-	for i = 1, #controls.color_binding do
-		pack(controls.color_binding[i], Layout.COLOR_BINDING_W, Band.left)
+	local function pack(ctrl, width, side)
+		if not shown(ctrl) then
+			return
+		end
+		place_cell(ctrl, side(band, width), width)
 	end
+
 	pack(controls.size, Layout.NUMBER_W, Band.left)
+	pack(controls.color_mode, Layout.COLOR_MODE_W, Band.left)
+	local cells = STRIP_CELLS
+	for i = #cells, 1, -1 do
+		cells[i] = nil
+	end
+	local total = 0
+	if shown(controls.color) then
+		cells[1], total = controls.color, 2
+	end
+	for i = 1, #controls.color_binding do
+		local ctrl = controls.color_binding[i]
+		if shown(ctrl) then
+			cells[#cells + 1], total = ctrl, total + (ctrl.weight or 2)
+		end
+	end
+	local rest_x, rest_w = Band.rest(band)
+	local before = 0
+	for i = 1, #cells do
+		local weight = cells[i].weight or 2
+		local cell_x, cell_w = Band.share(rest_x, rest_w, #cells, Layout.CELL_GAP, i, before, weight, total)
+		before = before + weight
+		place_cell(cells[i], cell_x, cell_w)
+	end
 
 	for i = 1, #items do
 		local it = items[i]

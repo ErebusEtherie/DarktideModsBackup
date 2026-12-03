@@ -228,6 +228,11 @@ function Tooltip.draw(d, tooltip, is_disabled, is_error)
 		chip, chip_color = spec.chip_id and family(spec.chip_id).title or _chip_off, Chip.COLOR.OFF
 	end
 
+	local note_indent = NOTE_INDENT
+	if not note and spec and spec.live then
+		note, note_indent = spec.live(), 0
+	end
+
 	local is_slot = spec ~= nil and spec.slot_draw ~= nil
 	local text = spec and (spec.description or (resolved and resolved.description)) or nil
 	local stick = not (spec and spec.stick == false)
@@ -268,7 +273,7 @@ function Tooltip.draw(d, tooltip, is_disabled, is_error)
 
 	local head_h = title_h + note_h
 	local head_w = perf_chip and (perf_indent + perf_w) or (title_indent + label_w)
-	local box_w = math.max(head_w, note and (NOTE_INDENT + note_w) or 0, details_w) + (PADDING_X * 2)
+	local box_w = math.max(head_w, note and (note_indent + note_w) or 0, details_w) + (PADDING_X * 2)
 	local box_h = head_h + (expanded and (details_h + DETAILS_GAP + DETAILS_PADDING_BOTTOM) or 0)
 
 	local box_x, box_y = _frozen_x, _frozen_y
@@ -309,15 +314,17 @@ function Tooltip.draw(d, tooltip, is_disabled, is_error)
 		local note_y = box_y + title_h + NOTE_GAP - NOTE_LIFT
 		local note_text_h = note_h - NOTE_GAP - NOTE_PADDING_BOTTOM
 
-		local stem_x = box_x + PADDING_X + TREE_X
-		local stem_y = box_y + CHIP_Y + Chip.H
-		local arm_y = note_y + math.floor(math.min(note_text_h, TEXT_SIZE + 4) / 2)
-		d:rect(stem_x, stem_y, TOOLTIP_Z + 2, 1, arm_y - stem_y + 1, COLOR.RULE)
-		d:rect(stem_x, arm_y, TOOLTIP_Z + 2, TREE_ARM, 1, COLOR.RULE)
+		if chip then
+			local stem_x = box_x + PADDING_X + TREE_X
+			local stem_y = box_y + CHIP_Y + Chip.H
+			local arm_y = note_y + math.floor(math.min(note_text_h, TEXT_SIZE + 4) / 2)
+			d:rect(stem_x, stem_y, TOOLTIP_Z + 2, 1, arm_y - stem_y + 1, COLOR.RULE)
+			d:rect(stem_x, arm_y, TOOLTIP_Z + 2, TREE_ARM, 1, COLOR.RULE)
+		end
 		d:text_left(
 			note,
 			TEXT_SIZE - 1,
-			box_x + PADDING_X + NOTE_INDENT,
+			box_x + PADDING_X + note_indent,
 			note_y,
 			TOOLTIP_Z + 2,
 			box_w,

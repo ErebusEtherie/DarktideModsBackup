@@ -1,46 +1,48 @@
-Sources: `signals_player_1`
+Sources: `signals`
 
 ### Corruption Taken
-`damage_taken.corruption_taken` · boolean · **true | false**
+`damage_taken.corruption_taken` · `boolean` · `true | false`
 
-once per update in which a hit corrupted you
+Hit corrupted you?
 
 ### Damage Taken
-`damage_taken.damage_taken` · boolean · **true | false**
+`damage_taken.damage_taken` · `boolean` · `true | false`
 
-once per update in which you took health or toughness damage
+You took health or toughness damage?
 
 ### DoT Damage Taken
-`damage_taken.dot_damage_taken` · boolean · **true | false**
+`damage_taken.dot_damage_taken` · `boolean` · `true | false`
 
-once per update in which a damage-over-time effect (burn, bleed) damaged you
+Damage-over-time effect damaged you?
+
+e.g. burn|bleed
 
 ### Explosion Damage Taken
-`damage_taken.explosion_damage_taken` · boolean · **true | false**
+`damage_taken.explosion_damage_taken` · `boolean` · `true | false`
 
-once per update in which an explosion damaged you
+Explosion damaged you?
 
 ### Health Damage Taken
-`damage_taken.health_damage_taken` · boolean · **true | false**
+`damage_taken.health_damage_taken` · `boolean` · `true | false`
 
-once per update in which you took health damage
+You took health damage?
 
 ### Melee Damage Taken
-`damage_taken.melee_damage_taken` · boolean · **true | false**
+`damage_taken.melee_damage_taken` · `boolean` · `true | false`
 
-once per update in which a melee attack damaged you
+Melee attack damaged you?
 
 ### Ranged Damage Taken
-`damage_taken.ranged_damage_taken` · boolean · **true | false**
+`damage_taken.ranged_damage_taken` · `boolean` · `true | false`
 
-once per update in which a ranged attack damaged you
+Ranged attack damaged you?
 
 ### Toughness Broken
-`damage_taken.toughness_broken` · boolean · **true | false**
+`damage_taken.toughness_broken` · `boolean` · `true | false`
 
-once per update in which a hit broke your toughness
+Hit broke your toughness?
 
 ### Toughness Damage Taken
-`damage_taken.toughness_damage_taken` · boolean · **true | false**
+`damage_taken.toughness_damage_taken` · `boolean` · `true | false`
 
-once per update in which you took toughness damage
+You took toughness damage?

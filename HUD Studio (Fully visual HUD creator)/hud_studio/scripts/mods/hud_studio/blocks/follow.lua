@@ -136,7 +136,7 @@ end
 ---@param dt number
 ---@return number lag_x, number lag_y
 local function step_camera(block, follow, dt)
-	local strength = read(follow, "camera_strength", Block.FOLLOW_STRENGTH_DEFAULT)
+	local strength = read(follow, "camera_strength", Block.FOLLOW_CAMERA_STRENGTH_DEFAULT)
 	local delay = read(follow, "camera_delay", Block.FOLLOW_DELAY_DEFAULT)
 	local scale = Follow.CAMERA_PX_PER_RAD * strength
 	local target_x, target_y = yaw_rate * scale, pitch_rate * scale

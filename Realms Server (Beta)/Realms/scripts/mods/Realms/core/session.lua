@@ -161,6 +161,10 @@ local function begin_client_boot(options)
 		password = options.password,
 		server_addresses = options.server_addresses,
 		server_port = options.server_port,
+		transport = options.transport,
+		remote = options.remote,
+		invite_code = options.invite_code,
+		expected_room_id = options.expected_room_id,
 		on_failed = function ()
 			clear_client_join()
 		end,
@@ -269,7 +273,15 @@ function Session.loadout_changes_allowed()
 	return Session.is_hub_or_shooting_range() or Session.configured_loadout_changes_allowed()
 end
 
-function Session.apply_remote_server_settings(max_members, loadout_changes_allowed)
+function Session.room_visibility()
+	if Session.is_active_client() then
+		return state.remote_room_visibility or "locked"
+	end
+
+	return mod._admission.mode()
+end
+
+function Session.apply_remote_server_settings(max_members, loadout_changes_allowed, room_visibility)
 	if not Session.is_active_client() then
 		return false, "Realms server settings arrived without an active client session"
 	end
@@ -281,8 +293,13 @@ function Session.apply_remote_server_settings(max_members, loadout_changes_allow
 		return false, "Realms server sent an invalid loadout-change policy"
 	end
 
+	if room_visibility ~= "public" and room_visibility ~= "private" and room_visibility ~= "locked" then
+		return false, "Realms server sent an invalid visibility policy"
+	end
+
 	state.remote_max_members = max_members
 	state.remote_loadout_changes_allowed = loadout_changes_allowed
+	state.remote_room_visibility = room_visibility
 
 	return true
 end
@@ -420,6 +437,9 @@ local function should_host_local_mission(mission_name)
 	local mission_template = MissionTemplates[mission_name]
 	local game_mode_name = mission_template and mission_template.game_mode_name
 
+	if game_mode_name == "training_grounds" then
+		return false
+	end
 	if game_mode_name == "shooting_range" then
 		return mod:get("enable_shooting_range_server")
 	end
@@ -436,7 +456,7 @@ local function start_host_boot(manager, new_session, mission_name)
 	Preparation.host_boot_started(mission_name)
 	manager._session_boot:delete()
 	manager._session_boot = HostSessionBoot:new(new_session, {
-		accept_new_connections = not mod:get("private_mode"),
+		accept_new_connections = mod._admission.mode() ~= "locked",
 		listen_port = mod:get("listen_port") or "",
 		max_members = mod:get("max_players"),
 		mission_name = mission_name,
@@ -467,8 +487,6 @@ function Session.replace_singleplayer_boot(manager, original_boot)
 
 	local game_session_active = Managers.state and Managers.state.game_session ~= nil
 	local defer_takeover = not mission_name
-		and ((not reuse_host and not game_session_active)
-			or not mod:get("enable_hub_server") or not mod:get("enable_shooting_range_server"))
 
 	if reuse_host then
 		pending_host_reset = nil
@@ -585,13 +603,16 @@ function Session.local_loading_started(params)
 
 	local manager = Managers.multiplayer_session
 
-	if not mission_name or not should_host_local_mission(mission_name) or not manager then
+	if not mission_name or not manager then
 		return
 	end
 
 	if pending_local_boot and manager._session_boot == pending_local_boot.session_boot then
 		configure_local_mission({ mission_name = mission_name })
 
+		return
+	end
+	if not should_host_local_mission(mission_name) then
 		return
 	end
 
@@ -845,19 +866,10 @@ local function host_preparation_loading_transition()
 	}
 end
 
-function Session.start_client(server_address, server_port_text, password)
+local function start_client(options)
+	local password = options.password
 	if pending_client_boot_options or client_boot_in_progress() then
 		return false, mod:localize("error_join_already_pending")
-	end
-
-	if type(server_address) ~= "string" or server_address == "" then
-		return false, mod:localize("error_server_address_required")
-	end
-
-	local server_port = tonumber(server_port_text)
-
-	if not server_port or server_port % 1 ~= 0 or server_port < 1 or server_port > 65535 then
-		return false, mod:localize("error_server_port_invalid")
 	end
 
 	local valid_password, password_error = SessionTicket.validate_password(password)
@@ -879,23 +891,23 @@ function Session.start_client(server_address, server_port_text, password)
 		return false, mod:localize("error_join_already_pending")
 	end
 
-	local resolved_addresses, resolve_error = Native.resolve_addresses(server_address)
+	if not options.transport then
+		local resolved, resolve_error = Native.resolve_addresses(options.server_address)
 
-	if not resolved_addresses then
-		mod:info("Failed resolving server address %q: %s", server_address, resolve_error)
+		if not resolved then
+			mod:info("Failed resolving server address %q: %s", options.server_address, resolve_error)
 
-		return false, mod:localize("error_server_address_unresolved")
+			return false, mod:localize("error_server_address_unresolved")
+		end
+
+		options.server_addresses = resolved
 	end
 
 	local game_session_active = Managers.state and Managers.state.game_session ~= nil
 
-	local options = {
-		password = password,
-		server_addresses = resolved_addresses,
-		server_port = server_port,
-		transition_to_loading = not game_session_active,
-	}
+	options.transition_to_loading = not game_session_active
 	state.remote_max_members = nil
+	state.remote_room_visibility = nil
 	state.remote_loadout_changes_allowed = nil
 	local native_ready, native_error = set_client_native_support(true)
 
@@ -912,7 +924,7 @@ function Session.start_client(server_address, server_port_text, password)
 			Managers.mechanism:trigger_event("client_exit_gameplay")
 		end
 
-		return true, nil, resolved_addresses[1]
+		return true
 	end
 
 	local started, start_error = begin_client_boot(options)
@@ -923,7 +935,39 @@ function Session.start_client(server_address, server_port_text, password)
 		return false, start_error
 	end
 
-	return true, nil, resolved_addresses[1]
+	return true
+end
+
+function Session.start_client(server_address, server_port_text, password)
+	if mod._eos.is_resolving() or mod._steam.is_pending() then
+		return false, mod:localize("error_join_already_pending")
+	end
+	if type(server_address) ~= "string" or server_address == "" then
+		return false, mod:localize("error_server_address_required")
+	end
+
+	local server_port = tonumber(server_port_text)
+
+	if not server_port or server_port % 1 ~= 0 or server_port < 1 or server_port > 65535 then
+		return false, mod:localize("error_server_port_invalid")
+	end
+
+	local options = {password = password, server_address = server_address, server_port = server_port}
+	local started, start_error = start_client(options)
+
+	return started, start_error, started and options.server_addresses[1] or nil
+end
+
+function Session.start_steam_client(steam_id, password, expected_room_id)
+	return start_client({transport = "steam", remote = steam_id, password = password or "", expected_room_id = expected_room_id})
+end
+
+function Session.start_eos_client(remote_id, password, invite_code, expected_room_id)
+	return start_client({transport = "eos", remote = remote_id, password = password or "", invite_code = invite_code, expected_room_id = expected_room_id})
+end
+
+function Session.is_joining()
+	return pending_client_boot_options ~= nil or client_boot_in_progress()
 end
 
 function Session.update()
@@ -1023,8 +1067,11 @@ function Session.capture_mechanism_reply(channel_id, mechanism_matched, reply_da
 	end
 
 	context.channel_id = channel_id
+	local accepted, admission_error = session_boot:admission_accepted(context)
+	if not accepted then
+		return false, admission_error
+	end
 	state.client_mechanism_context = context
-	session_boot:admission_accepted(context)
 
 	return true
 end
@@ -1119,6 +1166,10 @@ function Session.client_mission_transition_started(mission_name)
 end
 
 function Session.official_session_boot_started()
+	mod._eos.cancel_pending_join()
+	mod._steam.cancel_pending_join()
+	pending_client_boot_options = nil
+
 	if not Preparation.is_waiting() or Managers.state.game_session then
 		return
 	end
@@ -1207,10 +1258,10 @@ local function sync_host_mechanism(mechanism_data)
 	end
 
 	local connection = Managers.connection._connection_host
-	local payload, payload_error = MechanismContext.host_payload()
+	local context, context_error = MechanismContext.host_context()
 
-	if payload == nil then
-		mod:info("%s", payload_error)
+	if not context then
+		mod:info("%s", context_error)
 
 		return
 	end
@@ -1252,7 +1303,7 @@ function Session.apply_settings()
 		return true
 	end
 
-	local applied, apply_error = connection:set_admission_policy(not mod:get("private_mode"), mod:get("max_players"), password)
+	local applied, apply_error = connection:set_admission_policy(mod._admission.mode() ~= "locked", mod:get("max_players"), password)
 
 	if not applied then
 		return false, apply_error
@@ -1279,42 +1330,39 @@ function Session.leave()
 	pending_host_reset = nil
 	clear_transition_state()
 	state.remote_max_members = nil
+	state.remote_room_visibility = nil
 	state.remote_loadout_changes_allowed = nil
 	Managers.multiplayer_session:leave("realms_disconnect")
 
 	return true
 end
 
+local function append_lines(lines, extra)
+	for i = 1, #extra do
+		lines[#lines + 1] = extra[i]
+	end
+end
+
 function Session.status_lines(latency)
-	local lines = {
-		"Session status",
-		"  active=" .. tostring(Session.is_active()),
-		"  role=" .. (Session.is_active_host() and "host" or Session.is_active_client() and "client" or "none"),
-	}
+	local lines = {"Realms status"}
 	local connection = current_connection()
 
-	if connection and connection._realms_protocol == SessionTicket.PROTOCOL_VERSION then
-		local remote_lines
+	if Session.is_active_host() then
+		lines[2] = string.format("role=host mission=%s udp=%d max_players=%d visibility=%s", connection:mission_name() or "none", connection:local_port(), connection:max_members(), mod._admission.mode())
+	elseif Session.is_active_client() then
+		lines[2] = string.format("role=client transport=%s host_channel=%s", connection._realms_transport or "ip", tostring(connection:host_channel()))
+	else
+		lines[2] = "role=none"
+	end
 
-		lines[#lines + 1] = "  protocol=" .. tostring(connection._realms_protocol)
-		lines[#lines + 1] = "  lobby=" .. tostring(connection:engine_lobby_id())
+	append_lines(lines, mod._steam.status_lines())
+	append_lines(lines, mod._eos.status_lines())
 
-		if Session.is_active_host() then
-			lines[#lines + 1] = string.format("  endpoint=udp:%d players:%d/%d private:%s mission:%s", connection:local_port(), connection:num_connections() + 1, connection:max_members(), tostring(mod:get("private_mode")), connection:mission_name() or "none")
-			remote_lines = connection:status_lines()
-		else
-			lines[#lines + 1] = "  host_channel=" .. tostring(connection:host_channel())
-		end
-
-		local player_lines = latency.status_lines(connection)
-
-		for i = 1, #player_lines do
-			lines[#lines + 1] = player_lines[i]
-		end
-
-		for i = 1, remote_lines and #remote_lines or 0 do
-			lines[#lines + 1] = remote_lines[i]
-		end
+	if Session.is_active() then
+		append_lines(lines, latency.status_lines(connection))
+	end
+	if Session.is_active_host() then
+		append_lines(lines, connection:status_lines())
 	end
 
 	return lines

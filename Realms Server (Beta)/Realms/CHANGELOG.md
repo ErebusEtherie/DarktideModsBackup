@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.5.0
+
+- Added a public Realm browser
+- Added room name and mode options
+- Improved gamepad navigation experience
+
+## 1.4.0
+
+- Added a compatibility tag API for other mods to prevent incompatible players from joining
+
+## 1.3.0
+
+- Added experimental PC cross-platform play through Epic Online Services, joined with invite codes
+
+## 1.2.0
+
+- Supported experimental Steam P2P
+- Fixed basic and advanced training failing to start
+
 ## 1.1.4
 
 - Fixed multiplayer stuttering caused by frequent network activity

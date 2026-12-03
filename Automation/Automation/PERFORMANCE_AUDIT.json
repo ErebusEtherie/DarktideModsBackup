@@ -1,0 +1,16 @@
+{
+  "version": "1.1.0",
+  "revision": "20261120-public-audit-1",
+  "baseline": "Automation 1.0.0 deterministic fixtures",
+  "scenarios": 1095,
+  "weapons": 73,
+  "same_confirmed_sequence_order": true,
+  "unchanged_scenarios": 1095,
+  "slower_scenarios": 0,
+  "faster_scenarios": 0,
+  "ability_cooldown_memory_growth_kib_100000_polls": 14.84375,
+  "input_memory_growth_kib_100000_polls": 12.30859375,
+  "limitations": [
+    "Simulated action acceptance; not game FPS, complete memory usage or multiplayer measurement."
+  ]
+}

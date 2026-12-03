@@ -5,7 +5,7 @@ if mod.hud_studio_schema then
 	return mod.hud_studio_schema
 end
 
-local CURRENT_VERSION = 6
+local CURRENT_VERSION = 8
 
 ---@class Index
 ---@field version integer
@@ -13,8 +13,6 @@ local CURRENT_VERSION = 6
 
 ---@class CanvasData
 ---@field version integer
----@field grid_rows integer                   canvas grid row count (0 == none)
----@field grid_cols integer                   canvas grid column count (0 == none)
 ---@field vanilla table<string, boolean>?     vanilla-HUD element toggles keyed by element id; false == that
 
 ---@field hide_hidden_in_editor boolean?      true == blocks that resolve hidden are left off the editor
@@ -30,6 +28,8 @@ local CURRENT_VERSION = 6
 
 ---@class FolderData
 ---@field visible boolean?     false == every member block is forced hidden. Absent == visible.
+---@field row_color string?   editor-only: the tree row's colour tag, a C.ROW_COLOR id
+---@field row_tag string?     editor-only: the tree row's glyph tag, drawn before its name
 ---@field collapsed boolean?   editor-only: member rows folded away. Absent == expanded.
 ---@field index integer?       the folder's place in the tree, ascending from the top.
 
@@ -86,8 +86,6 @@ local CURRENT_VERSION = 6
 
 ---@field variable_values table<string, any>?  a mod block USER's own values for its exposed variables, by
 
----@field grid_rows integer?                   own grid row count, drawn inside the block (0/nil == none)
----@field grid_cols integer?                   own grid column count, drawn inside the block (0/nil == none)
 ---@field folder string?                       folder membership; absent == root (in no folder).
 
 ---@field origin BlockOrigin?                  provenance: present iff this block was inserted from a
@@ -113,6 +111,8 @@ local CURRENT_VERSION = 6
 
 ---@field locked boolean?                      editor-only, as Node.locked: the canvas does not pick the
 
+---@field row_color string?                   editor-only: the tree row's colour tag, a C.ROW_COLOR id
+---@field row_tag string?                     editor-only: the tree row's glyph tag, drawn before its name
 ---@field rate_cap "data"|"animation"|nil       placement cap on every node's update rate; nil == as authored.
 
 ---@field trashed_from string?                 where a TRASHED block came from
@@ -147,15 +147,19 @@ local CURRENT_VERSION = 6
 ---@field conditions ConditionSpec?           conditions kind: the rule list + linger/delay
 ---@field source string?                      source kind: source id
 ---@field field string?                       source kind: field within the source
+---@field options table<string, string>?     source kind, a leaf with options: its non-default choices by option id (DataTypes.clean_options); absent == every default
 ---@field body string?                        code kind: the stored expression body
 ---@field variable string?                    variable kind: the id of the block variable read
 ---@field scope "group"?                      variable kind: "group" reads the block's folder's variable (FolderData.variables); absent == the block's own
 ---@field alpha number?                       variable kind, a colour read: its alpha at this percent (0..100, Variables.fade); absent == 100
+---@field lightness number?                   variable kind, a colour read: its r/g/b at this percent (0..400, clipped at 255, Variables.fade); absent == 100. No version bump: an older build just draws the colour unshaded
 ---@field cases VariableCase[]?               cases kind (a variable's own binding only): earliest true wins
 ---@field read Binding?                       a variable's own binding only, any kind: a `variable` binding its default is taken from
 ---@field value any?                          nested binding, fixed kind: the static value
 ---@field thresholds ThresholdSpec?           thresholds kind: the bands + their current/max
 ---@field screen ScreenSpec?                  screen kind: where on the screen, and how much of it
+---@field anchor string?                      code kind, a rect / bar `size` only: the point the size grows from (Block.SCALE_ANCHORS; nil == "origin", the top left)
+---@field delta true?                         code kind, a rect / bar `size` only: the body returns `size_delta`, added to the Static size (Schema.code_result); nil == it returns the size itself
 
 ---@class ScreenSpec
 ---@field align "center"     where the box sits on the screen
@@ -208,6 +212,9 @@ local CURRENT_VERSION = 6
 
 ---@field locked boolean?                     editor-only: the canvas does not pick it; only its
 
+---@field row_color string?                  editor-only: as BlockData.row_color
+---@field row_tag string?                    editor-only: as BlockData.row_tag
+
 ---@class NodeCallbacks
 ---@field value table<string, Binding>?
 ---@field style Binding?
@@ -246,6 +253,13 @@ Schema.RESOLVED_KINDS = { source = true, code = true, variable = true }
 ---@return boolean
 function Schema.is_resolved(binding)
 	return type(binding) == "table" and Schema.RESOLVED_KINDS[binding.kind] == true
+end
+
+---@param field string
+---@param binding Binding|nil
+---@return string
+function Schema.code_result(field, binding)
+	return (binding and binding.delta) and field .. "_delta" or field
 end
 
 ---@param name any
@@ -339,8 +353,6 @@ function Schema.empty_block(name)
 		nodes = {},
 
 		scale_anchor = mod.hud_studio_block.SCALE_ANCHOR_DEFAULT,
-		grid_rows = 0,
-		grid_cols = 0,
 		localizations = {},
 	}
 end
@@ -357,8 +369,6 @@ end
 function Schema.empty_canvas()
 	return {
 		version = CURRENT_VERSION,
-		grid_rows = 0,
-		grid_cols = 0,
 		folders = {},
 	}
 end
@@ -415,12 +425,6 @@ function Schema.validate_block(block)
 	end
 	if block.opacity ~= nil and type(block.opacity) ~= "table" then
 		return false, "opacity is not a binding table"
-	end
-	if block.grid_rows ~= nil and type(block.grid_rows) ~= "number" then
-		return false, "grid_rows is not a number"
-	end
-	if block.grid_cols ~= nil and type(block.grid_cols) ~= "number" then
-		return false, "grid_cols is not a number"
 	end
 	if block.gamemodes ~= nil and type(block.gamemodes) ~= "table" then
 		return false, "gamemodes is not a table"
@@ -529,12 +533,6 @@ end
 function Schema.validate_canvas(canvas)
 	if type(canvas) ~= "table" then
 		return false, "canvas is not a table"
-	end
-	if canvas.grid_rows ~= nil and type(canvas.grid_rows) ~= "number" then
-		return false, "grid_rows is not a number"
-	end
-	if canvas.grid_cols ~= nil and type(canvas.grid_cols) ~= "number" then
-		return false, "grid_cols is not a number"
 	end
 	if canvas.vanilla ~= nil and type(canvas.vanilla) ~= "table" then
 		return false, "vanilla is not a table"
@@ -747,6 +745,8 @@ local RENAMED_FIELDS = {
 	["identity.slot_color_bright"] = "identity.slot_color",
 }
 
+local FLIP_NODE_TYPES = { rect = true, text = true }
+
 ---@param block BlockData
 local function run_migrations(block)
 	if block.version < 2 then
@@ -762,6 +762,23 @@ local function run_migrations(block)
 		if block.save_name then
 			block.library_label = block.library_label or block.label
 		end
+	end
+	if block.version < 7 then
+		local Migrate = mod:core(mod.hud_studio_migrate, "document/migrate")
+		Migrate.move_source(block, "effects", "player_1", "effects.")
+		Migrate.move_source(block, "talents", "player_1", "talents.")
+		Migrate.rename_source(block, "signals_player_1", "signals")
+	end
+	if block.version < 8 then
+
+		local Migrate = mod:core(mod.hud_studio_migrate, "document/migrate")
+		Migrate.rename_value_field(block, FLIP_NODE_TYPES, "uvs", "flip")
+	end
+
+	local LegacyLeaves = mod:core(mod.hud_studio_legacy_leaves, "sources/legacy_leaves")
+	if next(LegacyLeaves.ENABLED) ~= nil then
+		local Migrate = mod:core(mod.hud_studio_migrate, "document/migrate")
+		Migrate.leaf_options(block, LegacyLeaves.active())
 	end
 	block.version = CURRENT_VERSION
 end

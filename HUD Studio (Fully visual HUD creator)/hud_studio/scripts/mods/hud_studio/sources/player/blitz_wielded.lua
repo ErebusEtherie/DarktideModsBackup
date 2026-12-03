@@ -7,30 +7,26 @@ end
 
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local WieldedSlot = mod:core(mod.hud_studio_wielded_slot_fields, "sources/player/reads/wielded_slot")
-local Player = mod.dl.player
+local player_ext, read, blitz_slot = mod.dl.player.extensions, WieldedSlot.read, WieldedSlot.BLITZ
 
 ---@type PlayerField
 local Field = {
 	fields = {
 		blitz = {
-			is_equipped = DataTypes.field("boolean", "whether the blitz is currently in hand"),
+			is_equipped = DataTypes.boolean({ short = "Currently in hand?" }),
 		},
 	},
 	field_meta = {
 		["blitz.is_equipped"] = { section = "state" },
 	},
+	write = function(values, player, unit, time_now)
+		local blitz = values.blitz or {}
+		values.blitz = blitz
+
+		local unit_data = unit and player_ext(unit, "unit_data_system")
+		blitz.is_equipped = unit_data ~= nil and read(unit_data) == blitz_slot
+	end,
 }
-
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local blitz = values.blitz or {}
-	values.blitz = blitz
-
-	local unit_data = unit and Player.extensions(unit, "unit_data_system")
-	blitz.is_equipped = unit_data ~= nil and WieldedSlot.read(unit_data) == WieldedSlot.BLITZ
-end
 
 mod.hud_studio_player_blitz_wielded = Field
 return Field

@@ -1,6 +1,6 @@
 local mod = get_mod("Replays")
 
-mod.version = "0.7.0"
+mod.version = "0.9.0"
 
 mod.rec = mod.rec or {}
 
@@ -552,6 +552,10 @@ mod.on_all_mods_loaded = function()
 		PLAY.install_crit_guard()
 	end
 
+	if mod.rec.spectate and mod.rec.spectate.install_delete_hook then
+		mod.rec.spectate.install_delete_hook()
+	end
+
 	if UI then
 		UI.install()
 		UI.install_hub_hotkeys()
@@ -582,6 +586,10 @@ end
 
 mod.on_enabled = function()
 	refresh_settings()
+
+	if PLAY then
+		PLAY.set_replay_hooks(PLAY.is_active())
+	end
 end
 
 mod.on_disabled = function()

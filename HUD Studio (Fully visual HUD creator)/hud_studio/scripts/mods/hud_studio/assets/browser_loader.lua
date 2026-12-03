@@ -14,12 +14,11 @@ local REFERENCE = "hud_studio/material_browser"
 
 local SETTLE_SECONDS = 0.1
 
-local RETRY_TIMEOUT_SECONDS = 0.25
-local MAX_RETRIES = 20
-
 local function now()
 	return os.clock()
 end
+
+local time_now = mod.dl.time.now
 
 local held = {}
 
@@ -47,8 +46,8 @@ function BrowserLoader.release_all()
 	end
 end
 
-local function start_load(pm, path, retries)
-	local entry = { loaded = false, want_release = false, started_at = now(), retries = retries or 0 }
+local function start_load(pm, path)
+	local entry = { loaded = false, want_release = false }
 	held[path] = entry
 	local ok, id = pcall(pm.load, pm, path, REFERENCE, function()
 		entry.loaded = true
@@ -110,26 +109,6 @@ function BrowserLoader.load_set(materials)
 	end
 end
 
-function BrowserLoader.pump()
-	local pm = Managers.package
-	if not pm then
-		return
-	end
-	local t = now()
-	for path, entry in pairs(held) do
-		if
-			not entry.loaded
-			and not entry.want_release
-			and entry.retries < MAX_RETRIES
-			and (t - entry.started_at) >= RETRY_TIMEOUT_SECONDS
-		then
-
-			entry.want_release = true
-			start_load(pm, path, entry.retries + 1)
-		end
-	end
-end
-
 ---@param material string
 ---@return boolean
 function BrowserLoader.is_available(material)
@@ -140,7 +119,7 @@ function BrowserLoader.is_available(material)
 	if not paths then
 		return false
 	end
-	local t = now()
+	local t = time_now()
 
 	for i = 1, #paths do
 		local entry = held[paths[i]]

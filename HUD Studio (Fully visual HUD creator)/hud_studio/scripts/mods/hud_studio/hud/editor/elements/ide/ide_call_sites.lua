@@ -10,6 +10,7 @@ local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 local Store = mod:core(mod.hud_studio_store, "document/store")
 local WorkspaceFunctions = mod:core(mod.hud_studio_workspace_functions, "document/workspace_functions")
 local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
 
 ---@class CallSite
 ---@field group string?       the group's name, nil at root
@@ -63,7 +64,7 @@ function CallSites.block_site(data, name, group, location)
 			local fields = calling_paths(groups[i].scripts, name)
 			if #fields > 0 then
 				site.nodes[#site.nodes + 1] =
-					{ label = ScriptList.node_label(groups[i].node), fields = fields, location = node_location }
+					{ label = NodeRow.label(groups[i].node), fields = fields, location = node_location }
 			end
 		end
 	end

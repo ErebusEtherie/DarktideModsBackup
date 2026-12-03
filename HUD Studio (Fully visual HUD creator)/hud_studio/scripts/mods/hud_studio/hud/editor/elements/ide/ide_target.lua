@@ -9,6 +9,7 @@ local Session = mod:core(mod.hud_studio_session, "document/session")
 local Variables = mod:core(mod.hud_studio_variables, "document/variables")
 local WorkspaceFunctions = mod:core(mod.hud_studio_workspace_functions, "document/workspace_functions")
 local Store = mod:core(mod.hud_studio_store, "document/store")
+local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 
 local IdeTarget = {}
 
@@ -62,7 +63,12 @@ function IdeTarget.describe(target)
 	block_level = block_level and true or false
 
 	local error_key = (block_level and carrier == "visible") and nil or carrier
+
 	local rv = carrier
+	local callbacks = target.node and carrier == target.field and target.node.callbacks
+	if callbacks and callbacks.value then
+		rv = Schema.code_result(carrier, callbacks.value[carrier])
+	end
 	local segments = { CARRIER_LABEL[carrier] or pretty(carrier) }
 
 	if target.block_event then

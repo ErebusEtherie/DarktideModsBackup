@@ -5,6 +5,9 @@ if mod.hud_studio_player_external_read then
 	return mod.hud_studio_player_external_read
 end
 
+local rich_text = mod.dl.str.rich_text
+local get_mod, type, pcall = get_mod, type, pcall
+
 local LABEL_COLOR = { 255, 239, 202, 121 }
 
 ---@class ExternalHandle
@@ -26,7 +29,7 @@ function External.notice(other, message)
 		name = other:get_internal_data("readable_name") or other:get_internal_data("name") or other:localize("mod_name")
 	end
 
-	return "! " .. mod.dl.str.rich_text(name, { color = LABEL_COLOR }) .. " " .. message .. " !"
+	return "! " .. rich_text(name, { color = LABEL_COLOR }) .. " " .. message .. " !"
 end
 
 local _error_not_installed = mod:localize("error_mod_is_not_installed")

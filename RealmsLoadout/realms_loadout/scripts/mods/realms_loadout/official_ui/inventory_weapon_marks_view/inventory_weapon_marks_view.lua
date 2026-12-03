@@ -6,6 +6,7 @@ end
 -- chunkname: @scripts/ui/views/inventory_weapon_marks_view/inventory_weapon_marks_view.lua
 
 require("scripts/ui/views/item_grid_view_base/item_grid_view_base")
+local init_grid = require("realms_loadout/scripts/mods/realms_loadout/official_ui/private_grid_init")
 
 local Definitions = require("scripts/ui/views/inventory_weapon_marks_view/inventory_weapon_marks_view_definitions")
 local InputDevice = require("scripts/managers/input/input_device")
@@ -24,47 +25,14 @@ local ContentBlueprints = require("scripts/ui/views/masteries_overview_view/mast
 local WeaponCatalog = require("realms_loadout/scripts/mods/realms_loadout/weapon_catalog")
 local mod = get_mod("realms_loadout")
 local RealmsInventoryWeaponMarksView = class("RealmsInventoryWeaponMarksView", "ItemGridViewBase")
-local trinket_slot_order = {
-	"slot_trinket_1",
-	"slot_trinket_2"
-}
-local remove_attachment_item_slot_path
-
-function remove_attachment_item_slot_path(target_table, slot_id, item, link_item, optional_path)
-	local unused_trinket_name = "content/items/weapons/player/trinkets/unused_trinket"
-	local path = optional_path or nil
-
-	if target_table then
-		for k, t in pairs(target_table) do
-			if type(t) == "table" then
-				if k == slot_id then
-					t.item = "content/items/weapons/player/trinkets/empty_trinket"
-
-					return
-				else
-					local previous_path = path
-
-					path = path and path .. "." .. k or k
-
-					local alternative_path, path_item = remove_attachment_item_slot_path(t, slot_id, item, link_item, path)
-
-					if alternative_path then
-						return
-					else
-						path = previous_path
-					end
-				end
-			end
-		end
-	end
-end
 
 function RealmsInventoryWeaponMarksView:init(settings, context)
 	local class_name = self.__class_name
 
 	self._unique_id = class_name .. "_" .. string.gsub(tostring(self), "table: ", "")
 	self._visibility_toggled_on = true
-	self._preview_player = context.player or Managers.player:local_player(1)
+	self._weapon_selector = context.weapon_selector
+	self._parent = context.parent
 
 	local selected_item = context.preview_item
 
@@ -73,21 +41,13 @@ function RealmsInventoryWeaponMarksView:init(settings, context)
 		self._presentation_item = MasterItems.create_preview_item_instance(selected_item)
 		self._equipped_item = table.clone_instance(self._presentation_item)
 
-		for i = 1, #trinket_slot_order do
-			local slot_id = trinket_slot_order[i]
-			local link_item_to_slot = false
-
-			remove_attachment_item_slot_path(self._presentation_item.__master_item, slot_id, nil, link_item_to_slot)
-			remove_attachment_item_slot_path(self._presentation_item.__gear.masterDataInstance.overrides, slot_id, nil, link_item_to_slot)
-		end
-
 		self._presentation_item.__gear.masterDataInstance.slot_weapon_skin = nil
 		self._presentation_item.__master_item.slot_weapon_skin = nil
 	end
 
 	self._sort_options = {}
 
-	RealmsInventoryWeaponMarksView.super.init(self, Definitions, settings, context)
+	init_grid(self, Definitions, settings, context)
 
 	self._grow_direction = "down"
 	self._always_visible_widget_names = Definitions.always_visible_widget_names
@@ -157,7 +117,7 @@ function RealmsInventoryWeaponMarksView:on_exit()
 
 	self:_destroy_forward_gui()
 
-	if self._equipped_item and self._presentation_item and self._equipped_item.name ~= self._presentation_item.name then
+	if not self._parent._destroyed and self._rl_preset_id == self._parent._rl_preset_id and self._equipped_item and self._presentation_item and self._equipped_item.name ~= self._presentation_item.name then
 		local gear_id = self._presentation_item.__original_gear_id
 		local item = self._equipped_item
 		local gear = item and (item.__gear or item.gear)
@@ -177,39 +137,20 @@ function RealmsInventoryWeaponMarksView:on_exit()
 		end
 
 		local original_item = self._original_item
-		local profile = self._preview_player and self._preview_player:profile()
+		local profile = self._presentation_profile
 		local updated_item
 
 		if original_item and profile and WeaponCatalog then
-			-- Weapon marks are local-only. Never call the official backend.
-			-- Official items without a local catalog entry get one created from
-			-- their own snapshot first; Sync Official Weapon can later restore
-			-- the official state.
-			local source_gear_id = original_item.gear_id
-
-			if source_gear_id and not WeaponCatalog.is_local_weapon(original_item) then
-				original_item.source_gear_id = source_gear_id
-			end
-
 			local ok, updated = pcall(WeaponCatalog.apply_local_weapon_mark, profile, original_item, item)
-
-			if not (ok and updated) and source_gear_id and not WeaponCatalog.is_local_weapon(original_item) then
-				local synced = pcall(WeaponCatalog.sync_weapon_from_official, profile, source_gear_id, original_item)
-
-				if synced then
-					original_item.source_gear_id = source_gear_id
-					ok, updated = pcall(WeaponCatalog.apply_local_weapon_mark, profile, original_item, item)
-				end
-			end
-
 			if ok and updated then
 				updated_item = updated
 			end
 		end
 
 		if updated_item then
-			Managers.event:trigger("event_weapon_cosmetic_updated", updated_item)
-			Managers.event:trigger("event_switch_mark_complete", updated_item)
+			local selector, parent = self._weapon_selector, self._parent
+			if parent and not parent._destroyed and not parent.__deleted then parent:event_weapon_cosmetic_updated(updated_item) end
+			if selector and not selector._destroyed and not selector.__deleted then selector:event_switch_mark_complete(updated_item) end
 		else
 			mod:warning("realms_loadout could not apply weapon mark locally for %s", tostring(gear_id))
 		end
@@ -378,6 +319,12 @@ function RealmsInventoryWeaponMarksView:_generate_fake_mark_item(mark, marks)
 
 	table.sort(compairing_stats_array, sort_function)
 	table.merge_recursive(generate_item, mark_item)
+
+	local trinket = Items.get_current_equipped_trinket(self._original_item)
+	if trinket then
+		local overrides = generate_item.__gear.masterDataInstance.overrides
+		Items.add_weapon_trinket_on_preview_item(generate_item, trinket, overrides.slot_weapon_skin)
+	end
 
 	if compairing_stats_array then
 		for index, stat_data in pairs(compairing_stats_array) do

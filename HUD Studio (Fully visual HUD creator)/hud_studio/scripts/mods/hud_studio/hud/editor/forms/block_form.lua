@@ -45,6 +45,25 @@ local function scale_value(block)
 	return (type(value) == "number" and value) or SCALE_DEFAULT
 end
 
+---@param field "visible"|"opacity"|"scale"|"shift"
+---@return fun(): any
+local function block_value(block, field)
+	if field == "shift" then
+		local pair = {}
+		return function()
+			if block._shift_x_now == nil then
+				return nil
+			end
+			pair[1], pair[2] = block._shift_x_now, block._shift_y_now
+			return pair
+		end
+	end
+	local key = field == "opacity" and "_opacity" or ("_" .. field .. "_now")
+	return function()
+		return block[key]
+	end
+end
+
 local function set_scale_mode(block, mode)
 	return Rows.record(block, "scale", {
 		value = function()
@@ -95,13 +114,19 @@ local function offset_group(block, frozen)
 	local origin = { offset_number(block, 1, "X"), offset_number(block, 2, "Y") }
 	local group = Rows.group("offset", mod:localize("field_label_offset"), mode, {
 		origin,
-		not frozen and Rows.ide_button({
-			ide_block_shift = true,
-			mode_get = mode_get,
-			error = function()
-				return block.shift_error and block:shift_error()
-			end,
-		}) or nil,
+		not frozen and Bindings.code_row(
+			Rows.ide_button({
+				ide_block_shift = true,
+				mode_get = mode_get,
+				error = function()
+					return block.shift_error and block:shift_error()
+				end,
+			}),
+			block_value(block, "shift"),
+			"vector",
+			mode_get,
+			"block/code_preview.shift"
+		) or nil,
 	})
 
 	if not frozen then
@@ -135,52 +160,58 @@ local function scale_group(block, frozen)
 			end, true) 
 		or nil
 
-	local row = {
-		Control.numeric({
-			label = mod:localize("b_form_scale_factor"),
-			token = "block/scale.value",
-			step = 0.05,
-			min = Block.SCALE_MIN,
-			max = Block.SCALE_MAX,
-			decimals = 2,
-			hidden = function()
-				return not frozen and mode_get() ~= "fixed"
-			end,
-			disabled = frozen and mode_get() ~= "fixed" and true or false,
-			tooltip = frozen and {
-				id = "b_form_scale_anchor_frozen_tooltip",
-				disabled = true,
-			} or nil,
-			get = function()
-				return scale_value(block)
-			end,
+	local number = Control.numeric({
+		label = mod:localize("b_form_scale_factor"),
+		token = "block/scale.value",
+		step = 0.05,
+		min = Block.SCALE_MIN,
+		max = Block.SCALE_MAX,
+		decimals = 2,
+		disabled = frozen and mode_get() ~= "fixed" and true or false,
+		tooltip = frozen and {
+			id = "b_form_scale_anchor_frozen_tooltip",
+			disabled = true,
+		} or nil,
+		get = function()
+			return scale_value(block)
+		end,
 
-			set = function(value)
-				local rec = block.scale or {}
-				rec.kind = "fixed"
-				rec.value = value
-				block.scale = (not scale_is_default(rec)) and rec or nil
-			end,
-			absorb_hidden_next = true,
-		}),
-	}
+		set = function(value)
+			local rec = block.scale or {}
+			rec.kind = "fixed"
+			rec.value = value
+			block.scale = (not scale_is_default(rec)) and rec or nil
+		end,
+	})
+	if frozen then
+		return Rows.group("scale", mod:localize("b_form_scale"), mode, { { number } })
+	end
 
-	if not frozen then
-		row[#row + 1] = Rows.ide_button({
+	local anchor = AnchorGrids.scale_anchor_dropdown(block)
+	number.weight = 2
+	local fixed_row = { number, anchor }
+	fixed_row.hidden = function()
+		return mode_get() ~= "fixed"
+	end
+	local code = Bindings.code_row(
+		Rows.ide_button({
 			ide_block_scale = true,
 			mode_get = mode_get,
 			error = function()
 				return block.scale_error and block:scale_error()
 			end,
-		})
-		row[2].absorb_hidden_prev = true
+		}),
+		block_value(block, "scale"),
+		"number",
+		mode_get,
+		"block/code_preview.scale"
+	)
+	code[3] = anchor
+	code.hidden = function()
+		return mode_get() ~= "code"
 	end
 
-	if not frozen then
-		row[#row + 1] = AnchorGrids.scale_anchor_dropdown(block)
-	end
-
-	return Rows.group("scale", mod:localize("b_form_scale"), mode, { row })
+	return Rows.group("scale", mod:localize("b_form_scale"), mode, { fixed_row, code })
 end
 
 local FOLLOW_STRENGTH_MAX = 5
@@ -188,7 +219,7 @@ local FOLLOW_DELAY_MAX = 2
 
 local FOLLOW_DEFAULTS = {
 	camera = false,
-	camera_strength = Block.FOLLOW_STRENGTH_DEFAULT,
+	camera_strength = Block.FOLLOW_CAMERA_STRENGTH_DEFAULT,
 	camera_delay = Block.FOLLOW_DELAY_DEFAULT,
 	motion = false,
 	crosshair = false,
@@ -465,13 +496,19 @@ local function visible_group(block)
 		end,
 	})
 
-	controls[#controls + 1] = Rows.ide_button({
-		ide_block_visible = true,
-		mode_get = mode_get,
-		error = function()
-			return block.binding_error and block:binding_error(nil)
-		end,
-	})
+	controls[#controls + 1] = Bindings.code_row(
+		Rows.ide_button({
+			ide_block_visible = true,
+			mode_get = mode_get,
+			error = function()
+				return block.binding_error and block:binding_error(nil)
+			end,
+		}),
+		block_value(block, "visible"),
+		"bool",
+		mode_get,
+		"block/code_preview.visible"
+	)
 
 	return Rows.group("visible", mod:localize("field_label_visible"), mode, controls)
 end
@@ -594,13 +631,19 @@ local function opacity_group(block)
 				return spec and spec.scale or "percent"
 			end,
 		}),
-		Rows.ide_button({
-			ide_block_opacity = true,
-			mode_get = mode_get,
-			error = function()
-				return block.opacity_error and block:opacity_error()
-			end,
-		}),
+		Bindings.code_row(
+			Rows.ide_button({
+				ide_block_opacity = true,
+				mode_get = mode_get,
+				error = function()
+					return block.opacity_error and block:opacity_error()
+				end,
+			}),
+			block_value(block, "opacity"),
+			"number",
+			mode_get,
+			"block/code_preview.opacity"
+		),
 	})
 end
 
@@ -703,15 +746,8 @@ function BlockForm.toolbar_actions(block)
 	end
 
 	local function saved_has_changes()
-		return Session.edited_saves(BlockLibrary.workspace_of(block))[block.save_name] and true or false
+		return Session.block_unsaved(block)
 	end
-	local grid = Control.button({
-		id = "property_block_grid",
-		action = "toggle_block_grid",
-		w = ToolbarConstants.ICON_BUTTON_W,
-		tooltip = { id = "grid" },
-		button_opts = { icon = EditorIcons.draw_grid_icon },
-	})
 
 	if Session.is_mod_block(block) then
 		return {
@@ -722,7 +758,6 @@ function BlockForm.toolbar_actions(block)
 				tooltip = { id = "panel_mod_block_save_library_tooltip" },
 				button_opts = { icon = EditorIcons.draw_save_icon },
 			}),
-			grid,
 		}
 	end
 	return {
@@ -753,7 +788,6 @@ function BlockForm.toolbar_actions(block)
 			end,
 			button_opts = { icon = EditorIcons.draw_library_icon },
 		}),
-		grid,
 
 		Control.button({
 			id = "property_edit_script",

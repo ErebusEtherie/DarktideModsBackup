@@ -13,6 +13,11 @@ local RELOAD_KINDS = ReloadStates.reload_kinds
 local math_max = math.max
 local math_min = math.min
 local math_clamp = math.clamp
+local pairs, pcall, string_find = pairs, pcall, string.find
+local current_weapon_template = WeaponTemplate.current_weapon_template
+local uses_reload_states, read_reload_state = ReloadStates.uses_reload_states, ReloadStates.reload_state
+local current_ammo_in_clips, max_ammo_in_clips = Ammo.current_ammo_in_clips, Ammo.max_ammo_in_clips
+local current_ammo_in_reserve = Ammo.current_ammo_in_reserve
 
 local gameplay_now = mod.dl.time.gameplay
 
@@ -34,7 +39,7 @@ local function reload_action_settings(weapon_template)
 
 		for action_name, action_settings in pairs(weapon_template.actions or {}) do
 			if RELOAD_KINDS[action_settings.kind] then
-				local rank = RELOAD_ACTION_RANK[action_name] or (string.find(action_name, "loop", 1, true) and 4 or 3)
+				local rank = RELOAD_ACTION_RANK[action_name] or (string_find(action_name, "loop", 1, true) and 4 or 3)
 
 				if not best_rank or rank < best_rank or (rank == best_rank and action_name < best_name) then
 					best_rank, best_name, cached = rank, action_name, action_settings
@@ -96,8 +101,8 @@ end
 local function reload_leg_seconds(weapon_template, action_settings, slot_component)
 	local reload_template = weapon_template.reload_template
 
-	if reload_template and slot_component and ReloadStates.uses_reload_states(slot_component) then
-		local reload_state = ReloadStates.reload_state(reload_template, slot_component)
+	if reload_template and slot_component and uses_reload_states(slot_component) then
+		local reload_state = read_reload_state(reload_template, slot_component)
 
 		if reload_state and reload_state.time then
 			return reload_state.time
@@ -115,8 +120,8 @@ end
 local function reload_refill_seconds(weapon_template, action_settings, slot_component, leg_seconds)
 	local reload_template = weapon_template.reload_template
 
-	if reload_template and slot_component and ReloadStates.uses_reload_states(slot_component) then
-		local reload_state = ReloadStates.reload_state(reload_template, slot_component)
+	if reload_template and slot_component and uses_reload_states(slot_component) then
+		local reload_state = read_reload_state(reload_template, slot_component)
 		local functionality = reload_state and reload_state.functionality
 
 		return functionality and functionality.refill_ammunition or 0
@@ -143,8 +148,8 @@ local shell_reload_by_out = setmetatable({}, { __mode = "k" })
 ---@param progress_percent_to_refill number
 ---@return number
 local function shell_fill_percent(slot_component, leg_magazine, shells_per_leg, progress_percent_to_refill)
-	local magazine = Ammo.current_ammo_in_clips(slot_component)
-	local full = math_min(Ammo.max_ammo_in_clips(slot_component), magazine + Ammo.current_ammo_in_reserve(slot_component))
+	local magazine = current_ammo_in_clips(slot_component)
+	local full = math_min(max_ammo_in_clips(slot_component), magazine + current_ammo_in_reserve(slot_component))
 
 	if full <= 0 then
 		return 100
@@ -170,7 +175,7 @@ local function track_shell_leg(out, slot_component, start_t, gameplay_time)
 
 	if state.leg_start_t ~= start_t then
 		state.leg_start_t = start_t
-		state.leg_magazine = Ammo.current_ammo_in_clips(slot_component)
+		state.leg_magazine = current_ammo_in_clips(slot_component)
 	end
 
 	state.seen_at = gameplay_time
@@ -246,7 +251,7 @@ local function read_reload(out, unit_data_extension, wielded_slot, slot_componen
 	end
 
 	local action_component = unit_data_extension:read_component("weapon_action")
-	local weapon_template = action_component and WeaponTemplate.current_weapon_template(action_component)
+	local weapon_template = action_component and current_weapon_template(action_component)
 	local opening_action = weapon_template and reload_action_settings(weapon_template)
 
 	if not opening_action then

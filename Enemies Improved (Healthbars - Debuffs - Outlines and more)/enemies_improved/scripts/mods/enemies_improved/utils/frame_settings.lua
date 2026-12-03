@@ -19,14 +19,6 @@ local function ensure_array(t, i1, i2, i3, i4)
 	return t
 end
 
-local function ensure_array_indexed(t, i2, i3, i4)
-	if not t then
-		return { [2] = i2, [3] = i3, [4] = i4 }
-	end
-	t[2], t[3], t[4] = i2, i3, i4
-	return t
-end
-
 local function override_value(v, old_default)
 	if v == "true_override" or v == "false_override" or v == "dont_override" then
 		return v
@@ -41,6 +33,30 @@ end
 
 mod.override_value = override_value
 
+local function resolved_breed_distance(enabled, values, breed_name)
+	if breed_name and enabled and enabled[breed_name] then
+		local distance = values and values[breed_name]
+
+		if distance then
+			return distance
+		end
+	end
+
+	return mod.frame_settings.draw_distance or INDIVIDUAL_DISTANCE_DEFAULT
+end
+
+mod.resolved_draw_distance = function(breed_name)
+	local fs = mod.frame_settings
+
+	return resolved_breed_distance(fs.breed_dist_enabled, fs.breed_dist_value, breed_name)
+end
+
+mod.resolved_outline_distance = function(breed_name)
+	local fs = mod.frame_settings
+
+	return resolved_breed_distance(fs.breed_outline_dist_enabled, fs.breed_outline_dist_value, breed_name)
+end
+
 mod.font_type = mod:get("font_type")
 mod.frame_settings = {}
 
@@ -52,8 +68,9 @@ mod.build_frame_settings = function(dt)
 
 	fs.mod_enabled = mod:get("mod_enabled")
 	fs.global_scale = mod:get("global_scale") or 1
-	fs.draw_distance = mod:get("draw_distance")
+	fs.draw_distance = mod:get("draw_distance") or INDIVIDUAL_DISTANCE_DEFAULT
 	fs.draw_distance_broadphase = fs.draw_distance
+	local outlines_enabled = mod:get("outlines_enable")
 
 	if not fs._initialized then
 		fs._initialized = true
@@ -125,7 +142,7 @@ mod.build_frame_settings = function(dt)
 			if outline_enabled then
 				local outline_dist = mod:get("outline_distance_" .. enemy .. "_value") or INDIVIDUAL_DISTANCE_DEFAULT
 				fs.breed_outline_dist_value[enemy] = outline_dist
-				if outline_dist > fs.draw_distance_broadphase then
+				if outlines_enabled and outline_dist > fs.draw_distance_broadphase then
 					fs.draw_distance_broadphase = outline_dist
 				end
 			end
@@ -176,7 +193,7 @@ mod.build_frame_settings = function(dt)
 	fs.font_type = mod:get("font_type")
 	fs.check_line_of_sight = true
 	fs.enable_depth_fading = mod:get("enable_depth_fading")
-	fs.spatial_culling = mod:get("spatial_culling")
+	fs.spatial_culling = true --mod:get("spatial_culling") -- force enable spatial culling, as it's now kind of essential for FPS
 
 	local r = mod:get("main_font_colour_R")
 	local g = mod:get("main_font_colour_G")
@@ -268,8 +285,11 @@ mod.build_frame_settings = function(dt)
 	fs.healthbar_segments_enable = mod:get("healthbar_segments_enable")
 	fs.hb_text_show_max_health = mod:get("hb_text_show_max_health")
 	fs.hb_text_top_left_01 = mod:get("hb_text_top_left_01")
+	fs.hb_text_top_left_01_only_meatgrinder = mod:get("hb_text_top_left_01_only_meatgrinder")
 	fs.hb_text_bottom_left_01 = mod:get("hb_text_bottom_left_01")
+	fs.hb_text_bottom_left_01_only_meatgrinder = mod:get("hb_text_bottom_left_01_only_meatgrinder")
 	fs.hb_text_bottom_left_02 = mod:get("hb_text_bottom_left_02")
+	fs.hb_text_bottom_left_02_only_meatgrinder = mod:get("hb_text_bottom_left_02_only_meatgrinder")
 	fs.hb_gap_padding_scale = mod:get("hb_gap_padding_scale") * fs.global_scale
 	fs.healthbar_type_icon_scale = (mod:get("healthbar_type_icon_scale") or 1) * fs.global_scale
 	fs.healthbar_type_icon_background_shape = mod:get("healthbar_type_icon_background_shape") or "hexagon"
@@ -368,6 +388,26 @@ mod.build_frame_settings = function(dt)
 
 	fs.toughness_colour = ensure_array(fs.toughness_colour, 255, r, g, b)
 
+	fs.vanguard_shield_bar_enable = mod:get("vanguard_shield_bar_enable")
+	local shield_a = mod:get("vanguard_shield_bar_colour_A")
+	local shield_r = mod:get("vanguard_shield_bar_colour_R")
+	local shield_g = mod:get("vanguard_shield_bar_colour_G")
+	local shield_b = mod:get("vanguard_shield_bar_colour_B")
+
+	if not fs.vanguard_shield_bar_colour then
+		fs.vanguard_shield_bar_colour = {
+			shield_a or 255,
+			shield_r or 120,
+			shield_g or 200,
+			shield_b or 255,
+		}
+	else
+		fs.vanguard_shield_bar_colour[1] = shield_a or 255
+		fs.vanguard_shield_bar_colour[2] = shield_r or 120
+		fs.vanguard_shield_bar_colour[3] = shield_g or 200
+		fs.vanguard_shield_bar_colour[4] = shield_b or 255
+	end
+
 	-- SPECIAL ATTACKS
 	fs.marker_specials_enable = mod:get("marker_specials_enable")
 	fs.healthbar_specials_enable = mod:get("healthbar_specials_enable")
@@ -375,11 +415,12 @@ mod.build_frame_settings = function(dt)
 	fs.specials_flash = mod:get("specials_flash")
 	fs.special_attack_pulse_speed = mod:get("special_attack_pulse_speed")
 
+	local spec_a = mod:get("outline_specials_colour_A")
 	local spec_r = mod:get("outline_specials_colour_R")
 	local spec_g = mod:get("outline_specials_colour_G")
 	local spec_b = mod:get("outline_specials_colour_B")
 	fs.outline_specials_colour =
-		ensure_array_indexed(fs.outline_specials_colour, spec_r or 255, spec_g or 0, spec_b or 0)
+		ensure_array(fs.outline_specials_colour, spec_a or 255, spec_r or 255, spec_g or 0, spec_b or 0)
 
 	-- STAGGER SETTINGS
 	fs.debuff_stagger_enable = mod:get("debuff_stagger_enable")
@@ -456,6 +497,9 @@ mod.build_frame_settings = function(dt)
 
 	fs.ads_opacity_mult = mod:get("ads_opacity_mult")
 	fs.adjust_ads_opacity = mod:get("adjust_ads_opacity")
+
+	fs.max_active_enemies = mod:get("max_active_enemies")
+	fs.depth_fading_amount = mod:get("depth_fading_amount")
 end
 
 mod.set_is_ads = function(player_unit)

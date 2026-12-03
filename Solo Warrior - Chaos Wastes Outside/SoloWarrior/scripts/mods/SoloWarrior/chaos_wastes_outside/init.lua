@@ -46,6 +46,30 @@ local ExpeditionLootHandler = require("scripts/utilities/expeditions/expedition_
 local ExpeditionMinionLootSettings = require("scripts/settings/minion_loot/expedition_minion_loot_settings")
 local InteracteeExtension = require("scripts/extension_systems/interaction/interactee_extension")
 local InteractionSettings = require("scripts/settings/interaction/interaction_settings")
+local MechanismExpedition = require("scripts/managers/mechanism/mechanisms/mechanism_expedition")
+local MedicaeStations = mod:io_dofile("SoloWarrior/scripts/mods/SoloWarrior/chaos_wastes_outside/medicae_stations")
+
+-- Realms can leave during Expedition preparation, before the backend template
+-- callback creates _levels_spawner. Stock destroy() assumes it already exists.
+if not MechanismExpedition._solo_warrior_partial_destroy_guard then
+	MechanismExpedition._solo_warrior_partial_destroy_guard = true
+	mod:hook(MechanismExpedition, "destroy", function(func, self, ...)
+		if self._levels_spawner then return func(self, ...) end
+		if self._solo_warrior_partial_destroyed then return end
+		self._solo_warrior_partial_destroyed = true
+		if self._is_syncing and self._network_event_delegate and self._context and self._context.server_channel then
+			pcall(self._network_event_delegate.unregister_channel_events, self._network_event_delegate,
+				self._context.server_channel, "rpc_sync_mechanism_data_expedition")
+		end
+		self._joining_party_game_session = nil
+		if self._retry_popup_id then
+			Managers.event:trigger("event_remove_ui_popup", self._retry_popup_id)
+			self._retry_popup_id = nil
+		end
+		if self._promise_container then self._promise_container:delete() end
+		return
+	end)
+end
 
 -- A stimm field can outlive a player during Expedition teardown. Its stock
 -- destroy method still tries to linger buffs on cached, destroyed extensions.
@@ -200,6 +224,55 @@ mod:hook(ExpeditionLootHandler, "_show_collected_materials_notification", functi
 	return func(self, peer_id, amount, loot_type)
 end)
 
+-- In network CWO, small Tech Remnant pickups are credited to every human
+-- player's existing Expedition telemetry balance. The stock RPC already
+-- synchronizes that per-peer balance to clients and hot-join state. Keep the
+-- ordinary shared team-loot path unchanged outside an active CWO session.
+mod:hook(ExpeditionLootHandler, "event_expedition_loot_collected", function(func, self, interactor_unit, loot_type, tier, optional_amount, ...)
+	local result = func(self, interactor_unit, loot_type, tier, optional_amount, ...)
+	if not is_cwo_expedition() or not self._is_server or loot_type ~= "small"
+		or type(SoloWarrior._is_multiplayer_session_active) ~= "function"
+		or not SoloWarrior._is_multiplayer_session_active() then
+		return result
+	end
+	local owner_system = Managers.state and Managers.state.player_unit_spawn
+	local collector = owner_system and interactor_unit and owner_system:owner(interactor_unit)
+	local collector_peer_id = collector and collector:peer_id()
+	local amount = optional_amount
+	if amount == nil then
+		local settings = self.loot_type_settings and self:loot_type_settings(loot_type)
+		amount = settings and settings.values_per_tier and settings.values_per_tier[tier]
+	end
+	if not collector_peer_id or type(amount) ~= "number" or amount <= 0
+		or amount ~= math.floor(amount) or amount > 1000000 then
+		return result
+	end
+	local player_manager = Managers.player
+	local human_players = player_manager and player_manager.human_players and player_manager:human_players()
+	local game_session = Managers.state and Managers.state.game_session
+	if type(human_players) ~= "table" or not game_session
+		or type(game_session.send_rpc_clients) ~= "function" then
+		return result
+	end
+	local credited = {}
+	local peer_count = 0
+	for _, player in pairs(human_players) do
+		local peer_id = player and player.peer_id and player:peer_id()
+		if peer_id and not credited[peer_id] then
+			credited[peer_id] = true
+			peer_count = peer_count + 1
+		end
+	end
+	if peer_count < 2 or peer_count > 4 then return result end
+	for peer_id in pairs(credited) do
+		if peer_id ~= collector_peer_id then
+			self:_add_player_loot_by_type(amount, loot_type, peer_id)
+			game_session:send_rpc_clients("rpc_client_expedition_loot_collected", peer_id, amount, loot_type, false)
+		end
+	end
+	return result
+end)
+
 -- Each converted Tech Reliquary grants two Coherency allies. The stock
 -- conversion callback runs once for each relic and awards its Tech Remnants;
 -- keep the bonus scoped to the local player's explicit CWO run.
@@ -226,7 +299,9 @@ mod:hook_require("scripts/extension_systems/mission_objective_zone/mission_objec
 	MissionObjectiveZoneCaptureExtension._solo_warrior_relic_capture_hooked = true
 	mod:hook(MissionObjectiveZoneCaptureExtension, "players_inside_status", function(func, self, ...)
 		local in_zone, players_in_zone, required_players = func(self, ...)
-		if in_zone and self._is_server and is_cwo_expedition() then
+		if in_zone and self._is_server and is_cwo_expedition()
+			and type(SoloWarrior._solo_only_mechanics_active) == "function"
+			and SoloWarrior._solo_only_mechanics_active() then
 			local extra_players = State.get().relic_capture_player_count or 0
 			local max_players = GameParameters and GameParameters.max_players or 4
 			players_in_zone = math.min(max_players, players_in_zone + extra_players)
@@ -451,6 +526,12 @@ mod.close_boon_shop = function()
 end
 
 local function queue_solo_warrior_wave(state, trigger_id)
+	local director = SoloWarrior and SoloWarrior._director
+	if director and type(director.solo_warrior_waves_enabled) == "function"
+		and not director.solo_warrior_waves_enabled() then
+		state.wave_triggers[trigger_id] = true
+		return
+	end
 	state.wave_triggers[trigger_id] = true
 	local ok, reason = SoloWarrior.request_finite_encounter()
 	if not ok then
@@ -834,10 +915,14 @@ if SoloWarrior and SoloWarrior.register_campaign_launch_handler then
 		return Launch.start(type(node) == "table" and node.id or node)
 	end)
 	SoloWarrior.register_campaign_launch_result_handler("chaos_wastes_outside", function(node_id, outcome, debug_run, final_zone)
-		if outcome == "won" and not debug_run and final_zone then
+		local director = mod._director
+		local progress_allowed = not director or type(director.campaign_progress_allowed) ~= "function"
+			or director.campaign_progress_allowed()
+		if outcome == "won" and not debug_run and final_zone and progress_allowed then
 			Campaign.record_completion(node_id)
 		end
 		dispose_mortis_manager(false)
+		MedicaeStations.cleanup()
 		PortalRituals.cleanup()
 		mod._cwo_cleanup_pending = true
 		State.reset(outcome == "won" and "run completed" or "run failed")
@@ -851,6 +936,38 @@ if SoloWarrior and SoloWarrior.register_campaign_launch_handler then
 	SoloWarrior.register_menu_mode_launch_handler("chaos_wastes_outside", function(time_of_day, event_id)
 		return Launch.start(nil, time_of_day, event_id)
 	end)
+end
+
+mod._cwo_prepare_multiplayer = function(selection)
+	if type(selection) ~= "table" or selection.mission_id ~= "exp_wastes"
+		or type(selection.time_of_day) ~= "string"
+		or selection.campaign_node_id ~= nil and (type(selection.campaign_node_id) ~= "string"
+			or not SoloWarrior._campaign_api or not SoloWarrior._campaign_api.node(selection.campaign_node_id)) then
+		return false, "Invalid Chaos Wastes Outside multiplayer settings"
+	end
+	local circumstance_by_time = { day = "default", dawn = "exps_dawn", darkness = "exps_dark" }
+	local circumstance = circumstance_by_time[selection.time_of_day]
+	local event_aliases = {
+		none = "none",
+		lightning = "lightning_strikes_targeted_random_player_looping",
+		lightning_strikes_targeted_random_player_looping = "lightning_strikes_targeted_random_player_looping",
+		sand_vortex = "spawn_sand_vortex",
+		spawn_sand_vortex = "spawn_sand_vortex",
+		nurgle_flies = "spawn_nurgle_flies",
+		spawn_nurgle_flies = "spawn_nurgle_flies",
+	}
+	local event_id = event_aliases[selection.expedition_event_id or "none"]
+	if not circumstance or not event_id or (event_id ~= "none" and not ExpeditionEventTemplates[event_id]) then
+		return false, "Unsupported Chaos Wastes Outside multiplayer settings"
+	end
+	State.begin(selection.campaign_node_id, selection.time_of_day, event_id)
+	mod._chaos_wastes_outside_launch_pending = true
+	mod._menu_custom_game_mode = "chaos_wastes_outside"
+	mod._menu_circumstance_id = "default"
+	mod._menu_expedition_event_id = "none"
+	mod._menu_cwo_time_of_day = selection.time_of_day
+	AssetLoader.request()
+	return true, circumstance
 end
 
 -- Expedition inherits GameModeBase, so the co-op mission buff initializer never
@@ -890,12 +1007,38 @@ mod:hook(GameModeExpedition, "init", function(func, self, game_mode_context, gam
 	self._mission_buffs_manager = manager
 	mod._cwo_mission_buffs_manager = manager
 	tracked_mode = self
-	-- The stock spawn event creates the three-choice archetype UI only after
-	-- the run has declared that every player must choose a buff family.
-	local handler = manager._mission_buffs_handler
-	if handler and not State.get().restore_pending then handler:buff_family_choice_initiated() end
+	-- The family selector is enabled when a human player actually spawns, so
+	-- late joiners get their own archetype choice instead of a mission-wide prompt.
 	mod:info("Mortis Trials buff manager initialized for Chaos Wastes Outside")
 	return result
+end)
+
+-- Mortis' stock spawn handler creates a family (archetype) choice for a human
+-- without one, but only after the run has initiated family selection. Initiate
+-- it here per CWO player spawn rather than during GameModeExpedition.init.
+mod:hook(HordeMissionBuffsManager, "_manage_player_spawn", function(func, self, player, is_respawn, ...)
+	if self == mod._cwo_mission_buffs_manager and State.is_active()
+		and self._is_server and player and player.is_human_controlled
+		and player:is_human_controlled() then
+		local handler = self._mission_buffs_handler
+		local local_player = Managers.player and Managers.player:local_player_safe(1)
+		local restoring_local_player = State.get().restore_pending and local_player == player
+		if handler and not restoring_local_player then
+			local ok, family = pcall(handler.get_buff_family_selected_by_player, handler, player)
+			if ok and not family then
+				handler:buff_family_choice_initiated()
+			end
+		end
+	end
+
+	return func(self, player, is_respawn, ...)
+end)
+
+-- A late CWO joiner chooses an archetype only. Do not replay the Mortis Trials
+-- wave/island catch-up rewards after that choice; CWO has its own boon economy.
+mod:hook(HordeMissionBuffsManager, "check_catchup_for_new_player", function(func, self, player, ...)
+	if self == mod._cwo_mission_buffs_manager and State.is_active() then return end
+	return func(self, player, ...)
 end)
 
 -- Mortis Trials exposes the archetype selector and boon cards through its
@@ -969,6 +1112,7 @@ mod:hook(ExpeditionLogicServer, "update", function(func, self, dt, ...)
 	local section_index = current_section_index(self)
 	if section_index then
 		State.set_zone(section_index, #(self._expedition or {}))
+		MedicaeStations.update(self, section_index)
 		DormantHosts.update(dt, self, section_index)
 		PortalRituals.update(self, section_index)
 	end
@@ -981,6 +1125,7 @@ mod:hook(GameModeExpedition, "destroy", function(func, self)
 end)
 
 mod._cwo_on_disabled = function()
+	MedicaeStations.cleanup()
 	dispose_mortis_manager(false)
 	PortalRituals.cleanup()
 	State.reset("mod disabled")
@@ -997,6 +1142,7 @@ mod._cwo_on_disabled = function()
 end
 
 mod._cwo_on_launch_cancelled = function(reason)
+	MedicaeStations.cleanup()
 	local was_active = State.get().active
 	dispose_mortis_manager(false)
 	PortalRituals.cleanup()
@@ -1040,6 +1186,7 @@ mod._cwo_on_game_state_changed = function(status, state_name)
 			return
 		end
 		dispose_mortis_manager(false)
+		MedicaeStations.cleanup()
 		PortalRituals.cleanup()
 		mod._cwo_cleanup_pending = true
 		State.reset("Expedition gameplay ended")

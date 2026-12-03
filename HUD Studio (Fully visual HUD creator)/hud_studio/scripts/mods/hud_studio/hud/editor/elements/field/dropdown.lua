@@ -15,6 +15,9 @@ local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text
 local TextInput = mod:core(mod.hud_studio_text_input_component, "hud/editor/elements/field/text_input")
 local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local DropdownGrid = mod:core(mod.hud_studio_dropdown_grid_component, "hud/editor/elements/field/dropdown_grid")
+local tostring = tostring
+local math_max = math.max
+local table_insert = table.insert
 
 local COLOR = C.COLOR
 local DROPDOWN_COLOR = {
@@ -32,9 +35,7 @@ local OPTION_H = 23
 
 local SECOND_LINE_H = 16
 local MAX_VISIBLE = 20
-local TEXT_PAD = 6
-
-local TRIGGER_FIT_PAD = 6
+local TEXT_PAD = 6 
 local CHILD_INDENT = 20 
 local TREE_TRUNK_X = CHILD_INDENT / 2 - 2
 local SCROLLBAR_W = 3 
@@ -47,7 +48,11 @@ local SEARCH_H = 26
 local SEARCH_PAD = 3 
 local THUMB_PAD = 3 
 local CARET_RIGHT_GLYPH = mod.dl.icons.icons.caret_right
-local FOLDED_TEXT_GAP = 8 
+local FOLDED_TEXT_GAP = 8
+
+local QUALIFY_SEP = "  "
+
+local MAX_TREE_DEPTH = 8
 local ALIGN_TREES = true
 
 local OVERFLOW_MIN_VISIBLE = 8
@@ -57,6 +62,7 @@ local SUBSTRING_SCORE = 0.2
 local WORDS_SCORE = 0.1
 
 local GROUP_PREVIEW = 5
+local NO_CHOICE_ALPHA = 0.5
 
 local design_screen = HudScale.screen
 local prettify = mod.dl.str.prettify
@@ -78,6 +84,27 @@ end
 local function is_two_lines(display)
 	return display ~= nil and display:find("\n", 1, true) ~= nil
 end
+
+---@param chain table[]
+---@param n integer
+---@return string
+local function qualified(chain, n)
+	local text = tostring(chain[1].text)
+	for k = 2, n do
+		text = text .. QUALIFY_SEP .. tostring(chain[k].text)
+	end
+	return text
+end
+
+---@param chain table[]
+---@param depth integer
+local function trim_chain(chain, depth)
+	for k = depth + 1, MAX_TREE_DEPTH do
+		chain[k] = nil
+	end
+end
+
+local _chain = {}
 
 local NO_OPTS = {}
 
@@ -152,20 +179,14 @@ end
 
 function Dropdown.selected_text(ctrl)
 	local current = ctrl.get()
-	local options = Dropdown.options(ctrl)
-	local group_text 
-	for i = 1, #options do
-		local option = options[i]
-		if Dropdown.is_group(option) then
-			group_text = tostring(option.text)
-		elseif Dropdown.is_selectable(option) and option.value == current then
-			if option.selected then
-				return option.selected, option
-			elseif option.child and group_text then
-				return group_text .. "  " .. tostring(option.text), option
-			end
-			return option.text, option
+	local chain, option = Dropdown.ancestors(Dropdown.options(ctrl), current)
+	if option then
+		if option.selected then
+			return option.selected, option
+		elseif #chain > 0 then
+			return tostring(chain[#chain].text) .. QUALIFY_SEP .. tostring(option.text), option
 		end
+		return option.text, option
 	end
 	if current == nil then
 		return ""
@@ -225,7 +246,16 @@ end
 
 function Dropdown.popup_rect(box, count, max_count, heights, search, align, w)
 	local _, screen_h = design_screen()
-	local cap = math.min(max_count or count, MAX_VISIBLE)
+
+	local rows = max_count or count
+	if heights then
+		local sum = 0
+		for i = 1, count do
+			sum = sum + (heights[i] or OPTION_H)
+		end
+		rows = math.max(rows, math.ceil(sum / OPTION_H))
+	end
+	local cap = math.min(rows, MAX_VISIBLE)
 	if not align then
 
 		local rows_top = search and box.y + (box.h - SEARCH_H) / 2 + SEARCH_H or box.y + box.h
@@ -319,7 +349,7 @@ function Dropdown.card_width(ui_renderer, box, options)
 		local display = option.display
 		local label = (display and not is_two_lines(display)) and display or option_label(option)
 		local text_w = TextMetrics.measure(ui_renderer, label)
-		w = math.max(w, math.ceil(text_w) + TEXT_PAD * 2 + Dropdown.row_indent(option) + TRIGGER_FIT_PAD)
+		w = math.max(w, math.ceil(text_w) + TEXT_PAD * 2 + Dropdown.row_indent(option))
 	end
 	return math.min(w, math.max(box.w, POPUP_MAX_W))
 end
@@ -386,7 +416,7 @@ end
 local function has_words(text, words)
 	local lowered = text:lower()
 	for i = 1, #words do
-		if not lowered:find(words[i], 1, true) then
+		if not Fuzzy.has_word(lowered, words[i]) then
 			return false
 		end
 	end
@@ -410,21 +440,26 @@ function Dropdown.filter(options, query, expanded)
 	end
 	local letters = #needle:gsub("%s", "")
 	local matches, scores, order, group_of = {}, {}, {}, {}
-	local group 
-	local group_text
+
+	local chain, header_text = {}, {}
 	for i = 1, #options do
 		local option = options[i]
+		local depth = Dropdown.depth(option)
 		if Dropdown.is_group(option) then
-			group, group_text = option, tostring(option.text)
+			trim_chain(chain, depth)
+			chain[depth + 1] = option
+			header_text[option] = qualified(chain, depth + 1)
 		elseif Dropdown.is_selectable(option) then
-			local label = (option.child and group_text) and (group_text .. "  " .. tostring(option.text))
-				or tostring(option.text)
+			trim_chain(chain, depth)
+			local group = depth > 0 and chain[depth] or nil
+			local group_text = group and header_text[group]
+			local label = group_text and (group_text .. QUALIFY_SEP .. tostring(option.text)) or tostring(option.text)
 			local score = name_score(query, needle, letters, option.search or label)
 			if not score and option.search_note and has_words(option.search_note, words) then
 				score = WORDS_SCORE
 			end
 			if score then
-				local in_group = option.child and group or nil
+				local in_group = group
 				local match = {
 					value = option.value,
 					text = in_group and tostring(option.text) or label,
@@ -471,7 +506,8 @@ function Dropdown.filter(options, query, expanded)
 			if total <= limit + 1 then
 				limit = math.huge
 			end
-			rows[#rows + 1] = { value = in_group.value, text = in_group.text, group = true }
+			rows[#rows + 1] =
+				{ value = in_group.value, path = in_group.path, text = header_text[in_group], group = true }
 			local shown, hidden = 0, 0
 			for j = i, #matches do
 				if group_of[matches[j]] == in_group then
@@ -493,7 +529,28 @@ function Dropdown.filter(options, query, expanded)
 end
 
 function Dropdown.group_key(option)
-	return option and option.group == true and tostring(option.text) or nil
+	return option and option.group == true and (option.path or tostring(option.text)) or nil
+end
+
+function Dropdown.depth(option)
+	return option.depth or (option.child and 1 or 0)
+end
+
+function Dropdown.ancestors(options, current)
+	local chain = _chain
+	trim_chain(chain, 0)
+	for i = 1, #options do
+		local option = options[i]
+		local depth = Dropdown.depth(option)
+		if Dropdown.is_group(option) then
+			trim_chain(chain, depth)
+			chain[depth + 1] = option
+		elseif Dropdown.is_selectable(option) and option.value == current then
+			trim_chain(chain, depth)
+			return chain, option
+		end
+	end
+	return nil, nil
 end
 
 function Dropdown.visible_options(options, collapsed)
@@ -501,16 +558,20 @@ function Dropdown.visible_options(options, collapsed)
 		return options
 	end
 	local shown = {}
-	local hiding = false
+
+	local hide_below = nil
 	for i = 1, #options do
 		local option = options[i]
-		local key = Dropdown.group_key(option)
-		if key then
-
-			hiding = collapsed[key] == true
+		local depth = Dropdown.depth(option)
+		if hide_below and depth <= hide_below then
+			hide_below = nil
+		end
+		if not hide_below then
 			shown[#shown + 1] = option
-		elseif not (option.child and hiding) then
-			shown[#shown + 1] = option
+			local key = Dropdown.group_key(option)
+			if key and collapsed[key] == true then
+				hide_below = depth
+			end
 		end
 	end
 	return shown
@@ -518,26 +579,26 @@ end
 
 function Dropdown.default_collapsed(options, current)
 	local collapsed = {}
-	local group 
-	local active 
 	for i = 1, #options do
-		local option = options[i]
-		local key = Dropdown.group_key(option)
+		local key = Dropdown.group_key(options[i])
 		if key then
-			group = key
 			collapsed[key] = true
-		elseif group and Dropdown.is_selectable(option) and option.value == current then
-			active = group
 		end
 	end
-	if active then
-		collapsed[active] = nil
+	local chain = Dropdown.ancestors(options, current)
+	for k = 1, (chain and #chain or 0) do
+		collapsed[Dropdown.group_key(chain[k])] = nil
 	end
 	return collapsed
 end
 
-function Dropdown.caret_rect(pr, oy, h)
-	return { x = pr.x + TEXT_PAD, y = oy + ((h or OPTION_H) - CARET_CELL) / 2, w = CARET_CELL, h = CARET_CELL }
+function Dropdown.caret_rect(pr, oy, h, depth)
+	return {
+		x = pr.x + TEXT_PAD + (depth or 0) * CHILD_INDENT,
+		y = oy + ((h or OPTION_H) - CARET_CELL) / 2,
+		w = CARET_CELL,
+		h = CARET_CELL,
+	}
 end
 
 function Dropdown.selected_index(options, current)
@@ -551,37 +612,37 @@ function Dropdown.selected_index(options, current)
 end
 
 function Dropdown.folded_selection(options, shown, current)
-	local group 
-	local key, leaf_text
-	for i = 1, #options do
-		local option = options[i]
-		if Dropdown.is_group(option) then
-			group = option
-		elseif Dropdown.is_selectable(option) and option.value == current then
-			if not (option.child and group) then
-				return nil, nil
+	local chain, option = Dropdown.ancestors(options, current)
+	for k = (chain and #chain or 0), 1, -1 do
+		local key = Dropdown.group_key(chain[k])
+		for i = 1, #shown do
+			if Dropdown.group_key(shown[i]) == key then
+				local text = tostring(option.text)
+				for j = #chain, k + 1, -1 do
+					text = tostring(chain[j].text) .. QUALIFY_SEP .. text
+				end
+				return i, text
 			end
-			key, leaf_text = Dropdown.group_key(group), tostring(option.text)
-			break
-		end
-	end
-	if not key then
-		return nil, nil
-	end
-	for i = 1, #shown do
-		if Dropdown.group_key(shown[i]) == key then
-			return i, leaf_text
 		end
 	end
 	return nil, nil
 end
 
-function Dropdown.centered_scroll(count, index, cap)
+function Dropdown.centered_scroll(count, index, cap, heights)
 	if not index then
 		return 0
 	end
 	local scroll = index - math.ceil((cap or MAX_VISIBLE) / 2)
-	return math.max(0, math.min(scroll, Dropdown.max_scroll(count, nil, cap)))
+	if heights then
+
+		local above = ((cap or MAX_VISIBLE) * OPTION_H - heights[index]) / 2
+		scroll = index - 1
+		while scroll > 0 and above >= heights[scroll] do
+			above = above - heights[scroll]
+			scroll = scroll - 1
+		end
+	end
+	return math.max(0, math.min(scroll, Dropdown.max_scroll(count, heights, cap)))
 end
 
 function Dropdown.max_scroll(count, heights, cap)
@@ -657,22 +718,45 @@ function Dropdown.is_selectable(option)
 	return option ~= nil and option.value ~= nil and not option.group and not option.section
 end
 
-function Dropdown.row_indent(option)
-	if Dropdown.is_group(option) then
-		return CARET_CELL
-	elseif option and option.child then
-		return CHILD_INDENT
+function Dropdown.no_choice(ctrl)
+	if ctrl.query_option or Field.disabled(ctrl) then
+		return false
 	end
-	return 0
+	local options = Dropdown.options(ctrl)
+	local only
+	for i = 1, #options do
+		local option = options[i]
+		if not Dropdown.is_group(option) and not Dropdown.is_section(option) then
+			if only then
+				return false
+			end
+			only = option
+		end
+	end
+	return only ~= nil and only.value == ctrl.get()
+end
+
+function Dropdown.row_indent(option)
+	local indent = option and Dropdown.depth(option) * CHILD_INDENT or 0
+	if Dropdown.is_group(option) then
+		return indent + CARET_CELL
+	end
+	return indent
 end
 
 function Dropdown.draw(d, ctrl, parts, open, z, opts)
 	opts = opts or NO_OPTS
 	local box, arrow = parts.box, parts.arrow
 	local hovered, pressed = Field.test(d, ctrl, opts.id or ctrl, box.x, box.y, box.w, box.h, z)
+	local no_choice = Dropdown.no_choice(ctrl)
+	local full_alpha = d:alpha()
+	if no_choice then
+		pressed = false
+		d:set_alpha(full_alpha * NO_CHOICE_ALPHA)
+	end
 	local styles = opts.styles
 	---@type DropdownStateName
-	local state_name = open and "active" or (hovered and "hover") or "neutral"
+	local state_name = open and "active" or (hovered and not no_choice and "hover") or "neutral"
 
 	z = Field.box(
 		d,
@@ -717,9 +801,7 @@ function Dropdown.draw(d, ctrl, parts, open, z, opts)
 		box.h,
 		Field.style(styles, DEFAULT_STYLES, "text", state_name, "color"),
 
-		selected_font or Field.style(styles, DEFAULT_STYLES, "text", state_name, "font"),
-		nil,
-		TRIGGER_FIT_PAD
+		selected_font or Field.style(styles, DEFAULT_STYLES, "text", state_name, "font")
 	)
 	if not Field.controls_round() then
 		d:rect(
@@ -733,6 +815,9 @@ function Dropdown.draw(d, ctrl, parts, open, z, opts)
 	end
 	d:text_center("", CONTROL_SIZE - 1, arrow.x, arrow.y - 1, z + 2, arrow.w, arrow.h, COLOR.DROPDOWN_CARET, FONT)
 
+	if no_choice then
+		d:set_alpha(full_alpha)
+	end
 	return pressed, hovered
 end
 
@@ -749,6 +834,40 @@ local function draw_child_tree(d, oy, gutter_x, z, last, row_h, color)
 		d:rect(mid_x, oy + half_h, z, 1, half_h, color) 
 	end
 end
+
+---@param options table[]
+---@param i integer
+---@param depth integer
+---@return boolean
+local function has_sibling_after(options, i, depth)
+	local j = i + 1
+	while options[j] and Dropdown.depth(options[j]) > depth do
+		j = j + 1
+	end
+	return options[j] ~= nil and Dropdown.depth(options[j]) == depth
+end
+
+---@param options table[]
+---@param i integer
+---@param depth integer
+---@return integer|nil
+local function header_of(options, i, depth)
+	if Dropdown.depth(options[i]) <= depth then
+		return nil
+	end
+	for j = i - 1, 1, -1 do
+		local option = options[j]
+		local option_depth = Dropdown.depth(option)
+		if option_depth == depth and Dropdown.is_group(option) then
+			return j
+		elseif option_depth < depth then
+			return nil
+		end
+	end
+	return nil
+end
+
+local _sticky = {}
 
 local ROW_IDS = {}
 local function row_id(i)
@@ -790,9 +909,9 @@ function Dropdown.draw_popup(
 	box.x = box.x + (outlined and 0 or 1)
 	local pr = Dropdown.popup_rect(box, count, max_count, heights, search ~= nil, align, w)
 	if state then
-		if state.cap == nil and pr.cap < MAX_VISIBLE then
+		if state.cap == nil and not align then
 
-			scroll = Dropdown.centered_scroll(count, selected_index, pr.cap)
+			scroll = Dropdown.centered_scroll(count, selected_index, pr.cap, heights)
 			state.scroll = scroll
 		end
 		state.cap = pr.cap
@@ -833,7 +952,30 @@ function Dropdown.draw_popup(
 		and d.left_released
 		and now - state.opened_t >= RELEASE_PICK_DELAY
 		and not has_tree_rows(options)
-	local rows = Dropdown.row_layout(count, heights, scroll, pr.window_h)
+
+	local sticky_count, sticky_h = 0, 0
+	while sticky_count < pr.cap - 1 do
+		local at = scroll + sticky_count + 1
+		local header = options[at] and header_of(options, at, sticky_count)
+		if
+			not header or (sticky_count > 0 and header_of(options, header, sticky_count - 1) ~= _sticky[sticky_count])
+		then
+			break
+		end
+		sticky_count = sticky_count + 1
+		_sticky[sticky_count] = header
+		sticky_h = sticky_h + (heights and heights[header] or OPTION_H)
+	end
+	local rows = Dropdown.row_layout(count, heights, scroll + sticky_count, pr.window_h - sticky_h)
+	local pinned_y = 0
+	for k = 1, sticky_count do
+		local h = heights and heights[_sticky[k]] or OPTION_H
+		table_insert(rows, k, { index = _sticky[k], y = pinned_y, h = h, sticky = true })
+		pinned_y = pinned_y + h
+	end
+	for r = sticky_count + 1, #rows do
+		rows[r].y = rows[r].y + sticky_h
+	end
 
 	local mouse_moved = state ~= nil and (d.cx ~= state.mouse_x or d.cy ~= state.mouse_y)
 	if mouse_moved then
@@ -849,6 +991,10 @@ function Dropdown.draw_popup(
 		local hovered, _, _, pressed = CursorState.test(d, row_id(r), pr.x, oy, pr.w, row.h, z + 1)
 		if pressed or (release_picks and hovered and selected_index ~= i) then
 			pressed_index = i
+			if row.sticky and state then
+
+				state.scroll = i - 1
+			end
 		end
 		if hovered and mouse_moved then
 			state.cursor = i
@@ -870,22 +1016,35 @@ function Dropdown.draw_popup(
 		end
 
 		local indent = Dropdown.row_indent(option)
+		local depth = Dropdown.depth(option)
 		if Dropdown.is_section(option) then
 
-			if not option.no_tree then
-				draw_section_tree(d, oy, pr.x + TEXT_PAD, z + 2, row.h)
+			if not option.no_tree and depth > 0 then
+				draw_section_tree(d, oy, pr.x + TEXT_PAD + math_max(depth - 1, 0) * CHILD_INDENT, z + 2, row.h)
 			end
 		elseif option.child then
-			local next_option = options[i + 1]
-			local last = not (next_option and next_option.child)
 
 			local tree_color = (selected_index == i) and TREE_COLOR_SELECTED or TREE_COLOR
-			draw_child_tree(d, oy, pr.x + TEXT_PAD, z + 2, last, row.h, tree_color)
+			draw_child_tree(
+				d,
+				oy,
+				pr.x + TEXT_PAD + (depth - 1) * CHILD_INDENT,
+				z + 2,
+				not has_sibling_after(options, i, depth),
+				row.h,
+				tree_color
+			)
+		end
+
+		for level = 1, depth - 1 do
+			if has_sibling_after(options, i, level) then
+				draw_section_tree(d, oy, pr.x + TEXT_PAD + (level - 1) * CHILD_INDENT, z + 2, row.h)
+			end
 		end
 		local group_key = Dropdown.group_key(option)
 		if group_key then
 
-			local cell = Dropdown.caret_rect(pr, oy, row.h)
+			local cell = Dropdown.caret_rect(pr, oy, row.h, depth)
 			d:caret(cell.x - 5, cell.y - 2, z + 5, not collapsed or collapsed[group_key] ~= true, COLOR.STEP_TEXT)
 		end
 
@@ -925,6 +1084,10 @@ function Dropdown.draw_popup(
 				FONT
 			)
 		end
+	end
+
+	if sticky_count > 0 then
+		d:rect(pr.x, pr.y + pr.rows_y + sticky_h - 1, z + 3, pr.w, 1, TREE_COLOR)
 	end
 
 	local max_scroll = Dropdown.max_scroll(count, heights, pr.cap)

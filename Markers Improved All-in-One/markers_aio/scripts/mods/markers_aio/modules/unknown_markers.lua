@@ -1,19 +1,21 @@
 local mod = get_mod("markers_aio")
 local HudElementWorldMarkers = require("scripts/ui/hud/elements/world_markers/hud_element_world_markers")
 local Pickups = require("scripts/settings/pickup/pickups")
-local HUDElementInteractionSettings = require("scripts/ui/hud/elements/interaction/hud_element_interaction_settings")
 local WorldMarkerTemplateInteraction =
 	require("scripts/ui/hud/elements/world_markers/templates/world_marker_template_interaction")
 local UIWidget = require("scripts/managers/ui/ui_widget")
 local fs = mod.frame_settings
+
 mod.update_unknown_markers = function(self, marker)
+	if not fs.mod_enabled then
+		return
+	end
+
 	if marker and marker.type and marker.type == "interaction" and not marker.markers_aio_type then
 		-- filter out unwanted
 		if marker.ui_interaction_type and (marker.ui_interaction_type == "player_interaction") then
 			return
 		end
-
-		marker._aio_effected = true
 
 		-- Toggle to allow unwanted markers to be affected.
 		if not fs.unknown_markers_extra_allowed then

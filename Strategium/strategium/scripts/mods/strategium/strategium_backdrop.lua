@@ -16,10 +16,13 @@ local mod = get_mod("strategium")
 	dust, embers, snow, ash or motes, a few dozen specks, faint.
 
 	The scene (its own option) is the level behind the operative: the
-	Mourningstar, or one of character creation's two rooms, which the game
-	keeps loaded on character select. (Its home-world pages, the hive cartel
-	and the forge world, are planet views with nowhere for an operative to
-	stand: they hand over no spawn point.) A scene is swapped
+	Mourningstar, one of character creation's two rooms, or one of its
+	class pick's seven, which the game keeps loaded on character select.
+	(Its home-world pages, the hive cartel and the forge world, are planet
+	views with nowhere for an operative to stand: they hand over no spawn
+	point.) A class room has figures of its own and a spot no one was ever
+	meant to stand on: there the figures are hidden, the spot turned to the
+	camera, and the operative framed from scratch. A scene is swapped
 	the way the game swaps class selection scenes: the background world torn
 	down and built again, the operative spawned again. Before anything is
 	torn down the level must be loaded, its package in and staying
@@ -194,6 +197,30 @@ Backdrop.MOODS = {
 			24,
 			24,
 			72,
+		},
+	},
+	-- (cold and grey, a blue glow below: the Arbites)
+	precinct = {
+		exposure = -0.3,
+		grey = 0.4,
+		vignette = 140,
+		glow = {
+			90,
+			130,
+			210,
+			44,
+		},
+	},
+	-- (a teal-green glow off the machines: the Skitarii)
+	data = {
+		exposure = -0.35,
+		grey = 0.25,
+		vignette = 130,
+		glow = {
+			60,
+			200,
+			170,
+			52,
 		},
 	},
 }
@@ -806,6 +833,44 @@ local CAMERA_EVENTS = {
 	human_sized = "event_register_human_sized_character_appearance_default_camera",
 	ogryn_sized = "event_register_ogryn_sized_character_appearance_default_camera",
 }
+
+-- The class rooms from character creation's class pick (class_selection_view,
+-- which the menu's loader keeps loaded on character select, its seven levels
+-- with it). Each shows its class with figures of its own (the Hive Scum pair
+-- on their rock, the Zealot at prayer) and asks for a character's spot it
+-- never stands anyone on, so its camera was set for the figures and the
+-- spot points wherever it happens to (class_room: see "class rooms"). One
+-- camera each (event_register_character_camera), the class pick's own
+-- lighting, and its view's package held with the rooms (the lighting may
+-- live there).
+local CLASS_ROOM_CAMERA = {
+	human_sized = "event_register_character_camera",
+}
+
+Backdrop.CLASS_ROOMS = {
+	"veteran",
+	"zealot",
+	"psyker",
+	"ogryn",
+	"adamant",
+	"broker",
+	"cryptic",
+}
+
+for _, class_name in ipairs(Backdrop.CLASS_ROOMS) do
+	local id = "class_" .. class_name
+
+	Backdrop.SCENES[id] = {
+		level = "content/levels/ui/class_selection/class_selection_" .. class_name .. "/class_selection_" .. class_name,
+		shading = "content/shading_environments/ui/class_selection",
+		camera_events = CLASS_ROOM_CAMERA,
+		packages = {
+			"packages/ui/views/class_selection_view/class_selection_view",
+		},
+		class_room = true,
+	}
+	Backdrop.SCENE_ORDER[#Backdrop.SCENE_ORDER + 1] = id
+end
 local SPAWN_EVENT = "event_register_character_spawn_point"
 
 -- Scenes that failed to build this session (missing, or handed over no
@@ -905,6 +970,12 @@ Backdrop.scene_packages = function ()
 		-- (a level's items can only be read with the level in)
 		if level and loaded("level", level) and package_in(level) then
 			add(level)
+
+			for _, name in ipairs(scene.packages or {}) do
+				if package_in(name) then
+					add(name)
+				end
+			end
 
 			local ok, items = pcall(function ()
 				local ItemPackage = require("scripts/foundation/managers/package/utilities/item_package")
@@ -1017,9 +1088,10 @@ Backdrop.unload_packages = function (exit_game)
 	end
 end
 
--- The scene to build: the setting's, unless it can't be.
+-- The scene to build: the theme's room, or the one set apart from it,
+-- unless it can't be.
 Backdrop.wanted_scene = function ()
-	local name = mod:is_enabled() and mod:get("scene") or "ship"
+	local name = mod:is_enabled() and Theme and Theme.choice("scene") or "ship"
 	local scene = Backdrop.SCENES[name or ""]
 
 	-- (its package in and staying, for the scene to hold: see packages)
@@ -1040,6 +1112,178 @@ local function scene_shading(scene)
 	return MENU_SHADING
 end
 
+-- ------------------------------------------------------------------ class rooms
+
+-- A class room's figures: level units the game's own components make into
+-- characters (PlayerCustomization dresses a body in its gear, NpcAnimation
+-- poses it; a companion or an enemy likewise), which the world's component
+-- system lists by name as the level spawns.
+local FIGURES = {
+	"PlayerCustomization",
+	"NpcAnimation",
+	"CompanionCustomization",
+	"MinionCustomization",
+	"CutsceneCharacter",
+}
+
+Backdrop.FIGURES = FIGURES
+
+local function class_room(view)
+	local scene = Backdrop.SCENES[view._strategium_scene or "ship"]
+
+	return scene ~= nil and scene.class_room == true
+end
+
+-- Hides a class room's figures, each with everything linked to it (its
+-- gear), the way the game hides its "new character" dummy. Returns them.
+local function hide_figures(spawner)
+	local ui = Managers.ui
+	local extensions = ui and ui:world_extension_manager(spawner:world())
+	local components = extensions and extensions:system("component_system")
+	local hidden = {}
+
+	if not components then
+		return hidden
+	end
+
+	local done = {}
+
+	for _, name in ipairs(FIGURES) do
+		for _, unit in ipairs(components:get_units_from_component_name(name)) do
+			if not done[unit] and Unit.alive(unit) then
+				done[unit] = true
+				hidden[#hidden + 1] = unit
+
+				Unit.set_unit_visibility(unit, false, true)
+			end
+		end
+	end
+
+	return hidden
+end
+
+-- How far out from the middle of a room's view a point stands (0 the
+-- middle, 1 the edge), or nil where its camera can't see it.
+local function in_view(spawner, position)
+	local start = spawner:boxed_camera_start_position():unbox()
+	local rotation = spawner:boxed_camera_start_rotation():unbox()
+	local offset = position - start
+	local ahead = Vector3.dot(offset, Quaternion.forward(rotation))
+
+	if ahead < 1 then
+		return nil
+	end
+
+	local width, height = RESOLUTION_LOOKUP.width or 1920, RESOLUTION_LOOKUP.height or 1080
+	local half_width = math.tan(Camera.vertical_fov(spawner:camera()) / 2) * (width / height) * ahead
+	local out = math.abs(Vector3.dot(offset, Quaternion.right(rotation))) / half_width
+
+	return out <= 1 and out or nil
+end
+
+-- Where a class room's operative stands: on its spot when the room's
+-- camera sees it, else where the class pick's own figure stood, the one
+-- nearest the middle of its view (the Veteran's spot is 23 m behind its
+-- camera). Returns true when the spot moved.
+local function place_spot(spawner, spot, figures)
+	if in_view(spawner, Unit.world_position(spot, 1)) then
+		return false
+	end
+
+	local best, nearest
+
+	for _, unit in ipairs(figures) do
+		local out = in_view(spawner, Unit.world_position(unit, 1))
+
+		if out and (not nearest or out < nearest) then
+			best, nearest = unit, out
+		end
+	end
+
+	if not best then
+		return false
+	end
+
+	Unit.set_local_position(spot, 1, Unit.world_position(best, 1))
+	World.update_unit(spawner:world(), spot)
+
+	return true
+end
+
+-- Turns a class room's spot to look back down its camera: the class pick
+-- never stands anyone there, so which way it points is happenstance. The
+-- operative faces out of the screen (Facing turns them from there), and
+-- another mod's row of operatives lines up behind them.
+local function face_camera(spawner, spot)
+	local rotation = spawner:boxed_camera_start_rotation():unbox()
+	local back = Vector3.flat(-Quaternion.forward(rotation))
+
+	if Vector3.length(back) < 0.01 then
+		return
+	end
+
+	Unit.set_local_rotation(spot, 1, Quaternion.look(Vector3.normalize(back), Vector3.up()))
+	World.update_unit(spawner:world(), spot)
+end
+
+-- Where a class room's spot is from its camera, for the log: a room that
+-- frames badly can be told from one that doesn't.
+local function spot_report(view)
+	local spawner = view._world_spawner
+	local start = spawner:boxed_camera_start_position():unbox()
+	local rotation = spawner:boxed_camera_start_rotation():unbox()
+	local offset = Unit.world_position(view._spawn_point_unit, 1) - start
+
+	return string.format("%.1f m ahead, %.1f m across, %.1f m up from the camera (field of view %.0f)", Vector3.dot(offset, Quaternion.forward(rotation)), Vector3.dot(offset, Quaternion.right(rotation)), Vector3.dot(offset, Quaternion.up(rotation)), math.deg(Camera.vertical_fov(spawner:camera())))
+end
+
+-- A class room, built: its figures hidden, its spot where the camera sees
+-- it and turned (each on its own: if one fails, the room still stands).
+local function clear_class_room(view, name, spawner)
+	local hid, figures = pcall(hide_figures, spawner)
+	local placed, moved = pcall(place_spot, spawner, view._spawn_point_unit, hid and figures or {})
+	local turned, err = pcall(face_camera, spawner, view._spawn_point_unit)
+
+	if not hid then
+		mod:warning("%s: the room's figures stay (%s)", name, tostring(figures))
+	end
+
+	if not placed then
+		mod:warning("%s: the spot stays where it is (%s)", name, tostring(moved))
+	end
+
+	if not turned then
+		mod:warning("%s: the spot isn't turned (%s)", name, tostring(err))
+	end
+
+	local measured, where = pcall(spot_report, view)
+
+	mod:info("%s: %s figure(s) hidden; the spot%s is %s", name, hid and tostring(#figures) or "no", placed and moved and " (moved to where the class pick's figure stood)" or "", measured and where or "not measured")
+end
+
+-- The class rooms' cameras don't move: the framing that moves the creation
+-- chambers' camera left theirs where they stood, in every room (seen in
+-- game). So a class room is seen through a camera unit of our own, set
+-- where the room's stands and seeing as it does (field of view, near and
+-- far), which the framing moves.
+local CAMERA_UNIT = "core/units/camera"
+
+local function own_camera(world, room_camera)
+	if not loaded("unit", CAMERA_UNIT) then
+		return nil
+	end
+
+	local theirs = Unit.camera(room_camera, "camera")
+	local unit = World.spawn_unit_ex(world, CAMERA_UNIT, nil, Unit.world_position(room_camera, 1), Unit.world_rotation(room_camera, 1))
+	local ours = Unit.camera(unit, "camera")
+
+	Camera.set_vertical_fov(ours, Camera.vertical_fov(theirs))
+	Camera.set_near_range(ours, Camera.near_range(theirs))
+	Camera.set_far_range(ours, Camera.far_range(theirs))
+
+	return unit
+end
+
 -- Builds a showcase scene into the background view, standing in for
 -- MainMenuBackgroundView._setup_background_world. Returns true when the
 -- level handed over a camera and a spawn point.
@@ -1048,14 +1292,23 @@ local function build_scene(view, name, scene)
 	Backdrop.hold(view)
 
 	local cameras = {}
+	local camera_events = scene.camera_events or CAMERA_EVENTS
 
 	view._strategium_scene_cameras = cameras
+	view._strategium_class_frame = nil
+	view._strategium_frame_said = nil
 
-	for body_size, event_name in pairs(CAMERA_EVENTS) do
+	for body_size, event_name in pairs(camera_events) do
 		local method = "strategium_camera_" .. body_size
 
 		view[method] = function (self, camera_unit)
 			self:_unregister_event(event_name)
+
+			if scene.class_room then
+				local ok, own = pcall(own_camera, self._world_spawner:world(), camera_unit)
+
+				camera_unit = ok and own or camera_unit
+			end
 
 			cameras[body_size] = camera_unit
 
@@ -1086,7 +1339,7 @@ local function build_scene(view, name, scene)
 
 	-- The level's flow has run (it fires these as it spawns): whatever didn't
 	-- arrive isn't coming.
-	for _, event_name in pairs(CAMERA_EVENTS) do
+	for _, event_name in pairs(camera_events) do
 		view:_unregister_event(event_name)
 	end
 
@@ -1103,6 +1356,10 @@ local function build_scene(view, name, scene)
 		-- The game hides and shows its "new character" dummy through this;
 		-- the showcase rooms have none, so the spawn point stands in.
 		view._dummy_unit = view._spawn_point_unit
+
+		if scene.class_room then
+			clear_class_room(view, name, spawner)
+		end
 	end
 
 	return ok
@@ -1132,6 +1389,8 @@ local function tear_down(view)
 	view._screen_blurred = nil
 	view._strategium_scene_cameras = nil
 	view._strategium_body_size = nil
+	view._strategium_class_frame = nil
+	view._strategium_frame_said = nil
 end
 
 Backdrop.tear_down = tear_down
@@ -1212,6 +1471,13 @@ Backdrop.update_scene = function (view, dt)
 	end
 end
 
+local function body_size_of(archetype)
+	local Breeds = require("scripts/settings/breed/breeds")
+	local breed = archetype and Breeds[archetype.breed]
+
+	return breed and breed.body_size == "ogryn_sized" and "ogryn_sized" or "human_sized"
+end
+
 -- The camera for this operative's body size, in a showcase room.
 local function scene_camera(view, archetype)
 	local cameras = view._strategium_scene_cameras
@@ -1220,14 +1486,23 @@ local function scene_camera(view, archetype)
 		return
 	end
 
-	local Breeds = require("scripts/settings/breed/breeds")
-	local breed = archetype and Breeds[archetype.breed]
-	local body_size = breed and breed.body_size == "ogryn_sized" and "ogryn_sized" or "human_sized"
+	local body_size = body_size_of(archetype)
 	local unit = cameras[body_size] or cameras.human_sized
 
 	if unit and body_size ~= view._strategium_body_size then
+		local before = cameras[view._strategium_body_size or "human_sized"] or cameras.human_sized
+
 		view._strategium_body_size = body_size
-		view._world_spawner:change_camera_unit(unit)
+
+		-- (a room with one camera keeps it: changing to the camera already
+		-- in use drops the framing, and the camera jumps before it eases back)
+		-- The camera left behind is put back where the room put it, as the
+		-- game's cosmetics shop changes cameras: the spawner moves the camera
+		-- unit itself, and the next change to a camera starts from where its
+		-- unit stands, so a camera left moved drifted further on every swap.
+		if unit ~= before then
+			view._world_spawner:change_camera_unit(unit, nil, true)
+		end
 	end
 end
 
@@ -1272,6 +1547,88 @@ end
 -- The operative's middle (a metre up from where they stand).
 local MIDDLE = 1
 
+-- How long the camera takes to a new framing, as the game moves it.
+local CAMERA_TIME = 0.75
+
+-- A class room's camera was set for its figures, not for anyone on its spot,
+-- which can be anywhere in front of it: there the camera is framed from
+-- scratch. It keeps its direction and its distance to the operative
+-- (within NEAREST and FURTHEST), slides so their middle is where the layout
+-- leaves room ("the game's" across: the middle of the screen), and zooms
+-- so their whole height fills FILL of the screen: zooms rather than backs
+-- off, the rooms being built for a narrow view from where their camera
+-- stands.
+local FILL = 0.74
+local NEAREST = 4
+local FURTHEST = 12
+
+-- How tall the frame holds an operative: feet to a little over the head.
+local STANDING = {
+	human_sized = 1.9,
+	ogryn_sized = 2.6,
+}
+
+Backdrop.FILL = FILL
+Backdrop.STANDING = STANDING
+
+-- The body size of the operative on the spot: the one the camera was last
+-- moved for, or (another mod's operatives) the one picked in the list.
+local function standing(view)
+	local camera = not Backdrop.scene_taken() and view._strategium_camera
+	local archetype = camera and camera.archetype
+
+	if not archetype then
+		local ui = Managers.ui
+		local menu = ui and ui:view_instance("main_menu_view")
+		local widgets = menu and menu._character_list_widgets
+		local widget = widgets and widgets[menu._selected_character_list_index or 1]
+		local profile = widget and widget.content and widget.content.profile
+
+		archetype = profile and profile.archetype
+	end
+
+	return body_size_of(archetype)
+end
+
+local function frame_whole(view)
+	local spawner = view._world_spawner
+	local start = spawner:boxed_camera_start_position():unbox()
+	local rotation = spawner:boxed_camera_start_rotation():unbox()
+	local forward = Quaternion.forward(rotation)
+	local right = Quaternion.right(rotation)
+	local height = STANDING[standing(view)]
+	local middle = Unit.world_position(view._spawn_point_unit, 1) + Vector3(0, 0, height / 2)
+	local depth = math.clamp(Vector3.dot(middle - start, forward), NEAREST, FURTHEST)
+	local tan_half = height / (FILL * 2 * depth) * Backdrop.distance()
+	local width, screen_height = RESOLUTION_LOOKUP.width or 1920, RESOLUTION_LOOKUP.height or 1080
+	local share = Backdrop.centred() and Layouts and Layouts.operative_across(nil, view) or 0
+	local across = share * tan_half * (width / screen_height) * depth
+	local offset = middle - forward * depth - right * across - start
+
+	return Vector3.x(offset), Vector3.y(offset), Vector3.z(offset), math.deg(2 * math.atan(tan_half))
+end
+
+-- Once a room, in the console log: where a class room's framing put the
+-- camera, or why it couldn't.
+local function frame_said(view, ok, x, y, z, fov)
+	if view._strategium_frame_said or not class_room(view) then
+		return
+	end
+
+	view._strategium_frame_said = true
+
+	if not ok then
+		mod:warning("%s couldn't be framed: %s", tostring(view._strategium_scene), tostring(x))
+
+		return
+	end
+
+	local rotation = view._world_spawner:boxed_camera_start_rotation():unbox()
+	local offset = Vector3(x, y, z)
+
+	mod:info("%s: framed, the camera %.1f m across, %.1f m up and %.1f m ahead of the room's, field of view %.0f", view._strategium_scene, Vector3.dot(offset, Quaternion.right(rotation)), Vector3.dot(offset, Quaternion.up(rotation)), Vector3.dot(offset, Quaternion.forward(rotation)), fov or 0)
+end
+
 -- The camera offset (world axes) that frames the operative as asked, on
 -- top of a camera offset someone else chose (x, y, z: the game's per-class
 -- offsets on the Mourningstar, none in a showcase room, or Enhanced
@@ -1279,8 +1636,13 @@ local MIDDLE = 1
 -- pose and field of view, where the operative on the spawn point stands now
 -- across the screen (a showcase room's camera puts them well to one side:
 -- character creation has its menus on the left), and the camera slides so
--- they stand where the layout leaves room.
+-- they stand where the layout leaves room. A class room's camera is placed
+-- from scratch instead, whatever offset was asked for (frame_whole).
 Backdrop.frame = function (view, x, y, z)
+	if class_room(view) then
+		return frame_whole(view)
+	end
+
 	local spawner = view._world_spawner
 	local centred = Backdrop.centred()
 	local scale = Backdrop.distance()
@@ -1357,13 +1719,38 @@ Backdrop.frame_other = function (spawner, dx, dy, dz)
 		return dx, dy, dz
 	end
 
-	local ok, x, y, z = pcall(Backdrop.frame, view, dx or 0, dy or 0, dz or 0)
+	local ok, x, y, z, fov = pcall(Backdrop.frame, view, dx or 0, dy or 0, dz or 0)
 
-	if ok then
-		return x, y, z
+	frame_said(view, ok, x, y, z, fov)
+
+	if not ok then
+		return dx, dy, dz
 	end
 
-	return dx, dy, dz
+	-- A class room's framing is all ours (its offsets are made for the
+	-- Mourningstar): set again only when it changes (another operative
+	-- picked, an option), and then eased there as the game moves its
+	-- camera. Nothing back: it's on its way there already.
+	if class_room(view) then
+		local last = view._strategium_class_frame
+
+		if last and math.abs(last[1] - x) + math.abs(last[2] - y) + math.abs(last[3] - z) < 0.001 and math.abs(last[4] - fov) < 0.01 then
+			return nil
+		end
+
+		view._strategium_class_frame = {
+			x,
+			y,
+			z,
+			fov,
+		}
+
+		spawner:set_target_camera_fov(fov, CAMERA_TIME, math.easeOutCubic)
+
+		return x, y, z, CAMERA_TIME, math.easeOutCubic
+	end
+
+	return x, y, z
 end
 
 -- MainMenuBackgroundView._move_camera, framed as asked (the game's own
@@ -1389,13 +1776,20 @@ Backdrop.move_camera = function (func, view, archetype, lerp_t)
 
 	pcall(scene_camera, view, archetype)
 
-	local ok, x, y, z = pcall(Backdrop.camera_offset, view, archetype, lerp_t)
+	local ok, x, y, z, fov = pcall(Backdrop.camera_offset, view, archetype, lerp_t)
+
+	frame_said(view, ok, x, y, z, fov)
 
 	if not ok then
 		return func(view, archetype, lerp_t)
 	end
 
-	spawner:set_target_camera_offset(x, y, z, 0.75, math.easeOutCubic)
+	spawner:set_target_camera_offset(x, y, z, CAMERA_TIME, math.easeOutCubic)
+
+	-- (a class room zooms too)
+	if fov then
+		spawner:set_target_camera_fov(fov, CAMERA_TIME, math.easeOutCubic)
+	end
 end
 
 -- Frames the operative again (a framing option or the layout changed).
@@ -1437,9 +1831,13 @@ Backdrop.install = function ()
 
 	-- Another mod's camera offset on character select, framed as asked.
 	mod:hook(CLASS.UIWorldSpawner, "set_target_camera_offset", function (func, self, dx, dy, dz, animation_time, func_ptr)
-		dx, dy, dz = Backdrop.frame_other(self, dx, dy, dz)
+		local x, y, z, time, easing = Backdrop.frame_other(self, dx, dy, dz)
 
-		return func(self, dx, dy, dz, animation_time, func_ptr)
+		if x == nil then
+			return
+		end
+
+		return func(self, x, y, z, time or animation_time, easing or func_ptr)
 	end)
 
 	mod:hook_safe(CLASS.MainMenuBackgroundView, "_spawn_profile", function (self)

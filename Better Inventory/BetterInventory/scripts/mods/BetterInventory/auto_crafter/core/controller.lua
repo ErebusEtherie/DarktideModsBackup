@@ -32,6 +32,7 @@ local REQUIRED_MODULE_FUNCTIONS = {
 		"allocation_operations",
 		"allocation_progress",
 		"claims_converged",
+		"diagnostic_message",
 		"extraction_contains_all",
 		"extraction_contains_gear_id",
 		"parse_perk_target",
@@ -312,57 +313,7 @@ function Controller.new(dependencies)
 	end
 
 	local function diagnostic_message(kind, payload)
-		payload = payload or {}
-		local fields = {
-			"[AutoCrafter]",
-			"event=" .. tostring(kind),
-			"run=" .. tostring(self._generation),
-			"op=" .. tostring(self._operation_sequence),
-			"phase=" .. tostring(self._phase),
-			string.format("elapsed=%.2fs", tonumber(self._run_elapsed) or 0),
-		}
-		local search = payload.search or self._search
-		local current = payload.current or type(payload.phase3) == "table" and payload.phase3.current or self._phase3 and self._phase3.current
-		local candidate = payload.candidate or payload.current_item
-		local values = {
-			{ "kind", payload.kind },
-			{ "reason", payload.reason },
-			{ "error", payload.error },
-			{ "gear", payload.gear_id or candidate and candidate.gear_id },
-			{ "count", payload.count },
-			{ "amount", payload.amount },
-			{ "expected_xp", payload.expected_xp },
-			{ "attempt", payload.attempt or payload.attempts },
-			{ "retry", payload.retry },
-			{ "mastery", current and current.mastery_level },
-			{ "claimed", current and current.claimed_level },
-			{ "xp", current and current.current_xp },
-			{ "purchases", search and search.purchases },
-			{ "fodder", payload.fodder_count or self._phase3 and self._phase3.fodder_count },
-			{ "rarity", candidate and candidate.rarity },
-			{ "expertise", candidate and candidate.expertise_level },
-			{ "duration", payload.duration and string.format("%.3fs", payload.duration) },
-		}
-		local timings = payload.timings
-
-		if type(timings) == "table" then
-			local timing_fields = {}
-
-			for timing_kind, timing in pairs(timings) do
-				timing_fields[#timing_fields + 1] = string.format("%s:%dx/%.2fs", tostring(timing_kind), tonumber(timing.count) or 0, tonumber(timing.total) or 0)
-			end
-
-			table.sort(timing_fields)
-			values[#values + 1] = { "timings", table.concat(timing_fields, ",") }
-		end
-
-		for _, entry in ipairs(values) do
-			if entry[2] ~= nil then
-				fields[#fields + 1] = entry[1] .. "=" .. tostring(entry[2])
-			end
-		end
-
-		return table.concat(fields, " ")
+		return MasteryPolicy.diagnostic_message(self, kind, payload)
 	end
 
 	local function raw_setting(id, default_value)
@@ -427,6 +378,7 @@ function Controller.new(dependencies)
 		auto_crafter_custom_stat_5 = true,
 		auto_crafter_cap_by_dockets = true,
 		auto_crafter_docket_cap = true,
+		auto_crafter_docket_cap_includes_mastery = true,
 		auto_crafter_cap_by_max_purchases = true,
 		auto_crafter_max_purchases = true,
 		auto_crafter_best_candidate_fallback = true,
@@ -1314,6 +1266,8 @@ function Controller.new(dependencies)
 					phase3.fast_upgrade_inflight_count = math.max(0, phase3.fast_upgrade_inflight_count - 1)
 				end
 				self._auxiliary_inflight_count = math.max(0, (self._auxiliary_inflight_count or 0) - 1)
+				-- Release aux-only quarantine (character change / context exit) once settled.
+				self._operation_quarantined = self._operation_quarantined and (self._operation_inflight or self._auxiliary_inflight_count > 0)
 
 				if self._reconciliation_required and not self._operation_inflight and self._auxiliary_inflight_count == 0 and self._view_is_valid then
 					self._phase = "operation_reconciliation_required"
@@ -1999,7 +1953,6 @@ function Controller.new(dependencies)
 			return false
 		end
 
-		local configured_dump_stat = setting("auto_crafter_target_dump_stat", "damage")
 		local dump_stat = plan.resolved_dump_stat
 
 		if dump_stat == nil or dump_stat == "" then
@@ -2062,6 +2015,9 @@ function Controller.new(dependencies)
 		self._operation_timings = {}
 		self._last_progress_elapsed = 0
 		self._failure_at = nil
+		-- This session's unfinished result stays resumable (see _find_inventory_base).
+		local previous_result = self._phase ~= "phase4_complete" and self._search and self._search.result
+		self._resume_gear_id = previous_result and previous_result.gear_id or nil
 		self._search = {
 			acquisition_mode = acquisition_mode,
 			cap_by_dockets = setting("auto_crafter_cap_by_dockets", true) == true,
@@ -2086,6 +2042,9 @@ function Controller.new(dependencies)
 			start_wallet = wallet_values(self._snapshot),
 		}
 		self._run_imported_job = imported_job
+		-- Drop the previous run's terminal state so the HUD cannot replay it.
+		self._phase4 = nil
+		self._mastery = nil
 		self._phase3 = setting("auto_crafter_level_mastery_20", true) == true and {
 			cleanup_started = false,
 			current = nil,

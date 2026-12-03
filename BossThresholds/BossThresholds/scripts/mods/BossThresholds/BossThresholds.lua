@@ -33,6 +33,7 @@ mod:io_dofile(BASE .. "settings")
 mod:io_dofile(BASE .. "tier")
 mod:io_dofile(BASE .. "candidates")
 mod:io_dofile(BASE .. "mutators")
+mod:io_dofile(BASE .. "chain")
 mod:io_dofile(BASE .. "captains")
 mod:io_dofile(BASE .. "twins")
 mod:io_dofile(BASE .. "navgroups")
@@ -42,6 +43,7 @@ mod:io_dofile(BASE .. "signals")
 mod:io_dofile(BASE .. "truth")
 mod:io_dofile(BASE .. "report")
 mod:io_dofile(BASE .. "odds")
+mod:io_dofile(BASE .. "joint")
 mod:io_dofile(BASE .. "board")
 mod:io_dofile(BASE .. "lines")
 mod:io_dofile(BASE .. "labels")
@@ -168,9 +170,13 @@ mod:hook_require("scripts/managers/pacing/monster_pacing/monster_pacing", functi
 	mod:hook_safe(MonsterPacing, "_spawn_boss_patrol", function(_self, boss_patrol, ahead_travel_distance)
 		guarded("monster_pacing_spawn_boss_patrol", Truth.on_spawn_patrol, boss_patrol, ahead_travel_distance, now())
 	end)
-	-- A captain modifier's fill appends its captains to _monsters after _generate_spawns has run.
-	mod:hook_safe(MonsterPacing, "fill_spawns_by_travel_distance", function(self)
-		guarded("monster_pacing_fill_spawns", Truth.on_fill, self)
+	-- A modifier's fill (captains, or monsters and daemonhosts for some) replaces that type's picks in
+	-- _monsters after _generate_spawns has run; a patrol fill replaces _boss_patrols.
+	mod:hook_safe(MonsterPacing, "fill_spawns_by_travel_distance", function(self, _breed_name, spawn_type)
+		guarded("monster_pacing_fill_spawns", Truth.on_fill, self, spawn_type)
+	end)
+	mod:hook_safe(MonsterPacing, "fill_boss_patrols_by_travel_distance", function(self)
+		guarded("monster_pacing_fill_patrols", Truth.on_patrol_fill, self)
 	end)
 end)
 
@@ -212,6 +218,8 @@ local missed_while_off = false
 local navgroups_dropped = false
 -- The one-shot chat notice that captain chances are off has been shown.
 local captains_notice_shown = false
+-- The same per filled pool (check_fill_notice).
+local fills_noticed = {}
 
 -- One BT draw line each time the draw's health changes: package and world ready, decals spawned, decals
 -- fully styled, labels confirmed by the HUD. Says where a draw that shows nothing stopped.
@@ -304,6 +312,7 @@ local function leave_gameplay()
 	missed_while_off = false
 	navgroups_dropped = false
 	captains_notice_shown = false
+	fills_noticed = {}
 end
 
 -- Whether the level has finished building its units, so every MonsterSpawner has been recorded.
@@ -368,6 +377,25 @@ local function check_captains_notice()
 	captains_notice_shown = true
 	Log.line("captains_off", { { "modifiers", Mutators.captain_modifiers() } })
 	mod:echo("%s", mod:localize("captains_off_notice"))
+end
+
+-- The same for a pool a modifier fills along the route, once per pool: when its chain cannot give chances
+-- (the gap could not be read, or the model gave up), its lines are not drawn, which looks like "nothing
+-- comes here".
+local FILL_KIND = { monsters = "monster", patrols = "patrol", witches = "witch" }
+local function check_fill_notice()
+	local off = Board.fills_off()
+	for i = 1, #off do
+		local pool = off[i]
+		if not fills_noticed[pool] then
+			fills_noticed[pool] = true
+			local kind = FILL_KIND[pool]
+			if Settings.layer_enabled(kind) then
+				Log.line("fill_off", { { "pool", pool } })
+				mod:echo("%s", mod:localize("fill_off_notice", mod:localize("label_" .. kind)))
+			end
+		end
+	end
 end
 
 local function tick(t)
@@ -458,6 +486,7 @@ local function tick(t)
 		Board.consume_events(Observe.events())
 		Board.update(filtered, t, spawning_paused())
 		check_captains_notice()
+		check_fill_notice()
 		-- Settings are read every tick, so a switch in the options menu applies on the next one.
 		local rows = Board.display(
 			filtered,

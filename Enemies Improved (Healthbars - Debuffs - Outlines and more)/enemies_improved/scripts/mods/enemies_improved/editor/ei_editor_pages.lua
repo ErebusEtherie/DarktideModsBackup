@@ -233,17 +233,18 @@ PAGE.general = function(B, S)
 	B.settings({ "healthbar_enable", "hb_show_damage_numbers", "debuff_enable", "markers_enable", "outlines_enable" })
 	B.sub("ei_sec_visibility")
 	B.settings({
-		"draw_distance", "enable_depth_fading", "global_opacity", "markers_show_only_aimed",
+		"draw_distance", "enable_depth_fading", "depth_fading_amount", "global_opacity", "markers_show_only_aimed","aim_cone_angle",
 		"only_tagged_enemies", "only_in_meatgrinder", "always_show_in_meatgrinder",
 	})
 	B.sub("ei_sec_targeting")
-	B.settings({ "aim_cone_angle", "remove_tag_skull", "adjust_ads_opacity", "ads_opacity_mult" })
+	B.settings({ "remove_tag_skull", "adjust_ads_opacity", "ads_opacity_mult" })
 	B.sub("ei_sec_text")
 	B.settings({
 		"font_type", "text_scale", "main_font_colour_rgb", "secondary_font_colour_rgb", "mod_name_pizazz_toggle",
 	})
 	B.sub("ei_sec_performance")
-	B.settings({ "spatial_culling", "general_throttle_rate", "off_screen_throttle_rate" })
+	B.settings({ "max_active_enemies","general_throttle_rate", "off_screen_throttle_rate" })
+
 end
 
 PAGE.healthbars = function(B, S)
@@ -278,9 +279,14 @@ PAGE.healthbars = function(B, S)
 	if tough then
 		tough.label = LOC("ei_lbl_toughness_colour")
 	end
+	B.sub("ei_sec_vanguard_shield")
+	B.settings({ "vanguard_shield_bar_enable", "vanguard_shield_bar_colour_rgb" }, HB)
 	B.sub("ei_sec_text_lines")
 	B.settings({
-		"hb_enable_text", "hb_text_alignment", "hb_text_top_left_01", "hb_text_bottom_left_01", "hb_text_bottom_left_02",
+		"hb_enable_text", "hb_text_alignment",
+		"hb_text_top_left_01", "hb_text_top_left_01_only_meatgrinder",
+		"hb_text_bottom_left_01", "hb_text_bottom_left_01_only_meatgrinder",
+		"hb_text_bottom_left_02", "hb_text_bottom_left_02_only_meatgrinder",
 		"hb_text_show_max_health", "hb_text_show_damage",
 	}, HB)
 	B.sub("ei_sec_type_icon")
@@ -492,7 +498,8 @@ PAGE.outlines = function(B, S)
 	end
 	B.sub("ei_sec_tag_colours")
 	B.settings({
-		"outlines_style", "outline_tagged_enable", "outline_tagged_colour_rgb", "outline_tagged_passive_enable",
+		"outlines_style",
+		"outline_tagged_enable", "outline_tagged_colour_rgb", "outline_tagged_passive_enable",
 		"outline_tagged_passive_colour_rgb", "outline_companion_enable", "outline_companion_colour_rgb",
 		"outline_veteran_tagged_enable", "outline_veteran_tagged_colour_rgb",
 		"outline_special_target_enable", "outline_special_target_colour_rgb",

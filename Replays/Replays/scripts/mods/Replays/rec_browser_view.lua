@@ -9,6 +9,7 @@ local ViewElementGrid = require("scripts/ui/view_elements/view_element_grid/view
 local ViewElementInputLegend = require("scripts/ui/view_elements/view_element_input_legend/view_element_input_legend")
 local ColorUtilities = require("scripts/utilities/ui/colors")
 local UIRenderer = require("scripts/managers/ui/ui_renderer")
+local ScriptWorld = require("scripts/foundation/utilities/script_world")
 
 local LEVEL = "content/levels/ui/mission_board_player_journey/mission_board_player_journey"
 local SHADING = "content/shading_environments/ui/mission_board"
@@ -339,6 +340,164 @@ local function build_blueprints(L)
 	}
 end
 
+local function filter_text(F, w, h)
+	return {
+		pass_type = "text",
+		value_id = "text",
+		style_id = "text",
+		value = "",
+		style = {
+			font_size = F.font_size,
+			font_type = "proxima_nova_bold",
+			text_horizontal_alignment = "left",
+			text_vertical_alignment = "center",
+			text_color = copy(F.text_color),
+			default_color = copy(F.text_color),
+			hover_color = copy(F.text_hover),
+			size = { w - 20, h },
+			offset = { 10, 0, 5 },
+		},
+		change_function = text_change,
+	}
+end
+
+local function filter_frame_passes(F, w, h, passes, lit)
+	local glow = lit and F.glow_hover or F.glow
+	local frame = lit and F.frame_hover or F.frame
+	local gradient = Color.terminal_background_gradient(F.gradient_alpha, true)
+	local change = not lit and color_change or nil
+
+	passes[#passes + 1] = {
+		pass_type = "rect",
+		style_id = "background",
+		style = {
+			size = { w, h },
+			offset = { 0, 0, 1 },
+			color = copy(F.background),
+		},
+	}
+	passes[#passes + 1] = {
+		pass_type = "texture",
+		style_id = "gradient",
+		value = "content/ui/materials/gradients/gradient_vertical",
+		style = {
+			size = { w, h },
+			offset = { 0, 0, 2 },
+			color = copy(gradient),
+			default_color = gradient,
+			hover_color = Color.terminal_background_gradient(F.gradient_hover_alpha, true),
+		},
+		change_function = change,
+	}
+	passes[#passes + 1] = {
+		pass_type = "texture",
+		style_id = "frame",
+		value = "content/ui/materials/frames/frame_tile_2px",
+		style = {
+			scale_to_material = true,
+			size = { w, h },
+			offset = { 0, 0, 6 },
+			color = copy(frame),
+			default_color = copy(frame),
+			hover_color = copy(F.frame_hover),
+		},
+		change_function = change,
+	}
+	passes[#passes + 1] = {
+		pass_type = "texture",
+		style_id = "corner",
+		value = "content/ui/materials/frames/frame_corner_2px",
+		style = {
+			scale_to_material = true,
+			size = { w, h },
+			offset = { 0, 0, 7 },
+			color = copy(F.frame_hover),
+		},
+	}
+	passes[#passes + 1] = {
+		pass_type = "texture",
+		style_id = "glow",
+		value = "content/ui/materials/frames/frame_glow_01",
+		style = {
+			scale_to_material = true,
+			size = { w, h },
+			size_addition = { F.glow_size, F.glow_size },
+			offset = { -F.glow_size * 0.5, -F.glow_size * 0.5, 0 },
+			color = copy(glow),
+			default_color = copy(glow),
+			hover_color = copy(F.glow_hover),
+		},
+		change_function = change,
+	}
+
+	return passes
+end
+
+local function filter_button_definition(L)
+	local F = L.filters
+	local passes = filter_frame_passes(F, F.w, F.h, {
+		{
+			content_id = "hotspot",
+			pass_type = "hotspot",
+			content = {
+				on_hover_sound = "wwise/events/ui/play_ui_mouseover",
+				on_pressed_sound = "wwise/events/ui/play_ui_click",
+			},
+		},
+	})
+
+	passes[#passes + 1] = filter_text(F, F.w, F.h)
+
+	return UIWidget.create_definition(passes, "filters")
+end
+
+local function filter_row_definition(L)
+	local F = L.filters
+	local size = { F.menu_w, F.row_h }
+
+	return UIWidget.create_definition({
+		{
+			content_id = "hotspot",
+			pass_type = "hotspot",
+			style = {
+				size = size,
+			},
+			content = {
+				on_pressed_sound = "wwise/events/ui/play_ui_click",
+			},
+		},
+		{
+			pass_type = "rect",
+			style = {
+				size = size,
+				offset = { 0, 0, 3 },
+				color = { 0, 0, 0, 0 },
+				default_color = { 0, 0, 0, 0 },
+				hover_color = copy(F.row_hover),
+				selected_color = copy(F.row_selected),
+			},
+			change_function = color_change,
+		},
+		filter_text(F, F.menu_w, F.row_h),
+	}, "filters")
+end
+
+local function filter_menu_definition(L)
+	local F = L.filters
+
+	return UIWidget.create_definition(filter_frame_passes(F, F.menu_w, F.row_h, {
+		{
+			content_id = "hotspot",
+			pass_type = "hotspot",
+			style_id = "hotspot",
+			style = {
+				size = { F.menu_w, F.row_h },
+			},
+			content = {},
+		},
+	}, true), "filters")
+end
+
 local function sidebar_text(id, x, y, w, h, size, font, color, extra)
 	local style = {
 		font_size = size,
@@ -389,6 +548,13 @@ local function build_definitions(L)
 			vertical_alignment = "top",
 			size = { L.list.w, L.list.h },
 			position = { L.list.x, L.list.y, 10 },
+		},
+		filters = {
+			horizontal_alignment = "left",
+			parent = "canvas",
+			vertical_alignment = "top",
+			size = { L.filters.w, L.filters.h },
+			position = { L.filters.x, L.filters.y, 200 },
 		},
 		sidebar = {
 			horizontal_alignment = "right",
@@ -760,7 +926,246 @@ ReplaysBrowserView._setup_widgets = function(self)
 	widgets.play_button.content.text = mod:localize("browser_play")
 	widgets.play_button.content.hotspot.pressed_callback = callback(self, "_cb_play_pressed")
 
+	self:_setup_filters()
 	self:_setup_grid()
+end
+
+ReplaysBrowserView._setup_filters = function(self)
+	local browser = self:browser()
+	local L = browser.layout()
+	local F = L.filters
+	local kinds = browser.FILTER_KINDS
+	local buttons, rows = {}, {}
+
+	self:_setup_filter_renderer(F.world_layer)
+
+	local button_definition = filter_button_definition(L)
+	local row_definition = filter_row_definition(L)
+
+	for i = 1, #kinds do
+		local widget = UIWidget.init("filter_button_" .. i, button_definition)
+
+		widget.offset = { (i - 1) * (F.w + F.gap), 0, 0 }
+		widget.content.hotspot.pressed_callback = callback(self, "_cb_filter_pressed", kinds[i])
+		buttons[i] = widget
+	end
+
+	for i = 1, F.rows do
+		local widget = UIWidget.init("filter_row_" .. i, row_definition)
+
+		widget.content.hotspot.pressed_callback = callback(self, "_cb_filter_row", i)
+		rows[i] = widget
+	end
+
+	self._filter_buttons = buttons
+	self._filter_rows = rows
+	self._filter_menu = UIWidget.init("filter_menu", filter_menu_definition(L))
+	self._filter_labels = { havoc = mod:localize("browser_havoc"), none = mod:localize("browser_filter_none") }
+	self._filter_options = self._filter_options or browser.filter_options({}, self._filter_labels)
+	self._filter_open = nil
+	self._filter_closing = nil
+	self._filter_scroll = 0
+	self._filter_shown = 0
+
+	self:_refresh_filter_buttons()
+end
+
+ReplaysBrowserView._setup_filter_renderer = function(self, world_layer)
+	if self._filter_renderer then
+		return
+	end
+
+	local ui_manager = Managers.ui
+	local name = self.__class_name .. "_filters"
+	local world = ui_manager:create_world(name .. "_world", world_layer, "ui", self.view_name)
+
+	ui_manager:create_viewport(world, name .. "_viewport", "overlay", 1)
+
+	self._filter_world = world
+	self._filter_renderer = ui_manager:create_renderer(name .. "_renderer", world)
+end
+
+ReplaysBrowserView._destroy_filter_renderer = function(self)
+	if not self._filter_renderer then
+		return
+	end
+
+	local ui_manager = Managers.ui
+	local name = self.__class_name .. "_filters"
+	local world = self._filter_world
+
+	self._filter_renderer = nil
+	self._filter_world = nil
+
+	ui_manager:destroy_renderer(name .. "_renderer")
+	ScriptWorld.destroy_viewport(world, name .. "_viewport")
+	ui_manager:destroy_world(world)
+end
+
+ReplaysBrowserView._filter_fit = function(self, text, width)
+	local F = self:browser().layout().filters
+	local renderer = self._filter_renderer
+
+	return (UIRenderer.crop_text_width(renderer, text, "proxima_nova_bold", F.font_size, (width - 20) * (renderer.scale or 1)))
+end
+
+ReplaysBrowserView._refresh_filter_buttons = function(self)
+	local browser = self:browser()
+	local F = browser.layout().filters
+	local kinds = browser.FILTER_KINDS
+	local all = mod:localize("browser_filter_all")
+
+	for i = 1, #kinds do
+		local kind = kinds[i]
+		local content = self._filter_buttons[i].content
+		local wanted = browser.filters[kind]
+
+		content.text = self:_filter_fit(wanted or mod:localize("browser_filter_" .. kind) .. ": " .. all, F.w)
+		content.hotspot.is_selected = wanted ~= nil or self._filter_open == kind
+	end
+end
+
+ReplaysBrowserView._filter_choices = function(self, kind)
+	return self._filter_options[kind]
+end
+
+ReplaysBrowserView._layout_filter_menu = function(self)
+	local browser = self:browser()
+	local F = browser.layout().filters
+	local kind = self._filter_open
+	local kinds = browser.FILTER_KINDS
+	local column = 1
+
+	for i = 1, #kinds do
+		if kinds[i] == kind then
+			column = i
+		end
+	end
+
+	local choices = self:_filter_choices(kind)
+	local total = #choices + 1
+	local shown = math.min(total, F.rows)
+	local scroll = math.max(0, math.min(self._filter_scroll, total - shown))
+	local x = (column - 1) * (F.w + F.gap)
+	local y = F.h + 6
+	local wanted = browser.filters[kind]
+	local menu = self._filter_menu
+	local height = shown * F.row_h
+
+	self._filter_scroll = scroll
+	self._filter_shown = shown
+	menu.offset = { x, y, 10 }
+	menu.style.hotspot.size[2] = height
+	menu.style.glow.size[2] = height
+	menu.style.background.size[2] = height
+	menu.style.gradient.size[2] = height
+	menu.style.frame.size[2] = height
+	menu.style.corner.size[2] = height
+
+	for i = 1, shown do
+		local row = self._filter_rows[i]
+		local index = i + scroll
+		local value = index > 1 and choices[index - 1] or nil
+
+		row.offset = { x, y + (i - 1) * F.row_h, 12 }
+		row.content.text = self:_filter_fit(value or mod:localize("browser_filter_all"), F.menu_w)
+		row.content.hotspot.is_selected = value == wanted
+	end
+end
+
+ReplaysBrowserView._cb_filter_pressed = function(self, kind)
+	if self._filter_open == kind then
+		self._filter_open = nil
+	else
+		self._filter_open = kind
+		self._filter_scroll = 0
+
+		self:_layout_filter_menu()
+	end
+
+	self:_refresh_filter_buttons()
+end
+
+ReplaysBrowserView._cb_filter_row = function(self, row)
+	local kind = self._filter_open
+
+	if not kind or row > self._filter_shown then
+		return
+	end
+
+	local index = row + self._filter_scroll
+	local choices = self:_filter_choices(kind)
+
+	self:browser().filters[kind] = index > 1 and choices[index - 1] or nil
+	self._filter_open = nil
+	self._filter_dirty = true
+
+	self:_refresh_filter_buttons()
+end
+
+ReplaysBrowserView._filter_hovered = function(self)
+	if self._filter_menu.content.hotspot.is_hover then
+		return true
+	end
+
+	for i = 1, #self._filter_buttons do
+		if self._filter_buttons[i].content.hotspot.is_hover then
+			return true
+		end
+	end
+
+	return false
+end
+
+ReplaysBrowserView._update_filter_menu = function(self, input_service)
+	local scroll = input_service:get("scroll_axis")
+	local step = scroll and scroll[2] or 0
+
+	if step ~= 0 then
+		self._filter_scroll = self._filter_scroll + (step > 0 and -1 or 1)
+
+		self:_layout_filter_menu()
+	end
+
+	if input_service:get("back") or input_service:get("left_pressed") and not self:_filter_hovered() then
+		self._filter_closing = true
+	end
+end
+
+ReplaysBrowserView._draw_filters = function(self, dt, input_service)
+	local ui_renderer = self._filter_renderer
+	local buttons = self._filter_buttons
+
+	UIRenderer.begin_pass(ui_renderer, self._ui_scenegraph, input_service, dt, self._render_settings)
+
+	for i = 1, #buttons do
+		UIWidget.draw(buttons[i], ui_renderer)
+	end
+
+	if self._filter_open then
+		UIWidget.draw(self._filter_menu, ui_renderer)
+
+		for i = 1, self._filter_shown do
+			UIWidget.draw(self._filter_rows[i], ui_renderer)
+		end
+	end
+
+	UIRenderer.end_pass(ui_renderer)
+end
+
+ReplaysBrowserView.draw = function(self, dt, t, input_service, layer)
+	local behind = self._filter_open and input_service:null_service() or input_service
+
+	ReplaysBrowserView.super.draw(self, dt, t, behind, layer)
+
+	self:_draw_filters(dt, input_service)
+
+	if self._filter_closing then
+		self._filter_closing = nil
+		self._filter_open = nil
+
+		self:_refresh_filter_buttons()
+	end
 end
 
 ReplaysBrowserView._setup_grid = function(self)
@@ -814,24 +1219,59 @@ ReplaysBrowserView._present = function(self)
 	self._cards = {}
 	layout[#layout + 1] = { widget_type = "spacing" }
 
+	local labels = self._filter_labels
+	local filters = browser.filters
+	local described = {}
+	local cards = {}
+
 	for i = 1, #items do
 		local item = items[i]
 		local card = self:_card(item)
-		local file = item.file
 
-		self._cards[file] = card
-		layout[#layout + 1] = {
-			widget_type = "replay",
-			file = file,
-			card = card,
-			play_callback = callback(self, "_cb_play_file", file),
-		}
+		cards[i] = card
+
+		if item.info then
+			described[#described + 1] = card
+		end
+	end
+
+	self._filter_options = browser.filter_options(described, labels)
+
+	if #browser.state.queue == 0 then
+		browser.drop_missing_filters(filters, self._filter_options)
+	end
+
+	local shown = 0
+	local first_file = nil
+
+	for i = 1, #items do
+		local card = cards[i]
+
+		if browser.card_passes(card, filters, labels) then
+			local file = items[i].file
+
+			shown = shown + 1
+			first_file = first_file or file
+			self._cards[file] = card
+			layout[#layout + 1] = {
+				widget_type = "replay",
+				file = file,
+				card = card,
+				play_callback = callback(self, "_cb_play_file", file),
+			}
+		end
 	end
 
 	layout[#layout + 1] = { widget_type = "spacing" }
 
 	if not self._selected_file or not self._cards[self._selected_file] then
-		self._selected_file = items[1] and items[1].file or nil
+		self._selected_file = first_file
+	end
+
+	self:_refresh_filter_buttons()
+
+	if self._filter_open then
+		self:_layout_filter_menu()
 	end
 
 	self._grid:present_grid_layout(layout, self._definitions.blueprints, callback(self, "_cb_entry_pressed"), nil, nil, nil, nil, callback(self, "_cb_entry_double_pressed"))
@@ -840,7 +1280,7 @@ ReplaysBrowserView._present = function(self)
 	local title = self._widgets_by_name.title
 
 	title.content.text = browser.layout().title.text
-	title.content.count = tostring(count) .. " " .. mod:localize(count == 1 and "browser_count_one" or "browser_count")
+	title.content.count = (shown < count and shown .. " / " or "") .. tostring(count) .. " " .. mod:localize(count == 1 and "browser_count_one" or "browser_count")
 
 	self:_update_sidebar()
 end
@@ -1135,6 +1575,18 @@ ReplaysBrowserView.update = function(self, dt, t, input_service)
 
 	browser.poll_layout(dt)
 
+	if self._filter_dirty then
+		self._filter_dirty = nil
+
+		self:_present()
+	end
+
+	if self._filter_open then
+		self:_update_filter_menu(input_service)
+
+		input_service = input_service:null_service()
+	end
+
 	if browser.layout_state.version ~= self._layout_version then
 		self._layout_version = browser.layout_state.version
 
@@ -1171,6 +1623,8 @@ ReplaysBrowserView.on_exit = function(self)
 
 		self._world_spawner = nil
 	end
+
+	self:_destroy_filter_renderer()
 
 	ReplaysBrowserView.super.on_exit(self)
 end

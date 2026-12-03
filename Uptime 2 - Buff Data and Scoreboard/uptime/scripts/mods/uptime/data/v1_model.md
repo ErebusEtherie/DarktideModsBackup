@@ -149,7 +149,7 @@ buffs = {
 - `events`: Ordered array of add/remove/stack-change events.
 - `is_active`: Internal tracking state. Finalization sets this to `false` before saving because active buffs receive a closing `remove` event.
 - `current_stack_count`: Last observed visual stack count.
-- `category`: Buff template category. Uptime currently tracks `talents`, `weapon_traits`, and `talents_secondary`.
+- `category`: Buff template category. Uptime tracks `talents`, `weapon_traits`, and `talents_secondary`. Displayable innate weapon buffs are recorded as `weapon_traits`, even if the game template has no category.
 - `related_talents`: Optional template `related_talents` table.
 - `related_item`: Optional item/blessing information for weapon-trait buffs.
 
@@ -191,7 +191,7 @@ Uptime reads the player's actual buff extension rather than relying on the filte
 A buff is ignored when any of these are true:
 
 - It has no usable HUD icon.
-- Its `buff_category` is not one of `talents`, `weapon_traits`, or `talents_secondary`.
+- Its `buff_category` is not one of `talents`, `weapon_traits`, or `talents_secondary`, unless it is a displayable innate buff declared in the equipped weapon template’s `buffs.on_equip`.
 - Its visual stack count is zero.
 - It is a negative buff.
 - Vanilla HUD activity checks report it inactive.
@@ -214,6 +214,8 @@ related_item = {
 ```
 
 If a matching blessing cannot be identified, `related_item.name` may still be present while `related_item.blessing` is `nil`.
+
+Displayable innate weapon buffs instead store `related_item.innate_trait = { name = "Localised keyword", description = "Localised keyword description" }`. Their dictionary keys include the buff template name, weapon slot, and weapon display name to keep distinct variants separate. The native HUD icon, positive visual stack count and active-state checks still apply; innate buffs with `show_in_hud_if_slot_is_wielded` must also be wielded. Hidden/internal controllers are not promoted to rows. Power Overwhelming uses the weapon's maximum special charges for its stack limit. This is an additive change to version 4; older records remain readable.
 
 ## Weapons Data Model
 
@@ -581,3 +583,27 @@ For ranking/highlighting, higher is better for `horde`, `elite`, `special`, `bos
     },
 }
 ```
+
+## Discrete talent proc tracking (optional version 4 records)
+
+Proc talents share `buffs` with duration/stack records, but are keyed by `proc:<talent_id>` and are created only after a recorded activation. No synthetic add/remove intervals or stack metrics are generated.
+
+```lua
+["proc:zealot_toughness_on_dodge"] = {
+    tracking_type = "proc",
+    name = "zealot_toughness_on_dodge",
+    talent_id = "zealot_toughness_on_dodge",
+    template_name = "zealot_toughness_on_dodge",
+    category = "talents",
+    related_talents = { "zealot_toughness_on_dodge" },
+    icon = "...", gradient_map = "...",
+    events = {
+        { type = "proc", time = 12.45, count = 1, source = "rpc" },
+        { type = "proc", time = 15.20, count = 1, source = "local" },
+    },
+}
+```
+
+`time` is the gameplay-clock time of observation, like existing Uptime buff events. `count` preserves the number of successful events in a locally executed batch (defaults to 1 for proc events without it). `source` is `local`, `rpc` or `reward`. Server notifications can collapse several procs into one activation per simulation frame; unsynchronised server-only procs cannot be observed by remote clients. The timeline bins close markers for rendering only; the count sums the event counts. Existing version 4 history without `tracking_type` continues to use uptime calculations.
+
+The eligibility cache is rebuilt per mission using the local player's selected and innate talents. Native HUD-trackable effects take priority, except explicit reward-grant overrides. Generic entries count successful engine proc events, which may not imply a resource was actually restored or that additional conditions inside a proc function succeeded. Known internally gated controllers and statistics-only tracking buffs are excluded until an effect-level detector is available.

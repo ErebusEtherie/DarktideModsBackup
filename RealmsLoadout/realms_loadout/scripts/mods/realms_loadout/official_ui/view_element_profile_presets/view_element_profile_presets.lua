@@ -19,12 +19,6 @@ local ViewElementProfilePresetsSettings = require("scripts/ui/view_elements/view
 local RealmsViewElementProfilePresets = class("RealmsViewElementProfilePresets", "ViewElementBase")
 
 function RealmsViewElementProfilePresets:init(parent, draw_layer, start_scale, optional_menu_settings)
-	local loadout_names_mod = get_mod("LoadoutNames")
-
-	if loadout_names_mod and not (Definitions.widget_definitions and Definitions.widget_definitions.loadout_name_tbox) then
-		loadout_names_mod:io_dofile("LoadoutNames/scripts/mods/LoadoutNames/ViewDefinitions")
-	end
-
 	RealmsViewElementProfilePresets.super.init(self, parent, draw_layer, start_scale, Definitions)
 
 	if optional_menu_settings then
@@ -225,6 +219,11 @@ function RealmsViewElementProfilePresets:_present_tooltip_grid_layout(layout)
 	grid:present_grid_layout(layout, profile_preset_grid_blueprints, callback(self, "cb_on_profile_preset_icon_grid_left_pressed"), nil, nil, nil, callback(self, "cb_on_profile_preset_icon_grid_layout_changed"), nil)
 end
 
+local function notify_workspace_input(element)
+	local owner = element._parent and element._parent._context and element._parent._context.parent
+	if owner and owner.workspace_page_ready then owner:workspace_page_ready() end
+end
+
 function RealmsViewElementProfilePresets:_setup_preset_buttons()
 	local profile_buttons_widgets = self._profile_buttons_widgets
 
@@ -315,6 +314,7 @@ function RealmsViewElementProfilePresets:_sync_profile_buttons_items_status()
 	local profile_presets = Storage.get_profile_presets()
 	local num_profile_presets = profile_presets and #profile_presets or 0
 	local profile_buttons_widgets = self._profile_buttons_widgets
+	self._rl_preset_count = num_profile_presets
 
 	if num_profile_presets > 0 and profile_buttons_widgets then
 		for i = 1, #profile_buttons_widgets do
@@ -329,9 +329,7 @@ function RealmsViewElementProfilePresets:_sync_profile_buttons_items_status()
 end
 
 function RealmsViewElementProfilePresets:has_profile_presets()
-	local profile_presets = Storage.get_profile_presets()
-
-	return profile_presets and #profile_presets > 0
+	return (self._rl_preset_count or 0) > 0
 end
 
 function RealmsViewElementProfilePresets:set_current_profile_loadout_status(show_warning, show_modified)
@@ -365,10 +363,10 @@ function RealmsViewElementProfilePresets:show_profile_preset_missing_items_warni
 end
 
 function RealmsViewElementProfilePresets:can_add_profile_preset()
-	local profile_presets = Storage.get_profile_presets()
-	local active_profile_preset_id = Storage.get_active_profile_preset_id()
+	local count = self._rl_preset_count or 0
+	local active_profile_preset_id = self._active_profile_preset_id
 
-	if profile_presets and #profile_presets >= ViewElementProfilePresetsSettings.max_profile_presets or self._current_profile_loadout_warning then
+	if count >= ViewElementProfilePresetsSettings.max_profile_presets or count > 0 and self._current_profile_loadout_warning then
 		return false
 	end
 
@@ -387,6 +385,7 @@ function RealmsViewElementProfilePresets:cb_add_new_profile_preset()
 
 		self._intro_active = nil
 		self._close_intro_popup = nil
+		notify_workspace_input(self)
 	end
 
 	local profile_presets = Storage.get_profile_presets()
@@ -396,15 +395,11 @@ function RealmsViewElementProfilePresets:cb_add_new_profile_preset()
 		return
 	end
 
-	Managers.event:trigger("event_player_save_changes_to_current_preset")
-
-	local profile_preset_id = Storage.add_profile_preset()
+	local profile_preset_id = self._parent:event_on_player_preset_created()
+	if not profile_preset_id then return end
 
 	self:_play_sound(UISoundEvents.add_profile_preset)
-	Managers.event:trigger("event_on_player_preset_created", profile_preset_id)
 	self:_setup_preset_buttons()
-
-	self._active_profile_preset_id = nil
 
 	local _, profile_preset_widget_index = self:_get_widget_by_preset_id(profile_preset_id)
 
@@ -421,6 +416,8 @@ function RealmsViewElementProfilePresets:_remove_profile_preset(widget, element)
 	end
 
 	local profile_preset_id = self:_get_profile_preset_id_by_widget_index(active_customize_preset_index)
+	if not Storage.remove_profile_preset(profile_preset_id) then return end
+
 	local widget_content = widget.content
 	local widget_hotspot = widget_content.hotspot
 
@@ -429,31 +426,17 @@ function RealmsViewElementProfilePresets:_remove_profile_preset(widget, element)
 	widget_hotspot.anim_focus_progress = 0
 	widget_hotspot.anim_select_progress = 0
 
-	local previously_active_profile_preset_id = Storage.get_active_profile_preset_id()
-
 	self._active_profile_preset_id = nil
 
-	Storage.remove_profile_preset(profile_preset_id)
-
-	if previously_active_profile_preset_id then
-		self._presets_id_warning[previously_active_profile_preset_id] = nil
-		self._presets_id_modified[previously_active_profile_preset_id] = nil
-	end
+	self._presets_id_warning[profile_preset_id] = nil
+	self._presets_id_modified[profile_preset_id] = nil
 
 	self:on_profile_preset_index_customize()
 	self:_setup_preset_buttons()
 
-	local next_widget_index = math.max(active_customize_preset_index - 1, 1)
-	local new_active_profile_preset_id = self:_get_profile_preset_id_by_widget_index(next_widget_index)
-
-	if new_active_profile_preset_id and not Storage.get_profile_preset(new_active_profile_preset_id) then
-		new_active_profile_preset_id = nil
-		next_widget_index = nil
-	end
-
-	local on_preset_deleted = true
-
-	self:on_profile_preset_index_change(next_widget_index, nil, on_preset_deleted, true)
+	local new_active_profile_preset_id = Storage.get_active_profile_preset_id()
+	local _, next_widget_index = self:_get_widget_by_preset_id(new_active_profile_preset_id)
+	self:on_profile_preset_index_change(next_widget_index, nil, profile_preset_id, true)
 
 	if not new_active_profile_preset_id then
 		self:_play_sound(UISoundEvents.switch_profile_preset)
@@ -495,11 +478,11 @@ function RealmsViewElementProfilePresets:cb_on_profile_preset_icon_grid_left_pre
 	end
 
 	local profile_preset_id = self:_get_profile_preset_id_by_widget_index(active_customize_preset_index)
-	local profile_preset = Storage.get_profile_preset(profile_preset_id)
-
-	if not profile_preset then
-		return
-	end
+	local icon_key = element.icon_key
+	local default_icon = ViewElementProfilePresetsSettings.optional_preset_icons_lookup[icon_key]
+	local button = self._profile_buttons_widgets[active_customize_preset_index]
+	if not default_icon or not button or not Storage.set_profile_preset_icon(profile_preset_id, icon_key) then return false end
+	button.content.icon = default_icon
 
 	local grid = self._profile_preset_tooltip_grid
 	local grid_widgets = grid:widgets()
@@ -511,27 +494,7 @@ function RealmsViewElementProfilePresets:cb_on_profile_preset_icon_grid_left_pre
 
 		content.equipped = equipped
 	end
-
-	local icon_key = element.icon_key
-
-	if icon_key then
-		local optional_preset_icons_lookup = ViewElementProfilePresetsSettings.optional_preset_icons_lookup
-		local default_icon = optional_preset_icons_lookup[icon_key]
-
-		if default_icon then
-			local profile_buttons_widgets = self._profile_buttons_widgets
-			local button_widget = profile_buttons_widgets[active_customize_preset_index]
-
-			if button_widget then
-				local content = button_widget.content
-
-				content.icon = default_icon
-				profile_preset.custom_icon_key = icon_key
-
-				Storage.persist_current_loadouts()
-			end
-		end
-	end
+	return true
 end
 
 function RealmsViewElementProfilePresets:_update_profile_preset_tooltip_grid_position()
@@ -626,6 +589,7 @@ function RealmsViewElementProfilePresets:on_profile_preset_index_customize(index
 	end
 
 	self._costumization_open = true
+	notify_workspace_input(self)
 end
 
 function RealmsViewElementProfilePresets:handling_input()
@@ -706,6 +670,7 @@ function RealmsViewElementProfilePresets:_get_profile_preset_id_by_widget_index(
 end
 
 function RealmsViewElementProfilePresets:remove_active_profile_preset()
+	if not Storage.save_active_profile_preset_id(nil) then return end
 	local profile_buttons_widgets = self._profile_buttons_widgets
 
 	if profile_buttons_widgets then
@@ -719,27 +684,16 @@ function RealmsViewElementProfilePresets:remove_active_profile_preset()
 	end
 
 	self._active_profile_preset_id = nil
-
-	Storage.save_active_profile_preset_id(nil)
 end
 
 function RealmsViewElementProfilePresets:on_profile_preset_index_change(index, ignore_activation, on_preset_deleted, ignore_sound)
-	local profile_preset_id
+	local profile_preset_id = self:_get_profile_preset_id_by_widget_index(index)
+	local activate = not ignore_activation and (on_preset_deleted or profile_preset_id ~= self._active_profile_preset_id)
+	if activate and not Storage.save_active_profile_preset_id(profile_preset_id) then return end
+
 	local profile_buttons_widgets = self._profile_buttons_widgets
-
-	if profile_buttons_widgets then
-		for i = 1, #profile_buttons_widgets do
-			local widget = profile_buttons_widgets[i]
-			local content = widget.content
-			local hotspot = content.hotspot
-			local is_selected = i == index
-
-			hotspot.is_selected = is_selected
-
-			if is_selected then
-				profile_preset_id = profile_preset_id or content.profile_preset_id
-			end
-		end
+	for i, widget in ipairs(profile_buttons_widgets or {}) do
+		widget.content.hotspot.is_selected = i == index
 	end
 
 	if index then
@@ -749,6 +703,7 @@ function RealmsViewElementProfilePresets:on_profile_preset_index_change(index, i
 			self:_set_tooltip_visibility(false, pulse_tooltip)
 
 			self._intro_active = nil
+			notify_workspace_input(self)
 		end
 
 		if not ignore_sound then
@@ -757,14 +712,12 @@ function RealmsViewElementProfilePresets:on_profile_preset_index_change(index, i
 		end
 	end
 
-	if not ignore_activation and (on_preset_deleted or profile_preset_id ~= self._active_profile_preset_id) then
+	if activate then
 		self._active_profile_preset_id = profile_preset_id
-
-		Storage.save_active_profile_preset_id(profile_preset_id)
 
 		local profile_preset = Storage.get_profile_preset(profile_preset_id)
 
-		Managers.event:trigger("event_on_profile_preset_changed", profile_preset, on_preset_deleted)
+		self._parent:event_on_profile_preset_changed(profile_preset, on_preset_deleted)
 	end
 end
 
@@ -846,6 +799,7 @@ function RealmsViewElementProfilePresets:update(dt, t, input_service)
 
 		self._intro_active = nil
 		self._close_intro_popup = nil
+		notify_workspace_input(self)
 	end
 
 	if self._intro_active and not self._close_intro_popup then
@@ -882,6 +836,7 @@ function RealmsViewElementProfilePresets:update(dt, t, input_service)
 
 		if self._release_input_frame_delay == 0 then
 			self._release_input_frame_delay = nil
+			notify_workspace_input(self)
 		end
 	end
 
@@ -924,7 +879,9 @@ function RealmsViewElementProfilePresets:update(dt, t, input_service)
 				local grid_widget_element = grid_widget and grid_widget.content.element
 
 				if grid_widget_element and not grid_widget_element.delete_button then
-					self:cb_on_profile_preset_icon_grid_left_pressed(grid_widget, grid_widget_element)
+					if self:cb_on_profile_preset_icon_grid_left_pressed(grid_widget, grid_widget_element) == false then
+						grid:select_grid_index(equipped_grid_index)
+					end
 				end
 			end
 

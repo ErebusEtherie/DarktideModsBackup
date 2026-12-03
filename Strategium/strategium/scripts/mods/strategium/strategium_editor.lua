@@ -4,21 +4,26 @@ local mod = get_mod("strategium")
 	Customise: the theme editor on character select ([V], or the right stick
 	on a gamepad).
 
-	It takes the operative list's place, in the list's own frame, for as
-	long as it is open, so everything else on the screen (the Strategium's
-	layout, Start, the brass, the button hints) shows each change the moment
-	it is made. From the top:
+	It takes the operative list's place, in the people panel's own frame
+	(wherever Spread and Height put it, whatever shape another mod gives the
+	list), for as long as it is open, so everything else on the screen (the
+	Strategium's layout, Start, the brass, the button hints) shows each
+	change the moment it is made. From the top:
 	  * CUSTOMISE, and Reset to theme
 	  * the base theme
 	  * three tabs (Tab, Z and C, the shoulder buttons, or a click):
 	      Colours  interface, tiles, highlight, text, panels, metal
 	      Style    frames, corners, lettering, particles, backdrop, scan line
-	      Scene    the scene and the operative's framing
-	    a row each, stepped through its choices with arrows. A module
-	    following the theme shows the theme's choice; one set apart from it is
-	    drawn in the accent with a mark at its edge, and Reset to theme brings
-	    them all back
-	  * what the row in focus does
+	      Scene    the scene, Spread and Height
+	      Operative  the operative's pose (theirs alone: the row is named
+	               for them), where they stand, the camera's distance,
+	               which way they face
+	    a row each, stepped through its choices with arrows (Spread and
+	    Height 10% a step, stopping at their ends). A module (the scene
+	    is one: each theme has its room) following the theme shows the
+	    theme's choice; one set apart from it is drawn in the accent with a
+	    mark at its edge, and Reset to theme brings them all back
+	  * what the row in focus does (on the theme row, what the theme is)
 	  * three sample rooms, in the tiles' colours and the lettering
 	  * Done, where the list has Create Operative
 	The editor's own words stay in the game's typeface, so they always fit.
@@ -32,10 +37,10 @@ local UISoundEvents = require("scripts/settings/ui/ui_sound_events")
 
 local Editor = {}
 
-local Deck, Theme, Backdrop, Layouts, Rooms
+local Deck, Theme, Backdrop, Layouts, Rooms, Poses
 
 Editor.set_deps = function (deps)
-	Deck, Theme, Backdrop, Layouts, Rooms = deps.deck, deps.theme, deps.backdrop, deps.layouts, deps.rooms
+	Deck, Theme, Backdrop, Layouts, Rooms, Poses = deps.deck, deps.theme, deps.backdrop, deps.layouts, deps.rooms, deps.poses
 end
 
 local P = "stratedit_"
@@ -103,6 +108,14 @@ Editor.TABS = {
 		id = "scene",
 		rows = {
 			"scene",
+			"spread",
+			"height",
+		},
+	},
+	{
+		id = "operative",
+		rows = {
+			"pose",
 			"operative_across",
 			"operative_distance",
 			"operative_facing",
@@ -110,8 +123,8 @@ Editor.TABS = {
 	},
 }
 
--- The rows under the theme: the theme's modules, then the scene and the
--- operative. Each names its setting and its choices.
+-- The rows under the theme: the theme's modules (the scene among them),
+-- then the operative. Each names its setting and its choices.
 local function rows()
 	local list = {}
 
@@ -138,11 +151,13 @@ local function rows()
 		}
 	end
 
+	-- the operative picked in the list: its own pose (strategium_poses),
+	-- its choices theirs (their weapons, their equipped pose, the poses
+	-- they own)
 	list[#list + 1] = {
-		id = "scene",
-		setting = "scene",
-		values = Backdrop.SCENE_ORDER,
-		label = "editor_scene",
+		id = "pose",
+		label = "editor_pose",
+		pose = true,
 	}
 	list[#list + 1] = {
 		id = "operative_across",
@@ -177,6 +192,31 @@ local function rows()
 		value_prefix = "facing_",
 		-- (left alone while another mod poses the operatives)
 		posed = true,
+	}
+	-- the sides: sliders in percent, which stop at their ends
+	list[#list + 1] = {
+		id = "spread",
+		setting = "spread",
+		numeric = {
+			min = 0,
+			max = 100,
+			step = 10,
+			default = 100,
+		},
+		label = "editor_spread",
+		-- (a 16:9 screen has no room to spread into)
+		wide = true,
+	}
+	list[#list + 1] = {
+		id = "height",
+		setting = "height",
+		numeric = {
+			min = -100,
+			max = 100,
+			step = 10,
+			default = 0,
+		},
+		label = "editor_height",
 	}
 
 	return list
@@ -397,30 +437,34 @@ local function row_passes(H, label_size, value_size, row_h)
 end
 
 local function panel_passes(H)
+	local background = {
+		horizontal_alignment = "center",
+		scale_to_material = true,
+		vertical_alignment = "top",
+		size_addition = {
+			10,
+			30,
+		},
+		offset = {
+			0,
+			112,
+			0,
+		},
+		size = {
+			600,
+			580,
+		},
+		color = Color.terminal_grid_background(nil, true),
+	}
+
+	-- (on the big panels' shade, Panels: Smoked)
 	return {
+		Layouts.shade_pass(background),
 		{
 			pass_type = "texture",
 			style_id = "background",
 			value = "content/ui/materials/backgrounds/terminal_basic",
-			style = {
-				horizontal_alignment = "center",
-				scale_to_material = true,
-				vertical_alignment = "top",
-				size_addition = {
-					10,
-					30,
-				},
-				offset = {
-					0,
-					112,
-					0,
-				},
-				size = {
-					600,
-					580,
-				},
-				color = Color.terminal_grid_background(nil, true),
-			},
+			style = background,
 		},
 		{
 			pass_type = "texture",
@@ -577,22 +621,25 @@ end
 
 Editor.row_places = row_places
 
+Editor.PANEL = P .. "panel"
+
 Editor.add_definitions = function (scenegraph, widgets)
 	local H = Deck.H
-	local root = P .. "panel"
+	local root = Editor.PANEL
 
+	-- (where the game's list stands, and above it; placed with the sides)
 	scenegraph[root] = {
 		horizontal_alignment = "left",
-		vertical_alignment = "top",
-		parent = "character_list_background",
+		vertical_alignment = "center",
+		parent = "canvas",
 		size = {
 			600,
 			700,
 		},
 		position = {
-			0,
-			0,
-			10,
+			100,
+			-60,
+			11,
 		},
 	}
 	widgets[root] = UIWidget.create_definition(panel_passes(H), root)
@@ -707,6 +754,17 @@ Editor.add_definitions = function (scenegraph, widgets)
 		},
 	}
 	widgets[P .. "done"] = H.button_definition(P .. "done", 22)
+end
+
+-- In the people panel's own frame, wherever the layout, Spread and Height
+-- put it (another mod's list, of whatever shape, is put away while the
+-- editor is open).
+Editor.place = function (view, name)
+	if view._ui_scenegraph and view._ui_scenegraph[Editor.PANEL] then
+		local x, y = Layouts.frame_place(view, name)
+
+		view:_set_scenegraph_position(Editor.PANEL, x, y)
+	end
 end
 
 -- Every row id, the theme's first.
@@ -824,10 +882,111 @@ local function offered(row, value)
 	return false
 end
 
+-- A slider's value: the setting, inside its ends.
+local function number(row)
+	local n = row.numeric
+
+	return math.clamp(tonumber(mod:get(row.setting)) or n.default, n.min, n.max)
+end
+
+Editor.number = number
+
+-- Why a row can't be changed right now, if it can't: Facing while another
+-- mod poses the operatives, Spread with no room past 16:9.
+local function locked(row, view)
+	if row.posed and Backdrop.scene_taken() then
+		return "editor_pose_taken"
+	elseif row.wide and Layouts.wide_extra(view) == 0 then
+		return "editor_spread_narrow"
+	end
+
+	return nil
+end
+
+Editor.locked = locked
+
+-- A value cut to the row's value column (a pose's name is the game's, and
+-- can run long), in the editor's own typeface.
+local function fit_value(text)
+	local max_w = G.value_w - 8
+
+	if Deck.estimate_width(text, G.value_font) <= max_w then
+		return text
+	end
+
+	local cut = text
+
+	while #cut > 2 and Deck.estimate_width(cut .. "...", G.value_font) > max_w do
+		cut = string.gsub(cut, "[^\128-\191][\128-\191]*$", "")
+	end
+
+	return (string.gsub(cut, "%s+$", "")) .. "..."
+end
+
+Editor.fit_value = fit_value
+
+-- The pose row: the operative picked in the list, and their pose.
+local function pose_of()
+	local profile = Poses.selected_profile()
+	local pose = profile and Poses.get(profile.character_id) or "game"
+
+	return profile, pose
+end
+
+-- "Gozz's pose" (whose it is: each operative keeps their own).
+local function pose_label()
+	local profile = Poses.selected_profile()
+	local name = profile and profile.name
+
+	if type(name) == "string" and name ~= "" then
+		return mod:localize("editor_pose_of", name)
+	end
+
+	return mod:localize("editor_pose")
+end
+
+Editor.pose_label = pose_label
+
+-- What the pose in the row is, and that it's this operative's alone.
+local function pose_help()
+	local profile, pose = pose_of()
+	local text
+
+	if pose == "game" then
+		text = mod:localize("editor_help_pose_game")
+	elseif Poses.WEAPONS[pose] then
+		text = mod:localize("editor_help_pose_weapon")
+	elseif pose == "equipped" then
+		local item = profile and profile.loadout and profile.loadout.slot_animation_end_of_round
+
+		text = mod:localize("editor_help_pose_equipped", item and Poses.name_of(item) or Poses.choice_name("equipped"))
+	else
+		text = mod:localize("editor_help_pose_owned")
+	end
+
+	if profile and Poses.owned(profile) == nil then
+		text = text .. " " .. mod:localize("editor_pose_fetching")
+	end
+
+	return text
+end
+
+Editor.pose_help = pose_help
+
 Editor.describe = function (row)
+	if row.pose then
+		local _, pose = pose_of()
+
+		return fit_value(Poses.choice_name(pose)), false, nil
+	end
+
 	-- another mod poses the operatives: what the screen really shows
 	if row.posed and Backdrop.scene_taken() then
 		return value_name(row, offered(row, "game") and "game" or row.values[1]), false, nil
+	end
+
+	if row.numeric then
+		return string.format("%d%%", number(row)), false, nil
 	end
 
 	local value = mod:get(row.setting)
@@ -901,25 +1060,54 @@ Controller._row = function (self, row_id)
 	end
 end
 
--- Steps a row's value; the screen follows the setting at once.
+-- Steps a row's value; the screen follows the setting at once. A slider
+-- stops at its ends.
 Controller.change = function (self, row_id, delta)
-	local setting, values, current
+	local setting, value
 
 	if row_id == "theme" then
-		setting, values = "theme", Theme.PRESET_ORDER
-		current = Theme.preset_name()
+		setting, value = "theme", step(Theme.PRESET_ORDER, Theme.preset_name(), delta)
 	else
 		local row = self:_row(row_id)
 
-		if not row or row.posed and Backdrop.scene_taken() then
+		if not row or locked(row, self._view) then
 			return
 		end
 
-		setting, values = row.setting, row.values
-		current = mod:get(setting) or values[1]
+		-- (the operative's own: saved for them, shown at once)
+		if row.pose then
+			local profile, pose = pose_of()
+
+			if not profile or not profile.character_id then
+				return
+			end
+
+			local value = step(Poses.choices(profile), pose, delta)
+
+			if value ~= pose then
+				Poses.set(profile.character_id, value)
+				self:_play(UISoundEvents.default_click)
+			end
+
+			return
+		end
+
+		setting = row.setting
+
+		if row.numeric then
+			local n = row.numeric
+
+			value = math.clamp(number(row) + delta * n.step, n.min, n.max)
+
+			if value == number(row) then
+				return
+			end
+		else
+			value = step(row.values, mod:get(setting) or row.values[1], delta)
+		end
 	end
 
-	mod:set(setting, step(values, current, delta), true)
+	mod:set(setting, value, true)
 	Theme.mark_dirty()
 	self:_play(UISoundEvents.default_click)
 end
@@ -1126,13 +1314,27 @@ end
 -- What the focused row does.
 Controller._status = function (self)
 	local row_id = self._ids[self._focus]
-	local key = row_id == "theme" and "editor_help_theme" or "editor_help_" .. row_id
-	local text = mod:localize(key)
+
+	if not row_id then
+		return ""
+	end
+
+	if row_id == "theme" then
+		return mod:localize("theme_about_" .. Theme.preset_name()) .. " " .. mod:localize("editor_help_theme")
+	end
 
 	local row = self:_row(row_id)
 
-	if row and row.posed and Backdrop.scene_taken() then
-		return mod:localize("editor_pose_taken")
+	if row and row.pose then
+		return pose_help()
+	end
+
+	local text = mod:localize("editor_help_" .. row_id)
+
+	local why = row and locked(row, self._view)
+
+	if why then
+		return mod:localize(why)
 	end
 
 	if row and row.module then
@@ -1190,11 +1392,16 @@ Controller.update = function (self, dt)
 				content.changed = false
 				content.swatch = nil
 			else
-				local name, own, swatch = Editor.describe(self:_row(row_id))
+				local row = self:_row(row_id)
+				local name, own, swatch = Editor.describe(row)
 
 				content.value = name
 				content.changed = own
 				content.swatch = swatch
+
+				if row.pose then
+					content.label = pose_label()
+				end
 			end
 
 			content.hotspot.is_selected = row_id == focused

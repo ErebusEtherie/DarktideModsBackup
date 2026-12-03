@@ -12,6 +12,7 @@ local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 local CursorState = mod:core(mod.hud_studio_cursor_state, "hud/editor/input/cursor_state")
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
 local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
+local Tooltip = mod:core(mod.hud_studio_tooltip_component, "hud/editor/elements/tooltip/tooltip")
 local Fuzzy = mod.dl.fuzzy
 
 local rect, set, at, trim = Singleton.rect, Singleton.set, Singleton.at, Singleton.trim
@@ -35,7 +36,7 @@ local COLOR = {
 	NOTE = C.COLOR.NOTE_TEXT, 
 	FOLD = C.COLOR.NOTE_TEXT,
 	HOVER_BG = { 255, 44, 49, 58 },
-	SCROLL_THUMB = { 150, 59, 65, 74 },
+	SCROLL_THUMB = { 255, 40, 40, 40 },
 }
 
 ---@class TableColumn
@@ -57,6 +58,8 @@ local COLOR = {
 ---@field on_click fun(row: TableRow)|nil  replaces the fold on a press
 ---@field icon string | fun(d: Draw, x: number, y: number, z: number, w: number, h: number, color: table)|nil  in the fold caret's place
 ---@field search string|nil       hidden text a query also fuzzy-matches (a docs row's dotted path)
+---@field tooltip string|TooltipSpec|nil  shown while the row is hovered; a spec is read every frame, so build it once
+---@field always_open boolean|nil  its children always shown; not foldable
 
 ---@class TableView : ScrollView
 ---@field open table<string, true>  the unfolded rows, by key
@@ -146,7 +149,7 @@ end
 local function has_words(text, words)
 	local lowered = text:lower()
 	for i = 1, #words do
-		if not lowered:find(words[i], 1, true) then
+		if not Fuzzy.has_word(lowered, words[i]) then
 			return false
 		end
 	end
@@ -250,7 +253,7 @@ end
 ---@param row TableRow
 ---@return boolean
 local function foldable(model, row)
-	return not model.always_open and row.children ~= nil and #row.children > 0
+	return not model.always_open and not row.always_open and row.children ~= nil and #row.children > 0
 end
 
 ---@param out TableEntry[]
@@ -287,7 +290,7 @@ local function flatten(model, rows, depth, kept, lay, ui_renderer, out, line, pa
 			out[#out + 1] = entry
 			line = line + count
 			local children = row.children
-			if children and (kept or model.always_open or open[row.key]) then
+			if children and (kept or model.always_open or row.always_open or open[row.key]) then
 				line = flatten(model, children, depth + 1, kept, lay, ui_renderer, out, line, entry)
 			end
 		end
@@ -459,14 +462,18 @@ local function draw_entry(d, lay, entry, hit_id, row_y, row_w, from, to, z)
 	local folded = false
 
 	local can_fold = foldable(model, row)
-	if row.on_click or can_fold then
+	local can_press = row.on_click or can_fold
+	if can_press or row.tooltip then
 		local hovered, _, _, pressed = CursorState.test(d, hit_id, rr.x, shown_y, row_w, shown_h, z)
-		if hovered then
+		if hovered and can_press then
 			d:rect(rr.x, shown_y, z, row_w, shown_h, COLOR.HOVER_BG)
+		end
+		if hovered and row.tooltip then
+			Tooltip.draw(d, row.tooltip)
 		end
 		if pressed and row.on_click then
 			row.on_click(row)
-		elseif pressed then
+		elseif pressed and can_fold then
 			view.open[row.key] = not view.open[row.key] or nil
 			view.version = (view.version or 0) + 1
 			folded = true
@@ -540,7 +547,9 @@ end
 ---@param d Draw
 ---@param lay TableLayout
 ---@param z number
-function Table.draw(d, lay, z)
+---@param opts? table
+function Table.draw(d, lay, z, opts)
+	opts = opts or {}
 	local model, view = lay.model, lay.model.view
 	local columns = model.columns
 	local rr = lay.rows_rect
@@ -631,7 +640,8 @@ function Table.draw(d, lay, z)
 			lay.scroll,
 			lay.max_scroll,
 			nil,
-			COLOR.SCROLL_THUMB
+			opts.scroll_thumb_color or COLOR.SCROLL_THUMB,
+			opts.scroll_thumb_track_color
 		)
 	end
 end

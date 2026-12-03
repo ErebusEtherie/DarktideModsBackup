@@ -382,6 +382,9 @@ return {
 	ide_explorer_header = {
 		en = "EXPLORER",
 	},
+	ide_search_header = {
+		en = "SEARCH",
+	},
 	ide_tab_problems = {
 		en = "Problems",
 	},
@@ -447,6 +450,12 @@ return {
 	ide_return_max = {
 		en = "the `max` value, which `current` tests against",
 	},
+	ide_return_style = {
+		en = "see the Types tab for its fields",
+	},
+	ide_return_size_delta = {
+		en = "{ w, h } added to the Static size: { -15, -15 } shrinks it",
+	},
 	ide_hotkeys_button_text = {
 		en = "Hotkeys",
 	},
@@ -486,9 +495,6 @@ return {
 	},
 	static = {
 		en = "Static",
-	},
-	grid = {
-		en = "Grid",
 	},
 	rows = {
 		en = "Rows",
@@ -617,7 +623,13 @@ return {
 		en = "Spectated Player",
 	},
 	data_source_effects = {
-		en = "Effects (You)",
+		en = "Active Effects",
+	},
+	data_source_talents = {
+		en = "Talents",
+	},
+	data_source_buffs = {
+		en = "Buffs",
 	},
 	data_source_keys = {
 		en = "Keypress",
@@ -678,26 +690,17 @@ return {
 	field_variable_missing = {
 		en = "%s [MISSING!]",
 	},
-	variable_add = {
-		en = "+ Add Variable",
+	variable_slot_label = {
+		en = "Add New",
+	},
+	variable_slot_type = {
+		en = "- Type -",
 	},
 	variable_case_add = {
 		en = "+ Add Case",
 	},
-	variable_note = {
-		en = "Named values any field can read using Variable mode.",
-	},
-	group_variable_note = {
-		en = "Shared by every block in this group: [G] in Variable pickers, group_vars in code.",
-	},
 	group_variables_left_behind = {
 		en = "Reads %d group variable(s) it no longer has: those fields use their own values.",
-	},
-	variable_warning = {
-		en = warning("Variables are difficult to untangle once used in multiple fields"),
-	},
-	variable_winner_legend = {
-		en = "current winner",
 	},
 	variable_copy = {
 		en = "COPY",
@@ -705,8 +708,22 @@ return {
 	variable_paste = {
 		en = "PASTE",
 	},
+
+	variable_row_name = {
+		en = "Variable",
+	},
 	variable_copied = {
 		en = "Copied %s variable(s)",
+	},
+	variable_pasted = {
+		en = "Pasted %s variable(s)",
+	},
+
+	variable_select = {
+		en = "- Select -",
+	},
+	variable_selected_count = {
+		en = "%s selected",
 	},
 	variable_name = {
 		en = "Name",
@@ -742,7 +759,7 @@ return {
 		en = "Boolean",
 	},
 	variable_type_color = {
-		en = "Colour",
+		en = "Color",
 	},
 	variable_type_material = {
 		en = "Material",
@@ -782,6 +799,10 @@ return {
 
 	font_files_none = {
 		en = "No .slug fonts in this folder",
+	},
+
+	field_mode_fill = {
+		en = "Fill color",
 	},
 
 	field_mode_screen = {
@@ -969,10 +990,10 @@ return {
 		en = "Open IDE…",
 	},
 	ide_open_with_errors = {
-		en = "Open IDE… (Contains Errors)",
+		en = "Open IDE… (Error)",
 	},
 	ide_contains_errors = {
-		en = "(Contains Errors)",
+		en = "(Error)",
 	},
 	ide_save_notification = {
 		en = "Running script",
@@ -994,6 +1015,13 @@ return {
 		en = "Field",
 	},
 
+	field_preview_current = {
+		en = "Current: %s",
+	},
+	field_preview_none = {
+		en = "no value",
+	},
+
 	field_label_to = {
 		en = "To",
 	},
@@ -1002,6 +1030,13 @@ return {
 	},
 	field_label_value = {
 		en = "Value",
+	},
+	field_label_value_preview = {
+		en = "Value Preview",
+	},
+
+	field_preview_unset = {
+		en = "Unset",
 	},
 	field_label_preset = {
 		en = "Preset",
@@ -1018,6 +1053,9 @@ return {
 
 	field_label_width = {
 		en = "Width",
+	},
+	field_label_delta = {
+		en = "Delta",
 	},
 	field_label_height = {
 		en = "Height",
@@ -1037,6 +1075,9 @@ return {
 	},
 	event_sound_logger = {
 		en = "WWISE LOGGER",
+	},
+	event_sound_logger_clear = {
+		en = "Clear History",
 	},
 
 	event_sound_logger_empty = {
@@ -1115,6 +1156,9 @@ return {
 	},
 	event_action_wwise = {
 		en = "Play Game Sound",
+	},
+	event_action_replay = {
+		en = "Replay Sound",
 	},
 	field_label_event_volume = {
 		en = "Volume %%",
@@ -1258,7 +1302,7 @@ return {
 	field_label_align = {
 		en = "Alignment",
 	},
-	field_label_uvs = {
+	field_label_flip = {
 		en = "Flip",
 	},
 	field_label_clip = {
@@ -1275,6 +1319,18 @@ return {
 	},
 	field_label_shadow = {
 		en = "Shadow",
+	},
+	field_label_shadow_mode = {
+		en = "Shadow color",
+	},
+	field_label_shadow_lightness = {
+		en = "Lightness",
+	},
+	shadow_mode_engine = {
+		en = "Engine",
+	},
+	shadow_mode_text = {
+		en = "Text color",
 	},
 	field_label_shrink_to_fit = {
 		en = "Shrink to Fit",
@@ -1448,7 +1504,7 @@ return {
 	},
 
 	value_mode_action = {
-		en = "%s Mode ",
+		en = "%s Mode",
 	},
 
 	n_form_segment = {
@@ -1685,9 +1741,6 @@ return {
 	chip_user_editable = {
 		en = "USER-EDITABLE",
 	},
-	chip_duplicate = {
-		en = ic.copy .. " DUPLICATE",
-	},
 
 	deleted_row_label = {
 		en = "Deleted Nodes (%s)",
@@ -1707,7 +1760,28 @@ return {
 		en = "Toggle Vanilla Elements",
 	},
 	toolbar_open_darktide_grid = {
-		en = "Canvas Grid",
+		en = "Guides",
+	},
+	section_guides_generate = {
+		en = "Generate",
+	},
+	section_guides_horizontal = {
+		en = "Horizontal Guides",
+	},
+	section_guides_vertical = {
+		en = "Vertical Guides",
+	},
+	guides_generate = {
+		en = "Generate",
+	},
+	guides_add = {
+		en = "+ Add",
+	},
+	guides_empty = {
+		en = "No guides",
+	},
+	guides_px = {
+		en = "%d px",
 	},
 	dt_canvas_player_1 = {
 		en = "Player 1 (You) Panel",
@@ -1831,6 +1905,309 @@ return {
 		en = ic.rank .. " Help",
 	},
 
+	toolbar_profiler_label = {
+		en = ic.stopwatch .. " Profiler",
+	},
+	panel_profiler_title = {
+		en = "Profiler",
+	},
+	profiler_run = {
+		en = "Run",
+	},
+	profiler_rerun = {
+		en = "Re-run",
+	},
+	profiler_save = {
+		en = "Save",
+	},
+	profiler_copy = {
+		en = "Copy",
+	},
+	profiler_empty = {
+		en = lines(
+			mod.dl.str.rich_text("What to expect:", { underline = true }),
+			"- The profiler runs for about 30 seconds",
+			"- Your HUD will turn off and on several times",
+			"- Open the editor again to see your results once notified",
+			"",
+			warning("Play in the same conditions for the entire 30 seconds"),
+			warning("Uncap your FPS and turn off v-sync"),
+			important("Do not open chat, the editor, or any other menu", true),
+			important("Do not ALT+TAB", true)
+		),
+	},
+
+	profiler_running = {
+		en = "Test %d/%d - do not open the editor",
+	},
+	profiler_waiting = {
+		en = "Warming up...",
+	},
+
+	profiler_summary = {
+		en = "Summary: %.2f ms/frame (~%.0f fps), noise ±%.2f",
+	},
+	profiler_within_noise = {
+		en = "Summary: (%.2f ms/frame, ~%.0f fps, noise ±%.2f)",
+	},
+
+	profiler_frame_line = {
+		en = "Frame time: HUD on %.2f ms (%.0f fps), HUD off %.2f ms (%.0f fps)",
+	},
+
+	profiler_pinned = {
+		en = lines(
+			warning("Can't measure FPS impact: frametime held at %.2f ms (%.0f fps)"),
+			warning("      - a driver / RTSS / G-Sync / vsync FPS cap? Uncap and re-run", false, false)
+		),
+	},
+	profiler_canvas_line = {
+		en = "Canvas: eval %.2f + draw %.2f ms/frame, over %d frames",
+	},
+
+	profiler_overhead_line = {
+		en = "Measuring cost: %.2f ms/frame (factored in)",
+	},
+
+	profiler_capped = {
+		en = "HUD Studio: can't measure, frame rate is capped by %s - uncap it and re-run",
+	},
+	profiler_cap_vsync = {
+		en = "vsync",
+	},
+	profiler_cap_fps = {
+		en = "the %d fps limit",
+	},
+
+	profiler_cannot_close = {
+		en = "Can't start: something is keeping the editor open",
+	},
+
+	profiler_block_visible = {
+		en = "visibility",
+	},
+	profiler_block_script = {
+		en = "block script + variables",
+	},
+	profiler_block_nodes = {
+		en = "node bindings",
+	},
+	profiler_block_transform = {
+		en = "zoom + offset",
+	},
+	profiler_block_draw = {
+		en = "draw",
+	},
+	profiler_block_updates = {
+		en = "node updates / second",
+	},
+
+	profiler_text_node = {
+		en = "%s (%.0f%% changed, %d fit misses)",
+	},
+	profiler_providers_leak = {
+		en = "Providers ran %.1f times a frame with the HUD off",
+	},
+
+	profiler_category_overview = {
+		en = "Overview",
+	},
+	profiler_unit_overview = {
+		en = "value",
+	},
+	profiler_category_blocks = {
+		en = "Blocks",
+	},
+	profiler_unit_blocks = {
+		en = "ms/frame",
+	},
+	profiler_category_bindings = {
+		en = "Bindings",
+	},
+	profiler_unit_bindings = {
+		en = "ms/frame",
+	},
+	profiler_category_draw = {
+		en = "Draw by node type",
+	},
+	profiler_unit_draw = {
+		en = "ms/frame",
+	},
+	profiler_category_text = {
+		en = "Text",
+	},
+	profiler_unit_text = {
+		en = "ms/frame",
+	},
+	profiler_category_providers = {
+		en = "Providers",
+	},
+	profiler_unit_providers = {
+		en = "ms/frame",
+	},
+	profiler_category_tiers = {
+		en = "Update tiers",
+	},
+	profiler_unit_tiers = {
+		en = "updates/frame",
+	},
+	profiler_category_drivers = {
+		en = "Visit drivers",
+	},
+	profiler_unit_drivers = {
+		en = "percent of frames",
+	},
+	profiler_col_name = {
+		en = "Name",
+	},
+	profiler_col_group = {
+		en = "Group",
+	},
+	profiler_finished = {
+		en = "Profile Finished - Open Editor for results",
+	},
+	profiler_cursor_cancelled = {
+		en = "Profile Cancelled - chat or menu opened",
+	},
+	profiler_editor_cancelled = {
+		en = "Profile Cancelled - editor opened",
+	},
+	profiler_focus_cancelled = {
+		en = "Profile Cancelled - you alt+tabbed",
+	},
+
+	profiler_group_eval = {
+		en = "Evaluate",
+	},
+	profiler_group_draw = {
+		en = "Draw",
+	},
+	profiler_group_memory = {
+		en = "Memory",
+	},
+	profiler_group_ticks = {
+		en = "Ticks",
+	},
+	profiler_overview_eval = {
+		en = "Evaluate, ms/frame",
+	},
+	profiler_overview_draw = {
+		en = "Draw, ms/frame",
+	},
+	profiler_overview_evaluated = {
+		en = "Frames that evaluated",
+	},
+	profiler_overview_nodes = {
+		en = "Nodes per evaluate",
+	},
+	profiler_overview_us_per_node = {
+		en = "Evaluate us per node",
+	},
+	profiler_overview_providers = {
+		en = "Provider writes per frame",
+	},
+	profiler_overview_binding_calls = {
+		en = "Binding calls per frame",
+	},
+	profiler_overview_us_per_call = {
+		en = "Binding us per call",
+	},
+	profiler_overview_text_draws = {
+		en = "Text draws per frame",
+	},
+	profiler_overview_text_chars = {
+		en = "Text characters per frame",
+	},
+	profiler_overview_text_shadowed = {
+		en = "Shadowed text draws per frame",
+	},
+	profiler_overview_text_formats = {
+		en = "Text re-formats per frame",
+	},
+	profiler_overview_text_fits = {
+		en = "Shrink-to-fit lookups per frame",
+	},
+	profiler_overview_text_fit_misses = {
+		en = "Shrink-to-fit misses per frame",
+	},
+	profiler_overview_quads = {
+		en = "Quads per frame",
+	},
+	profiler_overview_eval_kb = {
+		en = "Evaluate KB allocated per frame",
+	},
+	profiler_overview_draw_kb = {
+		en = "Draw KB allocated per frame",
+	},
+	profiler_overview_canvas_ticks = {
+		en = "Frames the canvas ticked",
+	},
+	profiler_overview_animation_ticks = {
+		en = "Animation block ticks per frame",
+	},
+	profiler_overview_data_ticks = {
+		en = "Data block ticks per frame",
+	},
+	profiler_overview_between = {
+		en = "Between-tick visits per frame",
+	},
+	profiler_text_phases = {
+		en = "Phases",
+	},
+	profiler_text_prep = {
+		en = "Prep",
+	},
+	profiler_text_fit = {
+		en = "Shrink to fit",
+	},
+	profiler_text_engine = {
+		en = "Engine draw",
+	},
+	profiler_text_nodes = {
+		en = "Nodes",
+	},
+
+	profiler_tier = {
+		en = "%s (%.0f nodes, each updated %d%% of frames)",
+	},
+	profiler_canvas = {
+		en = "Canvas overhead",
+	},
+
+	profiler_misc = {
+		en = "misc (%d)",
+	},
+	profiler_no_rows = {
+		en = "Nothing measured",
+	},
+	profiler_saved = {
+		en = "Profile saved: %s",
+	},
+	profiler_save_failed = {
+		en = "Profile could not be saved",
+	},
+	profiler_save_exists = {
+		en = "A saved run is already called %s",
+	},
+	profiler_load_failed = {
+		en = "Could not load %s",
+	},
+	profiler_saved_runs = {
+		en = "Saved runs",
+	},
+	profiler_name_placeholder = {
+		en = "Run name",
+	},
+	profiler_delete = {
+		en = "Delete",
+	},
+	profiler_delete_confirm = {
+		en = "Delete the saved run %s? This can't be undone.",
+	},
+	profiler_delete_failed = {
+		en = "Could not delete %s",
+	},
+
 	panel_threshold_title_dynamic = {
 		en = "Threshold Designer - %s → %s",
 	},
@@ -1876,6 +2253,12 @@ return {
 
 	texture_browser_copy_hint = {
 		en = "Right-click to copy",
+	},
+	texture_browser_section_materials = {
+		en = "Materials",
+	},
+	texture_browser_section_textures = {
+		en = "Textures",
 	},
 
 	td_values_heading = {
@@ -1924,14 +2307,17 @@ return {
 	clipboard_copied_node = {
 		en = "Node copied",
 	},
+	clipboard_copied_nodes = {
+		en = "%d nodes copied",
+	},
 	clipboard_copied_block = {
 		en = "Block copied",
 	},
 	cp_save_colour = {
-		en = "Save Colour",
+		en = "Save Color",
 	},
 	cp_delete_colour = {
-		en = "Delete Colour",
+		en = "Delete Color",
 	},
 	cp_saved_full = {
 		en = "Saved colours are full -- delete one first",
@@ -2443,12 +2829,108 @@ return {
 	glyph_category_all = {
 		en = "All",
 	},
+	glyph_remove = {
+		en = "Remove Glyph",
+	},
 
 	dictionary_equipped = {
 		en = ic.rank .. " Currently Equipped",
 	},
 	dictionary_search_button = {
 		en = "Search",
+	},
+	buff_picker_title = {
+		en = "Find a Buff",
+	},
+	buff_picker_empty = {
+		en = "No buff matches",
+	},
+
+	buff_picker_category_recent = {
+		en = "Recent",
+	},
+	buff_picker_recent_empty = {
+		en = "Nothing yet: buffs show here once they land on you in a mission",
+	},
+
+	buff_picker_filter_all = {
+		en = "All Buffs",
+	},
+	buff_picker_filter_recent = {
+		en = "Recent",
+	},
+	buff_picker_filter_on_you = {
+		en = "On You Now",
+	},
+	buff_picker_filter_section_classes = {
+		en = "Classes",
+	},
+	buff_picker_filter_your_class = {
+		en = "Your Class",
+	},
+	buff_picker_filter_talents = {
+		en = "All Talents",
+	},
+	buff_picker_filter_section_gear = {
+		en = "Weapons",
+	},
+	buff_picker_filter_gear = {
+		en = "Your Gear",
+	},
+	buff_picker_filter_melee_blessing = {
+		en = "Melee Blessings",
+	},
+	buff_picker_filter_ranged_blessing = {
+		en = "Ranged Blessings",
+	},
+	buff_picker_filter_section_other = {
+		en = "Other",
+	},
+	buff_picker_filter_stimms = {
+		en = "Stimms",
+	},
+	buff_picker_filter_negative = {
+		en = "Debuffs",
+	},
+	buff_picker_category_talents = {
+		en = "Talents",
+	},
+	buff_picker_category_blessings = {
+		en = "Weapon Blessings",
+	},
+	buff_picker_category_stimms = {
+		en = "Stimms",
+	},
+	buff_picker_category_unlisted = {
+		en = "Unlisted",
+	},
+	buff_picker_show_all = {
+		en = "Show All",
+	},
+	buff_picker_show_all_description = {
+		en = "Also list the buffs normally hidden: flat bonuses with nothing to read, buffs with no buff bar icon, and internal buffs. They show by Buff ID under Unlisted.",
+	},
+
+	buff_picker_kind_ability = {
+		en = "Ability",
+	},
+	buff_picker_kind_keystone = {
+		en = "Keystone",
+	},
+	buff_picker_kind_aura = {
+		en = "Aura",
+	},
+	buff_picker_kind_blitz = {
+		en = "Blitz",
+	},
+	buff_picker_kind_buff = {
+		en = "Buff",
+	},
+	buff_picker_kind_melee = {
+		en = "Melee",
+	},
+	buff_picker_kind_ranged = {
+		en = "Ranged",
 	},
 	dictionary_group_other = {
 		en = "Other",
@@ -2721,5 +3203,97 @@ return {
 	},
 	error_mod_is_not_enabled = {
 		en = "is not enabled",
+	},
+
+	settings_group_canvas = {
+		en = "Canvas",
+	},
+	canvas_z_lift = {
+		en = "Canvas Z Lift",
+	},
+	canvas_z_lift_description = {
+		en = "Base canvas Z layer. Default: 0\n\nRaise this if you find that on-screen elements, such as markers, are drawing over the HUD.\n\nAnything over 0 may cause the canvas to draw on top of the editor panels.",
+	},
+
+	toolbar_profile_label = {
+		en = "Profile:",
+	},
+	profile_default_label = {
+		en = "Default",
+	},
+
+	profile_copy_label = {
+		en = "%s Copy",
+	},
+	profile_switch_failed = {
+		en = "hud_studio: the profile could not be switched - see the mod log",
+	},
+
+	profile_switch_updated = {
+		en = "hud_studio: %d block(s) updated from their mods",
+	},
+	field_label_profile_name = {
+		en = "Name",
+	},
+	profile_form_name_placeholder = {
+		en = "Profile name",
+	},
+	field_label_profile_class = {
+		en = "Class",
+	},
+	profile_form_no_class = {
+		en = "None",
+	},
+
+	profile_form_class_taken_option = {
+		en = "%s  (used by '%s')",
+	},
+
+	profile_form_class_taken = {
+		en = "'%s' already uses this class. A class can have one profile.",
+	},
+	profile_form_class_help = {
+		en = "Playing this class switches to this profile. Classes with no profile use Default.",
+	},
+	field_label_profile_start = {
+		en = "Start",
+	},
+	profile_form_start_empty = {
+		en = "Empty",
+	},
+	profile_form_start_copy = {
+		en = "Copy of the current profile",
+	},
+	field_label_profile_duplicate = {
+		en = "Duplicate",
+	},
+	profile_form_duplicate = {
+		en = "Duplicate Profile",
+	},
+	field_label_profile_remove = {
+		en = "Remove",
+	},
+	profile_form_remove = {
+		en = "Remove Profile",
+	},
+
+	profile_form_remove_confirm = {
+		en = "Click again to remove (%d blocks)",
+	},
+	profile_form_remove_help = {
+		en = "Removing a profile switches to Default. Its blocks stay on disk but the profile is no longer listed. Undo history is cleared on every profile switch.",
+	},
+	profile_form_needs_name = {
+		en = "Name the profile",
+	},
+	profile_form_create = {
+		en = "Create Profile",
+	},
+	profile_form_save = {
+		en = "Save",
+	},
+
+	profile_form_failed = {
+		en = "hud_studio: profile not saved - %s",
 	},
 }

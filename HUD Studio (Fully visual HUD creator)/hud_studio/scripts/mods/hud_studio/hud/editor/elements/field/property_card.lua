@@ -29,14 +29,19 @@ local LABEL_GAP = 6
 local ICON_SLOT_W = 16
 local ROW_H = PANEL.FIELD_LABEL_H + LABEL_GAP + PANEL.FIELD_H 
 local ROW_GAP = 8 
+local COL_GAP = PANEL.COL_GAP 
 local INDENT_STEP = 30 
 local INDENT_STEM = 8 
 local ELBOW_GAP = 3 
-local EDGE_CLIP = 0.8
+local EDGE_CLIP = 0.8 
+local MEMBER_Z = 3
 
 local PropertyCard = {}
 
+PropertyCard.MEMBER_Z = MEMBER_Z
+
 PropertyCard.TREE_COLOR = COLOR.TREE
+PropertyCard.SKELETON_TREE_COLOR = { 100, COLOR.TREE[2], COLOR.TREE[3], COLOR.TREE[4] }
 
 PropertyCard.MARGIN = MARGIN
 PropertyCard.PAD = PAD
@@ -80,6 +85,7 @@ local function bar_item(bar, ctrl, x, width, parts)
 	local y, h = bar.y + MEMBER_INSET, bar.h - MEMBER_INSET * 2
 	return {
 		ctrl = ctrl,
+		unit = bar,
 		label_rect = { x = x, y = y, w = width, h = 0 },
 		parts = (parts or box_parts)(x, y, width, h),
 	}
@@ -121,13 +127,29 @@ function PropertyCard.draw_bar(d, bar, title, text, z, icon, uv, hovered)
 		COLOR.TITLE_TEXT,
 		TITLE_FONT
 	)
-	return z + 3
+	return z + MEMBER_Z
+end
+
+function PropertyCard.shown(box, top, bottom)
+	return not top or (box.y >= top and box.y + box.h <= bottom)
+end
+
+function PropertyCard.stroke(d, x, y, z, w, h, color, top, bottom)
+	if top then
+		local cut_bottom = math.min(y + h, bottom)
+		y = math.max(y, top)
+		h = cut_bottom - y
+		if h <= 0 then
+			return
+		end
+	end
+	d:rect(x, y, z, w, h, color)
 end
 
 local function lay_row(items, x, y, w, members, parts_of, unlabelled)
 	local count = #members
 	local first_x = nil
-	Band.reset(ROW_BAND, x, w, 0, PAD)
+	Band.reset(ROW_BAND, x, w, 0, COL_GAP)
 
 	local total = nil
 	for i = 1, count do
@@ -141,6 +163,7 @@ local function lay_row(items, x, y, w, members, parts_of, unlabelled)
 	end
 	local label_h = unlabelled and 0 or PANEL.FIELD_LABEL_H
 	local control_y = y + (unlabelled and 0 or PANEL.FIELD_LABEL_H + LABEL_GAP)
+	local unit = { y = y, h = control_y - y + PANEL.FIELD_H }
 	local before = 0
 	for i = 1, count do
 		local member = members[i]
@@ -148,18 +171,18 @@ local function lay_row(items, x, y, w, members, parts_of, unlabelled)
 		if not (member.hidden and member.hidden()) then
 			local column_x, column_w
 			if total then
-				column_x, column_w = Band.share(x, w, count, PAD, i, before, weight, total)
+				column_x, column_w = Band.share(x, w, count, COL_GAP, i, before, weight, total)
 			else
-				column_x, column_w = Band.col(x, w, count, PAD, i)
+				column_x, column_w = Band.col(x, w, count, COL_GAP, i)
 			end
 			local next_member = members[i + 1]
 			if member.absorb_hidden_next and next_member and next_member.hidden and next_member.hidden() then
 				local next_x, next_w
 				if total then
 					next_x, next_w =
-						Band.share(x, w, count, PAD, i + 1, before + weight, next_member.weight or 1, total)
+						Band.share(x, w, count, COL_GAP, i + 1, before + weight, next_member.weight or 1, total)
 				else
-					next_x, next_w = Band.col(x, w, count, PAD, i + 1)
+					next_x, next_w = Band.col(x, w, count, COL_GAP, i + 1)
 				end
 				column_w = next_x + next_w - column_x
 			end
@@ -168,9 +191,9 @@ local function lay_row(items, x, y, w, members, parts_of, unlabelled)
 				local prev_weight = prev_member.weight or 1
 				local prev_x
 				if total then
-					prev_x = Band.share(x, w, count, PAD, i - 1, before - prev_weight, prev_weight, total)
+					prev_x = Band.share(x, w, count, COL_GAP, i - 1, before - prev_weight, prev_weight, total)
 				else
-					prev_x = Band.col(x, w, count, PAD, i - 1)
+					prev_x = Band.col(x, w, count, COL_GAP, i - 1)
 				end
 				column_x, column_w = prev_x, column_x + column_w - prev_x
 			end
@@ -183,6 +206,7 @@ local function lay_row(items, x, y, w, members, parts_of, unlabelled)
 			local label_x = column_x + (member.icon and ICON_SLOT_W or 0)
 			items[#items + 1] = {
 				ctrl = member,
+				unit = unit,
 				label = member.label,
 				label_rect = { x = label_x, y = y, w = column_x + column_w - label_x, h = label_h },
 				icon_rect = { x = column_x, y = y, w = ICON_SLOT_W, h = label_h },
@@ -276,12 +300,12 @@ function PropertyCard.rows(bar, rows, parts_of)
 	return columns, elbows
 end
 
-function PropertyCard.draw_elbows(d, elbows, z)
+function PropertyCard.draw_elbows(d, elbows, z, top, bottom)
 	for i = 1, #elbows do
 		local elbow = elbows[i]
-		d:rect(elbow.x, elbow.y, z, 1, elbow.h, COLOR.TREE)
+		PropertyCard.stroke(d, elbow.x, elbow.y, z, 1, elbow.h, COLOR.TREE, top, bottom)
 		if elbow.w > 0 then
-			d:rect(elbow.x, elbow.y + elbow.h, z, elbow.w, 1, COLOR.TREE)
+			PropertyCard.stroke(d, elbow.x, elbow.y + elbow.h, z, elbow.w, 1, COLOR.TREE, top, bottom)
 		end
 	end
 end

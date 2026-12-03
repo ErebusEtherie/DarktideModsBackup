@@ -17,6 +17,9 @@ local ROOTED_PATTERN = "^mods/([^/]+)/assets/(.*)$"
 local File = mod.dl.file
 
 local Context = mod:core(mod.hud_studio_context, "engine/context")
+local type = type
+local math_floor = math.floor
+local math_min = math.min
 
 ---@class SimpleAssetEntry
 ---@field descriptor table  the ONE descriptor for this image; composite_material caches on it
@@ -226,8 +229,9 @@ local function load(reference)
 end
 
 ---@param nodes Node[]
+---@param variables? VariableData[]  the block's variables: a material variable may hold an image too
 ---@return string[] mod_ids  sorted
-function SimpleAssets.required_mods(nodes)
+function SimpleAssets.required_mods(nodes, variables)
 	local found = {}
 	local function scan(value)
 		if type(value) == "string" then
@@ -255,6 +259,7 @@ function SimpleAssets.required_mods(nodes)
 		scan(node.style)
 		scan(node.callbacks)
 	end
+	scan(variables)
 	local mod_ids = {}
 	for mod_id in pairs(found) do
 		mod_ids[#mod_ids + 1] = mod_id
@@ -611,11 +616,11 @@ function SimpleAssets.sequence(folder, extension, start_frame, end_frame, frames
 	then
 		return nil
 	end
-	start_frame, end_frame = math.floor(start_frame), math.floor(end_frame)
+	start_frame, end_frame = math_floor(start_frame), math_floor(end_frame)
 	if end_frame < start_frame then
 		return nil
 	end
-	end_frame = math.min(end_frame, start_frame + MAX_SEQUENCE_FRAMES - 1)
+	end_frame = math_min(end_frame, start_frame + MAX_SEQUENCE_FRAMES - 1)
 
 	local by_extension = sequences[folder]
 	if not by_extension then
@@ -646,7 +651,7 @@ function SimpleAssets.sequence(folder, extension, start_frame, end_frame, frames
 	end
 
 	local frame_count = end_frame - start_frame + 1
-	local elapsed_frames = math.floor((time or 0) * (frames_per_second or DEFAULT_FRAMES_PER_SECOND))
+	local elapsed_frames = math_floor((time or 0) * (frames_per_second or DEFAULT_FRAMES_PER_SECOND))
 	local reference = references[start_frame + elapsed_frames % frame_count]
 	if SimpleAssets.resolve(reference) then
 		sequence.shown = reference

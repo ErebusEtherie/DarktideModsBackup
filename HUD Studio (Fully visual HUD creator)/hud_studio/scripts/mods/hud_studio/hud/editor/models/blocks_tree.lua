@@ -290,8 +290,9 @@ end
 ---@param node boolean  a node is being pasted
 ---@return { folder: string|nil, at: integer|nil, bi: integer|nil, ni: integer|nil }|nil
 function BlocksTree.paste_target(tree, cy, node)
-	local fpos, rows = BlocksTree.row_pos(tree, cy)
-	if fpos < 0 then
+	local fpos, rows, top = BlocksTree.row_pos(tree, cy)
+
+	if cy < top then
 		return nil
 	end
 	local over = math.floor(fpos) + 1

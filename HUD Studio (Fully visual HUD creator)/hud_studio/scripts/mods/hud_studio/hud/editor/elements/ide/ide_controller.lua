@@ -9,6 +9,7 @@ local IdeLayout = mod:core(mod.hud_studio_ide_layout_component, "hud/editor/elem
 local IdePanel = mod:core(mod.hud_studio_ide_panel_component, "hud/editor/elements/ide/ide_panel")
 local FuncDesc = mod:core(mod.hud_studio_ide_func_desc_component, "hud/editor/elements/ide/ide_func_desc")
 local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
+local IdeSidebar = mod:core(mod.hud_studio_ide_sidebar_component, "hud/editor/elements/ide/ide_sidebar")
 local IdeTabs = mod:core(mod.hud_studio_ide_tabs_component, "hud/editor/elements/ide/ide_tabs")
 local ScriptTabs = mod:core(mod.hud_studio_ide_script_tabs_component, "hud/editor/elements/ide/ide_script_tabs")
 local ScriptTabsController =
@@ -54,6 +55,7 @@ local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 ---@field complete IdeCompleteState  the suggestion list under the body's caret
 ---@field on_pick_script fun(row: table)  a script-index row was pressed
 ---@field on_pin_script fun(row: table)   ...double-clicked
+---@field on_pick_hit fun(hit: IdeScriptSearchHit|IdeScriptSearchGroup)  a script-search line or heading was pressed
 ---@field on_script_tab fun(tab: IdeScriptTab, action: IdeScriptTabAction)
 ---@field on_add_function fun(owner: string)       a workspace heading's "+": the Add Function dialog
 ---@field on_edit_signature fun(target: IdeTarget)  a function's generated header was pressed
@@ -268,13 +270,15 @@ function IdeController.draw(d, ctx, lay, dragging, z)
 		ctx.on_edit_signature(ctx.ide)
 	end
 
-	local picked, picked_twice, add_owner = ScriptList.draw(d, lay.scripts, z + 2)
+	local picked, picked_twice, add_owner, hit = IdeSidebar.draw(d, lay.scripts, z + 2, ctx.press_textbox)
 	if picked_twice then
 		ctx.on_pin_script(picked)
 	elseif picked then
 		ctx.on_pick_script(picked)
 	elseif add_owner then
 		ctx.on_add_function(add_owner)
+	elseif hit then
+		ctx.on_pick_hit(hit)
 	end
 
 	if lay.empty then
@@ -399,6 +403,7 @@ function IdeController.open_target(ctx, target)
 	if target.workspace_function then
 		ctx.ide = target
 		ScriptTabsController.opened(target)
+		ScriptList.reveal_open(ctx.scripts_view)
 		return target
 	end
 	local node, block = selected(ctx)
@@ -420,7 +425,14 @@ function IdeController.open_target(ctx, target)
 
 	ctx.ide = target
 	ScriptTabsController.opened(target)
+	ScriptList.reveal_open(ctx.scripts_view)
 	return target
+end
+
+---@param ctx IdeCtx
+---@param mode "explorer"|"search"
+function IdeController.show_sidebar(ctx, mode)
+	IdeSidebar.show(ctx.scripts_view, mode)
 end
 
 ---@param ctx IdeCtx
@@ -428,9 +440,8 @@ end
 ---@return boolean moved
 function IdeController.handle_scroll(ctx, d)
 	local lay = ctx.lay
-	local scripts = lay and lay.scripts
 	local tab_table = lay and lay.tabs and lay.tabs.table
-	local scripts_moved = scripts ~= nil and Scroll.wheel(d, ctx.scripts_view, scripts.max_scroll or 0, 3)
+	local scripts_moved = IdeSidebar.wheel(d, lay and lay.scripts)
 	local table_moved = tab_table ~= nil and Scroll.wheel(d, tab_table.model.view, tab_table.max_scroll, 3)
 	local code_moved = lay ~= nil and lay.view ~= nil and Scroll.wheel(d, lay.view, lay.max_scroll, 3)
 	if code_moved then

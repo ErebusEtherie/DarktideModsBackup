@@ -26,7 +26,8 @@ local modules = mod:persistent_table("BossThresholds_modules")
 --             fills      modify_pacing with monster_spawn_type "monsters" or "witches" and a
 --                        monsters_per_travel_distance, or with boss_patrols_per_travel_distance, deletes that
 --                        pool's rolled picks and lays a chain instead (fill_spawns_by_travel_distance,
---                        fill_boss_patrols_by_travel_distance). The per-section odds do not hold for it.
+--                        fill_boss_patrols_by_travel_distance). The per-section odds do not hold for it;
+--                        the gap range (a number or { lo, hi }) is what chain.lua needs instead.
 --             floor      mutator_single_twin injects a twin into the monster roll at any difficulty, which
 --                        raises the monster count to at least 1 (monster_injection_templates.lua).
 --   A template whose class is mutator_base applies none of its pacing (mutator_live_abhuman_monster names
@@ -80,6 +81,17 @@ local function captain_range(template)
 	return nil
 end
 
+-- A fill's gap: a number is a fixed gap (mutator_more_monsters' 120), a { lo, hi } pair a range.
+local function fill_of(name, value)
+	if is_number(value) then
+		return { name = name, lo = value, hi = value }
+	end
+	if type(value) == "table" and is_number(value[1]) and is_number(value[2]) then
+		return { name = name, lo = value[1], hi = value[2] }
+	end
+	return { name = name }
+end
+
 -- One active template's pacing changes, added to pacing_info. Templates are walked in name order, which
 -- is also the order their challenge steps apply in; no 1.13 mission carries two challenge modifiers.
 local function read_pacing(name, template)
@@ -108,10 +120,10 @@ local function read_pacing(name, template)
 		local spawn_type = pacing.monster_spawn_type
 		if (spawn_type == "monsters" or spawn_type == "witches") and pacing.monsters_per_travel_distance ~= nil
 			and pacing.monster_breed_name ~= nil then
-			pacing_info.fills[spawn_type] = name
+			pacing_info.fills[spawn_type] = fill_of(name, pacing.monsters_per_travel_distance)
 		end
 		if pacing.boss_patrols_per_travel_distance ~= nil then
-			pacing_info.fills.patrols = name
+			pacing_info.fills.patrols = fill_of(name, pacing.boss_patrols_per_travel_distance)
 		end
 	end
 end
@@ -199,11 +211,16 @@ function Mutators.read()
 		{ "single_twin", pacing_info.injection_floor ~= nil or nil },
 		{ "challenge_by", #steps > 0 and table.concat(steps, ",") or nil },
 	})
-	-- A filled pool is drawn without chances: its rolled picks are gone and a chain replaces them.
+	-- A filled pool's rolled picks are gone, and a chain replaces them (board.lua, chain.lua).
 	for i = 1, #FILL_POOLS do
 		local pool = FILL_POOLS[i]
-		if pacing_info.fills[pool] then
-			modules.Log.line("fill_unsupported", { { "pool", pool }, { "mutator", pacing_info.fills[pool] } })
+		local fill = pacing_info.fills[pool]
+		if fill then
+			modules.Log.line("fill", {
+				{ "pool", pool },
+				{ "mutator", fill.name },
+				{ "gap", fill.lo and (tostring(fill.lo) .. "-" .. tostring(fill.hi)) or nil },
+			})
 		end
 	end
 	return { twins = twins_info, captains = captains_info, pacing = pacing_info }
@@ -229,7 +246,8 @@ end
 -- { monsters_override, witches_override, patrols_override, injection_floor, challenge_steps, fills }.
 -- Each override is a count or nil, injection_floor 1 or nil, challenge_steps a list of { name, set,
 -- modify, scale } in the order they apply, and fills maps "monsters", "witches" and "patrols" to the
--- mutator filling that pool. Empty before read() and after reset().
+-- fill of that pool, { name, lo, hi } (lo and hi nil when the gap cannot be read). Empty before read()
+-- and after reset().
 function Mutators.pacing()
 	return pacing_info or empty_pacing()
 end

@@ -31,7 +31,8 @@ local function collapsed_set(ctrl)
 		if key and not seen[key] then
 
 			local seed = ctrl.default_collapsed or Dropdown.default_collapsed
-			local seeded = seed(options, ctrl.get())
+
+			local seeded = seed(options, ctrl.open_value_group ~= false and ctrl.get() or nil)
 			for j = i, #options do
 				local unseen = Dropdown.group_key(options[j])
 				if unseen and not seen[unseen] then
@@ -79,7 +80,7 @@ local function token_of(ctx)
 end
 
 local function searchable(ctrl)
-	return ctrl ~= nil and ctrl.searchable == true
+	return ctrl ~= nil and ctrl.searchable == true and not ctrl.dropdown_grid
 end
 
 local function query(state)
@@ -135,6 +136,15 @@ local function toggle_group(state, option)
 	state.accum = 0
 end
 
+local function open_group_of(ctrl, value)
+
+	local set = collapsed_set(ctrl)
+	local chain = Dropdown.ancestors(Dropdown.options(ctrl), value)
+	for k = 1, (chain and #chain or 0) do
+		set[Dropdown.group_key(chain[k])] = nil
+	end
+end
+
 local function press_option(ctx, state, option)
 	local ctrl = state.ctrl
 	if option.more then
@@ -155,6 +165,9 @@ local function press_option(ctx, state, option)
 	else
 
 		if not ctrl.keep_open then
+			if query(state) ~= "" then
+				open_group_of(ctrl, option.value)
+			end
 			unfocus_search(token_of(ctx))
 			ctx.close()
 		end
@@ -209,10 +222,13 @@ local function fold_cursor(state, options, key)
 	if not option then
 		return
 	end
-	if option.child and key == "collapse" then
+	local depth = Dropdown.depth(option)
+	local own_key = Dropdown.group_key(option)
+	local open_header = own_key ~= nil and collapsed_set(state.ctrl)[own_key] ~= true
+	if key == "collapse" and depth > 0 and not open_header then
 		repeat
 			index = index - 1
-		until index < 1 or Dropdown.is_group(options[index])
+		until index < 1 or (Dropdown.is_group(options[index]) and Dropdown.depth(options[index]) < depth)
 		if index < 1 then
 			return
 		end
@@ -229,7 +245,7 @@ local function fold_cursor(state, options, key)
 		end
 	elseif folded then
 		toggle_group(state, option)
-	elseif options[index + 1] and options[index + 1].child then
+	elseif options[index + 1] and Dropdown.depth(options[index + 1]) > Dropdown.depth(option) then
 		state.cursor = index + 1
 	end
 end
@@ -353,8 +369,12 @@ local function draw_card(d, ctx, state, box, z)
 		opts.styles = grid and grid.styles
 		opts.selected_styles = grid and grid.selected_styles
 		opts.card_styles = grid and grid.card_styles
-		local clicked, value = DropdownGrid.draw(d, ctrl, card_x, card_y, z, Dropdown.options(ctrl), opts)
-		if clicked then
+		local clicked, value, option = DropdownGrid.draw(d, ctrl, card_x, card_y, z, Dropdown.options(ctrl), opts)
+		if clicked and option.action then
+
+			ctx.close()
+			ctx.press_button({ action = option.action, browse = ctrl })
+		elseif clicked then
 			if ctrl.dropdown_grid.close_on_click then
 				ctx.close()
 			end

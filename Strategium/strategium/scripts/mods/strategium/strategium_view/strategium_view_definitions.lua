@@ -9,8 +9,12 @@ local Deck = mod.strategium_modules.deck
 local PREFIX = "strategium_full_"
 local PANEL = PREFIX .. "panel"
 local PANEL_W, PANEL_H = 1640, 880
-local MAX_OPERATIVES = 6
-local OPERATIVE_W, OPERATIVE_GAP = 172, 10
+-- Every operative the game allows (MainMenuViewSettings.max_num_characters),
+-- two rows of five beside the title, above the wallet.
+local MAX_OPERATIVES = 10
+local OPERATIVE_COLUMNS = 5
+local OPERATIVE_W, OPERATIVE_H, OPERATIVE_GAP, OPERATIVE_ROW_GAP = 172, 34, 10, 8
+local OPERATIVES_TOP = 30
 
 local spec = {
 	prefix = PREFIX,
@@ -230,18 +234,22 @@ local scenegraph_definition = {
 	},
 }
 
+local operatives_left = PANEL_W - 60 - OPERATIVE_COLUMNS * OPERATIVE_W - (OPERATIVE_COLUMNS - 1) * OPERATIVE_GAP
+
 for i = 1, MAX_OPERATIVES do
+	local column, row = (i - 1) % OPERATIVE_COLUMNS, math.floor((i - 1) / OPERATIVE_COLUMNS)
+
 	scenegraph_definition[PREFIX .. "operative_" .. i] = {
-		horizontal_alignment = "right",
+		horizontal_alignment = "left",
 		parent = PANEL,
 		vertical_alignment = "top",
 		size = {
 			OPERATIVE_W,
-			56,
+			OPERATIVE_H,
 		},
 		position = {
-			-60 - (MAX_OPERATIVES - i) * (OPERATIVE_W + OPERATIVE_GAP),
-			40,
+			operatives_left + column * (OPERATIVE_W + OPERATIVE_GAP),
+			OPERATIVES_TOP + row * (OPERATIVE_H + OPERATIVE_ROW_GAP),
 			4,
 		},
 	}
@@ -386,4 +394,5 @@ return {
 	spec = spec,
 	PREFIX = PREFIX,
 	MAX_OPERATIVES = MAX_OPERATIVES,
+	OPERATIVE_W = OPERATIVE_W,
 }

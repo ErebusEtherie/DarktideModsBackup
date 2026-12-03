@@ -43,7 +43,7 @@ local SimpleAudio = mod:core(mod.hud_studio_simple_audio, "blocks/simple_audio")
 
 ---@class EventActionKind
 
----@field fire (fun(action: EventAction, values: table<string, any>|nil, playing: any[]|nil): boolean)|nil
+---@field fire (fun(action: EventAction, values: table<string, any>|nil, playing: any[]|nil, heard: HeardSound|nil): boolean)|nil
 ---@field enter (fun(action: EventAction, values: table<string, any>|nil): EventHandle|nil)|nil
 ---@field exit (fun(action: EventAction, handle: EventHandle))|nil
 
@@ -59,6 +59,8 @@ local KINDS = {
 	},
 
 	wwise = { fire = SimpleAudio.play_sound },
+
+	replay = { fire = SimpleAudio.replay },
 
 	silence = { enter = SimpleAudio.silence, exit = SimpleAudio.unsilence },
 }
@@ -193,8 +195,9 @@ end
 ---@param windowed boolean|nil
 ---@param holding boolean|nil
 ---@param values table<string, any>|nil  the block's variable values
+---@param heard HeardSound|nil  a sound trigger's sound
 ---@return PendingAction[]|nil pending
-function Events.schedule(event, now, pending, windowed, holding, values)
+function Events.schedule(event, now, pending, windowed, holding, values, heard)
 	local actions = actions_of(event)
 	for i = 1, #actions do
 		local action = actions[i]
@@ -205,7 +208,7 @@ function Events.schedule(event, now, pending, windowed, holding, values)
 
 			local playing = every and {} or nil
 			if at <= now then
-				action_kind.fire(action, values, playing)
+				action_kind.fire(action, values, playing, heard)
 				at = every and (now + every) or nil
 			end
 			if at then
@@ -263,7 +266,7 @@ end
 
 ---@param event BlockEvent
 ---@param hold_only boolean|nil
----@param on_sound (fun(now: number))|nil
+---@param on_sound (fun(now: number, heard: HeardSound))|nil
 ---@param on_stop (fun(now: number))|nil
 ---@return EventHandle[]|nil handles  nil when nothing entered
 function Events.enter(event, hold_only, on_sound, on_stop, values)

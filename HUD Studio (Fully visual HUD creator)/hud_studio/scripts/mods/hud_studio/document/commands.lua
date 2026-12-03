@@ -171,42 +171,69 @@ function Commands.paste_block(data, folder, at, functions)
 end
 
 ---@param bi integer
----@param node Node
+---@param nodes Node[]
 ---@param at integer|nil
 ---@param variables table[]|nil
 ---@param functions FunctionCarrySource?  the clipboard's snapshot, carried into the block's workspace
----@return integer|nil ni
-function Commands.paste_node(bi, node, at, variables, functions)
+---@return integer|nil first, integer|nil last
+function Commands.paste_nodes(bi, nodes, at, variables, functions)
 	local block = Session.block_at(bi)
-	if not block then
+	if not block or #nodes == 0 then
 		return nil
 	end
-	if Rebind.nodes_use_variables({ variables = variables }, { node }, block) then
+	if Rebind.nodes_use_variables({ variables = variables }, nodes, block) then
 		mod:error(mod:localize("node_drag_uses_variables"))
 		return nil
 	end
-	if functions and not Session.carry_functions({ pasted_source(functions, node) }, select(2, WorkspaceFunctions.owner_of(block))) then
+	if functions and not Session.carry_functions({ pasted_source(functions, nodes) }, select(2, WorkspaceFunctions.owner_of(block))) then
 		return nil
 	end
-	local ni, reason = Session.paste_node(bi, node, at)
-	if not ni then
-		mod.dl.log.error("failed to paste node: %s", tostring(reason))
+
+	local copied_groups = {}
+	for i = 1, #nodes do
+		copied_groups[i] = nodes[i].group
 	end
-	return ni
+	local first, last
+	for i = 1, #nodes do
+		local ni, reason = Session.paste_node(bi, nodes[i], at and at + i - 1)
+		if not ni then
+			mod.dl.log.error("failed to paste node: %s", tostring(reason))
+			break
+		end
+		first, last = first or ni, ni
+	end
+	if first and block.nodes[first].group == nil then
+		local run_start = 1
+		for i = 2, last - first + 2 do
+			if i > last - first + 1 or copied_groups[i] ~= copied_groups[run_start] then
+				if copied_groups[run_start] and i - run_start > 1 then
+					Commands.group_nodes(bi, first + run_start - 1, first + i - 2)
+				end
+				run_start = i
+			end
+		end
+	end
+	return first, last
 end
 
----@param node Node
+---@param nodes Node[]
 ---@param variables table[]|nil
 ---@param folder string|nil
 ---@param at integer|nil
 ---@param functions FunctionCarrySource?
 ---@return integer|nil index
-function Commands.paste_node_as_block(node, variables, folder, at, functions)
+function Commands.paste_nodes_as_block(nodes, variables, folder, at, functions)
 	local data = Session.new_block_data()
-	node.locked, node.group = nil, nil
-	node.offset = { 0, 0 }
-	data.nodes = { node }
-	if Rebind.nodes_use_variables({ variables = variables }, { node }, nil) then
+	local origin = nodes[1].offset or { 0, 0 }
+	local origin_x, origin_y = origin[1] or 0, origin[2] or 0
+	for i = 1, #nodes do
+		local node = nodes[i]
+		node.locked = nil
+		local offset = node.offset or { 0, 0 }
+		node.offset = { (offset[1] or 0) - origin_x, (offset[2] or 0) - origin_y }
+	end
+	data.nodes = nodes
+	if Rebind.nodes_use_variables({ variables = variables }, nodes, nil) then
 		data.variables = variables
 	end
 	return Commands.paste_block(data, folder, at, functions)
@@ -370,6 +397,16 @@ function Commands.ungroup_nodes(bi, ni)
 end
 
 ---@param bi integer
+---@param ni integer
+function Commands.leave_group(bi, ni)
+	local block = Session.block_at(bi)
+	local first, last = NodeGroups.run(block and block.nodes or {}, ni)
+	if first and (ni == first or ni == last) then
+		set_group(bi, ni, ni, nil)
+	end
+end
+
+---@param bi integer
 ---@param indices integer[]
 ---@param locked boolean
 function Commands.set_nodes_locked(bi, indices, locked)
@@ -410,6 +447,35 @@ function Commands.set_blocks_locked(indices, locked)
 		end
 	end
 	History.commit()
+end
+
+---@param targets { bi: integer, ni: integer? }[]
+---@param key "row_color"|"row_tag"
+---@param value string|nil
+function Commands.set_row_mark(targets, key, value)
+
+	local touched, saves = {}, {}
+	History.begin()
+	for i = 1, #targets do
+		local bi, ni = targets[i].bi, targets[i].ni
+		local block = Session.block_at(bi)
+		local target = block and (ni and block.nodes[ni] or not ni and block)
+		if target then
+			History.record(
+				History.call("set_key", block, target, key, target[key]),
+				History.call("set_key", block, target, key, value)
+			)
+			target[key] = value
+			if not touched[bi] then
+				touched[bi] = true
+				saves[#saves + 1] = bi
+			end
+		end
+	end
+	History.commit()
+	for i = 1, #saves do
+		Commands.save(saves[i])
+	end
 end
 
 ---@param where "front"|"back"|"forward"|"backward"
@@ -754,27 +820,7 @@ function Commands.write_back_library_edit(before, after, name, workspace)
 	end
 end
 
----@param block Block
----@param mod_name string
-local function declare_asset_mods(block, mod_name)
-	local image_mods = SimpleAssets.required_mods(block.nodes)
-
-	local audio_mods = SimpleAudio.required_mods(block.events)
-	for i = 1, #audio_mods do
-		image_mods[#image_mods + 1] = audio_mods[i]
-	end
-	local declared = {}
-	for i = 1, #(block.requires or {}) do
-		declared[block.requires[i]] = true
-	end
-	for i = 1, #image_mods do
-		local mod_id = image_mods[i]
-		if not declared[mod_id] and mod_id ~= mod_name then
-			block.requires = block.requires or {}
-			block.requires[#block.requires + 1] = mod_id
-		end
-	end
-end
+local declare_asset_mods = BlockLibrary.declare_asset_mods
 
 ---@param name string
 ---@param mod_name string

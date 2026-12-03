@@ -1,5 +1,4 @@
--- Own rows added to Realms' existing grid. No Realms files or global blueprints
--- are changed, and the optional view is never loaded by this module.
+-- Realms navigates by player index. Keep the rule controls inside each player's widget.
 local mod = get_mod("realms_loadout")
 local Inspect = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/talents/realms_inspect")
 local Controls = {}
@@ -21,14 +20,14 @@ local function copy(source)
 end
 
 local function visible(content)
-	return content.tpm_visible == true and mod.realms_talent_controls_active()
+	return content.tpm_visible == true
 end
 
 local function rules_for(widget)
-	local rules, connection = mod.realms_talent_player_rules(widget.content.element.tpm_peer_id)
+	local rules, connection = mod.realms_talent_player_rules(widget.content.element.peer_id)
 	-- A character switch rebuilds the native player row. Retire its old controls
 	-- immediately, including any in-progress stimm edit.
-	if rules and (rules.is_scum == true) ~= (widget.content.element.stimm == true) then return nil, connection, true end
+	if rules and (rules.is_scum == true) ~= (widget.content.tpm_stimm_points_hotspot ~= nil) then return nil, connection, true end
 	return rules, connection
 end
 
@@ -64,7 +63,7 @@ local function change(grid, widget, key, delta, stimm)
 		auras = rules.unlock_all_auras, keystones = rules.unlock_all_keystones }
 	if key == "points" then values.points = math.clamp((stimm and rules.stimm_effective_points or values.points) + delta, 0, stimm and 103 or 99)
 	else values[key] = not values[key] end
-	set_rules(widget.content.element.tpm_peer_id, values, connection, stimm)
+	set_rules(widget.content.element.peer_id, values, connection, stimm)
 end
 
 local function update_edit(grid, widget, input)
@@ -96,23 +95,69 @@ local function update_edit(grid, widget, input)
 	end
 end
 
-function Controls.update(grid, widget, input, dt)
+local function refresh_row(grid, widget)
 	local content = widget.content
 	local rules, connection, layout_changed = rules_for(widget)
-	local owner = grid._tpm_realms_view
-	if layout_changed and owner then owner._tpm_control_layout_dirty = true end
-	content.tpm_visible = rules ~= nil
-	if not rules then
-		if grid._tpm_edit and grid._tpm_edit.widget == widget then finish_edit(grid, false) end
-		return
-	end
-	input = owner and owner._tpm_input or input
+	content.tpm_visible, content._tpm_rules = rules ~= nil, rules
 	local editing = grid._tpm_edit
-	if editing and editing.widget == widget and (editing.revision ~= rules.revision or editing.connection ~= connection) then
+	if editing and editing.widget == widget and (not rules or editing.revision ~= rules.revision or editing.connection ~= connection) then
 		finish_edit(grid, false)
 	end
+	if not rules then return layout_changed end
+	local edit = grid._tpm_edit
+	content.tpm_label = mod:localize("tpm_player_controls")
+	content.tpm_minus, content.tpm_plus = "−", "+"
+	content.tpm_points = edit and edit.widget == widget and not edit.stimm and (edit.text .. "|") or tostring(rules.realms_player_points or "—")
+	if content.tpm_stimm_points_hotspot then
+		content.tpm_stimm_label = mod:localize("rl_stimm_controls")
+		content.tpm_stimm_minus, content.tpm_stimm_plus = "−", "+"
+		content.tpm_stimm_points = edit and edit.widget == widget and edit.stimm and (edit.text .. "|") or tostring(rules.stimm_effective_points)
+	end
+	content.tpm_auras = mod:localize("tpm_player_auras", mod:localize(rules.unlock_all_auras and "tpm_multi" or "tpm_single"))
+	content.tpm_keystones = mod:localize("tpm_player_keystones", mod:localize(rules.unlock_all_keystones and "tpm_multi" or "tpm_single"))
+	content.tpm_status = mod:localize(not rules.enabled and "tpm_player_enable_first"
+		or edit and edit.widget == widget and "tpm_player_number_help" or "tpm_player_host_only")
+	if not edit and mod.realms_talent_deployment then
+		local deployment = mod.realms_talent_deployment(content.element.peer_id)
+		if deployment then
+			content.tpm_status = "realms_loadout" .. (deployment.version and " " .. deployment.version or "")
+                .. "\n" .. mod:localize("tpm_deploy_" .. deployment.status)
+		end
+	end
+
+	local geometry = content.tpm_stimm_points_hotspot and Controls.scum_geometry or Controls.geometry
+
+	Inspect.present_row(grid, widget, content, geometry)
+end
+
+function Controls.refresh(peer)
+	peer = peer and string.lower(tostring(peer))
+	for view in pairs(active_views) do
+		local grid = view._player_grid
+		local active = mod.realms_talent_controls_active()
+		local rebuild = active ~= view._tpm_controls_present
+		if grid and active and not rebuild then
+			for _, widget in ipairs(grid:widgets() or {}) do
+				local element = widget.content.element
+				if widget.content.tpm_points_hotspot and (not peer or peer == string.lower(tostring(element.peer_id))) then
+					if refresh_row(grid, widget) then rebuild = true; break end
+				end
+			end
+		end
+		if grid and rebuild then view:_present_player_rows(true) end
+	end
+end
+
+function Controls.update(grid, widget, input, dt)
+	local content = widget.content
+	local rules = content._tpm_rules
+	if not rules then return end
+	local owner = grid._tpm_realms_view
+	input = owner and owner._tpm_input or input
+	local editing = grid._tpm_edit
+	local text = editing and editing.text
 	update_edit(grid, widget, input)
-	for _, name in ipairs(content.element.stimm and scum_fields or ordinary_fields) do
+	for _, name in ipairs(content.tpm_stimm_points_hotspot and scum_fields or ordinary_fields) do
 		local stimm = name:sub(1, 6) == "stimm_"
 		local action = stimm and name:sub(7) or name
 		local hotspot = content["tpm_" .. name .. "_hotspot"]
@@ -122,9 +167,9 @@ function Controls.update(grid, widget, input, dt)
 			hotspot.on_pressed = nil
 			if action == "points" then
 				finish_edit(grid, true)
-				rules, connection = rules_for(widget)
+				local rules, connection = rules_for(widget)
 				if not rules then return end
-				grid._tpm_edit = { widget = widget, peer = content.element.tpm_peer_id,
+				grid._tpm_edit = { widget = widget, peer = content.element.peer_id,
 					text = tostring(stimm and rules.stimm_effective_points or rules.realms_player_points), replace = true, stimm = stimm,
 					is_scum = rules.is_scum == true, hotspot = "tpm_" .. name .. "_hotspot",
 					connection = connection, revision = rules.revision }
@@ -140,100 +185,94 @@ function Controls.update(grid, widget, input, dt)
 			else hotspot.tpm_hold, hotspot.tpm_next = nil, nil end
 		end
 	end
-	rules = rules_for(widget) or rules
 	local edit = grid._tpm_edit
-	content.tpm_label = mod:localize("tpm_player_controls")
-	content.tpm_minus, content.tpm_plus = "−", "+"
-	content.tpm_points = edit and edit.widget == widget and not edit.stimm and (edit.text .. "|") or tostring(rules.realms_player_points)
-	if content.element.stimm then
-		content.tpm_stimm_label = mod:localize("rl_stimm_controls")
-		content.tpm_stimm_minus, content.tpm_stimm_plus = "−", "+"
-		content.tpm_stimm_points = edit and edit.widget == widget and edit.stimm and (edit.text .. "|") or tostring(rules.stimm_effective_points)
+	if edit ~= editing then
+		Controls.refresh()
+	elseif edit and edit.widget == widget and edit.text ~= text then
+		content[edit.stimm and "tpm_stimm_points" or "tpm_points"] = edit.text .. "|"
 	end
-	content.tpm_auras = mod:localize("tpm_player_auras", mod:localize(rules.unlock_all_auras and "tpm_multi" or "tpm_single"))
-	content.tpm_keystones = mod:localize("tpm_player_keystones", mod:localize(rules.unlock_all_keystones and "tpm_multi" or "tpm_single"))
-	content.tpm_status = mod:localize(not rules.enabled and "tpm_player_enable_first"
-		or edit and edit.widget == widget and "tpm_player_number_help" or "tpm_player_host_only")
-	if not edit and mod.realms_talent_deployment then
-		local deployment = mod.realms_talent_deployment(content.element.tpm_peer_id)
-		if deployment then
-			content.tpm_status = "realms_loadout" .. (deployment.version and " " .. deployment.version or "")
-                .. "\n" .. mod:localize("tpm_deploy_" .. deployment.status)
-		end
-	end
-
-	local element = content.element
-	local geometry = element and element.stimm and Controls.scum_geometry or Controls.geometry
-
-	Inspect.update_row(grid, widget, content, geometry, dt)
+	Inspect.handle_input(content)
 end
 
-function Controls.blueprint(width, stimm)
+local function player_passes(player, stimm)
 	local g = stimm and Controls.scum_geometry or Controls.geometry
-	local passes = { { pass_type = "rect", style = { color = { 230, 22, 38, 48 } }, visibility_function = visible } }
+	local width, height = player.size[1], player.size[2]
+	local passes = {}
+	for i, pass in ipairs(player.pass_template) do
+		-- The row hotspot, background and frame otherwise grow over the rule buttons.
+		if not (pass.style and pass.style.size) then
+			pass = copy(pass)
+			pass.style = copy(pass.style or {})
+			pass.style.size = player.size
+		end
+		passes[i] = pass
+	end
+	local y = height + g.y
+	passes[#passes + 1] = { pass_type = "rect", style = { color = { 230, 22, 38, 48 },
+		size = { width, g.height }, offset = { 0, height, 0 } }, visibility_function = visible }
 	for _, name in ipairs(stimm and { "label", "minus", "points", "plus", "stimm_label", "stimm_minus", "stimm_points", "stimm_plus", "auras", "keystones", "status" } or { "label", "minus", "points", "plus", "auras", "keystones", "status" }) do
 		local column = g[name]
 		local button = name ~= "label" and name ~= "stimm_label" and name ~= "status"
 		local id = "tpm_" .. name
 		if button then
 			passes[#passes + 1] = { pass_type = "rect", style_id = id .. "_bg",
-				style = { color = { 255, 45, 66, 80 }, size = { column[2], g.h }, offset = { column[1], g.y, 1 } },
+				style = { color = { 255, 45, 66, 80 }, size = { column[2], g.h }, offset = { column[1], y, 1 } },
 				visibility_function = visible, change_function = function(content, style)
 					style.color[1] = content[id .. "_hotspot"].disabled and 90 or 255
 				end }
 			passes[#passes + 1] = { pass_type = "texture", value = "content/ui/materials/frames/frame_tile_2px",
-				style = { color = { 255, 117, 144, 159 }, size = { column[2], g.h }, offset = { column[1], g.y, 2 } },
+				style = { color = { 255, 117, 144, 159 }, size = { column[2], g.h }, offset = { column[1], y, 2 } },
 				visibility_function = visible }
 			passes[#passes + 1] = { pass_type = "hotspot", content_id = id .. "_hotspot", content = {},
-				style_id = id .. "_hotspot", style = { size = { column[2], g.h }, offset = { column[1], g.y, 5 } },
+				style_id = id .. "_hotspot", style = { size = { column[2], g.h }, offset = { column[1], y, 5 } },
 				visibility_function = function(content) return visible(content.parent) end }
 		end
 		passes[#passes + 1] = { pass_type = "text", value_id = id, value = "", style_id = id,
 			style = { font_type = "proxima_nova_bold", font_size = name == "status" and 16 or g.font,
 				text_color = { 255, 226, 223, 195 }, text_horizontal_alignment = button and "center" or "left",
-				text_vertical_alignment = "center", size = { column[2], g.h }, offset = { column[1], g.y, 3 } },
+				text_vertical_alignment = "center", size = { column[2], g.h }, offset = { column[1], y, 3 } },
 			visibility_function = visible }
 	end
-	Inspect.add_passes(passes, width, g)
-
-	return { size = { width, g.height }, pass_template = passes,
-		init = function(grid, widget, element)
-			widget.content.element = element
-			widget.content._inspect_row_width = width
-			Controls.update(grid, widget, nil, 0)
-		end, update = Controls.update,
-		destroy = function(grid, widget)
-			if grid._tpm_edit and grid._tpm_edit.widget == widget then finish_edit(grid, false) end
-		end }
+	Inspect.add_passes(passes, y, g)
+	return passes
 end
 
 function Controls.wrap_layout(grid, layout, blueprints)
-	if not grid._tpm_realms_view or not mod.realms_talent_controls_active() then return layout, blueprints end
-	local decorated, own_blueprints = {}, copy(blueprints)
-	local width = blueprints.player and blueprints.player.size[1]
-	if not width or width < 1240 then return layout, blueprints end
-	own_blueprints.tpm_player_rules = Controls.blueprint(width)
-    own_blueprints.rl_stimm_rules = Controls.blueprint(width, true)
-	for _, row in ipairs(layout) do
-		decorated[#decorated + 1] = copy(row)
-		if row.widget_type == "player" and row.peer_id then
-			-- Deliberately no element.peer_id: Realms' latency updater handles only its player rows.
-			local rules = mod.realms_talent_player_rules(row.peer_id)
-			local stimm = rules and rules.is_scum == true or false
-			decorated[#decorated + 1] = { widget_type = stimm and "rl_stimm_rules" or "tpm_player_rules",
-				tpm_peer_id = row.peer_id, stimm = stimm }
-		end
+	if not layout or not blueprints or not grid._tpm_realms_view or not mod.realms_talent_controls_active() then return layout, blueprints end
+	local player = blueprints.player
+	if not player or player.size[1] < 1240 then return layout, blueprints end
+	local decorated = copy(player)
+	local ordinary, scum = player_passes(player, false), player_passes(player, true)
+	decorated.size = { player.size[1], player.size[2] + Controls.geometry.height }
+	decorated.pass_template_function = function(_, element)
+		local rules = mod.realms_talent_player_rules(element.peer_id)
+		return rules and rules.is_scum and scum or ordinary
 	end
-	return decorated, own_blueprints
+	decorated.init = function(grid, widget, ...)
+		player.init(grid, widget, ...)
+		widget.content._inspect_row_width = player.size[1]
+		refresh_row(grid, widget)
+	end
+	decorated.update = function(grid, widget, ...)
+		if player.update then player.update(grid, widget, ...) end
+		Controls.update(grid, widget, ...)
+	end
+	decorated.destroy = function(grid, widget, ...)
+		if grid._tpm_edit and grid._tpm_edit.widget == widget then finish_edit(grid, false) end
+		if player.destroy then player.destroy(grid, widget, ...) end
+	end
+	local own_blueprints = copy(blueprints)
+	own_blueprints.player = decorated
+	return layout, own_blueprints
 end
 
 function Controls.cleanup()
+	Inspect.cancel()
 	for view in pairs(active_views) do
 		local grid = view._player_grid
 		if grid then finish_edit(grid, false) end
 		view._tpm_input = nil
 		view._tpm_controls_present = false
-		view._tpm_control_layout_dirty = nil
 		-- Blueprints and callbacks live on the grid after DMF disables hooks.
 		-- Rebuild from Realms' own rows to remove the controls and their spacing.
 		if grid then view:_present_player_rows(true); grid._tpm_realms_view = nil end
@@ -270,17 +309,16 @@ end
 
 function Controls.attach(view_class, grid_class)
 	attach_method(view_class, "_present_player_rows", function(func, self, force)
-		active_views[self] = true
-		local active = mod.realms_talent_controls_active()
-		if active ~= self._tpm_controls_present or self._tpm_control_layout_dirty then force = true end
-		self._tpm_control_layout_dirty = nil
-		self._tpm_controls_present = active
+		if force or not active_views[self] then
+			active_views[self] = true
+			self._tpm_controls_present = mod.realms_talent_controls_active()
+		end
 		if self._player_grid then self._player_grid._tpm_realms_view = self end
 		return func(self, force)
 	end)
 	-- Native class() copies inherited methods. Hook the actual Realms subclass,
 	-- not ViewElementGrid after that copy has already happened.
-	attach_method(grid_class, "present_grid_layout", function(func, self, layout, blueprints, ...)
+	attach_method(grid_class, "_on_present_grid_layout_changed", function(func, self, layout, blueprints, ...)
 		layout, blueprints = Controls.wrap_layout(self, layout, blueprints)
 		return func(self, layout, blueprints, ...)
 	end)
@@ -292,7 +330,7 @@ function Controls.attach(view_class, grid_class)
 		self._tpm_input = self._realms_rule_control_input
 		local grid = self._player_grid
 		local editing = grid and grid._tpm_edit
-		if editing and self._is_main_menu_open then finish_edit(grid, false) end
+		if editing and self._is_main_menu_open then finish_edit(grid, false); Controls.refresh() end
 		-- Keep Enter/Esc/inventory shortcuts away from the preparation view while typing.
 		local result = func(self, dt, t, editing and input:null_service() or input)
 		self._realms_rule_control_input = outer_input
@@ -308,7 +346,11 @@ end
 
 function Controls.refresh_hooks()
 	local classes = rawget(_G, "CLASS")
-	if classes then Controls.attach(classes.RealmsPreparationView, classes.RealmsPreparationGrid) end
+	if not classes or not classes.RealmsPreparationView then return end
+	Controls.attach(classes.RealmsPreparationView, classes.RealmsViewGrid or classes.RealmsPreparationGrid)
+	local handler = Managers.ui and Managers.ui._view_handler
+	local view = handler and handler._transition_ui and handler:view_instance("realms_preparation_view")
+	if view and view._player_grid and not active_views[view] then view:_present_player_rows(true) end
 end
 
 function Controls.install()

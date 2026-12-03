@@ -1,6 +1,7 @@
 -- chunkname: @scripts/ui/view_content_blueprints/item_stats_blueprints.lua
 
 local Action = require("scripts/utilities/action/action")
+local BuffTemplates = require("scripts/settings/buff/buff_templates")
 local DefaultViewInputSettings = require("scripts/settings/input/default_view_input_settings")
 local InputDevice = require("scripts/managers/input/input_device")
 local Items = require("scripts/utilities/items")
@@ -85,6 +86,82 @@ local default_button_content = {
 	on_hover_sound = UISoundEvents.default_mouse_hover,
 	on_pressed_sound = UISoundEvents.default_select
 }
+
+local function _gadget_trait_description(element)
+	local value = element.trait_value
+
+	if element.editable then
+		value = element.item.traits[1].value
+	end
+
+	return Items.trait_description(element.trait_item, element.trait_rarity, value or 0)
+end
+
+local function _arrow_stepped(hotspot, dt)
+	if not hotspot then
+		return false
+	end
+
+	if hotspot.on_pressed or not hotspot.is_held then
+		hotspot.hold_time = 0
+		hotspot.repeat_time = 0
+
+		return hotspot.on_pressed
+	end
+
+	hotspot.hold_time = (hotspot.hold_time or 0) + dt
+
+	if hotspot.hold_time >= 0.5 then
+		hotspot.repeat_time = (hotspot.repeat_time or 0) + dt
+
+		if hotspot.repeat_time >= 0.2 then
+			hotspot.repeat_time = hotspot.repeat_time - 0.2
+
+			return true
+		end
+	end
+end
+
+local function _gadget_slider_tier(range, value)
+	if range.min then
+		local bonus = range.lerp_value_func(range.min, range.max, value)
+		return math.round((bonus - range.min) * 100)
+	end
+
+	return math.round(math.lerp(1, #range, value)) - 1
+end
+
+local function _slider_input_value(content, value, stat_cap, direction)
+	local range = content.gadget_slider_range
+	if not range then
+		return math.clamp(math.round((value + direction * 0.01) / 0.01) * 0.01, 0, stat_cap)
+	end
+
+	local current = _gadget_slider_tier(range, value)
+	local maximum = _gadget_slider_tier(range, stat_cap)
+	local target = math.clamp(current + direction, 0, maximum)
+	if direction ~= 0 and target == current then return value end
+	if target == maximum then return stat_cap end
+
+	return math.round_with_precision(target / _gadget_slider_tier(range, 1), 2)
+end
+
+local function _update_slider_value(content, index, stat_cap, dt)
+	local key = "slider_value_" .. index
+	local value = content[key]
+
+	if _arrow_stepped(content["arrow_left_hotspot_" .. index], dt) then
+		value = _slider_input_value(content, value, stat_cap, -1)
+	end
+
+	if _arrow_stepped(content["arrow_right_hotspot_" .. index], dt) then
+		value = _slider_input_value(content, value, stat_cap, 1)
+	end
+
+	content[key] = value
+
+	return value
+end
 
 local function _generate_blueprints_function(grid_size, optional_item)
 	local grid_width = grid_size[1]
@@ -1641,6 +1718,233 @@ local function _generate_blueprints_function(grid_size, optional_item)
 		return pass_templates
 	end
 
+	local function _append_slider_passes(pass_templates, ii, bar_x, bar_y, width, arrow_left_x, arrow_right_x, arrow_y, alignment)
+		local hotspot_y = alignment == "bottom" and 0 or bar_y - 8
+
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "rect",
+			style_id = string.format("background_%i", ii),
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					bar_x,
+					bar_y,
+					3
+				},
+				size = {
+					width,
+					bar_height
+				},
+				color = Color.black(200, true)
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "rect",
+			style_id = string.format("frame_%i", ii),
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					bar_x - 2,
+					alignment == "bottom" and bar_y + 1 or bar_y - 2,
+					2
+				},
+				size = {
+					width + 4,
+					bar_height + bar_height * 0.5
+				},
+				color = Color.terminal_frame(200, true)
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "texture",
+			value = "content/ui/materials/backgrounds/default_square",
+			style_id = string.format("bar_bg_%i", ii),
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					bar_x,
+					bar_y,
+					4
+				},
+				size = {
+					width,
+					bar_height
+				},
+				color = Color.terminal_stat_bar_background(255, true)
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "texture",
+			value = "content/ui/materials/backgrounds/default_square",
+			style_id = string.format("bar_%i", ii),
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					bar_x,
+					bar_y,
+					5
+				},
+				size = {
+					width,
+					bar_height
+				},
+				default_color = Color.terminal_stat_bar_foreground(255, true),
+				preview_color = Color.ui_blue_light(255, true),
+				color = Color.terminal_stat_bar_foreground(255, true)
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			content_id = string.format("arrow_left_hotspot_%i", ii),
+			pass_type = "hotspot",
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					arrow_left_x,
+					arrow_y,
+					8
+				},
+				size = {
+					16,
+					16
+				}
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "texture_uv",
+			value = "content/ui/materials/buttons/arrow_01",
+			style_id = string.format("arrow_left_%i", ii),
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				uvs = {
+					{
+						1,
+						0
+					},
+					{
+						0,
+						1
+					}
+				},
+				offset = {
+					arrow_left_x,
+					arrow_y,
+					7
+				},
+				size = {
+					14,
+					14
+				},
+				color = Color.terminal_text_header(255, true)
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			content_id = string.format("arrow_right_hotspot_%i", ii),
+			pass_type = "hotspot",
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					arrow_right_x,
+					arrow_y,
+					8
+				},
+				size = {
+					16,
+					16
+				}
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "texture",
+			value = "content/ui/materials/buttons/arrow_01",
+			style_id = string.format("arrow_right_%i", ii),
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					arrow_right_x,
+					arrow_y,
+					7
+				},
+				size = {
+					14,
+					14
+				},
+				color = Color.terminal_text_header(255, true)
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			content_id = string.format("bar_slider_hotspot_%i", ii),
+			pass_type = "hotspot",
+			style = {
+				horizontal_alignment = "left",
+				vertical_alignment = alignment,
+				offset = {
+					bar_x,
+					hotspot_y,
+					8
+				},
+				size = {
+					width,
+					30
+				}
+			}
+		}
+		pass_templates[#pass_templates + 1] = {
+			pass_type = "logic",
+			style_id = string.format("bar_slider_drag_%i", ii),
+			value = function(pass, renderer, style, content, position, size)
+				local value_key = string.format("slider_value_%i", ii)
+				local drag_key = string.format("bar_slider_drag_%i", ii)
+				local hotspot_key = string.format("bar_slider_hotspot_%i", ii)
+				local input_service = renderer.input_service
+				local left_hold = input_service and input_service:get("left_hold")
+				local base_cursor = input_service and input_service:get("cursor")
+				local inverse_scale = renderer.inverse_scale
+				local cursor = base_cursor and inverse_scale and UIResolution.inverse_scale_vector(base_cursor, inverse_scale) or base_cursor
+
+				if not left_hold or not cursor then
+					if content.forge_drag_active_index == ii then
+						content.forge_drag_active_index = nil
+					end
+
+					content[drag_key] = nil
+
+					return
+				end
+
+				if content.forge_drag_active_index and content.forge_drag_active_index ~= ii then
+					return
+				end
+
+				if not content[drag_key] then
+					local hotspot = content[hotspot_key]
+					local left_hotspot = content[string.format("arrow_left_hotspot_%i", ii)]
+					local right_hotspot = content[string.format("arrow_right_hotspot_%i", ii)]
+					local hovering_arrow = left_hotspot and left_hotspot.is_hover or right_hotspot and right_hotspot.is_hover
+
+					if not (hotspot and hotspot.is_hover and not hovering_arrow) then
+						return
+					end
+
+					content[drag_key] = true
+					content.forge_drag_active_index = ii
+				end
+
+				local value = math.clamp((cursor[1] - (position[1] + bar_x)) / width, 0, 1)
+				local stat_cap = content.element and content.element.item and content.element.item.__forge_stat_cap or 1
+
+				content[value_key] = _slider_input_value(content, value, stat_cap, 0)
+			end
+		}
+	end
+
 	local function _generate_weapon_stats_passes(action_pass_optional_item)
 		local pass_templates = {
 			_generate_background_pass()
@@ -1701,40 +2005,6 @@ local function _generate_blueprints_function(grid_size, optional_item)
 			}
 			pass_templates[#pass_templates + 1] = {
 				pass_type = "rect",
-				style_id = string.format("background_%i", ii),
-				style = {
-					horizontal_alignment = "left",
-					offset = {
-						22 + base_offset_x + bar_offset,
-						20 + base_offset_y + bar_offset_y,
-						3
-					},
-					size = {
-						bar_width,
-						bar_height
-					},
-					color = Color.black(200, true)
-				}
-			}
-			pass_templates[#pass_templates + 1] = {
-				pass_type = "rect",
-				style_id = string.format("frame_%i", ii),
-				style = {
-					horizontal_alignment = "left",
-					offset = {
-						20 + base_offset_x + bar_offset,
-						20 + base_offset_y + bar_offset_y - 2,
-						2
-					},
-					size = {
-						bar_width + 4,
-						bar_height + bar_height * 0.5
-					},
-					color = Color.terminal_frame(200, true)
-				}
-			}
-			pass_templates[#pass_templates + 1] = {
-				pass_type = "rect",
 				style_id = string.format("divider_1_%i", ii),
 				style = {
 					horizontal_alignment = "left",
@@ -1767,44 +2037,7 @@ local function _generate_blueprints_function(grid_size, optional_item)
 					color = Color.terminal_frame(200, true)
 				}
 			}
-			pass_templates[#pass_templates + 1] = {
-				pass_type = "texture",
-				value = "content/ui/materials/backgrounds/default_square",
-				style_id = string.format("bar_bg_%i", ii),
-				style = {
-					horizontal_alignment = "left",
-					offset = {
-						22 + base_offset_x + bar_offset,
-						20 + base_offset_y + bar_offset_y,
-						4
-					},
-					size = {
-						bar_width,
-						bar_height
-					},
-					color = Color.terminal_stat_bar_background(255, true)
-				}
-			}
-			pass_templates[#pass_templates + 1] = {
-				pass_type = "texture",
-				value = "content/ui/materials/backgrounds/default_square",
-				style_id = string.format("bar_%i", ii),
-				style = {
-					horizontal_alignment = "left",
-					offset = {
-						22 + base_offset_x + bar_offset,
-						20 + base_offset_y + bar_offset_y,
-						5
-					},
-					size = {
-						bar_width,
-						bar_height
-					},
-					default_color = Color.terminal_stat_bar_foreground(255, true),
-					preview_color = Color.ui_blue_light(255, true),
-					color = Color.terminal_stat_bar_foreground(255, true)
-				}
-			}
+
 			pass_templates[#pass_templates + 1] = {
 				pass_type = "hotspot",
 				content_id = string.format("hotspot_%i", ii),
@@ -1884,156 +2117,9 @@ local function _generate_blueprints_function(grid_size, optional_item)
 					},
 					color = Color.terminal_corner_selected(0, true)
 				}
-			}		pass_templates[#pass_templates + 1] = {
-			content_id = string.format("arrow_left_hotspot_%i", ii),
-			pass_type = "hotspot",
-			style = {
-				horizontal_alignment = "left",
-				vertical_alignment = "top",
-				offset = {
-					arrow_left_x,
-					arrow_y,
-					8
-				},
-				size = {
-					16,
-					16
-				}
 			}
-		}
-		pass_templates[#pass_templates + 1] = {
-			pass_type = "texture_uv",
-			value = "content/ui/materials/buttons/arrow_01",
-			style_id = string.format("arrow_left_%i", ii),
-			style = {
-				horizontal_alignment = "left",
-				vertical_alignment = "top",
-				uvs = {
-					{
-						1,
-						0
-					},
-					{
-						0,
-						1
-					}
-				},
-				offset = {
-					arrow_left_x,
-					arrow_y,
-					7
-				},
-				size = {
-					14,
-					14
-				},
-				color = Color.terminal_text_header(255, true)
-			}
-		}
-		pass_templates[#pass_templates + 1] = {
-			content_id = string.format("arrow_right_hotspot_%i", ii),
-			pass_type = "hotspot",
-			style = {
-				horizontal_alignment = "left",
-				vertical_alignment = "top",
-				offset = {
-					arrow_right_x,
-					arrow_y,
-					8
-				},
-				size = {
-					16,
-					16
-				}
-			}
-		}
-		pass_templates[#pass_templates + 1] = {
-			pass_type = "texture",
-			value = "content/ui/materials/buttons/arrow_01",
-			style_id = string.format("arrow_right_%i", ii),
-			style = {
-				horizontal_alignment = "left",
-				vertical_alignment = "top",
-				offset = {
-					arrow_right_x,
-					arrow_y,
-					7
-				},
-				size = {
-					14,
-					14
-				},
-				color = Color.terminal_text_header(255, true)
-			}
-		}
-		pass_templates[#pass_templates + 1] = {
-			content_id = string.format("bar_slider_hotspot_%i", ii),
-			pass_type = "hotspot",
-			style = {
-				horizontal_alignment = "left",
-				vertical_alignment = "top",
-				offset = {
-					22 + base_offset_x,
-					20 + base_offset_y + bar_offset_y - 8,
-					8
-				},
-				size = {
-					bar_width,
-					30
-				}
-			}
-		}
-		pass_templates[#pass_templates + 1] = {
-			pass_type = "logic",
-			style_id = string.format("bar_slider_drag_%i", ii),
-			value = function(pass, renderer, style, content, position, size)
-				local value_key = string.format("slider_value_%i", ii)
-				local drag_key = string.format("bar_slider_drag_%i", ii)
-				local hotspot_key = string.format("bar_slider_hotspot_%i", ii)
-				local input_service = renderer.input_service
-				local left_hold = input_service and input_service:get("left_hold")
-				local base_cursor = input_service and input_service:get("cursor")
-				local inverse_scale = renderer.inverse_scale
-				local cursor = base_cursor and inverse_scale and UIResolution.inverse_scale_vector(base_cursor, inverse_scale) or base_cursor
 
-				if not left_hold or not cursor then
-					if content.forge_drag_active_index == ii then
-						content.forge_drag_active_index = nil
-					end
-
-					content[drag_key] = nil
-
-					return
-				end
-
-				if content.forge_drag_active_index and content.forge_drag_active_index ~= ii then
-					return
-				end
-
-				if not content[drag_key] then
-					local hotspot = content[hotspot_key]
-					local left_hotspot = content[string.format("arrow_left_hotspot_%i", ii)]
-					local right_hotspot = content[string.format("arrow_right_hotspot_%i", ii)]
-					local hovering_arrow = left_hotspot and left_hotspot.is_hover or right_hotspot and right_hotspot.is_hover
-
-					if not (hotspot and hotspot.is_hover and not hovering_arrow) then
-						return
-					end
-
-					content[drag_key] = true
-					content.forge_drag_active_index = ii
-				end
-
-				local value = math.clamp((cursor[1] - (position[1] + bar_x)) / bar_width, 0, 1)
-				local stat_cap = content.element and content.element.item and content.element.item.__forge_stat_cap or 1
-
-				value = math.min(value, stat_cap)
-				value = math.round(value / 0.01) * 0.01
-
-				content[value_key] = value
-			end
-		}
-
+			_append_slider_passes(pass_templates, ii, bar_x, 20 + base_offset_y + bar_offset_y, bar_width, arrow_left_x, arrow_right_x, arrow_y, "top")
 		end
 
 		pass_templates[#pass_templates + 1] = {
@@ -2300,6 +2386,7 @@ local function _generate_blueprints_function(grid_size, optional_item)
 
 	local weapon_header_icon_width = 230.4
 	local weapon_header_icon_height = 86.4
+	local gadget_slider_width = grid_width - 110
 	local blueprints = {
 		equipped = {
 			size = {
@@ -3552,110 +3639,25 @@ local function _generate_blueprints_function(grid_size, optional_item)
 					_apply_stat_bar_values(widget, item)
 				end
 
-		local base_stats = item and item.base_stats
-		local stat_cap = item and item.__forge_stat_cap or 1
-		local dirty = false
+				local base_stats = item and item.base_stats
+				local stat_cap = item and item.__forge_stat_cap or 1
+				local dirty = false
 
-		for ii = 1, 5 do
-			local slider_key = string.format("slider_value_%i", ii)
-			local left_key = string.format("arrow_left_hotspot_%i", ii)
-			local right_key = string.format("arrow_right_hotspot_%i", ii)
-			local slider_value = content[slider_key]
+				for ii = 1, 5 do
+					local value = _update_slider_value(content, ii, stat_cap, dt)
+					local stat = base_stats and base_stats[ii]
 
-			if not slider_value then
-				slider_value = 0.6
-				content[slider_key] = slider_value
-			end
-
-			local left = content[left_key]
-			local right = content[right_key]
-			local left_hold_time_key = string.format("arrow_left_hold_time_%i", ii)
-			local left_repeat_time_key = string.format("arrow_left_repeat_time_%i", ii)
-			local right_hold_time_key = string.format("arrow_right_hold_time_%i", ii)
-			local right_repeat_time_key = string.format("arrow_right_repeat_time_%i", ii)
-			local left_hold_time = content[left_hold_time_key] or 0
-			local left_repeat_time = content[left_repeat_time_key] or 0
-			local right_hold_time = content[right_hold_time_key] or 0
-			local right_repeat_time = content[right_repeat_time_key] or 0
-			local left_step = false
-			local right_step = false
-
-			if left then
-				if left.on_pressed then
-					left_step = true
-					left_hold_time = 0
-					left_repeat_time = 0
-				elseif left.is_held then
-					left_hold_time = left_hold_time + dt
-
-					if left_hold_time >= 0.5 then
-						left_repeat_time = left_repeat_time + dt
-
-						if left_repeat_time >= 0.2 then
-							left_step = true
-							left_repeat_time = left_repeat_time - 0.2
-						end
+					if stat and math.abs((stat.value or 0) - value) > 0.0001 then
+						stat.value = value
+						dirty = true
 					end
-				else
-					left_hold_time = 0
-					left_repeat_time = 0
 				end
-			else
-				left_hold_time = 0
-				left_repeat_time = 0
-			end
 
-			if right then
-				if right.on_pressed then
-					right_step = true
-					right_hold_time = 0
-					right_repeat_time = 0
-				elseif right.is_held then
-					right_hold_time = right_hold_time + dt
-
-					if right_hold_time >= 0.5 then
-						right_repeat_time = right_repeat_time + dt
-
-						if right_repeat_time >= 0.2 then
-							right_step = true
-							right_repeat_time = right_repeat_time - 0.2
-						end
-					end
-				else
-					right_hold_time = 0
-					right_repeat_time = 0
+				if dirty then
+					_apply_stat_bar_values(widget, item)
+					parent:update_weapon_power(item)
 				end
-			else
-				right_hold_time = 0
-				right_repeat_time = 0
-			end
 
-			content[left_hold_time_key] = left_hold_time
-			content[left_repeat_time_key] = left_repeat_time
-			content[right_hold_time_key] = right_hold_time
-			content[right_repeat_time_key] = right_repeat_time
-
-			if left_step then
-				slider_value = math.clamp(math.round((slider_value - 0.01) / 0.01) * 0.01, 0, stat_cap)
-				content[slider_key] = slider_value
-			end
-
-			if right_step then
-				slider_value = math.clamp(math.round((slider_value + 0.01) / 0.01) * 0.01, 0, stat_cap)
-				content[slider_key] = slider_value
-			end
-
-			local stat = base_stats and base_stats[ii]
-
-			if stat and math.abs((stat.value or 0) - slider_value) > 0.0001 then
-				stat.value = slider_value
-				dirty = true
-			end
-		end
-
-		if dirty then
-			_apply_stat_bar_values(widget, item)
-		end
 				if not content.element.interactive then
 					return
 				end
@@ -4136,16 +4138,13 @@ local function _generate_blueprints_function(grid_size, optional_item)
 		},
 		gadget_trait = {
 			size_function = function(parent, element, ui_renderer)
-				local trait_item = element.trait_item
-				local trait_value = element.trait_value or 0
-				local trait_rarity = element.trait_rarity
-				local description = Items.trait_description(trait_item, trait_rarity, trait_value)
+				local description = _gadget_trait_description(element)
 				local text_height = Text.text_height(ui_renderer, description, weapon_perk_style, nil, true)
 				local entry_height = math.max(weapon_perk_style.font_size + 8, text_height)
 
 				return {
 					grid_width,
-					entry_height
+					entry_height + (element.editable and 30 or 0)
 				}
 			end,
 			pass_template = {
@@ -4182,15 +4181,35 @@ local function _generate_blueprints_function(grid_size, optional_item)
 				content.element = element
 				style.background.visible = not not element.add_background
 
-				local trait_item = element.trait_item
-				local trait_value = element.trait_value or 0
-				local trait_rarity = element.trait_rarity
-				local description = Items.trait_description(trait_item, trait_rarity, trait_value)
+				content.text = _gadget_trait_description(element)
 
-				content.text = description
+				if element.editable then
+					local value = element.item.traits[1].value or 0
+					local buff = BuffTemplates[element.trait_item.trait]
+					local _, range = next(buff.lerped_stat_buffs or buff.stat_buffs)
+
+					content.gadget_slider_range = range
+					content.slider_value_1 = value
+					widget.style.bar_1.size[1] = math.round(gadget_slider_width * value)
+					widget.style.bar_bg_1.size[1] = math.round(gadget_slider_width * element.item.__forge_stat_cap)
+				end
 			end,
-			update = function(parent, widget, input_service, dt, t, ui_renderer)
-				return
+			update = function(parent, widget, input_service, dt)
+				local content = widget.content
+				local element = content.element
+
+				if element.editable then
+					local item = element.item
+					local trait = item.traits[1]
+					local value = _update_slider_value(content, 1, item.__forge_stat_cap, dt)
+
+					if value ~= (trait.value or 0) then
+						trait.value = value
+						widget.style.bar_1.size[1] = math.round(gadget_slider_width * value)
+						content.text = _gadget_trait_description(element)
+						parent:update_gadget_display_name(item)
+					end
+				end
 			end
 		},
 		description = {
@@ -6602,6 +6621,15 @@ local function _generate_blueprints_function(grid_size, optional_item)
 			}
 		}
 	}
+
+	local gadget_passes = blueprints.gadget_trait.pass_template
+	local editable_gadget_passes = table.shallow_copy(gadget_passes)
+
+	_append_slider_passes(editable_gadget_passes, 1, 55, -10, gadget_slider_width, 31, grid_width - 46, -6, "bottom")
+
+	blueprints.gadget_trait.pass_template_function = function(parent, element)
+		return element.editable and editable_gadget_passes or gadget_passes
+	end
 
 	return blueprints
 end

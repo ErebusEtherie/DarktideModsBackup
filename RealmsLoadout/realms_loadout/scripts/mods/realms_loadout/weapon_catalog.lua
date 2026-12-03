@@ -2,11 +2,11 @@ local mod = get_mod("realms_loadout")
 if mod._module_WeaponCatalog then return mod._module_WeaponCatalog end
 
 local MasterItems = require("scripts/backend/master_items")
+local Items = require("scripts/utilities/items")
 local WeaponTraitTemplates = require("scripts/settings/equipment/weapon_traits/weapon_trait_templates")
 local WeaponUnlockSettings = require("scripts/settings/weapon_unlock/weapon_unlock_settings")
 
-local _io = Mods.lua.io
-local _os = Mods.lua.os
+local LocalFiles = mod:io_dofile("realms_loadout/scripts/mods/realms_loadout/local_files")
 
 local WeaponCatalog = {}
 
@@ -82,79 +82,12 @@ end
 
 
 local FORGE_OBTAIN_RARITY = 6
-local FORGE_OBTAIN_ITEM_LEVEL = 700
 local FORGE_OBTAIN_CHARACTER_LEVEL = 1
 local FORGE_OBTAIN_SOURCE_PREFIX = "realms_"
 
 
 local function base_dir()
-  if not mod._local_weapon_catalog_base_dir then
-    local appdata = _os and _os.getenv and _os.getenv("APPDATA") or ""
-    mod._local_weapon_catalog_base_dir = appdata .. "/Fatshark/Darktide/realms_loadout"
-  end
-
-  return mod._local_weapon_catalog_base_dir
-end
-
-local function ensure_dir(path)
-  local ok, run_error = pcall(_os.execute, 'mkdir "' .. path .. '" 2>nul')
-
-  if not ok then
-    mod:error("realms_loadout failed to create weapon catalog directory %s: %s", path, tostring(run_error))
-  end
-end
-
-local function read_json(file_path)
-  local file = _io.open(file_path, "rb")
-
-  if not file then
-    return nil
-  end
-
-  local content = file:read("*all")
-
-  file:close()
-
-  if not content or content == "" then
-    return nil
-  end
-
-  local ok, decoded = pcall(cjson.decode, content)
-
-  if not ok then
-    mod:warning("realms_loadout failed to parse weapon catalog %s: %s", file_path, tostring(decoded))
-
-    return nil
-  end
-
-  return decoded
-end
-
-local function write_json(file_path, data)
-  local ok, encoded = pcall(cjson.encode, data)
-
-  if not ok then
-    return false, tostring(encoded)
-  end
-
-  mod._persisted_json = mod._persisted_json or {}
-  if mod._persisted_json[file_path] == encoded then return true end
-  local file = _io.open(file_path, "wb")
-  if not file then
-    -- Existing installations need no blocking directory subprocess at all.
-    ensure_dir(file_path:match("^(.*)/[^/]+$"))
-    file = _io.open(file_path, "wb")
-  end
-
-  if not file then
-    return false, "unable to open file for writing"
-  end
-
-  local written, write_error = file:write(encoded)
-  local closed, close_error = file:close()
-  if not written or not closed then return false, tostring(write_error or close_error) end
-  mod._persisted_json[file_path] = encoded
-  return true
+  return LocalFiles.base_dir()
 end
 
 local function sanitize_value(value, seen, depth)
@@ -298,14 +231,11 @@ local function copy_forge_base_stats(base_stats, stat_cap)
   return copied_stats
 end
 
-local function forge_base_item_level(base_stats)
-  local total = 0
-
-  for i = 1, #base_stats do
-    total = total + base_stats[i].value
-  end
-
-  return math.floor(total * 100 + 0.5)
+local function forge_weapon_levels(item_type, base_stats)
+  local item = { item_type = item_type, base_stats = base_stats }
+  item.baseItemLevel = Items.total_stats_value(item) or 0
+  local power = Items.expertise_level(item, true, true)
+  return item.baseItemLevel, tonumber(power)
 end
 
 local function first_forge_slot_name(slots)
@@ -351,7 +281,7 @@ local function attach_by_source(catalog)
     local item = catalog.items[i]
 
     if item and item.source_gear_id then
-      if item.origin ~= "official" and item.origin ~= "local" then
+      if item.origin ~= "official" and item.origin ~= "local" and item.origin ~= "external" then
         if tostring(item.source_gear_id):match("^realms_") then
           item.origin = "local"
         else
@@ -531,7 +461,7 @@ local function entry_from_official_item(item)
   return entry
 end
 
-local function save_catalog(profile, catalog)
+local function save_catalog(profile, catalog, initial)
 
   local path = catalog_path(profile)
   local disk_items = {}
@@ -553,7 +483,8 @@ local function save_catalog(profile, catalog)
     items = disk_items,
   }
 
-  return write_json(path, disk_data)
+  local write = initial and LocalFiles.write_new_json or LocalFiles.write_json
+  return write(path, disk_data)
 end
 
 -- Canonical stat orders are cached in a small side file so weapons this
@@ -564,12 +495,32 @@ local function base_stat_order_cache_path()
   return base_dir() .. "/" .. BASE_STAT_ORDER_CACHE_FILE
 end
 
+local function persist_base_stat_orders()
+  if mod._base_stat_orders_dirty then
+    local saved, reason = LocalFiles.write_json(base_stat_order_cache_path(), mod._base_stat_orders)
+    if saved then mod._base_stat_orders_dirty = nil
+    else mod:warning("Could not save weapon base stat order: %s", tostring(reason)) end
+  end
+end
+
+local function commit_items(profile, catalog, items)
+  local staged = table.shallow_copy(catalog)
+  staged.items = items
+  staged.generated_at = os.time()
+  local saved, reason = save_catalog(profile, staged)
+  if not saved then return false, reason end
+  mod._weapon_catalog_cache = attach_by_source(staged)
+  mod._weapon_catalog_character_id = character_id(profile)
+  persist_base_stat_orders()
+  return true
+end
+
 local function load_base_stat_orders()
   if type(mod._base_stat_orders) == "table" then
     return mod._base_stat_orders
   end
 
-  local orders = read_json(base_stat_order_cache_path())
+  local orders = LocalFiles.read_json(base_stat_order_cache_path())
 
   if type(orders) ~= "table" then
     orders = {}
@@ -580,17 +531,7 @@ local function load_base_stat_orders()
   return orders
 end
 
-local function save_base_stat_orders()
-  local orders = mod._base_stat_orders
-
-  if type(orders) ~= "table" then
-    return false
-  end
-
-  return write_json(base_stat_order_cache_path(), orders)
-end
-
-local function remember_base_stat_order(master_id, stats)
+local function remember_base_stat_order(orders, master_id, stats)
   if type(master_id) ~= "string" or type(stats) ~= "table" or #stats == 0 then
     return false
   end
@@ -609,7 +550,6 @@ local function remember_base_stat_order(master_id, stats)
     return false
   end
 
-  local orders = load_base_stat_orders()
   local existing = orders[master_id]
 
   if type(existing) == "table" and #existing == #names then
@@ -666,13 +606,7 @@ local function reorder_base_stats(base_stats, order)
     return false
   end
 
-  local sorted = {}
-
-  for i = 1, #base_stats do
-    sorted[i] = base_stats[i]
-  end
-
-  table.sort(sorted, function (a, b)
+  table.sort(base_stats, function (a, b)
     local a_name = type(a) == "table" and a.name or nil
     local b_name = type(b) == "table" and b.name or nil
     local a_order = a_name and order[a_name] or nil
@@ -690,28 +624,17 @@ local function reorder_base_stats(base_stats, order)
 
     return tostring(a_name) < tostring(b_name)
   end)
-
-  local changed = false
-
-  for i = 1, #base_stats do
-    if base_stats[i] ~= sorted[i] then
-      base_stats[i] = sorted[i]
-      changed = true
-    end
-  end
-
-  return changed
 end
 
 -- Reorders the local entries of a catalog so their base stats follow the order
--- of an official item of the same master id. Returns true when something moved.
+-- of an official item of the same master id.
 local function migrate_base_stat_order(catalog)
   if type(catalog) ~= "table" or type(catalog.items) ~= "table" then
     return false
   end
 
   local orders = {}
-  local cache_changed = false
+  local cached = load_base_stat_orders()
 
   for i = 1, #catalog.items do
     local entry = catalog.items[i]
@@ -723,8 +646,8 @@ local function migrate_base_stat_order(catalog)
         stats = entry.__master_item and entry.__master_item.base_stats
       end
 
-      if remember_base_stat_order(entry.id, stats) then
-        cache_changed = true
+      if remember_base_stat_order(cached, entry.id, stats) then
+        mod._base_stat_orders_dirty = true
       end
 
       if not orders[entry.id] then
@@ -734,8 +657,6 @@ local function migrate_base_stat_order(catalog)
   end
 
   -- The persisted cache also covers master ids this catalog no longer holds.
-  local cached = load_base_stat_orders()
-
   for master_id, names in pairs(cached) do
     if not orders[master_id] and type(names) == "table" and #names > 0 then
       local order = {}
@@ -748,31 +669,15 @@ local function migrate_base_stat_order(catalog)
     end
   end
 
-  local changed = false
-
-  for i = 1, #catalog.items do
-    local entry = catalog.items[i]
-
-    if entry and entry.origin == "local" and type(entry.id) == "string" then
+  for _, entry in ipairs(catalog.items) do
+    if entry.origin == "local" then
       local order = orders[entry.id]
-
       if order then
-        if entry.overrides and reorder_base_stats(entry.overrides.base_stats, order) then
-          changed = true
-        end
-
-        if entry.__master_item and reorder_base_stats(entry.__master_item.base_stats, order) then
-          changed = true
-        end
+        reorder_base_stats(entry.overrides and entry.overrides.base_stats, order)
+        reorder_base_stats(entry.__master_item and entry.__master_item.base_stats, order)
       end
     end
   end
-
-  if cache_changed then
-    save_base_stat_orders()
-  end
-
-  return changed
 end
 
 -- Returns { [stat_name] = index } for the given master id, or nil when the
@@ -845,27 +750,16 @@ function WeaponCatalog.human_weapon_entries(profile)
     return {}
   end
 
-  catalog.by_source = catalog.by_source or {}
-  attach_by_source(catalog)
-
-  local merged = false
-  local human_entries = build_human_weapon_entries()
-
-  for i = 1, #human_entries do
-    local entry = human_entries[i]
-    local source_gear_id = entry and entry.source_gear_id
-
-    if source_gear_id and not catalog.by_source[source_gear_id] then
-      catalog.items[#catalog.items + 1] = entry
-      catalog.by_source[source_gear_id] = entry
-      merged = true
+  local items
+  for _, entry in ipairs(build_human_weapon_entries()) do
+    if entry.source_gear_id and not catalog.by_source[entry.source_gear_id] then
+      items = items or table.shallow_copy(catalog.items)
+      items[#items + 1] = entry
     end
   end
-
-  if merged then
-    save_catalog(profile, catalog)
-    mod._weapon_catalog_cache = catalog
-    mod._weapon_catalog_character_id = character_id(profile)
+  if items then
+    catalog.items = items
+    attach_by_source(catalog)
   end
 
   local entries = {}
@@ -884,173 +778,51 @@ end
 -- Historical data migration. Local weapon entries used to get their master
 -- snapshot's appearance fields overwritten from the overrides layer, which
 -- cleared the official attachment tree when only an appearance slot changed.
--- Restore the missing base fields from the official master data once so the
--- saved entry becomes consistent with the current schema.
-local function migrate_local_master_snapshots(profile, catalog)
-  if not catalog or type(catalog) ~= "table" then
-    return catalog
-  end
-
-  catalog.items = catalog.items or {}
-
-  local changed = false
-
-  for i = 1, #catalog.items do
-    local entry = catalog.items[i]
-
-    if entry and entry.origin == "local" and entry.id and type(entry.__master_item) == "table" then
-      local master_item = MasterItems.get_item(entry.id)
-
-      if type(master_item) == "table" then
-        local repaired = false
-
-        if type(entry.__master_item.attachments) ~= "table" and type(master_item.attachments) == "table" then
-          entry.__master_item.attachments = table.clone_instance(master_item.attachments)
-          repaired = true
-        end
-
-        if type(entry.__master_item.resource_dependencies) ~= "table" and type(master_item.resource_dependencies) == "table" then
-          entry.__master_item.resource_dependencies = table.clone_instance(master_item.resource_dependencies)
-          repaired = true
-        end
-
-        if repaired then
-          changed = true
+-- Normalize old rows in memory. The next explicit catalog edit persists them.
+local function migrate_local_master_snapshots(catalog)
+  for _, entry in ipairs(catalog.items) do
+    if entry.origin == "local" and entry.id and type(entry.__master_item) == "table" then
+      local master = MasterItems.get_item(entry.id)
+      if type(master) == "table" then
+        for _, key in ipairs({ "attachments", "resource_dependencies" }) do
+          if type(entry.__master_item[key]) ~= "table" and type(master[key]) == "table" then
+            entry.__master_item[key] = table.clone_instance(master[key])
+          end
         end
       end
     end
   end
-
-  if changed then
-    save_catalog(profile, catalog)
-  end
-
-  return catalog
 end
 
 function WeaponCatalog.load_catalog(profile)
-  local catalog = read_json(catalog_path(profile))
-
-  if catalog and type(catalog) == "table" then
-    catalog.synced = true
-  end
-
-  catalog = migrate_local_master_snapshots(profile, catalog)
-  catalog = attach_by_source(catalog)
-
-  if migrate_base_stat_order(catalog) then
-    save_catalog(profile, catalog)
-  end
-
+  local catalog = LocalFiles.read_json(catalog_path(profile))
+  if catalog == nil then return nil end
+  catalog.synced = true
+  attach_by_source(catalog)
+  migrate_local_master_snapshots(catalog)
+  migrate_base_stat_order(catalog)
   return catalog
 end
 
 function WeaponCatalog.sync_from_official(profile, inventory_items)
-  if not inventory_items then
-    return WeaponCatalog.load_catalog(profile)
-  end
-
-  local previous = WeaponCatalog.load_catalog(profile) or {
-    version = CATALOG_VERSION,
-    generated_at = 0,
-    initialized = false,
-    items = {},
-    by_source = {},
-    synced = false,
-  }
-
-  previous.by_source = previous.by_source or {}
-  attach_by_source(previous)
-
-  local seen = {}
+  local existing, reason = WeaponCatalog.load_catalog(profile)
+  if existing or reason then return existing, reason end
   local items = {}
-
-  local changed = false
-
   for _, item in pairs(inventory_items) do
     local entry = entry_from_official_item(item)
-
-    if entry then
-      local previous_entry = previous.by_source[entry.source_gear_id]
-
-      seen[entry.source_gear_id] = true
-
-      if type(previous_entry) == "table" and previous_entry.source_gear_id then
-        -- This official weapon already has a local copy. Keep the local copy
-        -- untouched so local-only edits survive across sessions.
-        items[#items + 1] = previous_entry
-      else
-        -- First time this official weapon appears locally. Copy it once.
-        items[#items + 1] = entry
-        changed = true
-      end
-    end
+    if entry then items[#items + 1] = entry end
   end
-
-  -- Human unrestricted entries only belong in human catalogs. Non-human
-  -- catalogs skip this merge and stale unrestricted entries are dropped
-  -- by the cleanup loop below.
   if WeaponCatalog.is_human_profile(profile) then
-    local human_entries = build_human_weapon_entries()
-
-    for i = 1, #human_entries do
-      local entry = human_entries[i]
-      local previous_entry = previous.by_source[entry.source_gear_id]
-
-      seen[entry.source_gear_id] = true
-
-      if type(previous_entry) == "table" and previous_entry.source_gear_id then
-        previous_entry.unrestricted_human = true
-        previous_entry.weapon_level_requirement = previous_entry.weapon_level_requirement or entry.weapon_level_requirement
-        items[#items + 1] = previous_entry
-      else
-        items[#items + 1] = entry
-        changed = true
-      end
-    end
+    for _, entry in ipairs(build_human_weapon_entries()) do items[#items + 1] = entry end
   end
-
-  local initialized = previous.initialized == true
-
-  -- Keep entries whose official weapon disappeared. Loadouts may still
-  -- reference these local copies, and dropping them would break those slots.
-  for source_gear_id, entry in pairs(previous.by_source) do
-    if not seen[source_gear_id] and type(entry) == "table" and entry.source_gear_id then
-      if entry.unrestricted_human then
-        -- Drop stale all-human catalog entries whose weapon is no longer in
-        -- any human weapon unlock list.
-        changed = true
-      else
-        items[#items + 1] = entry
-      end
-    end
-  end
-
-  table.sort(items, function (a, b)
-    return (a.name or "") < (b.name or "")
-  end)
-
-  local catalog = {
-    version = CATALOG_VERSION,
-    generated_at = changed and os.time() or previous.generated_at or os.time(),
-    initialized = initialized,
-    items = items,
-    synced = true,
-  }
-
-  attach_by_source(catalog)
-
-  if migrate_base_stat_order(catalog) then
-    changed = true
-  end
-
-  if changed then
-    save_catalog(profile, catalog)
-  end
-
+  table.sort(items, function(a, b) return a.name < b.name end)
+  local catalog = attach_by_source({ version = CATALOG_VERSION, generated_at = os.time(), items = items, synced = true })
+  local written, write_error = save_catalog(profile, catalog, true)
+  if not written then return nil, write_error end
+  migrate_base_stat_order(catalog)
+  persist_base_stat_orders()
   mod._weapon_catalog_cache = catalog
   mod._weapon_catalog_character_id = character_id(profile)
-
   return catalog
 end
 
@@ -1059,12 +831,6 @@ function WeaponCatalog.ensure_catalog(profile)
 
   if mod._weapon_catalog_cache and mod._weapon_catalog_character_id == profile_character_id and mod._weapon_catalog_cache.synced == true then
     return mod._weapon_catalog_cache
-  end
-
-  local cached_inventory = mod._realms_loadout_inventory_items and mod._realms_loadout_inventory_items[profile_character_id]
-
-  if cached_inventory then
-    return WeaponCatalog.sync_from_official(profile, cached_inventory)
   end
 
   local previous = WeaponCatalog.load_catalog(profile)
@@ -1188,11 +954,10 @@ local function make_local_weapon_instance(entry, slot_name)
   instance.__local_weapon = true
   instance.__weapon_catalog_entry = entry
 
-  -- Keep the catalog entry's own fields (name, slots, origin, source id,
-  -- level requirement...) visible exactly like the old instance did. Fields
-  -- the instance already owns are left untouched.
+  -- Native items expose their resolved master through __index. Only fill missing catalog metadata.
   for key, value in pairs(entry) do
-    if key ~= "overrides" and key ~= "__master_item" and key ~= "__gear" and key ~= "gear" and key ~= "gear_id" and key ~= "__gear_id" and rawget(instance, key) == nil then
+    if key ~= "overrides" and key ~= "__master_item" and key ~= "__gear" and key ~= "gear" and key ~= "gear_id" and key ~= "__gear_id"
+        and key ~= "attachments" and key ~= "slot_weapon_skin" and instance[key] == nil then
       rawset(instance, key, type(value) == "table" and table.clone_instance(value) or value)
     end
   end
@@ -1233,6 +998,16 @@ function WeaponCatalog.local_item_instance_from_data(profile, item_data, slot_na
   end
 
   return make_local_weapon_instance(entry, slot_name)
+end
+
+local function save_updated_weapon(profile, catalog, entry, updated_entry, updated_item)
+  local items = table.shallow_copy(catalog.items)
+  for i, existing in ipairs(items) do
+    if existing == entry then items[i] = updated_entry; break end
+  end
+  local saved, reason = commit_items(profile, catalog, items)
+  if not saved then return nil, reason end
+  return updated_item
 end
 
 -- A source gear id identifies one RL-local weapon across every saved preset.
@@ -1294,15 +1069,21 @@ function WeaponCatalog.update_local_weapon(profile, source_gear_id, preview_item
   local overrides = updated_entry.overrides or {}
 
   overrides.base_stats = base_stats
-  overrides.baseItemLevel = forge_base_item_level(base_stats)
+  local base_item_level, power = forge_weapon_levels(current.item_type, base_stats)
+  overrides.baseItemLevel = base_item_level
   overrides.perks = perks
   overrides.traits = traits
   updated_entry.overrides = overrides
   updated_entry.baseItemLevel = overrides.baseItemLevel
+  if entry.origin == "local" then
+    overrides.itemLevel = power
+    updated_entry.itemLevel = power
+  end
 
   if type(updated_entry.__master_item) == "table" then
     updated_entry.__master_item.base_stats = table.clone_instance(base_stats)
     updated_entry.__master_item.baseItemLevel = overrides.baseItemLevel
+    if entry.origin == "local" then updated_entry.__master_item.itemLevel = power end
     updated_entry.__master_item.perks = table.clone_instance(perks)
     updated_entry.__master_item.traits = table.clone_instance(traits)
   end
@@ -1313,26 +1094,7 @@ function WeaponCatalog.update_local_weapon(profile, source_gear_id, preview_item
     return nil, "failed to create weapon instance"
   end
 
-  local staged = table.shallow_copy(catalog)
-  staged.items = {}
-  staged.by_source = table.shallow_copy(catalog.by_source)
-  staged.by_source[source_gear_id] = updated_entry
-  staged.generated_at = os.time()
-
-  for i = 1, #catalog.items do
-    staged.items[i] = catalog.items[i] == entry and updated_entry or catalog.items[i]
-  end
-
-  local saved = save_catalog(profile, staged)
-
-  if not saved then
-    return nil, "failed to save weapon catalog"
-  end
-
-  mod._weapon_catalog_cache = staged
-  mod._weapon_catalog_character_id = character_id(profile)
-
-  return updated_item
+  return save_updated_weapon(profile, catalog, entry, updated_entry, updated_item)
 end
 
 function WeaponCatalog.local_instances(profile, slot_name)
@@ -1397,7 +1159,7 @@ function WeaponCatalog.add_forge_weapon(profile, preview_item, slot_name)
     base_stats = copy_forge_base_stats(master_copy.base_stats, stat_cap)
   end
 
-  local base_item_level = forge_base_item_level(base_stats)
+  local base_item_level, power = forge_weapon_levels(master_copy.item_type or preview_item.item_type, base_stats)
   local perks = copy_selected_forge_slots(preview_item.perks)
   local traits = valid_forge_traits(preview_item.traits)
   local source_gear_id = new_forge_source_gear_id()
@@ -1412,7 +1174,7 @@ function WeaponCatalog.add_forge_weapon(profile, preview_item, slot_name)
     ver = 2,
     rarity = FORGE_OBTAIN_RARITY,
     characterLevel = FORGE_OBTAIN_CHARACTER_LEVEL,
-    itemLevel = FORGE_OBTAIN_ITEM_LEVEL,
+    itemLevel = power,
     baseItemLevel = base_item_level,
     base_stats = base_stats,
     perks = perks,
@@ -1426,7 +1188,7 @@ function WeaponCatalog.add_forge_weapon(profile, preview_item, slot_name)
     slots = { slot_name },
     origin = "local",
     rarity = FORGE_OBTAIN_RARITY,
-    itemLevel = FORGE_OBTAIN_ITEM_LEVEL,
+    itemLevel = power,
     characterLevel = FORGE_OBTAIN_CHARACTER_LEVEL,
     baseItemLevel = base_item_level,
     overrides = overrides,
@@ -1460,7 +1222,7 @@ function WeaponCatalog.add_forge_weapon(profile, preview_item, slot_name)
   master_copy.__forge_stat_cap = nil
   master_copy.rarity = FORGE_OBTAIN_RARITY
   master_copy.characterLevel = FORGE_OBTAIN_CHARACTER_LEVEL
-  master_copy.itemLevel = FORGE_OBTAIN_ITEM_LEVEL
+  master_copy.itemLevel = power
   master_copy.baseItemLevel = base_item_level
   master_copy.base_stats = base_stats
   master_copy.perks = perks
@@ -1474,21 +1236,10 @@ function WeaponCatalog.add_forge_weapon(profile, preview_item, slot_name)
     return nil, "failed to create weapon instance"
   end
 
-  catalog.items = catalog.items or {}
-  catalog.by_source = catalog.by_source or {}
-
-  catalog.items[#catalog.items + 1] = entry
-  catalog.by_source[source_gear_id] = entry
-  catalog.generated_at = os.time()
-
-  local saved = save_catalog(profile, catalog)
-
-  if not saved then
-    return nil, "failed to save weapon catalog"
-  end
-
-  mod._weapon_catalog_cache = catalog
-  mod._weapon_catalog_character_id = character_id(profile)
+  local items = table.shallow_copy(catalog.items)
+  items[#items + 1] = entry
+  local saved, reason = commit_items(profile, catalog, items)
+  if not saved then return nil, reason end
 
   return instance
 end
@@ -1504,13 +1255,8 @@ function WeaponCatalog.apply_local_weapon_mark(profile, original_item, mark_item
     return nil, "weapon catalog unavailable"
   end
 
-  local entry = original_item.__weapon_catalog_entry
-
-  if not entry and original_item.source_gear_id then
-    catalog.by_source = catalog.by_source or {}
-    entry = catalog.by_source[original_item.source_gear_id]
-  end
-
+  local original = catalog.by_source[original_item.source_gear_id]
+  local entry = original and table.shallow_copy(original)
   if not entry or not entry.id then
     return nil, "local catalog entry unavailable"
   end
@@ -1535,7 +1281,7 @@ function WeaponCatalog.apply_local_weapon_mark(profile, original_item, mark_item
     base_stats = copy_forge_base_stats(master_copy.base_stats, stat_cap)
   end
 
-  local base_item_level = forge_base_item_level(base_stats)
+  local base_item_level, power = forge_weapon_levels(master_copy.item_type or mark_item.item_type, base_stats)
   local slot_name = first_forge_slot_name(entry.slots)
 
   if not slot_name then
@@ -1544,20 +1290,22 @@ function WeaponCatalog.apply_local_weapon_mark(profile, original_item, mark_item
 
   local mark_gear = mark_item.__gear or mark_item.gear
   local mark_master_data = mark_gear and mark_gear.masterDataInstance
-  local mark_overrides = mark_item.overrides or mark_master_data and mark_master_data.overrides
+  local mark_overrides = mark_master_data and mark_master_data.overrides or mark_item.overrides
   local overrides = sanitize_value(mark_overrides, {}, 0) or {}
 
   overrides.ver = overrides.ver or 2
   overrides.rarity = overrides.rarity or FORGE_OBTAIN_RARITY
   overrides.characterLevel = overrides.characterLevel or FORGE_OBTAIN_CHARACTER_LEVEL
-  overrides.itemLevel = overrides.itemLevel or FORGE_OBTAIN_ITEM_LEVEL
+  if entry.origin == "local" or overrides.itemLevel == nil then overrides.itemLevel = power end
   overrides.baseItemLevel = base_item_level
   overrides.base_stats = base_stats
 
+  local current = make_local_weapon_instance(original, slot_name)
+  if not current then return nil, "failed to create weapon instance" end
   local perks
 
-  if type(original_item.perks) == "table" then
-    perks = copy_selected_forge_slots(original_item.perks)
+  if type(current.perks) == "table" then
+    perks = copy_selected_forge_slots(current.perks)
   else
     perks = copy_selected_forge_slots(mark_item.perks)
 
@@ -1568,8 +1316,8 @@ function WeaponCatalog.apply_local_weapon_mark(profile, original_item, mark_item
 
   local traits
 
-  if type(original_item.traits) == "table" then
-    traits = copy_selected_forge_slots(original_item.traits)
+  if type(current.traits) == "table" then
+    traits = copy_selected_forge_slots(current.traits)
   else
     traits = valid_forge_traits(mark_item.traits)
 
@@ -1622,76 +1370,57 @@ function WeaponCatalog.apply_local_weapon_mark(profile, original_item, mark_item
     return nil, "failed to create weapon instance"
   end
 
-  catalog.generated_at = os.time()
-
-  local saved = save_catalog(profile, catalog)
-
-  if not saved then
-    return nil, "failed to save weapon catalog"
-  end
-
-  mod._weapon_catalog_cache = catalog
-  mod._weapon_catalog_character_id = character_id(profile)
-
-  return instance
+  return save_updated_weapon(profile, catalog, original, entry, instance)
 end
 
-function WeaponCatalog.apply_local_weapon_cosmetics(profile, weapon_item)
-  if not profile or type(weapon_item) ~= "table" then
+function WeaponCatalog.apply_local_weapon_cosmetics(profile, weapon_item, selection)
+  if not profile or not WeaponCatalog.is_local_weapon(weapon_item) then
     return nil, "invalid arguments"
   end
 
   local catalog = WeaponCatalog.ensure_catalog(profile)
-
-  if not catalog then
-    return nil, "weapon catalog unavailable"
-  end
-
-  local entry = weapon_item.__weapon_catalog_entry
-
-  if not entry and weapon_item.source_gear_id then
-    catalog.by_source = catalog.by_source or {}
-    entry = catalog.by_source[weapon_item.source_gear_id]
-  end
-
-  if not entry or not entry.id then
+  local entry = catalog and catalog.by_source and catalog.by_source[weapon_item.source_gear_id]
+  if not entry or entry.removed or entry.origin == "external" then
     return nil, "local catalog entry unavailable"
   end
 
-  local slot_name = first_forge_slot_name(entry.slots)
+  if (weapon_item.name or weapon_item.id) ~= entry.id then
+    return nil, "weapon identity changed"
+  end
 
+  local Items = require("scripts/utilities/items")
+  if selection == nil then
+    -- Older callers pass a preview with its appearance changes already applied.
+    selection = {
+      skin_name = weapon_item.overrides.slot_weapon_skin,
+      trinket_name = Items.get_current_equipped_trinket(weapon_item),
+    }
+  end
+
+  local slot_name = first_forge_slot_name(weapon_item.slots)
   if not slot_name then
     return nil, "unsupported weapon slot"
   end
 
-  local gear = weapon_item.__gear or weapon_item.gear
-  local master_data = gear and gear.masterDataInstance
-  local overrides = master_data and master_data.overrides
-
-  if not overrides then
-    return nil, "weapon overrides unavailable"
+  local updated_entry = table.shallow_copy(entry)
+  updated_entry.overrides = table.clone_instance(entry.overrides or weapon_item.overrides or {})
+  updated_entry.overrides.slot_weapon_skin = selection.skin_name
+  local updated_item = make_local_weapon_instance(updated_entry, slot_name)
+  if not updated_item then
+    return nil, "failed to create weapon instance"
   end
 
-  local copied_overrides = sanitize_value(overrides, {}, 0) or {}
-
-  -- The overrides table is the only layer written for appearance changes.
-  -- make_local_weapon_instance applies these values onto the untouched master
-  -- snapshot when the instance is rebuilt, so the base attachment tree is
-  -- never mutated or cleared here.
-  entry.overrides = copied_overrides
-
-  catalog.generated_at = os.time()
-
-  local saved = save_catalog(profile, catalog)
-
-  if not saved then
-    return nil, "failed to save weapon catalog"
+  if selection.trinket_name or Items.get_current_equipped_trinket(updated_item) then
+    -- The native helper restores default trinket nodes, then selects the active
+    -- node for this skin. It only writes those nodes into the instance overrides.
+    Items.add_weapon_trinket_on_preview_item(updated_item, selection.trinket_name, selection.skin_name)
+    if Items.get_current_equipped_trinket(updated_item) ~= selection.trinket_name then
+      return nil, "weapon trinket slot unavailable"
+    end
+    updated_entry.overrides.attachments = table.clone_instance(updated_item.overrides.attachments)
   end
 
-  mod._weapon_catalog_cache = catalog
-  mod._weapon_catalog_character_id = character_id(profile)
-
-  return make_local_weapon_instance(entry, slot_name)
+  return save_updated_weapon(profile, catalog, entry, updated_entry, updated_item)
 end
 
 function WeaponCatalog.mark_local_weapons_removed(profile, source_gear_ids)
@@ -1705,92 +1434,24 @@ function WeaponCatalog.mark_local_weapons_removed(profile, source_gear_ids)
     return false
   end
 
-  local changed = false
-
-  for i = 1, #source_gear_ids do
-    local source_gear_id = source_gear_ids[i]
-    local entry = catalog.by_source[source_gear_id]
-
-    if entry then
-      if entry.origin == "local" then
-        catalog.by_source[source_gear_id] = nil
-
-        for ii = #catalog.items, 1, -1 do
-          if catalog.items[ii] == entry then
-            table.remove(catalog.items, ii)
-
-            break
-          end
-        end
-
-        changed = true
-      elseif entry.removed ~= true then
-        entry.removed = true
-        changed = true
-      end
+  local selected = {}
+  for _, source in ipairs(source_gear_ids) do
+    if not catalog.by_source[source] then return false, "local weapon unavailable" end
+    selected[source] = true
+  end
+  local items = {}
+  for _, entry in ipairs(catalog.items) do
+    if not selected[entry.source_gear_id] then
+      items[#items + 1] = entry
+    elseif entry.origin ~= "local" then
+      local removed = table.shallow_copy(entry)
+      removed.removed = true
+      items[#items + 1] = removed
     end
   end
-
-  if changed then
-    catalog.generated_at = os.time()
-    save_catalog(profile, catalog)
-
-    mod._weapon_catalog_cache = catalog
-    mod._weapon_catalog_character_id = character_id(profile)
-  end
-
-  return true
+  return commit_items(profile, catalog, items)
 end
 
-function WeaponCatalog.sync_weapon_from_official(profile, source_gear_id, official_item)
-  if not profile or not source_gear_id or type(official_item) ~= "table" then
-    return nil
-  end
-
-  local entry = entry_from_official_item(official_item)
-
-  if not entry or entry.source_gear_id ~= source_gear_id then
-    return nil
-  end
-
-  local catalog = WeaponCatalog.ensure_catalog(profile)
-
-  if not catalog then
-    return nil
-  end
-
-  entry.origin = "official"
-  entry.removed = nil
-
-  local replaced = false
-
-  for i = #catalog.items, 1, -1 do
-    local item = catalog.items[i]
-
-    if item and item.source_gear_id == source_gear_id then
-      catalog.items[i] = entry
-      replaced = true
-
-      break
-    end
-  end
-
-  if not replaced then
-    catalog.items[#catalog.items + 1] = entry
-  end
-
-  catalog.by_source[source_gear_id] = entry
-  catalog.generated_at = os.time()
-
-  attach_by_source(catalog)
-
-  save_catalog(profile, catalog)
-
-  mod._weapon_catalog_cache = catalog
-  mod._weapon_catalog_character_id = character_id(profile)
-
-  return entry
-end
 
 function WeaponCatalog.is_local_weapon(item)
   return type(item) == "table" and item.__local_weapon == true or false

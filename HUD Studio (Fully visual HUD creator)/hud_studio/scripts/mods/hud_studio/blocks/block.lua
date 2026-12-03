@@ -8,6 +8,7 @@ end
 local Compiler = mod:core(mod.hud_studio_compiler, "engine/compiler")
 local Sandbox = mod:core(mod.hud_studio_sandbox, "engine/sandbox")
 local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
+local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 local NodeRegistry = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local Thresholds = mod:core(mod.hud_studio_thresholds, "blocks/thresholds")
 local Conditions = mod:core(mod.hud_studio_conditions, "blocks/conditions")
@@ -21,6 +22,13 @@ local WorkspaceFunctions = mod:core(mod.hud_studio_workspace_functions, "documen
 local pacing_due = Pacing.due
 local pacing_reset = Pacing.reset
 local EVERY_FRAME = Pacing.EVERY_FRAME
+local math_min = math.min
+local math_max = math.max
+local pairs = pairs
+local pcall = pcall
+local type = type
+local rawget = rawget
+local tostring = tostring
 
 local SCALE_MIN = 0.05
 local SCALE_MAX = 20
@@ -119,7 +127,7 @@ local Block = {}
 
 ---@class CompiledEvent
 ---@field fn function?       the trigger's resolver; for a sound trigger its rule list (the gate), nil when it has none
----@field on_sound (fun(now: number))?  a sound trigger's: fires the event, cooldown allowing
+---@field on_sound (fun(now: number, heard: HeardSound))?  a sound trigger's: fires the event, cooldown allowing
 ---@field event BlockEvent
 ---@field state table        a code trigger's persistent scratch
 ---@field hold table         the Hold For / Linger timestamps (hold_truth)
@@ -167,6 +175,7 @@ Block.SCALE_DEFAULT = 1
 ---@field crosshair_strength number? multiplier on the crosshair's offset; nil == FOLLOW_STRENGTH_DEFAULT
 
 Block.FOLLOW_STRENGTH_DEFAULT = 1
+Block.FOLLOW_CAMERA_STRENGTH_DEFAULT = 0.25
 Block.FOLLOW_DELAY_DEFAULT = 0.15
 
 ---@param rec Binding?
@@ -417,8 +426,6 @@ Block.DATA_KEYS = {
 	"deleted_nodes",
 
 	"origin",
-	"grid_rows",
-	"grid_cols",
 
 	"requires",
 	"summary",
@@ -430,6 +437,8 @@ Block.DATA_KEYS = {
 	"save_name",
 	"rate_cap", 
 	"locked", 
+	"row_color", 
+	"row_tag", 
 }
 
 ---@param data BlockData
@@ -516,8 +525,17 @@ local UPDATE_NOW, UPDATE_PREV = Sandbox.UPDATE_NOW, Sandbox.UPDATE_PREV
 ---@return string?             the compile error, when the code failed to compile
 local function compile_binding(binding, env, name, result_var, init, log_prefix)
 	if binding.kind == "source" then
+		local source = binding.source
 
-		local source, compiled = binding.source, Registry.compile_field(binding.field)
+		local leaf = Registry.leaf_options(source, binding.field)
+		if leaf then
+			local interned = DataTypes.intern_options(leaf.shape, binding.options)
+			return function()
+				return Registry.resolve_leaf(source, leaf, interned)
+			end
+		end
+
+		local compiled = Registry.compile_field(binding.field)
 		return function()
 			return Registry.resolve_compiled(source, compiled)
 		end
@@ -542,13 +560,13 @@ local function compile_binding(binding, env, name, result_var, init, log_prefix)
 		if binding.scope == "group" then
 			local group_read, group_id = rawget(env, "__hud_studio_group"), binding.variable
 			return group_read and function()
-				return Variables.fade(group_read(group_id), binding.alpha, faded)
+				return Variables.fade(group_read(group_id), binding.alpha, binding.lightness, faded)
 			end
 		end
 
 		local values, id = rawget(env, "__hud_studio_variables"), binding.variable
 		return function()
-			return Variables.fade(values[id], binding.alpha, faded)
+			return Variables.fade(values[id], binding.alpha, binding.lightness, faded)
 		end
 	end
 	return nil
@@ -962,8 +980,8 @@ local faded_reads = setmetatable({}, { __mode = "k" })
 ---@param read Binding
 ---@return any
 local function fade_read(value, read)
-	local alpha = read.alpha
-	if alpha == nil or alpha == 100 then
+	local alpha, lightness = read.alpha, read.lightness
+	if (alpha == nil or alpha == 100) and (lightness == nil or lightness == 100) then
 		return value
 	end
 	local faded = faded_reads[read]
@@ -971,7 +989,7 @@ local function fade_read(value, read)
 		faded = {}
 		faded_reads[read] = faded
 	end
-	return Variables.fade(value, alpha, faded)
+	return Variables.fade(value, alpha, lightness, faded)
 end
 
 ---@param slot Binding|VariableCase
@@ -985,7 +1003,10 @@ local function slot_value(slot, values, record, owner)
 		local value = nil
 		if read.kind == "source" then
 			local field = read.field
-			if type(field) == "string" then
+			local leaf = type(field) == "string" and Registry.leaf_options(read.source, field)
+			if leaf then
+				value = Registry.resolve_leaf(read.source, leaf, DataTypes.intern_options(leaf.shape, read.options))
+			elseif type(field) == "string" then
 				local compiled = compiled_fields[field]
 				if compiled == nil then
 					compiled = Registry.compile_field(field)
@@ -1485,7 +1506,7 @@ local function compile_sound_event(self, event, gate)
 	local compiled = { event = event, state = {}, hold = {}, fn = gate }
 
 	local windowed = Events.sound_window(event)
-	compiled.on_sound = function(now)
+	compiled.on_sound = function(now, heard)
 		local cooldown = event.cooldown
 		if cooldown and compiled.fired_at and (now - compiled.fired_at) < cooldown then
 			return
@@ -1497,7 +1518,7 @@ local function compile_sound_event(self, event, gate)
 		end
 
 		local values = rawget(self._env, "__hud_studio_variables")
-		compiled.pending = Events.schedule(event, compiled.now or 0, compiled.pending, windowed, nil, values)
+		compiled.pending = Events.schedule(event, compiled.now or 0, compiled.pending, windowed, nil, values, heard)
 	end
 	if windowed then
 		compiled.on_stop = function()
@@ -1599,8 +1620,23 @@ local function compile_value_field(self, node, node_type, field, binding)
 		return fn
 	end
 
-	local fn, err = compile_binding(binding, self._env, name, field, nil, log_prefix)
+	local fn, err = compile_binding(binding, self._env, name, Schema.code_result(field, binding), nil, log_prefix)
 	self:_note_compile_error(node, field, err)
+
+	if fn and binding.kind == "code" and binding.delta then
+		local read, sum = fn, { 0, 0 }
+		fn = function()
+			local delta = read()
+			local style = node.style
+			local static = style and style[field]
+			if type(delta) ~= "table" or not static then
+				return nil
+			end
+			sum[1] = (static[1] or 0) + (delta[1] or 0)
+			sum[2] = (static[2] or 0) + (delta[2] or 0)
+			return sum
+		end
+	end
 
 	local filters = binding.kind == "source" and node_type and node_type.source_filters
 	local filter = filters and filters[field]
@@ -2020,7 +2056,6 @@ local audit_reported = setmetatable({}, { __mode = "k" })
 ---@param enabled boolean
 function Block.audit_scratch(enabled)
 	auditing = enabled and true or false
-	audit_reported = setmetatable({}, { __mode = "k" })
 end
 
 ---@param block_name string
@@ -2069,13 +2104,15 @@ function safe_call(fn)
 end
 
 ---@class EvalBindingStats
----@field label string
+---@field block Block      what the profiler labels the row from; it clears these after a run, so
+
+---@field node Node
+---@field field string
 ---@field seconds number
 ---@field calls integer
 
 ---@class EvalBlockStats
----@field label string
----@field visible number   seconds: block visibility (script, visibility / opacity bindings)
+---@field visible number   seconds: block visibility (visibility / opacity bindings, events), the script included (see EvalStats.scripts)
 ---@field nodes number     seconds: Block:evaluate (every node binding)
 ---@field transform number seconds: zoom, offset and node shift publication
 ---@field updates integer?  node updates this window
@@ -2086,6 +2123,7 @@ end
 ---@field calls integer    node binding calls this window
 ---@field bindings table<function, EvalBindingStats>
 ---@field blocks table<table, EvalBlockStats>
+---@field scripts table<table, number>  seconds per block: its script + variables this window. Its own table: Block:run_script can run before the canvas has made the block's entry
 ---@field ticks integer    canvas animation ticks that visited blocks this window
 ---@field updates table<string, integer>  node updates per effective tier this window
 ---@field present table<string, integer>  nodes per effective tier on screen, summed per canvas tick
@@ -2100,6 +2138,7 @@ local eval_stats = mod.hud_studio_eval_stats
 		bindings = setmetatable({}, { __mode = "k" }),
 		blocks = setmetatable({}, { __mode = "k" }),
 	}
+eval_stats.scripts = eval_stats.scripts or setmetatable({}, { __mode = "k" })
 eval_stats.ticks = eval_stats.ticks or 0
 eval_stats.updates = eval_stats.updates or { data = 0, animation = 0, frame = 0 }
 eval_stats.present = eval_stats.present or { data = 0, animation = 0, frame = 0 }
@@ -2107,22 +2146,19 @@ eval_stats.block_ticks = eval_stats.block_ticks or { animation = 0, data = 0 }
 eval_stats.between = eval_stats.between or 0
 
 eval_stats.drivers = eval_stats.drivers or setmetatable({}, { __mode = "k" })
+
+eval_stats.clock = eval_stats.clock or os.clock
 mod.hud_studio_eval_stats = eval_stats
-local clock = os.clock
 
 ---@param fn function
----@param block_name string
+---@param block Block
 ---@param node Node
 ---@param field string
 ---@param seconds number
-local function record_binding(fn, block_name, node, field, seconds)
+local function record_binding(fn, block, node, field, seconds)
 	local entry = eval_stats.bindings[fn]
 	if not entry then
-		entry = {
-			label = tostring(block_name) .. "/" .. tostring(node.label or node.id) .. "." .. field,
-			seconds = 0,
-			calls = 0,
-		}
+		entry = { block = block, node = node, field = field, seconds = 0, calls = 0 }
 		eval_stats.bindings[fn] = entry
 	end
 	entry.seconds = entry.seconds + seconds
@@ -2209,9 +2245,9 @@ local function step_toward(current, target, dt, duration)
 	end
 	local step = dt / duration
 	if target > current then
-		return math.min(current + step, target)
+		return math_min(current + step, target)
 	end
-	return math.max(current - step, target)
+	return math_max(current - step, target)
 end
 
 ---@param spec table<string, table<string, boolean>>|nil
@@ -2410,11 +2446,17 @@ end
 
 ---@param ctx Context
 function Block:run_script(ctx)
+	local timing = eval_stats.timing
+	local started = timing and eval_stats.clock()
 	local fn = self._script_fn
 	if fn then
 		self:_call(fn, ctx, self.state, "script", "block script skipped")
 	end
 	self:_run_variables(ctx)
+	if timing then
+		local scripts = eval_stats.scripts
+		scripts[self] = (scripts[self] or 0) + (eval_stats.clock() - started)
+	end
 end
 
 ---@param compiled CompiledEvent
@@ -2987,9 +3029,10 @@ end
 local function run_field(self, fn, node, field, timing, fallback)
 	local result, runaway, err
 	if timing then
+		local clock = eval_stats.clock
 		local started = clock()
 		result, runaway, err = safe_call(fn)
-		record_binding(fn, self.name, node, field, clock() - started)
+		record_binding(fn, self, node, field, clock() - started)
 	else
 		result, runaway, err = safe_call(fn)
 	end
@@ -3142,6 +3185,7 @@ function Block:evaluate(ctx, pace)
 		state[UPDATE_PREV] = state[UPDATE_NOW]
 		state[UPDATE_NOW] = node_update_serial
 		env.state = state
+		env.node = Sandbox.node_view(self, node)
 
 		local value_fns = value_fns_by_node[i]
 		local visible_fn = value_fns and value_fns.visible
@@ -3151,9 +3195,10 @@ function Block:evaluate(ctx, pace)
 
 		local visible, vis_runaway, vis_err, vis_ran
 		if timing and visible_fn then
+			local clock = eval_stats.clock
 			local started = clock()
 			visible, vis_runaway, vis_err, vis_ran = node_is_visible(node, visible_fn, holds[i], ctx_t, ctx)
-			record_binding(visible_fn, self.name, node, "visible", clock() - started)
+			record_binding(visible_fn, self, node, "visible", clock() - started)
 		else
 			visible, vis_runaway, vis_err, vis_ran = node_is_visible(node, visible_fn, holds[i], ctx_t, ctx)
 		end
@@ -3299,7 +3344,7 @@ function Block:evaluate(ctx, pace)
 	end
 	env.state, env.values, env.value = nil, nil, nil
 	env.t, env.dt = nil, nil
-	env.block = nil
+	env.block, env.node = nil, nil
 
 	env.became_visible = false
 	return out

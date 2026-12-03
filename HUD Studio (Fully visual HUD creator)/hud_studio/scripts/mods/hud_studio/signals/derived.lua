@@ -37,16 +37,19 @@ end
 local Derived = {
 	fields = {
 		ability = {
-			ability_used = DataTypes.field("boolean", "once per combat ability charge spent"),
-			blitz_used = DataTypes.field("boolean", "once per blitz charge spent"),
+			ability_used = DataTypes.boolean({ short = "Combat ability charge spent?" }),
+			blitz_used = DataTypes.boolean({ short = "Blitz charge spent?" }),
 		},
 		status = {
-			downed = DataTypes.field("boolean", "once each time you are knocked down"),
-			died = DataTypes.field("boolean", "once each time you die"),
-			disabled = DataTypes.field("boolean", "once each time you are disabled (netted, pounced, grabbed...)"),
-			revived = DataTypes.field("boolean", "once each time you are picked up from a knock down"),
-			rescued = DataTypes.field("boolean", "once each time you are rescued from capture"),
-			freed = DataTypes.field("boolean", "once each time a disabled state ends and you are alive"),
+			downed = DataTypes.boolean({ short = "You were knocked down?" }),
+			died = DataTypes.boolean({ short = "You died?" }),
+			disabled = DataTypes.boolean({
+				short = "You were disabled?",
+				long = "e.g. netted|pounced|grabbed",
+			}),
+			revived = DataTypes.boolean({ short = "You were picked up from a knock down?" }),
+			rescued = DataTypes.boolean({ short = "You were rescued from capture?" }),
+			freed = DataTypes.boolean({ short = "Disabled state ended while alive?" }),
 		},
 	},
 	field_meta = {

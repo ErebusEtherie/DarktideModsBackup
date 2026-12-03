@@ -1,6 +1,5 @@
 local mod = get_mod("Alfs_DMF_Extensions")
-mod.version = "2.0.7"
-mod:info("Alfs DMF Extensions is installed, using version: " .. tostring(mod.version))
+local gradient_text = mod:io_dofile("Alfs_DMF_Extensions/scripts/mods/Alfs_DMF_Extensions/utils/gradient_text")
 
 local next = next
 local InputUtils = require("scripts/managers/input/input_utils")
@@ -11,48 +10,16 @@ local colours = {
 	text = "169,191,153",
 }
 
-local function lerp(a, b, t)
-	return a + (b - a) * t
-end
+local title_colour = colours.title
 
-local function utf8_chars(s)
-	local chars = {}
-	for char in string.gmatch(s, "[%z\1-\127\194-\244][\128-\191]*") do
-		table.insert(chars, char)
-	end
-	return chars
-end
-
-mod.gradientText = function(text, startColor, endColor, colorSpaces)
-	local result = ""
-	local chars = utf8_chars(text)
-	local visibleIndex = 0
-
-	for _, char in ipairs(chars) do
-		if colorSpaces or char ~= " " then
-			visibleIndex = visibleIndex + 1
-		end
+mod.gradientText = function(text, start_colour, end_colour, colour_spaces)
+	if type(gradient_text) ~= "function" then
+		return text
 	end
 
-	local currentIndex = 0
+	local gradient = gradient_text(text, start_colour, end_colour, colour_spaces) or ""
 
-	for _, char in ipairs(chars) do
-		if not colorSpaces and char == " " then
-			result = result .. char
-		else
-			currentIndex = currentIndex + 1
-			local t = (visibleIndex <= 1) and 0 or (currentIndex - 1) / (visibleIndex - 1)
-
-			local r = math.floor(lerp(startColor[1], endColor[1], t))
-			local g = math.floor(lerp(startColor[2], endColor[2], t))
-			local b = math.floor(lerp(startColor[3], endColor[3], t))
-
-			result = result .. string.format("{#color(%d,%d,%d)}%s", r, g, b, char)
-		end
-	end
-
-	result = "{#color(" .. colours.title .. ")} " .. result .. "{#reset()}"
-	return result
+	return "{#color(" .. title_colour .. ")} " .. gradient .. "{#reset()}"
 end
 
 --local name = mod.gradientText("Alf's DMF Extensions", { 255, 255, 0 }, { 255, 0, 255 }, true)
@@ -119,11 +86,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}Version: {#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 		ru = "{#color("
 			.. colours.text
@@ -137,11 +99,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}Версия: {#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 		["zh-cn"] = "{#color("
 			.. colours.text
@@ -155,11 +112,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}版本：{#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 		["zh-tw"] = "{#color("
 			.. colours.text
@@ -173,11 +125,6 @@ mod.localisation = {
 			.. colours.text
 			.. ")}Alfthebigheaded\n"
 			.. "{#color("
-			.. colours.subtitle
-			.. ")}版本：{#color("
-			.. colours.text
-			.. ")}"
-			.. mod.version
 			.. "{#reset()}",
 	},
 	general_settings = {
@@ -197,6 +144,30 @@ mod.localisation = {
 		ru = "Включает радужную расцветку текста названия мода. Требуется перезагрузка.\nЕсли включено, вы получите небольшой эйфорический опыт каждый раз, когда листаете меню модов.\nЕсли выключено — вы будете Джоном Дарктайдом без радужной посыпки (но я всё равно буду вас любить).",
 		["zh-cn"] = "切换模组名称的彩虹颜色效果。需要重新加载。\n启用后，每次滚动模组菜单时你都会获得小小的愉悦体验。\n禁用后，你将失去彩虹点缀（但我仍然爱你）。",
 		["zh-tw"] = "切換模組名稱的彩虹顏色效果。需要重新載入。\n啟用後，每次滾動模組選單時你都會獲得小小的愉悅體驗。\n停用後，你將成為一般的黑暗潮汐玩家，失去彩虹點綴（但我仍然愛你）。",
+	},
+	enable_profiles = {
+		en = "Enable Profiles",
+		ru = "Включить профили",
+		["zh-cn"] = "启用配置",
+		["zh-tw"] = "啟用設定檔",
+	},
+	enable_profiles_tooltip = {
+		en = "Shows the profile cog buttons beside each mod name and beside MOD OPTIONS. Disable this to hide every profile control.",
+		ru = "Показывает кнопки профилей рядом с каждым названием мода и рядом с MOD OPTIONS. Отключите, чтобы скрыть все элементы управления профилями.",
+		["zh-cn"] = "在每个模组名称旁边和 MOD OPTIONS 旁边显示配置按钮。禁用后可隐藏所有配置控件。",
+		["zh-tw"] = "在每個模組名稱旁邊與 MOD OPTIONS 旁邊顯示設定檔按鈕。停用後可隱藏所有設定檔控制項。",
+	},
+	enable_profile_load_notification = {
+		en = "Profile Load Notification",
+		ru = "Уведомление о загрузке профиля",
+		["zh-cn"] = "配置加载通知",
+		["zh-tw"] = "設定檔載入通知",
+	},
+	enable_profile_load_notification_tooltip = {
+		en = 'Shows the "LOADED PROFILE" notification when switching characters automatically applies a profile.',
+		ru = 'Показывает уведомление "LOADED PROFILE" при автоматическом применении профиля при смене персонажа.',
+		["zh-cn"] = "在切换角色自动应用配置时显示“LOADED PROFILE”通知。",
+		["zh-tw"] = "在切換角色自動套用設定檔時顯示「LOADED PROFILE」通知。",
 	},
 	enable_scroll_position_saving = {
 		en = "Scroll Position Saving",
@@ -386,6 +357,948 @@ mod.localisation = {
 		["zh-cn"] = "切换此模组的标签页。",
 		["zh-tw"] = "切換此模組的分頁。",
 	},
+	profile_manager_button = {
+		en = "Profiles...",
+		ru = "Profiles...",
+		["zh-cn"] = "Profiles...",
+		["zh-tw"] = "Profiles...",
+	},
+	profile_manager_tooltip = {
+		en = "Save, load, export, and import profiles for this mod.",
+		ru = "Save, load, export, and import profiles for this mod.",
+		["zh-cn"] = "Save, load, export, and import profiles for this mod.",
+		["zh-tw"] = "Save, load, export, and import profiles for this mod.",
+	},
+	profile_manager_title = {
+		en = "Profile Manager",
+		ru = "Profile Manager",
+		["zh-cn"] = "Profile Manager",
+		["zh-tw"] = "Profile Manager",
+	},
+	profile_manager_description = {
+		en = "Saved profiles for %s.",
+		ru = "Saved profiles for %s.",
+		["zh-cn"] = "Saved profiles for %s.",
+		["zh-tw"] = "Saved profiles for %s.",
+	},
+	profile_manager_all_mods = {
+		en = "Global Profiles",
+		ru = "Global Profiles",
+		["zh-cn"] = "Global Profiles",
+		["zh-tw"] = "Global Profiles",
+	},
+	profile_manager_global_title = {
+		en = "Global Profiles",
+		ru = "Global Profiles",
+		["zh-cn"] = "Global Profiles",
+		["zh-tw"] = "Global Profiles",
+	},
+	profile_manager_global_description = {
+		en = "Saved profiles for all mod options.",
+		ru = "Saved profiles for all mod options.",
+		["zh-cn"] = "Saved profiles for all mod options.",
+		["zh-tw"] = "Saved profiles for all mod options.",
+	},
+	profile_manager_global_tooltip = {
+		en = "Save, load, export, and import profiles for all mods.",
+		ru = "Save, load, export, and import profiles for all mods.",
+		["zh-cn"] = "Save, load, export, and import profiles for all mods.",
+		["zh-tw"] = "Save, load, export, and import profiles for all mods.",
+	},
+	profile_manager_profiles = {
+		en = "Profiles",
+		ru = "Profiles",
+		["zh-cn"] = "Profiles",
+		["zh-tw"] = "Profiles",
+	},
+	profile_manager_no_profiles = {
+		en = "++ RECORDS NOT FOUND ++",
+		ru = "++ RECORDS NOT FOUND ++",
+		["zh-cn"] = "++ RECORDS NOT FOUND ++",
+		["zh-tw"] = "++ RECORDS NOT FOUND ++",
+	},
+	profile_manager_selected = {
+		en = "++ ACTIVE RECORD: %s ++",
+		ru = "++ ACTIVE RECORD: %s ++",
+		["zh-cn"] = "++ ACTIVE RECORD: %s ++",
+		["zh-tw"] = "++ ACTIVE RECORD: %s ++",
+	},
+	profile_manager_viewing_profiles_for_mod = {
+		en = "++ VIEWING PROFILES FOR MOD: %s ++",
+		ru = "++ VIEWING PROFILES FOR MOD: %s ++",
+		["zh-cn"] = "++ VIEWING PROFILES FOR MOD: %s ++",
+		["zh-tw"] = "++ VIEWING PROFILES FOR MOD: %s ++",
+	},
+	profile_manager_viewing_profile_mod = {
+		en = "++ VIEWING PROFILE: %s ++ MOD: %s ++",
+		ru = "++ VIEWING PROFILE: %s ++ MOD: %s ++",
+		["zh-cn"] = "++ VIEWING PROFILE: %s ++ MOD: %s ++",
+		["zh-tw"] = "++ VIEWING PROFILE: %s ++ MOD: %s ++",
+	},
+	profile_manager_viewing_profile_global = {
+		en = "++ VIEWING GLOBAL PROFILE: %s ++",
+		ru = "++ VIEWING GLOBAL PROFILE: %s ++",
+		["zh-cn"] = "++ VIEWING GLOBAL PROFILE: %s ++",
+		["zh-tw"] = "++ VIEWING GLOBAL PROFILE: %s ++",
+	},
+	profile_manager_select_profile_hint = {
+		en = "++ NO PROFILE SELECTED ++",
+		ru = "++ NO PROFILE SELECTED ++",
+		["zh-cn"] = "++ NO PROFILE SELECTED ++",
+		["zh-tw"] = "++ NO PROFILE SELECTED ++",
+	},
+	profile_manager_apply = {
+		en = "Apply selected profile",
+		ru = "Apply selected profile",
+		["zh-cn"] = "Apply selected profile",
+		["zh-tw"] = "Apply selected profile",
+	},
+	profile_manager_save = {
+		en = "Save current settings",
+		ru = "Save current settings",
+		["zh-cn"] = "Save current settings",
+		["zh-tw"] = "Save current settings",
+	},
+	profile_manager_import = {
+		en = "Import profile",
+		ru = "Import profile",
+		["zh-cn"] = "Import profile",
+		["zh-tw"] = "Import profile",
+	},
+	profile_manager_export = {
+		en = "Export selected profile",
+		ru = "Export selected profile",
+		["zh-cn"] = "Export selected profile",
+		["zh-tw"] = "Export selected profile",
+	},
+	profile_manager_export_current = {
+		en = "Export current settings",
+		ru = "Export current settings",
+		["zh-cn"] = "Export current settings",
+		["zh-tw"] = "Export current settings",
+	},
+	profile_manager_view = {
+		en = "View profile",
+		ru = "View profile",
+		["zh-cn"] = "View profile",
+		["zh-tw"] = "View profile",
+	},
+	profile_manager_view_tooltip = {
+		en = "View the settings saved in the selected profile.",
+		ru = "View the settings saved in the selected profile.",
+		["zh-cn"] = "View the settings saved in the selected profile.",
+		["zh-tw"] = "View the settings saved in the selected profile.",
+	},
+	profile_manager_view_empty = {
+		en = "This profile has no saved settings.",
+		ru = "This profile has no saved settings.",
+		["zh-cn"] = "This profile has no saved settings.",
+		["zh-tw"] = "This profile has no saved settings.",
+	},
+	profile_manager_view_search_placeholder = {
+		en = "Search settings...",
+		ru = "Search settings...",
+		["zh-cn"] = "Search settings...",
+		["zh-tw"] = "Search settings...",
+	},
+	profile_manager_view_compare = {
+		en = "Toggle comparison",
+		ru = "Toggle comparison",
+		["zh-cn"] = "Toggle comparison",
+		["zh-tw"] = "Toggle comparison",
+	},
+	profile_manager_view_compare_tooltip = {
+		en = "Show only settings that differ from the saved profile (current -> saved).",
+		ru = "Show only settings that differ from the saved profile (current -> saved).",
+		["zh-cn"] = "Show only settings that differ from the saved profile (current -> saved).",
+		["zh-tw"] = "Show only settings that differ from the saved profile (current -> saved).",
+	},
+	profile_manager_value_enabled = {
+		en = "Enabled",
+		ru = "Enabled",
+		["zh-cn"] = "Enabled",
+		["zh-tw"] = "Enabled",
+	},
+	profile_manager_value_disabled = {
+		en = "Disabled",
+		ru = "Disabled",
+		["zh-cn"] = "Disabled",
+		["zh-tw"] = "Disabled",
+	},
+	profile_manager_value_unassigned = {
+		en = "Unassigned",
+		ru = "Unassigned",
+		["zh-cn"] = "Unassigned",
+		["zh-tw"] = "Unassigned",
+	},
+	profile_manager_delete = {
+		en = "Delete selected profile",
+		ru = "Delete selected profile",
+		["zh-cn"] = "Delete selected profile",
+		["zh-tw"] = "Delete selected profile",
+	},
+	profile_manager_assign = {
+		en = "Assign to characters",
+		ru = "Assign to characters",
+		["zh-cn"] = "Assign to characters",
+		["zh-tw"] = "Assign to characters",
+	},
+	profile_manager_character_hint = {
+		en = "++ AUTO-APPLY %s ON CHARACTER SELECT ++",
+		ru = "++ AUTO-APPLY %s ON CHARACTER SELECT ++",
+		["zh-cn"] = "++ AUTO-APPLY %s ON CHARACTER SELECT ++",
+		["zh-tw"] = "++ AUTO-APPLY %s ON CHARACTER SELECT ++",
+	},
+	profile_manager_characters_view = {
+		en = "Characters",
+		ru = "Characters",
+		["zh-cn"] = "Characters",
+		["zh-tw"] = "Characters",
+	},
+	profile_manager_characters_view_tooltip = {
+		en = "View automatic profile assignments for every character.",
+		ru = "View automatic profile assignments for every character.",
+		["zh-cn"] = "View automatic profile assignments for every character.",
+		["zh-tw"] = "View automatic profile assignments for every character.",
+	},
+	profile_manager_character_assignments_tooltip = {
+		en = "%s",
+		ru = "%s",
+		["zh-cn"] = "%s",
+		["zh-tw"] = "%s",
+	},
+	profile_manager_assigned_profiles_header = {
+		en = "++ ASSIGNED PROFILES ++",
+		ru = "++ ASSIGNED PROFILES ++",
+		["zh-cn"] = "++ ASSIGNED PROFILES ++",
+		["zh-tw"] = "++ ASSIGNED PROFILES ++",
+	},
+	profile_manager_more_assigned_profiles = {
+		en = "... + %s more",
+		ru = "... + %s more",
+		["zh-cn"] = "... + %s more",
+		["zh-tw"] = "... + %s more",
+	},
+	profile_manager_character_no_assignments = {
+		en = "++ NO PROFILES ASSIGNED ++",
+		ru = "++ NO PROFILES ASSIGNED ++",
+		["zh-cn"] = "++ NO PROFILES ASSIGNED ++",
+		["zh-tw"] = "++ NO PROFILES ASSIGNED ++",
+	},
+	profile_manager_available_profiles_header = {
+		en = "++ AVAILABLE PROFILES ++",
+		ru = "++ AVAILABLE PROFILES ++",
+		["zh-cn"] = "++ AVAILABLE PROFILES ++",
+		["zh-tw"] = "++ AVAILABLE PROFILES ++",
+	},
+	profile_manager_profile_assignment_tooltip = {
+		en = "Toggle assignment of '%s' for: %s",
+		ru = "Toggle assignment of '%s' for: %s",
+		["zh-cn"] = "Toggle assignment of '%s' for: %s",
+		["zh-tw"] = "Toggle assignment of '%s' for: %s",
+	},
+	profile_manager_assigned_profile_tooltip = {
+		en = "Untick to remove '%s' from: %s",
+		ru = "Untick to remove '%s' from: %s",
+		["zh-cn"] = "Untick to remove '%s' from: %s",
+		["zh-tw"] = "Untick to remove '%s' from: %s",
+	},
+	profile_manager_unassigned_profile_tooltip = {
+		en = "Tick to assign '%s' to: %s",
+		ru = "Tick to assign '%s' to: %s",
+		["zh-cn"] = "Tick to assign '%s' to: %s",
+		["zh-tw"] = "Tick to assign '%s' to: %s",
+	},
+	profile_manager_character_no_assignments_tooltip = {
+		en = "No automatic profile assignments for '%s'.",
+		ru = "No automatic profile assignments for '%s'.",
+		["zh-cn"] = "No automatic profile assignments for '%s'.",
+		["zh-tw"] = "No automatic profile assignments for '%s'.",
+	},
+	profile_manager_back = {
+		en = "Back",
+		ru = "Back",
+		["zh-cn"] = "Back",
+		["zh-tw"] = "Back",
+	},
+	profile_manager_close = {
+		en = "Close",
+		ru = "Close",
+		["zh-cn"] = "Close",
+		["zh-tw"] = "Close",
+	},
+	profile_manager_profile_tooltip = {
+		en = "Inspect profile '%s'",
+		ru = "Inspect profile '%s'",
+		["zh-cn"] = "Inspect profile '%s'",
+		["zh-tw"] = "Inspect profile '%s'",
+	},
+	profile_manager_apply_tooltip = {
+		en = "Apply the selected profile.",
+		ru = "Apply the selected profile.",
+		["zh-cn"] = "Apply the selected profile.",
+		["zh-tw"] = "Apply the selected profile.",
+	},
+	profile_manager_export_tooltip = {
+		en = "Copy the selected profile's string to the clipboard.",
+		ru = "Copy the selected profile's string to the clipboard.",
+		["zh-cn"] = "Copy the selected profile's string to the clipboard.",
+		["zh-tw"] = "Copy the selected profile's string to the clipboard.",
+	},
+	profile_manager_assign_tooltip = {
+		en = "Choose characters that should automatically use this profile.",
+		ru = "Choose characters that should automatically use this profile.",
+		["zh-cn"] = "Choose characters that should automatically use this profile.",
+		["zh-tw"] = "Choose characters that should automatically use this profile.",
+	},
+	profile_manager_delete_tooltip = {
+		en = "Delete the selected profile permanently.",
+		ru = "Delete the selected profile permanently.",
+		["zh-cn"] = "Delete the selected profile permanently.",
+		["zh-tw"] = "Delete the selected profile permanently.",
+	},
+	profile_manager_save_tooltip = {
+		en = "Save current settings as a new profile.",
+		ru = "Save current settings as a new profile.",
+		["zh-cn"] = "Save current settings as a new profile.",
+		["zh-tw"] = "Save current settings as a new profile.",
+	},
+	profile_manager_import_tooltip = {
+		en = "Paste a profile string to import it.",
+		ru = "Paste a profile string to import it.",
+		["zh-cn"] = "Paste a profile string to import it.",
+		["zh-tw"] = "Paste a profile string to import it.",
+	},
+	profile_manager_export_current_tooltip = {
+		en = "Copy the current settings string to the clipboard.",
+		ru = "Copy the current settings string to the clipboard.",
+		["zh-cn"] = "Copy the current settings string to the clipboard.",
+		["zh-tw"] = "Copy the current settings string to the clipboard.",
+	},
+	profile_manager_close_tooltip = {
+		en = "Close the profile manager.",
+		ru = "Close the profile manager.",
+		["zh-cn"] = "Close the profile manager.",
+		["zh-tw"] = "Close the profile manager.",
+	},
+	profile_manager_back_tooltip = {
+		en = "Return to the profile actions.",
+		ru = "Return to the profile actions.",
+		["zh-cn"] = "Return to the profile actions.",
+		["zh-tw"] = "Return to the profile actions.",
+	},
+	profile_manager_select_scope_title = {
+		en = "Select Profile",
+		ru = "Select Profile",
+		["zh-cn"] = "Select Profile",
+		["zh-tw"] = "Select Profile",
+	},
+	profile_manager_select_scope_description = {
+		en = "Choose which mod's profiles to edit.",
+		ru = "Choose which mod's profiles to edit.",
+		["zh-cn"] = "Choose which mod's profiles to edit.",
+		["zh-tw"] = "Choose which mod's profiles to edit.",
+	},
+	profile_manager_scope_tooltip = {
+		en = "Click to choose a different mod, or select all mod options.",
+		ru = "Click to choose a different mod, or select all mod options.",
+		["zh-cn"] = "Click to choose a different mod, or select all mod options.",
+		["zh-tw"] = "Click to choose a different mod, or select all mod options.",
+	},
+	profile_manager_character_tooltip = {
+		en = "Toggle profile assignment for: %s",
+		ru = "Toggle profile assignment for: %s",
+		["zh-cn"] = "Toggle profile assignment for: %s",
+		["zh-tw"] = "Toggle profile assignment for: %s",
+	},
+	profile_manager_tab_profiles = {
+		en = "PROFILE MANAGER",
+		ru = "PROFILE MANAGER",
+		["zh-cn"] = "PROFILE MANAGER",
+		["zh-tw"] = "PROFILE MANAGER",
+	},
+	profile_manager_tab_characters = {
+		en = "CHARACTERS",
+		ru = "CHARACTERS",
+		["zh-cn"] = "CHARACTERS",
+		["zh-tw"] = "CHARACTERS",
+	},
+	profile_manager_profiles_tab_tooltip = {
+		en = "View and manage profiles for the selected scope.",
+		ru = "View and manage profiles for the selected scope.",
+		["zh-cn"] = "View and manage profiles for the selected scope.",
+		["zh-tw"] = "View and manage profiles for the selected scope.",
+	},
+	profile_manager_auto_apply_start = {
+		en = "{#color(239, 193, 82)}++ APPLIED PROFILE ++{#reset()}\n"
+			.. "{#color(169, 191, 153)}%s{#reset()}"
+			.. "\n{#color(169, 191, 153)}%s{#reset()}",
+		ru = "{#color(255, 226, 199)}AUTO-APPLY PROFILES{#reset()}\n{#color(185, 195, 210)}Character: %s{#reset()}\n{#color(255, 205, 110)}%s{#reset()}",
+		["zh-cn"] = "{#color(255, 226, 199)}AUTO-APPLY PROFILES{#reset()}\n{#color(185, 195, 210)}Character: %s{#reset()}\n{#color(255, 205, 110)}%s{#reset()}",
+		["zh-tw"] = "{#color(255, 226, 199)}AUTO-APPLY PROFILES{#reset()}\n{#color(185, 195, 210)}Character: %s{#reset()}\n{#color(255, 205, 110)}%s{#reset()}",
+	},
+	profile_manager_auto_apply_restore = {
+		en = "Restoring previous settings",
+		ru = "Restoring previous settings",
+		["zh-cn"] = "Restoring previous settings",
+		["zh-tw"] = "Restoring previous settings",
+	},
+	profile_manager_copied_title = {
+		en = "Copied to Clipboard",
+		ru = "Copied to Clipboard",
+		["zh-cn"] = "Copied to Clipboard",
+		["zh-tw"] = "Copied to Clipboard",
+	},
+	profile_manager_copied_description = {
+		en = "The settings string has been copied to your clipboard.",
+		ru = "The settings string has been copied to your clipboard.",
+		["zh-cn"] = "The settings string has been copied to your clipboard.",
+		["zh-tw"] = "The settings string has been copied to your clipboard.",
+	},
+	profile_manager_copy_failed_title = {
+		en = "Clipboard Unavailable",
+		ru = "Clipboard Unavailable",
+		["zh-cn"] = "Clipboard Unavailable",
+		["zh-tw"] = "Clipboard Unavailable",
+	},
+	profile_manager_copy_failed_description = {
+		en = "The game could not access the clipboard.",
+		ru = "The game could not access the clipboard.",
+		["zh-cn"] = "The game could not access the clipboard.",
+		["zh-tw"] = "The game could not access the clipboard.",
+	},
+	profile_manager_applied = {
+		en = "Applied '%s'.",
+		ru = "Applied '%s'.",
+		["zh-cn"] = "Applied '%s'.",
+		["zh-tw"] = "Applied '%s'.",
+	},
+	profile_manager_applied_global = {
+		en = "Applied global profile '%s'.",
+		ru = "Applied global profile '%s'.",
+		["zh-cn"] = "Applied global profile '%s'.",
+		["zh-tw"] = "Applied global profile '%s'.",
+	},
+	profile_manager_apply_any_confirm = {
+		en = "Apply '%s' to %s? All current settings will be overwritten.",
+		ru = "Apply '%s' to %s? All current settings will be overwritten.",
+		["zh-cn"] = "Apply '%s' to %s? All current settings will be overwritten.",
+		["zh-tw"] = "Apply '%s' to %s? All current settings will be overwritten.",
+	},
+	profile_manager_apply_confirm = {
+		en = "Apply '%s' to %s? All current settings for this mod will be overwritten.",
+		ru = "Apply '%s' to %s? All current settings for this mod will be overwritten.",
+		["zh-cn"] = "Apply '%s' to %s? All current settings for this mod will be overwritten.",
+		["zh-tw"] = "Apply '%s' to %s? All current settings for this mod will be overwritten.",
+	},
+	profile_manager_apply_global_confirm = {
+		en = "Apply '%s' to %s? All current settings for every mod will be overwritten.",
+		ru = "Apply '%s' to %s? All current settings for every mod will be overwritten.",
+		["zh-cn"] = "Apply '%s' to %s? All current settings for every mod will be overwritten.",
+		["zh-tw"] = "Apply '%s' to %s? All current settings for every mod will be overwritten.",
+	},
+	profile_manager_apply_global_title = {
+		en = "Apply Global Profile",
+		ru = "Apply Global Profile",
+		["zh-cn"] = "Apply Global Profile",
+		["zh-tw"] = "Apply Global Profile",
+	},
+	profile_manager_apply_option = {
+		en = "Apply '%s'",
+		ru = "Apply '%s'",
+		["zh-cn"] = "Apply '%s'",
+		["zh-tw"] = "Apply '%s'",
+	},
+	profile_manager_apply_title = {
+		en = "Apply Profile",
+		ru = "Apply Profile",
+		["zh-cn"] = "Apply Profile",
+		["zh-tw"] = "Apply Profile",
+	},
+	profile_manager_backup_prefix = {
+		en = "BACKUP - PRE %s IMPORT - %s",
+		ru = "BACKUP - PRE %s IMPORT - %s",
+		["zh-cn"] = "BACKUP - PRE %s IMPORT - %s",
+		["zh-tw"] = "BACKUP - PRE %s IMPORT - %s",
+	},
+	profile_manager_backup_notice = {
+		en = "A backup will be made of your current settings.",
+		ru = "A backup will be made of your current settings.",
+		["zh-cn"] = "A backup will be made of your current settings.",
+		["zh-tw"] = "A backup will be made of your current settings.",
+	},
+	profile_manager_confirm_title = {
+		en = "Confirm",
+		ru = "Confirm",
+		["zh-cn"] = "Confirm",
+		["zh-tw"] = "Confirm",
+	},
+	profile_manager_copy_to_clipboard = {
+		en = "Copy to clipboard",
+		ru = "Copy to clipboard",
+		["zh-cn"] = "Copy to clipboard",
+		["zh-tw"] = "Copy to clipboard",
+	},
+	profile_manager_current_settings = {
+		en = "Current Settings",
+		ru = "Current Settings",
+		["zh-cn"] = "Current Settings",
+		["zh-tw"] = "Current Settings",
+	},
+	profile_manager_delete_confirm = {
+		en = "Delete profile '%s'?",
+		ru = "Delete profile '%s'?",
+		["zh-cn"] = "Delete profile '%s'?",
+		["zh-tw"] = "Delete profile '%s'?",
+	},
+	profile_manager_delete_global_confirm = {
+		en = "Delete global profile '%s'?",
+		ru = "Delete global profile '%s'?",
+		["zh-cn"] = "Delete global profile '%s'?",
+		["zh-tw"] = "Delete global profile '%s'?",
+	},
+	profile_manager_delete_option = {
+		en = "Delete '%s'",
+		ru = "Delete '%s'",
+		["zh-cn"] = "Delete '%s'",
+		["zh-tw"] = "Delete '%s'",
+	},
+	profile_manager_delete_title = {
+		en = "Delete Profile",
+		ru = "Delete Profile",
+		["zh-cn"] = "Delete Profile",
+		["zh-tw"] = "Delete Profile",
+	},
+	profile_manager_enter_name = {
+		en = "Enter a profile name.",
+		ru = "Enter a profile name.",
+		["zh-cn"] = "Enter a profile name.",
+		["zh-tw"] = "Enter a profile name.",
+	},
+	profile_manager_error_title = {
+		en = "Profile Error",
+		ru = "Profile Error",
+		["zh-cn"] = "Profile Error",
+		["zh-tw"] = "Profile Error",
+	},
+	profile_manager_export_current_json_option = {
+		en = "Export current settings JSON",
+		ru = "Export current settings JSON",
+		["zh-cn"] = "Export current settings JSON",
+		["zh-tw"] = "Export current settings JSON",
+	},
+	profile_manager_export_global_json_title = {
+		en = "Export Global Profile JSON",
+		ru = "Export Global Profile JSON",
+		["zh-cn"] = "Export Global Profile JSON",
+		["zh-tw"] = "Export Global Profile JSON",
+	},
+	profile_manager_export_json_title = {
+		en = "Export Profile JSON",
+		ru = "Export Profile JSON",
+		["zh-cn"] = "Export Profile JSON",
+		["zh-tw"] = "Export Profile JSON",
+	},
+	profile_manager_export_nothing = {
+		en = "No settings could be exported.",
+		ru = "No settings could be exported.",
+		["zh-cn"] = "No settings could be exported.",
+		["zh-tw"] = "No settings could be exported.",
+	},
+	profile_manager_export_option = {
+		en = "Export '%s' JSON",
+		ru = "Export '%s' JSON",
+		["zh-cn"] = "Export '%s' JSON",
+		["zh-tw"] = "Export '%s' JSON",
+	},
+	profile_manager_global_json_title = {
+		en = "Global Profile JSON",
+		ru = "Global Profile JSON",
+		["zh-cn"] = "Global Profile JSON",
+		["zh-tw"] = "Global Profile JSON",
+	},
+	profile_manager_global_name_title = {
+		en = "Global profile name",
+		ru = "Global profile name",
+		["zh-cn"] = "Global profile name",
+		["zh-tw"] = "Global profile name",
+	},
+	profile_manager_global_not_found = {
+		en = "Global profile '%s' could not be found.",
+		ru = "Global profile '%s' could not be found.",
+		["zh-cn"] = "Global profile '%s' could not be found.",
+		["zh-tw"] = "Global profile '%s' could not be found.",
+	},
+	profile_manager_import_button = {
+		en = "Import",
+		ru = "Import",
+		["zh-cn"] = "Import",
+		["zh-tw"] = "Import",
+	},
+	profile_manager_import_confirm = {
+		en = "Import '%s' into %s? All current settings for this mod will be overwritten. A backup will be made of your current settings.",
+		ru = "Import '%s' into %s? All current settings for this mod will be overwritten. A backup will be made of your current settings.",
+		["zh-cn"] = "Import '%s' into %s? All current settings for this mod will be overwritten. A backup will be made of your current settings.",
+		["zh-tw"] = "Import '%s' into %s? All current settings for this mod will be overwritten. A backup will be made of your current settings.",
+	},
+	profile_manager_import_failed_title = {
+		en = "Import Failed",
+		ru = "Import Failed",
+		["zh-cn"] = "Import Failed",
+		["zh-tw"] = "Import Failed",
+	},
+	profile_manager_import_global_confirm = {
+		en = "Import '%s' for %s? All current settings for every mod will be overwritten. A backup will be made of your current settings.",
+		ru = "Import '%s' for %s? All current settings for every mod will be overwritten. A backup will be made of your current settings.",
+		["zh-cn"] = "Import '%s' for %s? All current settings for every mod will be overwritten. A backup will be made of your current settings.",
+		["zh-tw"] = "Import '%s' for %s? All current settings for every mod will be overwritten. A backup will be made of your current settings.",
+	},
+	profile_manager_import_global_json_description = {
+		en = "Paste a global profile JSON string, then press Import.",
+		ru = "Paste a global profile JSON string, then press Import.",
+		["zh-cn"] = "Paste a global profile JSON string, then press Import.",
+		["zh-tw"] = "Paste a global profile JSON string, then press Import.",
+	},
+	profile_manager_import_global_json_option = {
+		en = "Import global profile JSON",
+		ru = "Import global profile JSON",
+		["zh-cn"] = "Import global profile JSON",
+		["zh-tw"] = "Import global profile JSON",
+	},
+	profile_manager_import_global_json_title = {
+		en = "Import Global Profile JSON",
+		ru = "Import Global Profile JSON",
+		["zh-cn"] = "Import Global Profile JSON",
+		["zh-tw"] = "Import Global Profile JSON",
+	},
+	profile_manager_import_global_title = {
+		en = "Import Global Profile",
+		ru = "Import Global Profile",
+		["zh-cn"] = "Import Global Profile",
+		["zh-tw"] = "Import Global Profile",
+	},
+	profile_manager_import_json_description = {
+		en = "Paste a profile JSON string, then press Import.",
+		ru = "Paste a profile JSON string, then press Import.",
+		["zh-cn"] = "Paste a profile JSON string, then press Import.",
+		["zh-tw"] = "Paste a profile JSON string, then press Import.",
+	},
+	profile_manager_import_json_option = {
+		en = "Import profile JSON",
+		ru = "Import profile JSON",
+		["zh-cn"] = "Import profile JSON",
+		["zh-tw"] = "Import profile JSON",
+	},
+	profile_manager_import_json_title = {
+		en = "Import Profile JSON",
+		ru = "Import Profile JSON",
+		["zh-cn"] = "Import Profile JSON",
+		["zh-tw"] = "Import Profile JSON",
+	},
+	profile_manager_import_title = {
+		en = "Import Profile",
+		ru = "Import Profile",
+		["zh-cn"] = "Import Profile",
+		["zh-tw"] = "Import Profile",
+	},
+	profile_manager_imported_global_name = {
+		en = "Imported Global Profile",
+		ru = "Imported Global Profile",
+		["zh-cn"] = "Imported Global Profile",
+		["zh-tw"] = "Imported Global Profile",
+	},
+	profile_manager_imported_name = {
+		en = "Imported Profile",
+		ru = "Imported Profile",
+		["zh-cn"] = "Imported Profile",
+		["zh-tw"] = "Imported Profile",
+	},
+	profile_manager_invalid_global_string = {
+		en = "This is not an Alfs DMF Extensions global profile string.",
+		ru = "This is not an Alfs DMF Extensions global profile string.",
+		["zh-cn"] = "This is not an Alfs DMF Extensions global profile string.",
+		["zh-tw"] = "This is not an Alfs DMF Extensions global profile string.",
+	},
+	profile_manager_invalid_json = {
+		en = "[Profile Manager] Invalid profile JSON",
+		ru = "[Profile Manager] Invalid profile JSON",
+		["zh-cn"] = "[Profile Manager] Invalid profile JSON",
+		["zh-tw"] = "[Profile Manager] Invalid profile JSON",
+	},
+	profile_manager_invalid_profile_string = {
+		en = "This is not an Alfs DMF Extensions profile string.",
+		ru = "This is not an Alfs DMF Extensions profile string.",
+		["zh-cn"] = "This is not an Alfs DMF Extensions profile string.",
+		["zh-tw"] = "This is not an Alfs DMF Extensions profile string.",
+	},
+	profile_manager_json_unreadable = {
+		en = "The JSON string could not be read.",
+		ru = "The JSON string could not be read.",
+		["zh-cn"] = "The JSON string could not be read.",
+		["zh-tw"] = "The JSON string could not be read.",
+	},
+	profile_manager_level_prefix = {
+		en = "Lv ",
+		ru = "Lv ",
+		["zh-cn"] = "Lv ",
+		["zh-tw"] = "Lv ",
+	},
+	profile_manager_no_mod_settings = {
+		en = "The profile does not contain any mod settings.",
+		ru = "The profile does not contain any mod settings.",
+		["zh-cn"] = "The profile does not contain any mod settings.",
+		["zh-tw"] = "The profile does not contain any mod settings.",
+	},
+	profile_manager_no_profile_settings = {
+		en = "The profile does not contain any settings.",
+		ru = "The profile does not contain any settings.",
+		["zh-cn"] = "The profile does not contain any settings.",
+		["zh-tw"] = "The profile does not contain any settings.",
+	},
+	profile_manager_no_save_settings = {
+		en = "This mod has no settings that can be saved as a profile.",
+		ru = "This mod has no settings that can be saved as a profile.",
+		["zh-cn"] = "This mod has no settings that can be saved as a profile.",
+		["zh-tw"] = "This mod has no settings that can be saved as a profile.",
+	},
+	profile_manager_no_settings_to_save = {
+		en = "No mod settings could be saved.",
+		ru = "No mod settings could be saved.",
+		["zh-cn"] = "No mod settings could be saved.",
+		["zh-tw"] = "No mod settings could be saved.",
+	},
+	profile_manager_not_found = {
+		en = "Profile '%s' could not be found.",
+		ru = "Profile '%s' could not be found.",
+		["zh-cn"] = "Profile '%s' could not be found.",
+		["zh-tw"] = "Profile '%s' could not be found.",
+	},
+	profile_manager_overwrite = {
+		en = "Overwrite the existing profile '%s'?",
+		ru = "Overwrite the existing profile '%s'?",
+		["zh-cn"] = "Overwrite the existing profile '%s'?",
+		["zh-tw"] = "Overwrite the existing profile '%s'?",
+	},
+	profile_manager_overwrite_global = {
+		en = "Overwrite the existing global profile '%s'?",
+		ru = "Overwrite the existing global profile '%s'?",
+		["zh-cn"] = "Overwrite the existing global profile '%s'?",
+		["zh-tw"] = "Overwrite the existing global profile '%s'?",
+	},
+	profile_manager_overwrite_title = {
+		en = "Overwrite Profile",
+		ru = "Overwrite Profile",
+		["zh-cn"] = "Overwrite Profile",
+		["zh-tw"] = "Overwrite Profile",
+	},
+	profile_manager_profile_json_title = {
+		en = "Profile JSON",
+		ru = "Profile JSON",
+		["zh-cn"] = "Profile JSON",
+		["zh-tw"] = "Profile JSON",
+	},
+	profile_manager_profile_name_title = {
+		en = "Profile name",
+		ru = "Profile name",
+		["zh-cn"] = "Profile name",
+		["zh-tw"] = "Profile name",
+	},
+	profile_manager_save_button = {
+		en = "Save",
+		ru = "Save",
+		["zh-cn"] = "Save",
+		["zh-tw"] = "Save",
+	},
+	profile_manager_save_current_global_option = {
+		en = "Save current settings as global profile",
+		ru = "Save current settings as global profile",
+		["zh-cn"] = "Save current settings as global profile",
+		["zh-tw"] = "Save current settings as global profile",
+	},
+	profile_manager_save_current_option = {
+		en = "Save current settings as profile",
+		ru = "Save current settings as profile",
+		["zh-cn"] = "Save current settings as profile",
+		["zh-tw"] = "Save current settings as profile",
+	},
+	profile_manager_save_description = {
+		en = "Enter a name for the new profile.",
+		ru = "Enter a name for the new profile.",
+		["zh-cn"] = "Enter a name for the new profile.",
+		["zh-tw"] = "Enter a name for the new profile.",
+	},
+	profile_manager_save_failed_title = {
+		en = "Save Failed",
+		ru = "Save Failed",
+		["zh-cn"] = "Save Failed",
+		["zh-tw"] = "Save Failed",
+	},
+	profile_manager_save_global_description = {
+		en = "Enter a name for the new %s profile.",
+		ru = "Enter a name for the new %s profile.",
+		["zh-cn"] = "Enter a name for the new %s profile.",
+		["zh-tw"] = "Enter a name for the new %s profile.",
+	},
+	profile_manager_save_global_title = {
+		en = "Save Global Profile",
+		ru = "Save Global Profile",
+		["zh-cn"] = "Save Global Profile",
+		["zh-tw"] = "Save Global Profile",
+	},
+	profile_manager_save_title = {
+		en = "Save Profile",
+		ru = "Save Profile",
+		["zh-cn"] = "Save Profile",
+		["zh-tw"] = "Save Profile",
+	},
+	profile_manager_saved = {
+		en = "Saved '%s'.",
+		ru = "Saved '%s'.",
+		["zh-cn"] = "Saved '%s'.",
+		["zh-tw"] = "Saved '%s'.",
+	},
+	profile_manager_saved_global = {
+		en = "Saved global profile '%s'.",
+		ru = "Saved global profile '%s'.",
+		["zh-cn"] = "Saved global profile '%s'.",
+		["zh-tw"] = "Saved global profile '%s'.",
+	},
+	profile_manager_saved_title = {
+		en = "Profile Saved",
+		ru = "Profile Saved",
+		["zh-cn"] = "Profile Saved",
+		["zh-tw"] = "Profile Saved",
+	},
+	profile_manager_share_description = {
+		en = "Share this string with another player for %s.",
+		ru = "Share this string with another player for %s.",
+		["zh-cn"] = "Share this string with another player for %s.",
+		["zh-tw"] = "Share this string with another player for %s.",
+	},
+	profile_manager_target_mod_missing = {
+		en = "The target mod could not be found.",
+		ru = "The target mod could not be found.",
+		["zh-cn"] = "The target mod could not be found.",
+		["zh-tw"] = "The target mod could not be found.",
+	},
+	profile_manager_wrong_mod = {
+		en = "That profile is for '%s', not '%s'.",
+		ru = "That profile is for '%s', not '%s'.",
+		["zh-cn"] = "That profile is for '%s', not '%s'.",
+		["zh-tw"] = "That profile is for '%s', not '%s'.",
+	},
+	profile_manager_export_failed_title = {
+		en = "Export Failed",
+		ru = "Export Failed",
+		["zh-cn"] = "Export Failed",
+		["zh-tw"] = "Export Failed",
+	},
+	profile_manager_no_export_mods = {
+		en = "No mod settings could be exported.",
+		ru = "No mod settings could be exported.",
+		["zh-cn"] = "No mod settings could be exported.",
+		["zh-tw"] = "No mod settings could be exported.",
+	},
+	profile_manager_applied_title = {
+		en = "Profile Applied",
+		ru = "Profile Applied",
+		["zh-cn"] = "Profile Applied",
+		["zh-tw"] = "Profile Applied",
+	},
+	profile_manager_global_unreadable = {
+		en = "The global profile could not be read.",
+		ru = "The global profile could not be read.",
+		["zh-cn"] = "The global profile could not be read.",
+		["zh-tw"] = "The global profile could not be read.",
+	},
+	settings_profile_title = {
+		en = "Settings Profile Available",
+		ru = "Доступен профиль настроек",
+		["zh-cn"] = "发现设置配置",
+		["zh-tw"] = "發現設定設定檔",
+	},
+	settings_profile_new_description = {
+		en = "A settings profile from {#color("
+			.. colours.title
+			.. ")}'%s'{#reset()} (version {#color("
+			.. colours.title
+			.. ")}%s{#reset()}) was found. \nApply its settings now?",
+		ru = "Найден профиль настроек '%s' версии %s. Применить его глобальные настройки сейчас?",
+		["zh-cn"] = "发现来自“%s”的设置配置（版本 %s）。是否立即应用其全局设置？",
+		["zh-tw"] = "發現來自「%s」的設定設定檔（版本 %s）。是否立即套用其全域設定？",
+	},
+	settings_profile_updated_description = {
+		en = "The settings profile {#color("
+			.. colours.title
+			.. ")}'%s'{#reset()} was updated from version {#color("
+			.. colours.title
+			.. ")}%s{#reset()} to version {#color("
+			.. colours.title
+			.. ")}%s{#reset()}. \nReapply its settings?",
+		ru = "Профиль настроек '%s' обновлён с версии %s до версии %s. Повторно применить его глобальные настройки?",
+		["zh-cn"] = "设置配置“%s”已从版本 %s 更新到版本 %s。是否重新应用其全局设置？",
+		["zh-tw"] = "設定設定檔「%s」已從版本 %s 更新到版本 %s。是否重新套用其全域設定？",
+	},
+	settings_profile_accept = {
+		en = "Apply Settings Now",
+		ru = "Принять",
+		["zh-cn"] = "接受",
+		["zh-tw"] = "接受",
+	},
+	settings_profile_later = {
+		en = "Not right now",
+		ru = "Не сейчас",
+		["zh-cn"] = "暂不",
+		["zh-tw"] = "暫不",
+	},
+	settings_profile_ignore = {
+		en = "Ignore",
+		ru = "Игнорировать",
+		["zh-cn"] = "忽略",
+		["zh-tw"] = "忽略",
+	},
+	settings_profile_accept_tooltip = {
+		en = "Apply this settings profile. Settings changed by the profile will be overwritten.",
+		ru = "Применить этот профиль настроек сейчас. Настройки, изменённые профилем, будут перезаписаны.",
+		["zh-cn"] = "立即应用此设置配置。配置中更改的设置将被覆盖。",
+		["zh-tw"] = "立即套用此設定設定檔。設定檔中變更的設定將被覆蓋。",
+	},
+	settings_profile_later_tooltip = {
+		en = "Skip for now. You will be asked again the next time the game loads.",
+		ru = "Пропустить этот профиль сейчас. Вы увидите запрос снова при следующей загрузке игры.",
+		["zh-cn"] = "暂时跳过此配置。下次加载游戏时会再次询问。",
+		["zh-tw"] = "暫時略過此設定檔。下次載入遊戲時會再次詢問。",
+	},
+	settings_profile_ignore_tooltip = {
+		en = "Never show this profile version again. If a newer profile version is installed, you will be asked again.",
+		ru = "Больше не показывать эту версию профиля. Новая версия профиля всё равно запросит подтверждение.",
+		["zh-cn"] = "不再显示此配置版本。更新版本仍会再次询问。",
+		["zh-tw"] = "不再顯示此設定檔版本。更新版本仍會再次詢問。",
+	},
+	settings_profile_imported_title = {
+		en = "Settings Profile Imported",
+		ru = "Профиль настроек импортирован",
+		["zh-cn"] = "设置配置已导入",
+		["zh-tw"] = "設定設定檔已匯入",
+	},
+	settings_profile_imported_description = {
+		en = "Applied the global settings from '%s'.",
+		ru = "Применены глобальные настройки из '%s'.",
+		["zh-cn"] = "已应用来自“%s”的全局设置。",
+		["zh-tw"] = "已套用來自「%s」的全域設定。",
+	},
+	settings_profile_import_failed_title = {
+		en = "Settings Profile Import Failed",
+		ru = "Не удалось импортировать профиль настроек",
+		["zh-cn"] = "设置配置导入失败",
+		["zh-tw"] = "設定設定檔匯入失敗",
+	},
+	settings_profile_import_failed_description = {
+		en = "The settings profile from '%s' could not be read.",
+		ru = "Не удалось прочитать профиль настроек '%s'.",
+		["zh-cn"] = "无法读取来自“%s”的设置配置。",
+		["zh-tw"] = "無法讀取來自「%s」的設定設定檔。",
+	},
 	enable_tab_reset = {
 		en = "Per-Tab Reset to Defaults",
 		ru = "Сброс настроек по вкладкам",
@@ -417,10 +1330,10 @@ mod.localisation = {
 		["zh-tw"] = "{#color(" .. colours.title .. ")}快捷鍵設定{#reset()}",
 	},
 	keybind_reset_tab = {
-		en = "Reset tab keybind"
+		en = "Reset tab keybind",
 	},
 	keybind_reset_tab_tooltip = {
-		en = "Choose a hotkey to use as the 'reset tab to default settings' keybind."
+		en = "Choose a hotkey to use as the 'reset tab to default settings' keybind.",
 	},
 }
 
@@ -447,7 +1360,6 @@ end
 
 local apply_colours = function()
 	for key, values in next, mod.localisation do
-		-- apply rgb colours
 		if
 			string.find(key, "colour")
 			and not string.find(key, "colour_R")
@@ -469,14 +1381,11 @@ local apply_colours = function()
 			end
 		end
 
-		-- adjust tooltip text opacity
 		if string.find(key, "_tooltip") then
 			for language, text in next, values do
 				local rgb = { 144, 155, 136 }
 
 				if rgb ~= nil then
-					-- Strip any colour tags applied by a previous pass, otherwise every
-					-- call wraps the already-wrapped string again and grows it forever.
 					local clean = string.gsub(text, "{#.-}", "")
 					local text = apply_color_to_text(clean, rgb[1], rgb[2], rgb[3])
 
@@ -501,16 +1410,18 @@ for _, action in ipairs(mod._available_aliases) do
 end
 
 mod.toggle_pizazz = function()
-	for key, values in next, mod.localisation do
-		if key == "mod_name" then
-			for language, text in next, values do
-				if mod:get("mod_name_pizazz_toggle") then
-					mod.localisation[key][language] = mod.localisation["mod_name_pizazz"][language]
-				else
-					mod.localisation[key][language] = mod.localisation["mod_name_boring"][language]
-				end
-			end
-		end
+	local source = mod.localisation.mod_name_boring
+
+	if mod:get("mod_name_pizazz_toggle") ~= false then
+		source = mod.localisation.mod_name_pizazz
+	end
+
+	if type(source) ~= "table" then
+		return
+	end
+
+	for language, name in pairs(source) do
+		mod.localisation.mod_name[language] = name
 	end
 end
 

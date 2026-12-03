@@ -509,16 +509,18 @@ function X.install()
 
 	X.installed = true
 
-	mod:hook(CLASS.UIManager, "update", function(func, self, ...)
+	local play = mod.rec.playback
+
+	play.replay_hook(CLASS.UIManager, "update", function(func, self, ...)
 		return X.run(true, func, self, ...)
 	end)
-	mod:hook(CLASS.UIManager, "post_update", function(func, self, ...)
+	play.replay_hook(CLASS.UIManager, "post_update", function(func, self, ...)
 		return X.run(false, func, self, ...)
 	end)
-	mod:hook(CLASS.UIManager, "render", function(func, self, ...)
+	play.replay_hook(CLASS.UIManager, "render", function(func, self, ...)
 		return X.run(false, func, self, ...)
 	end)
-	mod:hook(CLASS.UIHud, "draw", function(func, self, ...)
+	play.replay_hook(CLASS.UIHud, "draw", function(func, self, ...)
 		return X.hud(func, self, ...)
 	end)
 end
@@ -537,7 +539,7 @@ function X.patch_history(name)
 
 	X.patched[name] = true
 
-	mod:hook(history, "begin", function(func, self, ...)
+	mod.rec.playback.replay_hook(history, "begin", function(func, self, ...)
 		if X.replay_running() then
 			self.active = nil
 
@@ -550,8 +552,68 @@ function X.patch_history(name)
 	return true
 end
 
+function X.audio_path_from_caller(path)
+	if type(path) ~= "string" then
+		return path
+	end
+
+	local normalized = path:gsub("\\", "/"):gsub("^/", "")
+
+	if normalized:match("^%a:/") or normalized:sub(1, 5) == "mods/" then
+		return path
+	end
+
+	local caller, through_replays = nil, false
+
+	for level = 3, 40 do
+		local info = debug.getinfo(level, "S")
+		local name = info and info.source:gsub("\\", "/"):match("/mods/([^/]+)/scripts/")
+
+		if not name then
+			break
+		end
+
+		if name == "Replays" then
+			through_replays = true
+		elseif name ~= "dmf" and name ~= "SimpleAudio" then
+			caller = name
+		end
+	end
+
+	if not through_replays or not caller then
+		return path
+	end
+
+	if normalized:sub(1, #caller + 1) == caller .. "/" then
+		return "mods/" .. normalized
+	end
+
+	return "mods/" .. caller .. "/audio/" .. normalized
+end
+
+function X.patch_simple_audio()
+	if X.patched.SimpleAudio then
+		return false
+	end
+
+	local audio = get_mod("SimpleAudio")
+
+	if not audio or type(rawget(audio, "play_file")) ~= "function" then
+		return false
+	end
+
+	X.patched.SimpleAudio = true
+
+	mod.rec.playback.replay_hook(audio, "play_file", function(func, path, ...)
+		return func(X.audio_path_from_caller(path), ...)
+	end)
+
+	return true
+end
+
 function X.on_all_mods_loaded()
 	X.patch_history("state_your_name")
+	X.patch_simple_audio()
 end
 
 return X

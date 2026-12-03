@@ -157,10 +157,63 @@ local function draw_circle(lo, c, r, color, plane)
 	end
 end
 
-local function draw_head_marker(lo, c, r, color)
+local function draw_head_sphere(lo, c, r, color)
 	draw_circle(lo, c, r, color, 1)
 	draw_circle(lo, c, r, color, 2)
 	draw_circle(lo, c, r, color, 3)
+end
+
+-- Head marker line thickness. LineObject lines are always 1 pixel wide, so, like the cone,
+-- thickness is faked by drawing extra copies. The cone stacks copies vertically, which only
+-- works for flat geometry; the sphere's circles face every way, so its copies are shifted
+-- SIDEWAYS ON SCREEN (along the camera's right/up axes) by one pixel each. Pixel-sized
+-- offsets keep the line the same on-screen width at any distance.
+-- Copy k uses HEAD_THICK_OFFSETS[k] (in pixels, {right, up}). Diagonals first so even two
+-- copies widen both horizontal and vertical line parts; 5 copies = an X, which widens every
+-- line direction.
+local HEAD_THICK_OFFSETS = {
+	{ 0, 0 },
+	{ 1, 1 },
+	{ -1, -1 },
+	{ 1, -1 },
+	{ -1, 1 },
+}
+
+-- view = { pos, right, up, m_per_px_per_m } from camera_view(); nil = draw plain (1 copy).
+local function draw_head_marker(lo, c, r, color, layers, view)
+	if not view or layers <= 1 then
+		draw_head_sphere(lo, c, r, color)
+		return
+	end
+	-- World size of one screen pixel at the head's distance from the camera.
+	local px = Vector3_distance(view.pos, c) * view.m_per_px_per_m
+	for k = 1, math.min(layers, #HEAD_THICK_OFFSETS) do
+		local o = HEAD_THICK_OFFSETS[k]
+		draw_head_sphere(lo, c + view.right * (o[1] * px) + view.up * (o[2] * px), r, color)
+	end
+end
+
+-- Camera data for screen-space offsets, read through the game's CameraManager
+-- (scripts/managers/camera/camera_manager.lua: camera_position / camera_rotation / fov;
+-- "player1" is the local player's viewport, scripts/game_states/game/state_gameplay.lua).
+-- One pixel at distance d spans d * 2*tan(vfov/2) / screen_height metres.
+-- Returns nil on any failure so the marker falls back to plain 1-pixel lines.
+local function camera_view()
+	local ok, view = pcall(function()
+		local cm = Managers.state and Managers.state.camera
+		local height = RESOLUTION_LOOKUP and RESOLUTION_LOOKUP.height
+		if not cm or not height or height <= 0 then
+			return nil
+		end
+		local rot = cm:camera_rotation("player1")
+		return {
+			pos = cm:camera_position("player1"),
+			right = Quaternion.right(rot),
+			up = Quaternion.up(rot),
+			m_per_px_per_m = 2 * math.tan(cm:fov("player1") * 0.5) / height,
+		}
+	end)
+	return ok and view or nil
 end
 
 local function head_position(unit)
@@ -302,6 +355,18 @@ local function is_enemy_shown(unit, show_small, show_elite, show_boss)
 	return show_small
 end
 
+-- Unit.alive() stays true while a corpse/ragdoll lingers in the world, so the overlay
+-- would hang on the body until the engine despawns it. The health extension flips to
+-- dead the instant it's killed -- gate on that so the cone/sphere vanish immediately.
+-- Fails OPEN (treats as alive) if the extension is missing, per patch-safety.
+local function is_target_alive(unit)
+	local health_ext = ScriptUnit.has_extension(unit, "health_system")
+	if health_ext and not health_ext:is_alive() then
+		return false
+	end
+	return true
+end
+
 -------------------------------------------------------------------------------
 -- Optional occlusion cull. Hide the overlay for enemies whose head is blocked
 -- from the player's view by world geometry.
@@ -430,6 +495,8 @@ local function rebuild(lo_cone, lo_top, world)
 	local show_elite = mod:get("show_elites")
 	local show_boss = mod:get("show_bosses")
 	local head_scale = mod:get("head_marker_scale")
+	local head_thickness = mod:get("head_marker_thickness") or 1
+	local head_view = (show_head_marker and head_thickness > 1) and camera_view() or nil
 	local occlusion_cull = mod:get("occlusion_cull")
 
 	-- How far the cone feature reaches: the ground cone, plus the overhead cone which
@@ -457,7 +524,7 @@ local function rebuild(lo_cone, lo_top, world)
 	local nearby = {}
 	local count = 0
 	for _, unit in ipairs(enemy_units) do
-		if Unit.alive(unit) and is_enemy_shown(unit, show_small, show_elite, show_boss) then
+		if Unit.alive(unit) and is_target_alive(unit) and is_enemy_shown(unit, show_small, show_elite, show_boss) then
 			local pos = Unit.world_position(unit, 1)
 			local dist = Vector3_distance(player_pos, pos)
 			if dist <= collect_distance then
@@ -551,7 +618,8 @@ local function rebuild(lo_cone, lo_top, world)
 
 			-- Head weakspot marker (drawn on top), within its own distance.
 			if want_head_marker and hp then
-				draw_head_marker(lo_top, hp, head_radius(world, e.unit, hp, head_scale), head_color)
+				draw_head_marker(lo_top, hp, head_radius(world, e.unit, hp, head_scale), head_color,
+					head_thickness, head_view)
 			end
 		end
 	end

@@ -19,6 +19,10 @@ local MATCH_WORD_START = 0.8
 local MATCH_CAPITAL = 0.7
 local MATCH_AFTER_DOT = 0.6
 
+local SYNONYM_PER_LETTER = 0.7
+
+local SYNONYM_MIN_PREFIX = 3
+
 local BYTE_SLASH, BYTE_DOT = byte("/"), byte(".")
 local BYTE_SPACE, BYTE_DASH, BYTE_UNDERSCORE = byte(" "), byte("-"), byte("_")
 local BYTE_LOWER_A, BYTE_LOWER_Z = byte("a"), byte("z")
@@ -39,6 +43,9 @@ return function(mod)
 
 	---@type number[][]
 	local _best_so_far = {}
+
+	---@type table<string, string[]>
+	local _synonyms = {}
 
 	---@param rows number[][]
 	---@param index integer
@@ -92,7 +99,7 @@ return function(mod)
 		return lowered
 	end
 
-	---@param word string  lower case, no whitespace
+	---@param word string  lower case
 	---@param lowered string  from `prepare`
 	---@return number?  nil when the word's letters are not there in order
 	local function score_word(word, lowered)
@@ -159,30 +166,114 @@ return function(mod)
 		end
 	end
 
+	---@param lowered string
+	---@param term string
+	---@return integer?
+	local function word_start_of(lowered, term)
+		local at = find(lowered, term, 1, true)
+		while at do
+			if at == 1 or not find(sub(lowered, at - 1, at - 1), "%w") then
+				return at
+			end
+			at = find(lowered, term, at + 1, true)
+		end
+		return nil
+	end
+
+	---@param word string  lower case
+	---@param lowered string  from `prepare`
+	---@return number?  nil for no match
+	---@return integer? synonym_at
+	---@return integer? synonym_length
+	local function score_with_synonyms(word, lowered)
+		local score = score_word(word, lowered)
+		local synonyms = _synonyms[word]
+		if not synonyms then
+			return score
+		end
+
+		local synonym_score = #word * SYNONYM_PER_LETTER
+		if score and score >= synonym_score then
+			return score
+		end
+		for index = 1, #synonyms do
+			local at = word_start_of(lowered, synonyms[index])
+			if at then
+				return synonym_score, at, #synonyms[index]
+			end
+		end
+		return score
+	end
+
 	---@param query string
-	---@return string[]  its words, lower case
+	---@return string[]  its words, lower case; words that spell a synonym term come back as one
 	local function words_of(query)
 		local words = {}
-		for word in lower(query):gmatch("%S+") do
-			words[#words + 1] = word
+		for word in lower(query):gsub("'", ""):gmatch("%S+") do
+			local phrase = #words > 0 and words[#words] .. " " .. word
+			if phrase and _synonyms[phrase] then
+				words[#words] = phrase
+			else
+				words[#words + 1] = word
+			end
 		end
 		return words
 	end
 
 	---@param words string[]
 	---@param haystack string
+	---@param literal boolean?  no synonyms
 	---@return number?
-	local function score_words(words, haystack)
+	local function score_words(words, haystack, literal)
 		local lowered = prepare(haystack)
+		local score_of = literal and score_word or score_with_synonyms
 		local total = 0
 		for index = 1, #words do
-			local score = score_word(words[index], lowered)
+			local score = score_of(words[index], lowered)
 			if not score then
 				return nil
 			end
 			total = total + score
 		end
 		return total
+	end
+
+	---@param groups string[][]  lower case terms
+	function Fuzzy.set_synonyms(groups)
+		_synonyms = {}
+		for _, group in ipairs(groups) do
+			local added = {}
+			for _, term in ipairs(group) do
+				for length = min(SYNONYM_MIN_PREFIX, #term), #term do
+					local word = sub(term, 1, length)
+					if not added[word] then
+						added[word] = true
+						local synonyms = _synonyms[word] or {}
+						_synonyms[word] = synonyms
+						for index = 1, #group do
+							synonyms[#synonyms + 1] = group[index]
+						end
+					end
+				end
+			end
+		end
+	end
+
+	---@param lowered string  the text, lower case
+	---@param word string  lower case, no whitespace
+	---@return boolean
+	function Fuzzy.has_word(lowered, word)
+		lowered, word = lowered:gsub("'", ""), word:gsub("'", "")
+		if find(lowered, word, 1, true) then
+			return true
+		end
+		local synonyms = _synonyms[word]
+		for index = 1, synonyms and #synonyms or 0 do
+			if word_start_of(lowered, synonyms[index]) then
+				return true
+			end
+		end
+		return false
 	end
 
 	---@param query string
@@ -201,10 +292,17 @@ return function(mod)
 		local positions = {}
 
 		for index = 1, #words do
-			if not score_word(words[index], lowered) then
+			local score, synonym_at, synonym_length = score_with_synonyms(words[index], lowered)
+			if not score then
 				return nil
 			end
-			backtrack(#words[index], #lowered, positions)
+			if synonym_at then
+				for at = synonym_at, synonym_at + synonym_length - 1 do
+					positions[#positions + 1] = at
+				end
+			else
+				backtrack(#words[index], #lowered, positions)
+			end
 		end
 
 		table.sort(positions)
@@ -227,9 +325,10 @@ return function(mod)
 	---@param query string
 	---@param items T[]
 	---@param text_of (fun(item: T): string?)?  the text to match an item on (nil skips it); without one the items are the texts
+	---@param literal boolean?  no synonyms: the query is a name being typed, not a thing being looked for
 	---@return T[] hits
 	---@return number[] scores  the score of each hit, same order
-	function Fuzzy.rank(query, items, text_of)
+	function Fuzzy.rank(query, items, text_of, literal)
 		local words = words_of(query)
 		local matched, matched_scores = {}, {}
 
@@ -238,7 +337,7 @@ return function(mod)
 			if text_of then
 				text = text_of(text)
 			end
-			local score = text and score_words(words, text)
+			local score = text and score_words(words, text, literal)
 			if score then
 				matched[#matched + 1] = index
 				matched_scores[index] = score

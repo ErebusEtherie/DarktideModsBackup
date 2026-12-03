@@ -17,6 +17,7 @@ local function _hook_require_now(path, callback)
 end
 
 local _debug_log
+local _unit_label
 local _debug_enabled
 local _fixed_time
 local _is_suppressed
@@ -25,6 +26,7 @@ local _fallback_state_by_unit
 local _perf
 local _is_feature_enabled
 local _wrap_engine_field
+local _is_grenade_sequence_active
 local _wrap_fallback_warned = false
 
 -- BtBotInteractAction.enter is replaced outright rather than hooked, so DMF's
@@ -156,6 +158,7 @@ function M.init(deps)
 	assert(deps.combat_ability_identity, "revive_ability: combat_ability_identity dep required")
 	_mod = deps.mod
 	_debug_log = deps.debug_log
+	_unit_label = deps.unit_label
 	_debug_enabled = deps.debug_enabled
 	_fixed_time = deps.fixed_time
 	_is_suppressed = deps.is_suppressed
@@ -175,6 +178,7 @@ function M.wire(deps)
 	_EventLog = deps.EventLog
 	_Debug = deps.Debug
 	_is_combat_template_enabled = deps.is_combat_template_enabled
+	_is_grenade_sequence_active = deps.is_grenade_sequence_active
 end
 
 local function _resolve_revive_template(unit, ability_template_name, ability_extension)
@@ -198,7 +202,7 @@ local function _format_bot_id(unit)
 	if slot then
 		return "bot=" .. tostring(slot)
 	end
-	return "unit=" .. tostring(unit)
+	return "unit=" .. _unit_label(unit)
 end
 
 local function _human_revive_priority_enabled()
@@ -318,42 +322,6 @@ local function _rescue_need_type(unit)
 	return nil, nil
 end
 
-local function _select_rescue_from_units(units, self_unit, self_position)
-	if not units then
-		return nil, nil, nil, math.huge, 0
-	end
-
-	local best_unit, best_need_type, best_disabler_unit, best_distance = nil, nil, nil, math.huge
-	local unit_count = #units
-
-	for i = 1, unit_count do
-		local ally_unit = units[i]
-		local need_type, disabler_unit
-		if ally_unit ~= self_unit and _unit_alive(ally_unit) then
-			need_type, disabler_unit = _rescue_need_type(ally_unit)
-		end
-		if need_type then
-			local distance = _distance(self_position, _unit_position(ally_unit))
-			if distance < best_distance then
-				best_unit, best_need_type, best_disabler_unit, best_distance =
-					ally_unit, need_type, disabler_unit, distance
-			end
-		end
-	end
-
-	return best_unit, best_need_type, best_disabler_unit, best_distance, unit_count
-end
-
-local function _select_rescue_target(side, self_unit, self_position)
-	local target_unit, need_type, disabler_unit, distance, unit_count =
-		_select_rescue_from_units(side and side.valid_human_units, self_unit, self_position)
-	if target_unit then
-		return target_unit, need_type, disabler_unit, distance, unit_count, "human"
-	end
-
-	return _select_rescue_from_units(side and side.valid_player_units, self_unit, self_position)
-end
-
 local function _nearest_bot_to(target_unit, bot_group, fallback_unit)
 	local target_position = _unit_position(target_unit)
 	local best_unit, best_distance = fallback_unit, math.huge
@@ -373,6 +341,109 @@ local function _nearest_bot_to(target_unit, bot_group, fallback_unit)
 	end
 
 	return best_unit, best_distance
+end
+
+local function _active_human_revive_owner(target_human)
+	local lease = _human_revive_owner_by_target[target_human]
+	if not lease then
+		return nil
+	end
+
+	if not (_unit_alive(target_human) and _rescue_need_type(target_human)) then
+		_human_revive_owner_by_target[target_human] = nil
+		return nil
+	end
+
+	if not _unit_alive(lease.unit) then
+		_human_revive_owner_by_target[target_human] = nil
+		return nil
+	end
+
+	if _now() > lease.expires_at then
+		_human_revive_owner_by_target[target_human] = nil
+		return nil
+	end
+
+	return lease.unit
+end
+
+-- True when another bot owns this rescue or is the better rescuer for it. A
+-- lease this bot holds is released when a much nearer bot should take over, so
+-- that bot is not blocked by our lease while we pick a different target.
+local function _rescue_covered_by_other(self_unit, target_unit, distance, bot_group)
+	local owner = _active_human_revive_owner(target_unit)
+	if owner and owner ~= self_unit then
+		return true
+	end
+
+	local nearest_bot, nearest_distance = _nearest_bot_to(target_unit, bot_group, self_unit)
+	if nearest_bot == self_unit then
+		return false
+	end
+
+	if not owner then
+		return true
+	end
+
+	if nearest_distance + HUMAN_REVIVE_TAKEOVER_DISTANCE_MARGIN < distance then
+		_human_revive_owner_by_target[target_unit] = nil
+		return true
+	end
+
+	return false
+end
+
+local function _select_rescue_from_units(units, self_unit, self_position, bot_group)
+	if not units then
+		return nil, nil, nil, math.huge, 0
+	end
+
+	local best_unit, best_need_type, best_disabler_unit, best_distance = nil, nil, nil, math.huge
+	local unit_count = #units
+
+	for i = 1, unit_count do
+		local ally_unit = units[i]
+		local need_type, disabler_unit
+		if ally_unit ~= self_unit and _unit_alive(ally_unit) then
+			need_type, disabler_unit = _rescue_need_type(ally_unit)
+		end
+		if need_type then
+			local distance = _distance(self_position, _unit_position(ally_unit))
+			if distance < best_distance then
+				if _rescue_covered_by_other(self_unit, ally_unit, distance, bot_group) then
+					if _debug_enabled and _debug_enabled() then
+						_debug_log(
+							"rescue_candidate_covered:" .. _unit_label(ally_unit) .. ":" .. _unit_label(self_unit),
+							_fixed_time(),
+							"["
+								.. _format_bot_id(self_unit)
+								.. "] rescue candidate left to another bot: target="
+								.. _unit_label(ally_unit)
+								.. " need_type="
+								.. tostring(need_type)
+						)
+					end
+				else
+					best_unit, best_need_type, best_disabler_unit, best_distance =
+						ally_unit, need_type, disabler_unit, distance
+				end
+			end
+		end
+	end
+
+	return best_unit, best_need_type, best_disabler_unit, best_distance, unit_count
+end
+
+-- Downed humans come first, but one already covered by another bot is skipped
+-- so this bot keeps (or picks) the best remaining rescue instead of dropping it.
+local function _select_rescue_target(side, self_unit, self_position, bot_group)
+	local target_unit, need_type, disabler_unit, distance, unit_count =
+		_select_rescue_from_units(side and side.valid_human_units, self_unit, self_position, bot_group)
+	if target_unit then
+		return target_unit, need_type, disabler_unit, distance, unit_count, "human"
+	end
+
+	return _select_rescue_from_units(side and side.valid_player_units, self_unit, self_position, bot_group)
 end
 
 local function _clear_human_revive_priority(unit, behavior_component, perception_component, follow_component)
@@ -423,42 +494,18 @@ local function _clear_human_revive_priority(unit, behavior_component, perception
 
 	if previous_disabler and _debug_enabled and _debug_enabled() and not _rescue_need_type(previous_target) then
 		_debug_log(
-			"rescue_disabled_clear:" .. tostring(unit) .. ":" .. tostring(previous_target),
+			"rescue_disabled_clear:" .. _unit_label(unit) .. ":" .. _unit_label(previous_target),
 			_fixed_time(),
 			"["
 				.. _format_bot_id(unit)
 				.. "] rescue disabled state cleared: target="
-				.. tostring(previous_target)
+				.. _unit_label(previous_target)
 				.. " need_type="
 				.. tostring(previous_need_type)
 		)
 	end
 
 	return true
-end
-
-local function _active_human_revive_owner(target_human)
-	local lease = _human_revive_owner_by_target[target_human]
-	if not lease then
-		return nil
-	end
-
-	if not (_unit_alive(target_human) and _rescue_need_type(target_human)) then
-		_human_revive_owner_by_target[target_human] = nil
-		return nil
-	end
-
-	if not _unit_alive(lease.unit) then
-		_human_revive_owner_by_target[target_human] = nil
-		return nil
-	end
-
-	if _now() > lease.expires_at then
-		_human_revive_owner_by_target[target_human] = nil
-		return nil
-	end
-
-	return lease.unit
 end
 
 local function _claim_human_revive_owner(unit, target_human)
@@ -512,12 +559,12 @@ local function _open_reachable_rescue_interaction(unit, behavior_component, targ
 
 	if _debug_enabled and _debug_enabled() then
 		_debug_log(
-			"human_revive_interact_ready:" .. tostring(unit) .. ":" .. tostring(target_ally),
+			"human_revive_interact_ready:" .. _unit_label(unit) .. ":" .. _unit_label(target_ally),
 			_fixed_time(),
 			"["
 				.. _format_bot_id(unit)
 				.. "] rescue interaction opened: target="
-				.. tostring(target_ally)
+				.. _unit_label(target_ally)
 				.. " need_type="
 				.. tostring(need_type)
 				.. " interaction="
@@ -546,23 +593,9 @@ function M.apply_human_revive_priority(self, unit)
 
 	local self_position = _unit_position(unit)
 	local target_ally, need_type, disabler_unit, distance, ally_count, target_kind =
-		_select_rescue_target(self and self._side, unit, self_position)
+		_select_rescue_target(self and self._side, unit, self_position, self and self._bot_group)
 	if not target_ally then
 		return _clear_human_revive_priority(unit, behavior_component, perception_component, follow_component)
-	end
-
-	local owner = _active_human_revive_owner(target_ally)
-	if owner and owner ~= unit then
-		return _clear_human_revive_priority(unit, behavior_component, perception_component, follow_component)
-	end
-
-	local nearest_bot, nearest_distance = _nearest_bot_to(target_ally, self and self._bot_group, unit)
-	if nearest_bot ~= unit then
-		local should_release_to_nearer_bot = owner == unit
-			and nearest_distance + HUMAN_REVIVE_TAKEOVER_DISTANCE_MARGIN < distance
-		if not owner or should_release_to_nearer_bot then
-			return _clear_human_revive_priority(unit, behavior_component, perception_component, follow_component)
-		end
 	end
 
 	perception_component.target_ally = target_ally
@@ -601,12 +634,12 @@ function M.apply_human_revive_priority(self, unit)
 		local reason = target_kind == "human" and ally_count == 1 and "mission_critical" or "ally_rescue"
 		local mode = disabler_unit and "disabler" or "interaction"
 		_debug_log(
-			"human_revive_priority:" .. tostring(unit) .. ":" .. tostring(target_ally),
+			"human_revive_priority:" .. _unit_label(unit) .. ":" .. _unit_label(target_ally),
 			_fixed_time(),
 			"["
 				.. _format_bot_id(unit)
 				.. "] rescue priority assigned: target="
-				.. tostring(target_ally)
+				.. _unit_label(target_ally)
 				.. " reason="
 				.. reason
 				.. " need_type="
@@ -617,7 +650,7 @@ function M.apply_human_revive_priority(self, unit)
 				.. tostring(target_kind)
 				.. " distance="
 				.. tostring(distance)
-				.. (disabler_unit and " disabler=" .. tostring(disabler_unit) or "")
+				.. (disabler_unit and " disabler=" .. _unit_label(disabler_unit) or "")
 		)
 	end
 
@@ -651,7 +684,7 @@ function M.log_revive_candidate(unit, behavior_component, perception_component)
 
 	local log_name = effective_ability_name or ability_template_name or "unknown"
 	_debug_log(
-		"revive_candidate:" .. log_name .. ":" .. tostring(unit),
+		"revive_candidate:" .. log_name .. ":" .. _unit_label(unit),
 		_fixed_time(),
 		"["
 			.. _format_bot_id(unit)
@@ -678,7 +711,7 @@ function M.try_pre_revive(unit, _blackboard, action_data) -- luacheck: ignore 21
 	-- Throttle keys still use the stringified unit for uniqueness; the
 	-- visible log message uses the slot-aware identifier so operators can
 	-- correlate candidate/skip/queue lines against the party roster.
-	local bot_id = tostring(unit)
+	local bot_id = _unit_label(unit)
 	local bot_tag = "[" .. _format_bot_id(unit) .. "] "
 
 	local perception_extension = ScriptUnit.has_extension(unit, "perception_system")
@@ -705,6 +738,33 @@ function M.try_pre_revive(unit, _blackboard, action_data) -- luacheck: ignore 21
 				"revive_ability_skip:suppressed:" .. bot_id,
 				_fixed_time(),
 				bot_tag .. "revive ability skipped (suppressed: " .. tostring(suppress_reason) .. ")"
+			)
+		end
+		return false
+	end
+
+	local grenade_active, grenade_name
+	if _is_grenade_sequence_active then
+		grenade_active, grenade_name = _is_grenade_sequence_active(unit)
+	end
+	if grenade_active then
+		if _debug_enabled() then
+			_debug_log(
+				"revive_ability_skip:grenade_active:" .. bot_id,
+				_fixed_time(),
+				bot_tag .. "revive ability skipped (grenade sequence active: " .. tostring(grenade_name) .. ")"
+			)
+		end
+		return false
+	end
+
+	local existing_state = _fallback_state_by_unit[unit]
+	if existing_state and existing_state.active then
+		if _debug_enabled() then
+			_debug_log(
+				"revive_ability_skip:activation_active:" .. bot_id,
+				_fixed_time(),
+				bot_tag .. "revive ability skipped (combat ability activation already in progress)"
 			)
 		end
 		return false
@@ -792,7 +852,12 @@ function M.try_pre_revive(unit, _blackboard, action_data) -- luacheck: ignore 21
 	_MetaData.inject(AbilityTemplates)
 
 	local ability_template = rawget(AbilityTemplates, ability_template_name)
-	local ability_meta_data = ability_template and ability_template.ability_meta_data
+	local ability_meta_data
+	if _MetaData.resolve then
+		ability_meta_data = ability_template and _MetaData.resolve(ability_template_name, ability_template)
+	else
+		ability_meta_data = ability_template and ability_template.ability_meta_data
+	end
 	if not ability_meta_data or not ability_meta_data.activation then
 		if _debug_enabled() then
 			_debug_log(
@@ -865,7 +930,7 @@ function M.try_pre_revive(unit, _blackboard, action_data) -- luacheck: ignore 21
 	local fixed_t = _fixed_time()
 	action_input_extension:bot_queue_action_input("combat_ability_action", action_input, nil)
 
-	local state = _fallback_state_by_unit[unit]
+	local state = existing_state
 	if not state then
 		state = {}
 		_fallback_state_by_unit[unit] = state
@@ -878,7 +943,7 @@ function M.try_pre_revive(unit, _blackboard, action_data) -- luacheck: ignore 21
 
 	if _debug_enabled() then
 		_debug_log(
-			"revive_ability:" .. tostring(effective_ability_name or ability_template_name) .. ":" .. tostring(unit),
+			"revive_ability:" .. tostring(effective_ability_name or ability_template_name) .. ":" .. _unit_label(unit),
 			fixed_t,
 			bot_tag
 				.. "revive ability queued: "
@@ -930,16 +995,16 @@ function M.install_interaction_success_hooks(Interaction, interaction_type)
 
 				_debug_log(
 					"rescue_interaction_success:"
-						.. tostring(interactor_unit)
+						.. _unit_label(interactor_unit)
 						.. ":"
-						.. tostring(target_unit)
+						.. _unit_label(target_unit)
 						.. ":"
 						.. tostring(interaction_type),
 					_fixed_time(),
 					"["
 						.. _format_bot_id(interactor_unit)
 						.. "] rescue interaction succeeded: target="
-						.. tostring(target_unit)
+						.. _unit_label(target_unit)
 						.. " need_type="
 						.. tostring(RESCUE_NEED_BY_INTERACTION_TYPE[interaction_type])
 						.. " interaction="
@@ -967,7 +1032,7 @@ function M.register_hooks()
 					local ok, err = pcall(M.try_pre_revive, unit, blackboard, action_data)
 					if not ok and _debug_enabled and _debug_enabled() then
 						_debug_log(
-							"revive_ability_error:" .. tostring(unit),
+							"revive_ability_error:" .. _unit_label(unit),
 							_fixed_time(),
 							"try_pre_revive error: " .. tostring(err)
 						)

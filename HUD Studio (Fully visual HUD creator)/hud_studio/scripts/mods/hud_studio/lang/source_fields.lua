@@ -1,3 +1,8 @@
+
+local mod = get_mod("hud_studio")
+
+local ic = mod.dl.icons.icons
+
 return {
 
 	profile = {
@@ -27,18 +32,28 @@ return {
 	pocketables = {
 		en = "Pocketables",
 	},
+	materials = {
+		en = "Materials",
+	},
+
+	plasteel_count = {
+		en = "Plasteel Collected",
+	},
+	diamantine_count = {
+		en = "Diamantine Collected",
+	},
+	scrap_count = {
+		en = "Scrap Collected",
+	},
+	loot_count = {
+		en = "Loot Collected",
+	},
 
 	insignia = {
 		en = "Insignia",
 	},
-	portrait_frame = {
-		en = "Portrait Frame",
-	},
 	portrait = {
-		en = "Portrait & Frame",
-	},
-	portrait_unframed = {
-		en = "Portrait (No Frame)",
+		en = "Portrait",
 	},
 
 	level = {
@@ -106,8 +121,122 @@ return {
 	is_equipped = {
 		en = "In Hand?",
 	},
-	icon_small = {
-		en = "Icon (Small)",
+
+	option_variant = {
+		en = "Variant",
+	},
+	option_variant_detailed = {
+		en = "Detailed",
+	},
+	option_variant_simple = {
+		en = "Simple",
+	},
+
+	option_buff_id = {
+		en = "Buff ID",
+	},
+	option_weapon = {
+		en = "Weapon",
+	},
+	option_weapon_wielded = {
+		en = "Most Recently Equipped",
+	},
+	option_weapon_melee = {
+		en = "Melee",
+	},
+	option_weapon_ranged = {
+		en = "Ranged",
+	},
+	option_shape = {
+		en = "Shape",
+	},
+	option_shape_adaptive = {
+		en = "[Vanilla] Adapts To Class",
+	},
+	option_shape_hexagon = {
+		en = "Hexagon",
+	},
+	option_shape_battery = {
+		en = "Skitarii Battery",
+	},
+	option_part = {
+		en = "Part(s)",
+	},
+	option_part_full = {
+		en = "Frame + Head",
+	},
+	option_part_head = {
+		en = "Head Only",
+	},
+	option_part_frame = {
+		en = "Frame Only",
+	},
+	option_tint_when_dead = {
+		en = "Tint When Dead",
+	},
+	option_tint_when_dead_yes = {
+		en = "Yes",
+	},
+	option_tint_when_dead_no = {
+		en = "No",
+	},
+
+	option_ability_mask = {
+		en = "Shape",
+	},
+	option_ability_ramp = {
+		en = "Fill Color",
+	},
+	option_ability_fill_behaviour = {
+		en = "Fill Behaviour",
+	},
+	option_ability_fill_behaviour_cooldown = {
+		en = "[Vanilla] Cooldown & Active",
+	},
+	option_ability_fill_behaviour_ready_only = {
+		en = "Empty Until a Charge is Ready",
+	},
+	option_ability_fill_behaviour_ability_active = {
+		en = "Field: Active Duration Left [%%]",
+	},
+	option_ability_fill_behaviour_full = {
+		en = "Always Full",
+	},
+	option_ability_fill_behaviour_none = {
+		en = "Always Empty",
+	},
+	option_talent_mask = {
+		en = "Shape",
+	},
+	option_talent_ramp = {
+		en = "Fill Color",
+	},
+	option_talent_fill_behaviour = {
+		en = "Fill Behaviour",
+	},
+	option_talent_fill_behaviour_adaptive = {
+		en = "Adaptive",
+	},
+	option_talent_fill_behaviour_buff_bar = {
+		en = "Field: Buff Bar Fill [%%]",
+	},
+	option_talent_fill_behaviour_full = {
+		en = "Always Full",
+	},
+	option_talent_fill_behaviour_cooldown = {
+		en = "Field: Cooldown Progress [%%]",
+	},
+	option_talent_fill_behaviour_talent_active = {
+		en = "Field: Active Duration Left [%%]",
+	},
+	option_talent_fill_behaviour_stack_timer = {
+		en = "Field: Stack Time Left [%%]",
+	},
+	option_talent_fill_behaviour_stacks = {
+		en = "Field: Stacks [%%]",
+	},
+	option_talent_fill_behaviour_none = {
+		en = "Always Empty",
 	},
 	color = {
 		en = "Color",
@@ -134,26 +263,14 @@ return {
 	text_icon = {
 		en = "Class Icon (Text)",
 	},
-	icon_gray_til_charge = {
-		en = "Ability Icon (Gray til Charge)",
-	},
-	icon_hexagon_gray_til_charge = {
-		en = "Ability Icon (Gray til Charge) - Hexagon",
-	},
 	icon_frame = {
 		en = "Ability Icon Frame",
 	},
-	icon_frame_glow = {
+	talent_icon_frame = {
+		en = "Talent Icon Frame",
+	},
+	icon_glow = {
 		en = "Ability Icon Shine",
-	},
-	icon_frame_hexagon = {
-		en = "Ability Icon Frame - Hexagon",
-	},
-	icon_frame_glow_hexagon = {
-		en = "Ability Icon Shine - Hexagon",
-	},
-	icon_hexagon = {
-		en = "Ability Icon - Hexagon",
 	},
 
 	health = {
@@ -291,6 +408,9 @@ return {
 	state = {
 		en = "State",
 	},
+	moving = {
+		en = "Moving?",
+	},
 	in_coherency = {
 		en = "In Coherency?",
 	},
@@ -382,7 +502,7 @@ return {
 		en = "Status Icon",
 	},
 	status_color = {
-		en = "Status Colour",
+		en = "Status Color",
 	},
 	sprinting = {
 		en = "Sprinting?",
@@ -464,17 +584,12 @@ return {
 	melee_name = {
 		en = "Melee Weapon Name",
 	},
-	ranged_name = {
-		en = "Ranged Weapon Name",
-	},
+
 	melee_keybind = {
 		en = "Melee Keybind",
 	},
 	melee_icon = {
 		en = "Melee Icon Texture",
-	},
-	melee_special_active = {
-		en = "Melee Special/Alt Mode Active?",
 	},
 
 	melee_overheat_lockout = {
@@ -483,34 +598,30 @@ return {
 	melee_overheat_percent = {
 		en = "Melee Overheat [%%]",
 	},
-	melee_special_charges = {
-		en = "Melee Special → Charges",
+	special_active = {
+		en = "Special/Alt Mode Active?",
 	},
-	melee_special_charges_max = {
-		en = "Melee Special → Charges Max",
+	special_charges = {
+		en = "Charges",
 	},
-	melee_uses_special_charges = {
-		en = "Melee Special → Uses Charges?",
+	special_charges_max = {
+		en = "Charges Max",
 	},
-	melee_has_alternate_or_special_mode = {
-		en = "Melee Has Special/Alt Mode?",
+	uses_special_charges = {
+		en = "Uses Charges?",
 	},
-	melee_special_charge_time_remaining_seconds = {
-		en = "Melee Special → Seconds til Charge",
+	has_alternate_or_special_mode = {
+		en = "Has Special/Alt Mode?",
 	},
-	progress_percent_to_melee_special_charge = {
-		en = "Melee Special → Next Charge Progress [%%]",
+	special_charge_time_remaining_seconds = {
+		en = "Seconds til Charge",
 	},
-	progress_percent_to_melee_special_charges = {
-		en = "Melee Special → Full Recharge Progress [%%]",
+	progress_percent_to_special_charge = {
+		en = "Next Charge Progress [%%]",
 	},
-	progress_percent_to_ranged_special_charges = {
-		en = "Ranged Special → Full Recharge Progress [%%]",
+	progress_percent_to_special_charges = {
+		en = "Full Recharge Progress [%%]",
 	},
-	progress_percent_to_ranged_special_charge = {
-		en = "Ranged Special → Next Charge Progress [%%]",
-	},
-
 	ranged_name = {
 		en = "Ranged Weapon Name",
 	},
@@ -523,9 +634,7 @@ return {
 	ammo_icon = {
 		en = "Ammo Icon (Shiv Ammo)",
 	},
-	ranged_special_active = {
-		en = "Ranged Special/Alt Mode Active?",
-	},
+
 	ranged_overheats = {
 		en = "Ranged Overheat?",
 	},
@@ -538,38 +647,15 @@ return {
 	ranged_overheat_percent = {
 		en = "Ranged Overheat [%%]",
 	},
-	ranged_special_thresholds_max = {
-		en = "Ranged Special → Thresholds Max",
+
+	special_thresholds_max = {
+		en = "Thresholds Max",
 	},
-	ranged_special_thresholds_current = {
-		en = "Ranged Special → Thresholds Current",
+	special_thresholds_current = {
+		en = "Thresholds Current",
 	},
-	ranged_special_has_thresholds = {
-		en = "Ranged Special → Has Thresholds?",
-	},
-	ranged_special_charges = {
-		en = "Ranged Special → Charges",
-	},
-	ranged_special_charges_max = {
-		en = "Ranged Special → Charges Max",
-	},
-	ranged_uses_special_charges = {
-		en = "Ranged Special → Uses Charges?",
-	},
-	ranged_has_alternate_or_special_mode = {
-		en = "Ranged Has Special/Alt Mode?",
-	},
-	ranged_special_charge_time_remaining_seconds = {
-		en = "Ranged Special → Seconds til Charge",
-	},
-	melee_special_thresholds_max = {
-		en = "Melee Special → Thresholds Max",
-	},
-	melee_special_thresholds_current = {
-		en = "Melee Special → Thresholds Current",
-	},
-	melee_special_has_thresholds = {
-		en = "Melee Special → Has Thresholds?",
+	special_has_thresholds = {
+		en = "Has Thresholds?",
 	},
 
 	ammo_mag_max = {
@@ -877,5 +963,246 @@ return {
 	},
 	free_ammo = {
 		en = "Free Ammo?",
+	},
+
+	cooldown = {
+		en = "Cooldown",
+	},
+	stacks = {
+		en = "Stacks",
+	},
+	equipped = {
+		en = "Equipped?",
+	},
+	max_stacks = {
+		en = "Max Stacks",
+	},
+	stacks_percent = {
+		en = "Stacks [%%]",
+	},
+	at_max_stacks = {
+		en = "At Max Stacks?",
+	},
+	stack_seconds = {
+		en = "Seconds To Stack Drop",
+	},
+	stack_progress_percent = {
+		en = "Stack Time Left [%%]",
+	},
+	adaptive_progress_percent = {
+		en = "Adaptive Fill [%%]",
+	},
+	buff_bar_progress_percent = {
+		en = "Buff Bar Fill [%%]",
+	},
+	zero_stacks_seconds = {
+		en = "Seconds To 0 Stacks",
+	},
+	zero_stacks_percent = {
+		en = "Time To 0 Stacks [%%]",
+	},
+	active_stacks = {
+		en = "Effect Stacks",
+	},
+	is_on_cooldown = {
+		en = "On Cooldown?",
+	},
+	cooldown_progress_percent = {
+		en = "Cooldown Progress [%%]",
+	},
+
+	keystone = {
+		en = "Keystone",
+	},
+	keystone_2 = {
+		en = "2nd Keystone",
+	},
+	veteran_snipers_focus = {
+		en = ic.emblem_veteran .. " Marksman's Focus",
+	},
+	veteran_improved_tag = {
+		en = ic.emblem_veteran .. " Focus Target!",
+	},
+	veteran_weapon_switch_passive = {
+		en = ic.emblem_veteran .. " Weapons Specialist",
+	},
+	zealot_resist_death = {
+		en = ic.emblem_zealot .. " Until Death",
+	},
+	zealot_fanatic_rage = {
+		en = ic.emblem_zealot .. " Blazing Piety",
+	},
+	zealot_martyrdom = {
+		en = ic.emblem_zealot .. " Martyrdom",
+	},
+	zealot_quickness_passive = {
+		en = ic.emblem_zealot .. " Inexorable Judgement",
+	},
+	ogryn_passive_heavy_hitter = {
+		en = ic.emblem_ogryn .. " Heavy Hitter",
+	},
+	ogryn_leadbelcher_no_ammo_chance = {
+		en = ic.emblem_ogryn .. " Burst Limiter Override",
+	},
+	ogryn_carapace_armor = {
+		en = ic.emblem_ogryn .. " Feel No Pain",
+	},
+	psyker_passive_souls_from_elite_kills = {
+		en = ic.emblem_psyker .. " Warp Siphon",
+	},
+	psyker_new_mark_passive = {
+		en = ic.emblem_psyker .. " Disrupt Destiny",
+	},
+	psyker_empowered_ability = {
+		en = ic.emblem_psyker .. " Empowered Psionics",
+	},
+	adamant_execution_order = {
+		en = ic.emblem_arbitrator .. " Execution Order",
+	},
+	adamant_terminus_warrant = {
+		en = ic.emblem_arbitrator .. " Terminus Warrant",
+	},
+	adamant_forceful = {
+		en = ic.emblem_arbitrator .. " Forceful",
+	},
+	adamant_disable_companion = {
+		en = ic.emblem_arbitrator .. " Lone Wolf",
+	},
+	adamant_companion_focus_ranged = {
+		en = ic.emblem_arbitrator .. " Go Get 'Em!",
+	},
+	adamant_companion_focus_elite = {
+		en = ic.emblem_arbitrator .. " Unleashed Brutality",
+	},
+	broker_keystone_vultures_mark_on_kill = {
+		en = ic.emblem_hive_scum .. " Vulture's Mark",
+	},
+	broker_keystone_adrenaline_junkie = {
+		en = ic.emblem_hive_scum .. " Adrenaline Frenzy",
+	},
+	broker_keystone_chemical_dependency = {
+		en = ic.emblem_hive_scum .. " Chemical Dependency",
+	},
+	cryptic_redline = {
+		en = ic.emblem_skitarii .. " Redline Capacitors",
+	},
+	cryptic_overload_keystone = {
+		en = ic.emblem_skitarii .. " Power Overload",
+	},
+	cryptic_dissector = {
+		en = ic.emblem_skitarii .. " Flensing Protocols",
+	},
+
+	keystones = {
+		en = "All Keystones",
+	},
+	auras = {
+		en = "All Auras",
+	},
+	base_auras = {
+		en = "Base Class Auras",
+	},
+	tree_auras = {
+		en = "Talent Tree Auras",
+	},
+	aura_on_you = {
+		en = "On You?",
+	},
+	aura_1 = {
+		en = "Aura",
+	},
+	aura_2 = {
+		en = "Coherency Aura 1",
+	},
+	aura_3 = {
+		en = "Coherency Aura 2",
+	},
+	aura_4 = {
+		en = "Coherency Aura 3",
+	},
+	veteran_aura_gain_ammo_on_elite_kill = {
+		en = ic.emblem_veteran .. " [Base] Scavenger",
+	},
+	zealot_toughness_damage_coherency = {
+		en = ic.emblem_zealot .. " [Base] The Emperor's Will",
+	},
+	ogryn_melee_damage_coherency = {
+		en = ic.emblem_ogryn .. " [Base] Intimidating Presence",
+	},
+	psyker_aura_ability_cooldown = {
+		en = ic.emblem_psyker .. " [Base] The Quickening",
+	},
+	adamant_companion_aura = {
+		en = ic.emblem_arbitrator .. " [Base] Part of the Squad ",
+	},
+	broker_aura_gunslinger = {
+		en = ic.emblem_hive_scum .. " [Base] Gunslinger",
+	},
+	cryptic_coherency_regen_aura = {
+		en = ic.emblem_skitarii .. " [Base] Resurgence",
+	},
+	veteran_movement_speed_coherency = {
+		en = ic.emblem_veteran .. " Close and Kill",
+	},
+	veteran_increased_damage_coherency = {
+		en = ic.emblem_veteran .. " Fire Team",
+	},
+	veteran_aura_gain_ammo_on_elite_kill_improved = {
+		en = ic.emblem_veteran .. " Survivalist",
+	},
+	zealot_toughness_damage_reduction_coherency_improved = {
+		en = ic.emblem_zealot .. " Benediction",
+	},
+	zealot_corruption_healing_coherency_improved = {
+		en = ic.emblem_zealot .. " Beacon of Purity",
+	},
+	zealot_stamina_cost_multiplier_aura = {
+		en = ic.emblem_zealot .. " Zealous",
+	},
+	ogryn_melee_damage_coherency_improved = {
+		en = ic.emblem_ogryn .. " Bonebreaker's Aura",
+	},
+	ogryn_damage_vs_suppressed_coherency = {
+		en = ic.emblem_ogryn .. " Coward Culling",
+	},
+	ogryn_toughness_regen_aura = {
+		en = ic.emblem_ogryn .. " Stay Close!",
+	},
+	psyker_aura_damage_vs_elites = {
+		en = ic.emblem_psyker .. " Kinetic Presence",
+	},
+	psyker_cooldown_aura_improved = {
+		en = ic.emblem_psyker .. " Seer's Presence",
+	},
+	psyker_aura_crit_chance_aura = {
+		en = ic.emblem_psyker .. " Prescience",
+	},
+	adamant_companion_coherency = {
+		en = ic.emblem_arbitrator .. " Part of the Squad",
+	},
+	adamant_reload_speed_aura = {
+		en = ic.emblem_arbitrator .. " Ruthless Efficiency",
+	},
+	adamant_damage_vs_staggered_aura = {
+		en = ic.emblem_arbitrator .. " Breaking Dissent",
+	},
+	broker_aura_gunslinger_improved = {
+		en = ic.emblem_hive_scum .. " Gunslinger",
+	},
+	broker_coherency_melee_damage = {
+		en = ic.emblem_hive_scum .. " Ruffian",
+	},
+	broker_coherency_anarchist = {
+		en = ic.emblem_hive_scum .. " Anarchist",
+	},
+
+	cryptic_coherency_regen_aura_improved = {
+		en = ic.emblem_skitarii .. " Resurgence",
+	},
+	cryptic_ammo_aura = {
+		en = ic.emblem_skitarii .. " Ammunition Deposit",
+	},
+	cryptic_aura_weapon_improved = {
+		en = ic.emblem_skitarii .. " Foe-Render Creed",
 	},
 }

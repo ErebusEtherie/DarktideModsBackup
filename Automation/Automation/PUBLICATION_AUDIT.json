@@ -1,0 +1,78 @@
+{
+  "version": "1.1.0",
+  "revision": "20261120-public-audit-1",
+  "date": "2026-11-20",
+  "status": "prepared-not-published",
+  "automated_test_groups": 158,
+  "deterministic_ability_state_samples": 6000,
+  "localization": {
+    "version": "1.1.0",
+    "revision": "20261120-public-audit-1",
+    "date": "2026-11-20",
+    "languages": [
+      "en",
+      "pt-br",
+      "de",
+      "fr",
+      "es",
+      "it",
+      "pl",
+      "ru",
+      "ja",
+      "ko",
+      "zh-cn",
+      "zh-tw"
+    ],
+    "keys": 134,
+    "cells": 1608,
+    "metadata_intentionally_empty": [
+      "mod_description"
+    ],
+    "checks": [
+      "Strict UTF-8; no duplicate localization IDs or replacement characters",
+      "Exact 12-language coverage for every ID",
+      "string.format succeeds in every locale",
+      "Balanced native color markup",
+      "All 12 menus build with the same control IDs using native DMF",
+      "Step-specific help; accurate global-fire fallback; distinct movement/Warp/general-ability descriptions"
+    ],
+    "reviewed_description_keys": 22,
+    "manual_semantic_review": "Reviewed English/Portuguese against runtime semantics and revised parallel translations for all supported locales. Not an independent native-speaker certification.",
+    "untranslated_equal_text_review": [
+      {
+        "key": "mod_name",
+        "reason": "Product name"
+      },
+      {
+        "key": "general_settings",
+        "language": "es",
+        "reason": "General is the same word in Spanish and English"
+      }
+    ],
+    "limitations": [
+      "No new in-game screenshot/render verification in this audit; native DMF builder was tested."
+    ]
+  },
+  "corrections": [
+    "Track delayed post-acknowledgement charge debit so a later refill rearms multi-charge abilities",
+    "Consolidate equivalent legacy fire modes into contextual automatic mode without deleting per-weapon settings",
+    "Clarify Global/off inheritance, section instructions, hotkey behavior, Warp recovery and individual cycle steps"
+  ],
+  "user_gameplay_report": {
+    "reported_on": "2026-11-20",
+    "statement": "no jogo está tudo 100%",
+    "scope": "User report of preceding 1.1.0 build, before these audit refinements; not an agent-run mission test of this revision."
+  },
+  "compatibility": [
+    "Native _get and _get_simulate including nesting",
+    "Purgatio hooks in both orders",
+    "Manual ability, weapon-swap and Blitz priority",
+    "Warp and Scrier renewal/quelling",
+    "Legacy cycle and fire preferences"
+  ],
+  "scope_limits": [
+    "No publication action",
+    "No installed game files changed",
+    "No claim of exhaustive verification of the executable or every network/mod combination"
+  ]
+}

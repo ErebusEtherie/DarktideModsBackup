@@ -5,11 +5,11 @@ if mod.hud_studio_variables_form then
 	return mod.hud_studio_variables_form
 end
 
-local C = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
 local Variables = mod:core(mod.hud_studio_variables, "document/variables")
 local Rebind = mod:core(mod.hud_studio_rebind, "document/rebind")
 local History = mod:core(mod.hud_studio_history, "document/history")
 local Session = mod:core(mod.hud_studio_session, "document/session")
+local BlockLibrary = mod:core(mod.hud_studio_block_library, "document/block_library")
 local Rows = mod:core(mod.hud_studio_form_rows, "hud/editor/forms/rows")
 local Bindings = mod:core(mod.hud_studio_form_bindings, "hud/editor/forms/bindings")
 local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
@@ -17,35 +17,33 @@ local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control"
 local EditorIcons = mod:core(mod.hud_studio_editor_icons, "hud/editor/elements/icon/editor_icons")
 local Toggles = mod:core(mod.hud_studio_toggles_component, "hud/editor/elements/field/toggles")
 local Button = mod:core(mod.hud_studio_button_component, "hud/editor/elements/button/button")
-local Chip = mod:core(mod.hud_studio_chip_component, "hud/editor/elements/chip/chip")
+local SimpleAssets = mod:core(mod.hud_studio_simple_assets, "blocks/simple_assets")
+local ImagePicker = mod:core(mod.hud_studio_image_picker, "hud/editor/forms/image_picker")
 
 local MAX_VARIABLES = Variables.MAX
 local MAX_CASES = Variables.MAX_CASES
 
-local UP_GLYPH = mod.dl.icons.icons.caret_up
-local DOWN_GLYPH = mod.dl.icons.icons.caret_down
+local UP_GLYPH = "↑"
+local DOWN_GLYPH = "↓"
 
 local QUIET_STYLES = Button.styles.quiet
-local MOVE_OPTS = { styles = QUIET_STYLES }
+local MOVE_OPTS = { styles = Button.tweak(QUIET_STYLES, "text.neutral.size", 16) }
 local REMOVE_OPTS = { icon = EditorIcons.draw_trash_icon, styles = QUIET_STYLES }
-local DRAG_OPTS = { icon = EditorIcons.draw_drag_handle_icon_centred, styles = QUIET_STYLES }
-
-local DUPLICATE_TEXT = mod:localize("chip_duplicate")
-
+local DRAG_OPTS = { icon = EditorIcons.draw_drag_handle_icon, styles = QUIET_STYLES }
 local DUPLICATE_OPTS = {
-	styles = C.COLOR.CTRL_PALETTE,
+	icon = EditorIcons.draw_copy_icon,
+	styles = QUIET_STYLES,
 }
 
-local READ_OFF_OPTS = { icon = EditorIcons.draw_node_group_icon_flipped, styles = Toggles.OFF_STYLES }
-local READ_ON_OPTS = { icon = EditorIcons.draw_node_group_icon_flipped, styles = Toggles.ON_STYLES }
+local READ_OFF_OPTS = { icon = EditorIcons.draw_command_icon, styles = Toggles.OFF_STYLES }
+local READ_ON_OPTS = { icon = EditorIcons.draw_command_icon, styles = Toggles.ON_STYLES }
 local READ_SOURCE_OPTS = { icon = EditorIcons.draw_section_value_icon, styles = Toggles.ON_STYLES }
+local READ_IMAGE_OPTS = { icon = EditorIcons.draw_rect_node_icon_slim, styles = Toggles.ON_STYLES }
 
-local READ_CYCLE = { "value", "variable", "source" }
+local READ_CYCLE = { "value", "image", "variable", "source" }
 
 local NUMBER_LIMIT = 100000
 local NUMBER_DECIMALS = 2
-
-local VALUE_TEXT_MAX = 40
 
 local NO_VARIABLES = {}
 
@@ -54,9 +52,6 @@ for i = 1, #Variables.TYPES do
 	local variable_type = Variables.TYPES[i]
 	TYPE_OPTIONS[i] = { value = variable_type, text = mod:localize("variable_type_" .. variable_type) }
 end
-
-local TRUE_TEXT = mod:localize("variable_value_true")
-local FALSE_TEXT = mod:localize("variable_value_false")
 
 ---@class VariablesForm
 local VariablesForm = {}
@@ -96,22 +91,7 @@ end
 ---@type TextInputOpts
 local GLYPHS_ON_FOCUS = { glyph_picker = "focus" }
 
----@param value any
----@return string
-local function value_text(value)
-	local value_type = type(value)
-	if value_type == "table" then
-		return "{ " .. table.concat(value, ", ") .. " }"
-	elseif value_type == "boolean" then
-		return value and TRUE_TEXT or FALSE_TEXT
-	elseif value_type == "number" then
-		return (string.format("%." .. NUMBER_DECIMALS .. "f", value):gsub("%.?0+$", ""))
-	elseif value_type == "string" then
-		local clipped = mod.dl.utf8.clip(value, VALUE_TEXT_MAX)
-		return clipped ~= value and (clipped .. "...") or value
-	end
-	return ""
-end
+local value_text = FieldOptions.value_text
 
 ---@param block Block|FolderData
 ---@param group string?  the group's name, when `block` is its record: saved to the canvas file
@@ -127,6 +107,39 @@ local function variables_snapshot(block, group)
 			block.variables = #variables > 0 and History.copy(variables) or nil
 		end,
 	}
+end
+
+---@param record VariableData
+---@return VariableData
+local function as_fixed(record)
+	local binding = record.binding
+	binding.kind, binding.read, binding.body, binding.cases = "fixed", nil, nil, nil
+	return record
+end
+
+---@param variables VariableData[]
+---@param record VariableData  a copy, taken as is
+---@param group string?
+local function append_pasted(variables, record, group)
+	if group then
+		as_fixed(record)
+	end
+	if Variables.find(variables, record.id) then
+		record.id, record.label = Variables.copy_name(variables, record)
+	end
+	variables[#variables + 1] = record
+end
+
+local ROW_NAME = mod:localize("variable_row_name")
+local VALUE_NAME = mod:localize("variable_case_value")
+
+---@param controls FormControl[]
+---@param first integer
+---@param clipboard RowClipboard
+local function tag(controls, first, clipboard)
+	for i = first, #controls do
+		controls[i].card_clipboard = clipboard
+	end
 end
 
 ---@param block Block|FolderData
@@ -199,13 +212,13 @@ local function variable_card(block, index, snapshot, group)
 	}
 
 	local id_box = Control.text({
-		label = mod:localize("variable_id"),
+		label = (group and "group_vars." or "vars.") .. "[id]",
 		tooltip = { id = "variable_id_tooltip" },
 		token = token .. "id",
 		disabled = true,
 		no_undo = true,
 		get = function()
-			return (group and "group_vars." or "vars.") .. tostring(id())
+			return tostring(id())
 		end,
 		set = function() end,
 	})
@@ -331,7 +344,7 @@ local function variable_card(block, index, snapshot, group)
 	local duplicate = Control.button({
 		field = field .. "/duplicate",
 		action = "apply_field",
-		text = DUPLICATE_TEXT,
+		text = "",
 		button_opts = DUPLICATE_OPTS,
 
 		tooltip = { id = "variable_duplicate_tooltip" },
@@ -401,6 +414,7 @@ local function variable_card(block, index, snapshot, group)
 				record.binding.value = Variables.default_value(value)
 
 				record.binding.read = nil
+				record.binding[SimpleAssets.PARKED_KEY] = nil
 
 				if value == "enum" then
 					record.binding.kind = "fixed"
@@ -409,6 +423,7 @@ local function variable_card(block, index, snapshot, group)
 				for i = 1, #(list or NO_VARIABLES) do
 					list[i].value = Variables.default_value(value)
 					list[i].read = nil
+					list[i][SimpleAssets.PARKED_KEY] = nil
 				end
 			end
 		end,
@@ -432,9 +447,20 @@ local function variable_card(block, index, snapshot, group)
 		return group ~= nil or type_get() == "enum"
 	end
 
+	mode.card_clipboard = {
+		shape = "variable_mode",
+		name = mode.label,
+		undo_snapshot = variable_snapshot,
+		rebinds = true,
+		disabled = mode.disabled,
+		get = mode_get,
+		set = mode.set,
+	}
+
 	local function has_sources()
 		local variable_type = type_get()
-		return variable_type ~= "enum" and FieldOptions.first_value(FieldOptions.sources(variable_type, "source")) ~= nil
+		return variable_type ~= "enum"
+			and FieldOptions.first_value(FieldOptions.sources(variable_type, "source")) ~= nil
 	end
 
 	---@param line FormControl[]
@@ -444,6 +470,7 @@ local function variable_card(block, index, snapshot, group)
 	---@param tooltip TooltipSpec
 	---@param bare boolean?
 	local function value_controls(line, stem, slot, label, tooltip, bare)
+		local first = #line + 1
 		local function value_get()
 			local record = slot()
 			return record and record.value
@@ -467,7 +494,8 @@ local function variable_card(block, index, snapshot, group)
 			local record = slot()
 			local read = record and record.read
 			if not read then
-				return "value"
+				return (type_get() == "material" and SimpleAssets.is_ref(record and record.value)) and "image"
+					or "value"
 			end
 			return read.kind == "source" and "source" or "variable"
 		end
@@ -475,7 +503,23 @@ local function variable_card(block, index, snapshot, group)
 		---@param variable_type VariableType
 		local function no_literal(variable_type)
 			return function()
-				return type_get() ~= variable_type or reading()
+				return type_get() ~= variable_type or reading() or read_mode() == "image"
+			end
+		end
+
+		---@param record Binding|VariableCase
+		---@param to_image boolean
+		local function swap_literal(record, to_image)
+			if SimpleAssets.is_ref(record.value) == to_image then
+				return
+			end
+			local parked = record[SimpleAssets.PARKED_KEY]
+
+			record[SimpleAssets.PARKED_KEY] = record.value ~= SimpleAssets.ref("") and record.value or nil
+			if to_image then
+				record.value = SimpleAssets.is_ref(parked) and parked or SimpleAssets.ref("")
+			else
+				record.value = type(parked) == "string" and not SimpleAssets.is_ref(parked) and parked or ""
 			end
 		end
 		---@type table<VariableType, FormControl>
@@ -567,13 +611,21 @@ local function variable_card(block, index, snapshot, group)
 			end,
 		})
 
-		local read_alpha = Bindings.alpha_control(function()
+		local function read_record()
 			local record = slot()
 			return record and record.read
-		end, stem .. "alpha", function()
+		end
+		local function not_color_read()
 			return read_mode() ~= "variable" or type_get() ~= "color"
-		end)
+		end
+		line[#line].weight = 2
+		local read_lightness = Bindings.lightness_control(read_record, stem .. "lightness", not_color_read)
+		read_lightness.label = nil
+		read_lightness.no_buttons = true
+		line[#line + 1] = read_lightness
+		local read_alpha = Bindings.alpha_control(read_record, stem .. "alpha", not_color_read)
 		read_alpha.label = nil
+		read_alpha.no_buttons = true
 		line[#line + 1] = read_alpha
 
 		local read_cursor = {
@@ -593,6 +645,15 @@ local function variable_card(block, index, snapshot, group)
 				source_pickers[2].below = true
 				line[#line + 1] = source_pickers[1]
 				line[#line + 1] = source_pickers[2]
+
+				local option_controls = Rows.source_option_controls(read_cursor, function()
+					return type_get() == row_type and read_mode() or "value"
+				end, stem .. "option.")
+				for option_index = 1, #option_controls do
+					option_controls[option_index].below = true
+					option_controls[option_index].outside_label = true
+					line[#line + 1] = option_controls[option_index]
+				end
 			end
 		end
 
@@ -606,8 +667,24 @@ local function variable_card(block, index, snapshot, group)
 			hidden = no_literal("material"),
 		})
 
+		local image_row = ImagePicker.controls(value_get, value_set)
+		local function no_image()
+			return read_mode() ~= "image"
+		end
+		image_row[1].label = label
+		image_row[1].hidden = no_image
+		image_row[2].hidden = no_image
+		image_row[2].below = true
+		line[#line + 1] = image_row[1]
+		line[#line + 1] = image_row[2]
+
 		local function available(mode)
-			if mode == "variable" then
+			if mode == "image" then
+				return type_get() == "material" and SimpleAssets.available()
+			elseif group then
+
+				return mode == "value"
+			elseif mode == "variable" then
 				return #read_options() > 0
 			elseif mode == "source" then
 				return has_sources()
@@ -636,14 +713,18 @@ local function variable_card(block, index, snapshot, group)
 			text = "",
 			button_opts = function()
 				local mode = read_mode()
-				return mode == "source" and READ_SOURCE_OPTS or mode == "variable" and READ_ON_OPTS or READ_OFF_OPTS
+				return mode == "source" and READ_SOURCE_OPTS
+					or mode == "variable" and READ_ON_OPTS
+					or mode == "image" and READ_IMAGE_OPTS
+					or READ_OFF_OPTS
 			end,
 
 			tooltip = { id = "variable_read_toggle_tooltip" },
 			trailing = true,
 
 			hidden = function()
-				return group ~= nil or type_get() == "enum"
+				local variable_type = type_get()
+				return variable_type == "enum" or (group ~= nil and variable_type ~= "material")
 			end,
 			undo_snapshot = variable_snapshot,
 			rebinds = true,
@@ -656,6 +737,10 @@ local function variable_card(block, index, snapshot, group)
 				local record = slot()
 				if not record then
 					return
+				end
+
+				if mode == "image" or mode == "value" then
+					swap_literal(record, mode == "image")
 				end
 				if mode == "variable" then
 					local first = read_options()[1]
@@ -671,6 +756,27 @@ local function variable_card(block, index, snapshot, group)
 					}
 				else
 					record.read = nil
+				end
+			end,
+		})
+
+		tag(line, first, {
+			shape = "variable_value",
+			name = label or VALUE_NAME,
+			undo_snapshot = variable_snapshot,
+			rebinds = true,
+			get = function()
+				local record = slot()
+				return record and { type = type_get(), value = record.value, read = record.read }
+			end,
+			accepts = function(value)
+				return value.type == type_get()
+			end,
+			set = function(value)
+				local record = slot()
+				if record then
+					record.value, record.read = History.copy(value.value), History.copy(value.read)
+					record[SimpleAssets.PARKED_KEY] = nil
 				end
 			end,
 		})
@@ -730,10 +836,30 @@ local function variable_card(block, index, snapshot, group)
 		end,
 	})
 
-	local swatch = Control.color_swatch({
+	code.card_clipboard = {
+		shape = "variable_script",
+		name = mod:localize("field_mode_code"),
+		undo_snapshot = variable_snapshot,
+		rebinds = true,
+		get = function()
+			local record = binding()
+			return record and record.body
+		end,
+		set = function(body)
+			local record = binding()
+			if record then
+				record.body = body
+			end
+		end,
+	}
+
+	local swatch = Control.rgba({
 		label = mod:localize("variable_preview"),
 		tooltip = { id = "variable_current_tooltip" },
+		token = token .. "result_color",
+		bare_channels = true,
 		disabled = true,
+		no_undo = true,
 		hidden = function()
 			return type_get() ~= "color"
 		end,
@@ -742,9 +868,10 @@ local function variable_card(block, index, snapshot, group)
 			local value = variable_id and block.variable_value and block:variable_value(variable_id)
 			return type(value) == "table" and value or nil
 		end,
+		set = function() end,
 	})
 
-	local code_branch = { code, swatch, result }
+	local code_branch = { code, swatch, result, lead_share = 0.4 }
 	code_branch.hidden = function()
 		return mode_get() ~= "code"
 	end
@@ -828,6 +955,28 @@ local function variable_card(block, index, snapshot, group)
 		branch.hidden = function()
 			return case() == nil
 		end
+
+		local case_clipboard = {
+			shape = "variable_case",
+			name = mod:localize("variable_case"),
+			undo_snapshot = variable_snapshot,
+			rebinds = true,
+			get = function()
+				local record = case()
+				return record and { type = type_get(), case = record }
+			end,
+			accepts = function(value)
+				return value.type == type_get()
+			end,
+			set = function(value)
+				local list = cases()
+				if list and list[case_index] then
+					list[case_index] = History.copy(value.case)
+				end
+			end,
+		}
+		branch[1].card_clipboard = case_clipboard
+		tag(branch.tail, 1, case_clipboard)
 		return branch
 	end
 
@@ -857,22 +1006,58 @@ local function variable_card(block, index, snapshot, group)
 		}),
 	}
 
+	add_branch[1].card_clipboard = {
+		shape = "variable_case",
+		name = mod:localize("variable_case"),
+		undo_snapshot = variable_snapshot,
+		rebinds = true,
+		get = function()
+			return nil
+		end,
+		accepts = function(value)
+			return value.type == type_get() and case_count() < MAX_CASES
+		end,
+		set = function(value)
+			local list = cases()
+			if list then
+				list[#list + 1] = History.copy(value.case)
+			end
+		end,
+	}
+
 	add_branch.hidden = function()
 		return mode_get() ~= "cases" or case_count() >= MAX_CASES
 	end
 	branches[#branches + 1] = add_branch
 
+	local head = { variable_type, name, id_box }
+	local buttons = {
+		move(-1, UP_GLYPH, "variable_move_up_tooltip"),
+		move(1, DOWN_GLYPH, "variable_move_down_tooltip"),
+		duplicate,
+		remove,
+	}
+	tag(head, 1, {
+		shape = "variable",
+		name = ROW_NAME,
+		label = function()
+			local record = variable()
+			return record and (record.label or record.id) or ROW_NAME
+		end,
+		get = variable,
+		set = variable_snapshot.set,
+		import = function()
+			return nil
+		end,
+	})
+	tag(buttons, 1, head[1].card_clipboard)
+
 	card = Control.variable_card({
 		hidden = absent,
-		head = { variable_type, name, id_box },
-		buttons = {
-			move(-1, UP_GLYPH, "variable_move_up_tooltip"),
-			move(1, DOWN_GLYPH, "variable_move_down_tooltip"),
-			remove,
-		},
+		head = head,
+		buttons = buttons,
 		default = default_line,
 		branches = branches,
-		duplicate = duplicate,
 
 		uses = function()
 			local variable_id = id()
@@ -1037,7 +1222,18 @@ function VariablesForm.user_rows(block)
 			}
 			local control = by_type[record.type] or by_type.text
 			control.tooltip = { id = "variable_user_value_tooltip" }
-			rows[#rows + 1] = Rows.group(token, record.label or id, nil, { control })
+			local controls = { control }
+
+			if record.type == "material" then
+				local function is_image()
+					return SimpleAssets.is_ref(get())
+				end
+				control.hidden = is_image
+				controls[2] = ImagePicker.controls(get, set, function()
+					return not is_image()
+				end)
+			end
+			rows[#rows + 1] = Rows.group(token, record.label or id, nil, controls)
 		end
 	end
 	return rows
@@ -1047,61 +1243,168 @@ end
 ---@param group string?
 ---@return table[] rows
 function VariablesForm.rows(block, group)
+
+	ImagePicker.refresh()
 	local snapshot = variables_snapshot(block, group)
 
 	local function count()
 		return #(block.variables or NO_VARIABLES)
 	end
 
-	local rows = {
-		Control.variables_alert({
-			note = mod:localize(group and "group_variable_note" or "variable_note"),
+	local function in_my_workspace()
+		return BlockLibrary.workspace_of(block) == nil
+	end
 
-			copy = Control.button({
-				field = "variables/copy",
-				text = mod:localize("variable_copy"),
-				tooltip = { id = "variable_copy_tooltip" },
-				disabled = function()
-					return count() == 0
-				end,
-				on_click = function()
-					mod.hud_studio_variables_stash = History.copy(block.variables)
-					mod:notify(mod:localize("variable_copied", count()))
-				end,
-			}),
+	---@type table<string, true>
+	local copy_picks = {}
+	local function copy_picked()
+		local picked = {}
+		local variables = block.variables or NO_VARIABLES
+		for i = 1, #variables do
+			if copy_picks[variables[i].id] then
+				picked[#picked + 1] = variables[i]
+			end
+		end
+		return picked
+	end
 
-			paste = Control.button({
-				field = "variables/paste",
-				action = "apply_field",
-				text = mod:localize("variable_paste"),
-				tooltip = { id = "variable_paste_tooltip" },
-				rebinds = true,
-				disabled = function()
-					return mod.hud_studio_variables_stash == nil
-				end,
-				get = snapshot.get,
-				set = snapshot.set,
-				press_value = function()
-					local stash = mod.hud_studio_variables_stash
-					if not (group and stash) then
-						return stash
-					end
+	---@type table<integer, true>
+	local paste_picks = {}
+	local picks_stash
+	local function paste_picks_now()
+		local stash = mod.hud_studio_variables_stash
+		if picks_stash ~= stash then
+			picks_stash, paste_picks = stash, {}
+		end
+		return paste_picks, stash or NO_VARIABLES
+	end
+	local function paste_count()
+		local picks, stash = paste_picks_now()
+		local picked = 0
+		for i = 1, #stash do
+			picked = picked + (picks[i] and 1 or 0)
+		end
+		return picked
+	end
 
-					local fixed = History.copy(stash)
-					for i = 1, #fixed do
-						local binding = fixed[i].binding
-						binding.kind, binding.read, binding.body, binding.cases = "fixed", nil, nil, nil
-					end
-					return fixed
-				end,
-			}),
-		}),
-	}
-	rows[#rows + 1] = Rows.group("variables/exposed", mod:localize("variable_exposed"), nil, {
-		VariablesForm.expose_picker(function()
-			return { block }
-		end, { undo_snapshot = snapshot }),
+	local select_text = mod:localize("variable_select")
+	local function picker_text(picked)
+		return picked == 0 and select_text or mod:localize("variable_selected_count", picked)
+	end
+
+	local copy_select = Control.dropdown({
+		plain = true,
+		keep_open = true,
+		tooltip = { id = "variable_copy_select_tooltip" },
+		disabled = function()
+			return count() == 0
+		end,
+		options = function()
+			local options = {}
+			local variables = block.variables or NO_VARIABLES
+			for i = 1, #variables do
+				local record = variables[i]
+				options[i] = {
+					text = (copy_picks[record.id] and PICKED_MARK or "") .. (record.label or record.id),
+					value = PICK_PREFIX .. record.id,
+				}
+			end
+			return options
+		end,
+
+		get = function()
+			return picker_text(#copy_picked())
+		end,
+		set = function(value)
+			local id = tostring(value):match("^" .. PICK_PREFIX .. "(.+)$")
+			if id then
+				copy_picks[id] = not copy_picks[id] or nil
+			end
+		end,
 	})
+
+	local copy = Control.button({
+		field = "variables/copy",
+		text = mod:localize("variable_copy"),
+		tooltip = { id = "variable_copy_tooltip" },
+		disabled = function()
+			return #copy_picked() == 0
+		end,
+		on_click = function()
+			local stash = History.copy(copy_picked())
+			mod.hud_studio_variables_stash = stash
+			copy_picks = {}
+			mod:notify(mod:localize("variable_copied", #stash))
+		end,
+	})
+
+	local paste_select = Control.dropdown({
+		plain = true,
+		keep_open = true,
+		tooltip = { id = "variable_paste_select_tooltip" },
+		disabled = function()
+			return mod.hud_studio_variables_stash == nil
+		end,
+		options = function()
+			local picks, stash = paste_picks_now()
+			local options = {}
+			for i = 1, #stash do
+				local record = stash[i]
+				options[i] = {
+					text = (picks[i] and PICKED_MARK or "") .. (record.label or record.id),
+					value = PICK_PREFIX .. i,
+				}
+			end
+			return options
+		end,
+		get = function()
+			return picker_text(paste_count())
+		end,
+		set = function(value)
+			local index = tonumber(tostring(value):match("^" .. PICK_PREFIX .. "(%d+)$"))
+			local picks = paste_picks_now()
+			if index then
+				picks[index] = not picks[index] or nil
+			end
+		end,
+	})
+
+	local paste = Control.button({
+		field = "variables/paste",
+		action = "apply_field",
+		text = mod:localize("variable_paste"),
+		tooltip = { id = "variable_paste_tooltip" },
+		rebinds = true,
+		disabled = function()
+			return count() >= MAX_VARIABLES or paste_count() == 0
+		end,
+		get = snapshot.get,
+		set = snapshot.set,
+		press_value = function()
+			local picks, stash = paste_picks_now()
+			local variables = History.copy(block.variables or NO_VARIABLES)
+			local pasted = 0
+			for i = 1, #stash do
+				if picks[i] and #variables < MAX_VARIABLES then
+					append_pasted(variables, History.copy(stash[i]), group)
+					pasted = pasted + 1
+				end
+			end
+			paste_picks = {}
+			mod:notify(mod:localize("variable_pasted", pasted))
+			return variables
+		end,
+	})
+
+	local exposed = VariablesForm.expose_picker(function()
+		return { block }
+	end, { undo_snapshot = snapshot })
+	exposed.label = mod:localize("variable_exposed")
+	exposed.hidden = in_my_workspace
+
+	exposed.weight = 2
+
+	local rows = { { copy_select, copy, paste_select, paste, exposed } }
 	for index = 1, MAX_VARIABLES do
 		local card = variable_card(block, index, snapshot, group)
 		rows[#rows + 1] = card
@@ -1109,27 +1412,53 @@ function VariablesForm.rows(block, group)
 		rows[#rows + 1] = Control.rule({ hidden = card.hidden })
 	end
 
-	rows[#rows + 1] = Control.button({
-		lead = C.PANEL.FIELD_GAP,
-		gap = 0,
-		field = "variables/add",
-		action = "apply_field",
-		text = mod:localize("variable_add"),
-		tooltip = { id = "variable_add_tooltip" },
-		undo_snapshot = snapshot,
+	local slot_clipboard = {
+		shape = "variable",
+		name = ROW_NAME,
 		rebinds = true,
-		disabled = function()
-			return count() >= MAX_VARIABLES
+		undo_snapshot = snapshot,
+
+		get = function()
+			return nil
 		end,
-		get = count,
-		press_value = function()
-			return count() + 1
+		import = function(shape, record)
+			return shape == "variable" and record or nil
 		end,
-		set = function()
+		set = function(record)
 			block.variables = block.variables or {}
-			block.variables[#block.variables + 1] = Variables.new(block.variables)
+			append_pasted(block.variables, record, group)
 		end,
-	})
+	}
+
+	local add_type = mod:localize("variable_slot_type")
+	for index = 1, MAX_VARIABLES do
+		local slot = Control.variable_slot({
+			hidden = function()
+				return count() >= index
+			end,
+			clipboard = slot_clipboard,
+			type = Control.dropdown({
+				tooltip = { id = "variable_add_tooltip" },
+				undo_snapshot = snapshot,
+				rebinds = true,
+				options = TYPE_OPTIONS,
+				label = mod:localize("variable_slot_label"),
+				hidden = function()
+					return count() + 1 ~= index
+				end,
+
+				get = function()
+					return add_type
+				end,
+				set = function(variable_type)
+					block.variables = block.variables or {}
+					block.variables[#block.variables + 1] = Variables.new(block.variables, variable_type)
+				end,
+			}),
+		})
+		rows[#rows + 1] = slot
+		rows[#rows + 1] = Control.rule({ hidden = slot.hidden })
+	end
 
 	return rows
 end

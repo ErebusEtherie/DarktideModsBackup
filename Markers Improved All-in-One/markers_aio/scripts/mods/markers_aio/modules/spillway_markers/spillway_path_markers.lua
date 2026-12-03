@@ -100,21 +100,22 @@ mod.ensure_spillway_mission = function()
 end
 
 local function is_spillway_mission()
-	local mission = Managers.state.mission
+	local state = Managers and Managers.state
+	local mission = state and state.mission
 	local mission_name = mission and mission:mission_name()
 
 	if mission_name and string.find(mission_name, "spillway", 1, true) then
 		return true
 	end
 
-	local main_path = Managers.state.main_path
+	local main_path = state and state.main_path
 	local resource_name = main_path and main_path._main_path_resource_name
 
 	return resource_name ~= nil and string.find(resource_name, "spillway", 1, true) ~= nil
 end
 
 local function is_road_available(main_path, crossroad_id, road_id)
-	if crossroad_id == nil or road_id == nil then
+	if not main_path or crossroad_id == nil or road_id == nil then
 		return false
 	end
 
@@ -141,7 +142,8 @@ local SPILLWAY_MARKER_ALLOWLIST = {
 }
 
 local function get_active_path_markers()
-	local main_path = Managers.state.main_path
+	local state = Managers and Managers.state
+	local main_path = state and state.main_path
 	local path_markers = main_path and main_path._path_markers
 
 	if not path_markers then
@@ -296,7 +298,10 @@ mod.get_spillway_route_legs = function()
 	return legs
 end
 
-local function create_spillway_markers()
+local SpillwayPathMarkerTemplate =
+	mod:io_dofile("markers_aio/scripts/mods/markers_aio/modules/spillway_markers/spillway_path_markers_template")
+
+local function create_spillway_markers(self)
 	if spillway_markers_placed or not is_spillway_mission() then
 		return
 	end
@@ -305,6 +310,12 @@ local function create_spillway_markers()
 
 	if not active_markers or #active_markers == 0 then
 		return
+	end
+
+	if SpillwayPathMarkerTemplate then
+		if not self._marker_templates[SpillwayPathMarkerTemplate.name] then
+			self._marker_templates[SpillwayPathMarkerTemplate.name] = SpillwayPathMarkerTemplate
+		end
 	end
 
 	spillway_markers_placed = true
@@ -332,6 +343,10 @@ local function create_spillway_markers()
 end
 
 mod.update_spillway_path_markers = function(self, marker)
+	if not fs.mod_enabled then
+		return
+	end
+
 	mod.ensure_spillway_mission()
 
 	local enabled = fs.enable and fs.enable.spillway_path
@@ -340,8 +355,34 @@ mod.update_spillway_path_markers = function(self, marker)
 	if mod._spillway_setup_frame ~= frame then
 		mod._spillway_setup_frame = frame
 
-		if enabled then
-			create_spillway_markers()
+		local lookup = mod._spillway_order_to_marker
+
+		if lookup then
+			table.clear(lookup)
+		else
+			lookup = {}
+			mod._spillway_order_to_marker = lookup
+		end
+
+		if enabled and is_spillway_mission() then
+			create_spillway_markers(self)
+
+			local markers = self and self._markers
+
+			if markers then
+				for i = 1, #markers do
+					local route_marker = markers[i]
+
+					if route_marker and route_marker.type == SPILLWAY_MARKER_TYPE then
+						local data = route_marker.data
+						local order = type(data) == "table" and rawget(data, "spillway_order") or nil
+
+						if order ~= nil and lookup[order] == nil then
+							lookup[order] = route_marker
+						end
+					end
+				end
+			end
 		end
 	end
 

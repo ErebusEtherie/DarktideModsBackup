@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/core/ZipIt2_utils.lua
 local mod = get_mod("ZipIt2")
 if not mod then return end
 
@@ -28,6 +27,14 @@ end
 mod.strip_variant_suffix = function(s)
     if type(s) ~= "string" then return s end
     return (s:gsub("_[a-z]$", ""))
+end
+
+-- Shared, category-independent identity for NPC/enemy voices. Only a terminal
+-- underscore plus one letter is a variant; player personalities are kept
+-- separate by the discovery and runtime classification code.
+mod.zipit2_voice_identity = function(voice)
+    if type(voice) ~= "string" or voice == "" then return nil end
+    return mod.strip_variant_suffix(mod.strip_past_prefix(voice))
 end
 
 mod.sorted_list_from_set = function(set_tbl)

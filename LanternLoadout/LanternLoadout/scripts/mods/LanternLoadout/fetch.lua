@@ -72,8 +72,12 @@ local function cmd_exe()
 end
 
 -- Turns transport results into something a player can act on.
-function M.explain(status, detail)
+function M.explain(status, detail, bot_check, list)
     status = tonumber(status)
+    if bot_check then
+        return list and "Gameslantern only lets web browsers in right now. Press Open website (top right), open a build there and press Ctrl+S (save as \"Webpage, HTML only\" for an instant save); it loads here by itself."
+            or "Gameslantern only lets web browsers in right now. Open the build in your browser and press Ctrl+S (save as \"Webpage, HTML only\" for an instant save); it loads here by itself while this window is open."
+    end
     if status == 404 or status == 410 then return "Build not found. It may have been deleted, or set to private by its author." end
     if status == 401 or status == 403 then return "Gameslantern refused access (" .. status .. "). Private builds can't be imported; if the build is public, wait a minute and retry." end
     if status == 429 then return "Gameslantern is rate-limiting requests. Wait a minute, then import again." end
@@ -121,6 +125,12 @@ local function helper_script()
     return table.concat({
         "@echo off",
         "setlocal EnableExtensions DisableDelayedExpansion",
+        -- Where browsers save pages: the Downloads folder (LL_DOWNLOADS overrides it for tests).
+        [[set "DL=%LL_DOWNLOADS%"]],
+        [[if not defined DL for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders" /v "{374DE290-123F-4565-9164-39C4925E467B}" 2^>nul ^| findstr "REG_"') do call set "DL=%%b"]],
+        [[if not defined DL set "DL=%USERPROFILE%\Downloads"]],
+        -- Pages already there count as seen; only pages saved from now on are picked up.
+        [[call :listdl > "%TEMP%\LanternLoadout_dl_seen.txt"]],
         "set /a IDLE=0",
         ":loop",
         'if exist "%TEMP%\\LanternLoadout_q_stop" goto end',
@@ -137,6 +147,8 @@ local function helper_script()
         'ren "%TEMP%\\%~1.req" "%~1.work" 2>nul || exit /b',
         'set "KIND=" & set "URL="',
         '<"%TEMP%\\%~1.work" (set /p "KIND=" & set /p "URL=")',
+        'if "%KIND%"=="scan" goto scan',
+        'if "%KIND%"=="open" goto open',
         'if "%KIND%"=="list" (',
         "  " .. curl(true),
         ") else (",
@@ -144,6 +156,35 @@ local function helper_script()
         ")",
         '>"%TEMP%\\%~1.done" echo %ERRORLEVEL%',
         'del "%TEMP%\\%~1.work" 2>nul',
+        "exit /b",
+        -- A build page saved since the last look (new or changed file, by date and size).
+        -- Names are only ever expanded inside quotes, never re-parsed.
+        ":scan",
+        [[call :listdl > "%TEMP%\%~1.lst"]],
+        [[set "HIT="]],
+        [[for /f "usebackq tokens=1,2,* delims=|" %%a in (`findstr /v /x /l /i /g:"%TEMP%\LanternLoadout_dl_seen.txt" "%TEMP%\%~1.lst"`) do if not defined HIT findstr /m /l /c:"talents-talent-tree" "%DL%\%%c" >nul 2>nul && set "HIT=%%c"]],
+        [[copy /y "%TEMP%\%~1.lst" "%TEMP%\LanternLoadout_dl_seen.txt" >nul]],
+        [[del "%TEMP%\%~1.lst" 2>nul]],
+        "if not defined HIT goto scan_none",
+        [[copy /y "%DL%\%HIT%" "%TEMP%\%~1.html" >nul]],
+        [[>"%TEMP%\%~1.meta" echo 200 saved]],
+        "goto scan_done",
+        ":scan_none",
+        [[>"%TEMP%\%~1.meta" echo 204 none]],
+        ":scan_done",
+        [[>"%TEMP%\%~1.done" echo 0]],
+        [[del "%TEMP%\%~1.work" 2>nul]],
+        "exit /b",
+        -- Opens a Gameslantern page in the default browser (URLs are checked by M.open).
+        ":open",
+        [[start "" "%URL%"]],
+        [[del "%TEMP%\%~1.work" 2>nul]],
+        "exit /b",
+        ":listdl",
+        "echo LanternLoadout^|0^|seen",
+        -- Only finished pages: "*.htm*" also matches downloads in progress (.html.crdownload, .html.part).
+        [[for %%f in ("%DL%\*.htm*") do if /i "%%~xf"==".html" echo %%~tf^|%%~zf^|%%~nxf]],
+        [[for %%f in ("%DL%\*.htm*") do if /i "%%~xf"==".htm" echo %%~tf^|%%~zf^|%%~nxf]],
         "exit /b",
         ":end",
         'del "%TEMP%\\LanternLoadout_q_alive" 2>nul',
@@ -185,12 +226,30 @@ function M.stop()
     pcall(Store.write, temp_dir() .. "\\LanternLoadout_q_stop", "stop")
     helper.spawned_at, helper.beat_seen = nil, nil
 end
-local function start_curl(url, job)
+local function queue(job, kind, url)
     if not M.helper_alive() then spawn_helper() end
     -- Written under another name first, so the helper never reads half a request.
-    Store.write(job.stem .. ".tmp", (job.list and "list" or "html") .. "\r\n" .. url .. "\r\n")
+    Store.write(job.stem .. ".tmp", kind .. "\r\n" .. url .. "\r\n")
     assert(os_api().rename(job.stem .. ".tmp", job.stem .. ".req"), "Could not queue the download.")
     job.method = "curl"
+end
+local function start_curl(url, job) queue(job, job.list and "list" or "html", url) end
+local function windows_only()
+    assert(not (Application.wine_version and Application.wine_version()), "This needs Windows.")
+end
+-- Looks once for a build page saved in Downloads since the last look.
+function M.start_scan()
+    windows_only()
+    local path, name = stem()
+    local job = {stem = path, name = name, path = path .. ".html", done = path .. ".done", scan = true, started = Application.time_since_launch()}
+    queue(job, "scan", "-")
+    return job
+end
+-- Opens a Gameslantern page in the default browser, through the helper (no stall).
+function M.open(url)
+    windows_only()
+    assert(type(url) == "string" and url:match("^https://darktide%.gameslantern%.com/[%w%-/]*$"), "Invalid Gameslantern address.")
+    queue({stem = stem()}, "open", url)
 end
 
 local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -243,7 +302,7 @@ try {
       $uri=New-Object Uri($uri,$response.Headers.Location)
       $response.Dispose(); continue
     }
-    if($code -ne 200) { [IO.File]::WriteAllText(DONE,'HTTP '+$code); return }
+    if($code -ne 200) { $cf=''; if($response.Headers.Contains('cf-mitigated')) { $cf=' bot-check' }; [IO.File]::WriteAllText(DONE,'HTTP '+$code+$cf); return }
     $stream=$response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
     $file=[IO.File]::OpenWrite(OUT)
     try { $buffer=New-Object byte[] 16384; $total=0
@@ -318,6 +377,13 @@ function M.poll(job)
         local code = tonumber(done:match("%-?%d+"))
         if not code then return nil end
         local meta = Store.read(job.stem .. ".meta", 4096) or ""
+        if job.scan then
+            -- true + page when one was saved, false when there's nothing new.
+            local ok, html = pcall(Store.read, job.path, MAX_BYTES)
+            M.cleanup(job)
+            html = ok and meta:match("^%s*200") and html or nil
+            return html ~= nil and html ~= "", html
+        end
         local status, effective = meta:match("^%s*(%d+)%s+(%S+)")
         if code == 9009 or (code ~= 0 and not exists(M.curl_path())) then
             -- curl.exe missing or blocked; retry once through PowerShell.
@@ -330,7 +396,10 @@ function M.poll(job)
         local html = code == 0 and Store.read(job.path, MAX_BYTES)
         M.cleanup(job)
         if code ~= 0 then return false, curl_errors[code] or ("Download failed (curl " .. code .. (err_text ~= "" and ": " .. err_text or "") .. ").") end
-        if tonumber(status) ~= 200 then return false, M.explain(status) end
+        if tonumber(status) ~= 200 then
+            local bot = Core.is_bot_check(html)
+            return false, M.explain(status, nil, bot, job.list), bot and "bot_check" or nil
+        end
         if job.list then
             if effective ~= job.source then return false, "Gameslantern redirected the build list; nothing was loaded." end
         elseif Core.build_id(effective) ~= job.id or not tostring(effective):lower():match("^https://darktide%.gameslantern%.com/builds/") then
@@ -341,8 +410,9 @@ function M.poll(job)
     end
     if done ~= "OK" then
         M.cleanup(job)
-        local status = done:match("^HTTP (%d+)")
-        return false, status and M.explain(status) or M.explain(nil, Core.clean(done:gsub("^ERROR:%s*", "Download failed: ")))
+        local status, bot = done:match("^HTTP (%d+)"), done:find("bot-check", 1, true) ~= nil
+        return false, status and M.explain(status, nil, bot, job.list) or M.explain(nil, Core.clean(done:gsub("^ERROR:%s*", "Download failed: "))),
+            bot and "bot_check" or nil
     end
     local html = Store.read(job.path, MAX_BYTES)
     M.cleanup(job)

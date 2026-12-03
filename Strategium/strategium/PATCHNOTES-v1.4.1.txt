@@ -1,0 +1,9 @@
+Strategium 1.4.1
+
+Fixes
+- Closing the Inventory on character select could crash the game a second
+  later ("invalid index 4294967295"). Strategium's operative tiles (Tiles,
+  List and Portraits) show the game's own portraits. When the game draws
+  its portraits again (after the Inventory or the Barber, say), it throws
+  the old ones away a second later, and a tile could still be holding one.
+  Each tile now lets go of it when the game does.

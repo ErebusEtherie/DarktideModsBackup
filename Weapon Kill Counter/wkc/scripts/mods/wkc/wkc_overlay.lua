@@ -318,6 +318,38 @@ mod:hook_require("scripts/ui/views/lobby_view/lobby_view_content_blueprints",
 		mod:info("share: lobby weapon slots grafted: " .. tostring(ok))
 	end)
 
+local social_icon_pass = {
+	pass_type = "texture",
+	value_id  = "wkc_social_icon",
+	style_id  = "wkc_social_icon",
+	value     = ICON,
+	style = {
+		size   = { 28, 28 },
+		offset = { 56, 52, 12 },
+		color  = { 255, 255, 255, 255 },
+	},
+	visibility_function = function(content)
+		return mod._share_social_mark ~= nil and mod._share_social_mark(content)
+	end,
+}
+
+local function graft_social_pass(blueprint)
+	if type(blueprint) ~= "table" then return false end
+	local passes = blueprint.pass_template
+	if not is_pass_template(passes) then return false end
+	for i = 1, #passes do
+		if passes[i].value_id == "wkc_social_icon" then return false end
+	end
+	passes[#passes + 1] = social_icon_pass
+	return true
+end
+mod._overlay_graft_social = graft_social_pass
+
+mod:hook_require("scripts/ui/views/social_menu_roster_view/social_menu_roster_view_blueprints",
+	function(blueprints)
+		if type(blueprints) == "table" then graft_social_pass(blueprints.player_plaque) end
+	end)
+
 for key, template in pairs(ItemPassTemplates) do
 	if not SKIP_TEMPLATES[key] and is_pass_template(template) then
 		template[#template + 1] = card_text_pass

@@ -1,0 +1,286 @@
+{
+  "reference_revision": "b500a0f091bee9536d6390b1c0a666e1b8166a1d",
+  "provided_package_checked": false,
+  "method": "Longest contiguous normalized nonempty source-line block, comments/whitespace/mod name removed; exact long localization strings checked separately. Similarity is a screening aid, not proof of legal authorship.",
+  "sources": [
+    {
+      "file": "scripts\\mods\\Automation\\Automation.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "3a95f80a58bc26c0fb5274ccbb808a815fed63680938ec3148f6fa819799dc13"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\Automation_data.lua",
+      "longest_lines": 5,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius_data.lua",
+      "sample": [
+        "end",
+        "end",
+        "end",
+        "end",
+        "ifkind==\"RANGED\"then"
+      ],
+      "sha256": "450007b26c83c63344e449f9fdbc1fa0732e3fee7377991c8a6c7121953e3bee"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\AbilityAutomation.lua",
+      "longest_lines": 4,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusWeaponManager.lua",
+      "sample": [
+        "returntrue",
+        "end",
+        "returnfalse",
+        "end"
+      ],
+      "sha256": "3d5996a1460bb5ffb4416831370b62ab7258fdd9302e9cc27635fa45d5247a29"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\ActionRecovery.lua",
+      "longest_lines": 4,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [
+        "end",
+        "end",
+        "end",
+        "end"
+      ],
+      "sha256": "04653fe82452fac9a0093ec922e2fa96816887d51585b891dab404c9b0c085ca"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\ActionTiming.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius_data.lua",
+      "sample": [],
+      "sha256": "e34be5de857ffefb694de46d8a39bddd7f1e719799978ae5fa8e5eaff48042ab"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\BrainController.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusWeaponManager.lua",
+      "sample": [],
+      "sha256": "2fd986def771c2057aa195e2a3fb4b3be131826a1438fd8e7b9b527213583d9f"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\ControlsRuntime.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "4a14e8dae512bd246fe34e36d67e924aaa6410a21f613b9f2da5234c4b7f5f08"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\CrosshairGate.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusBindManager.lua",
+      "sample": [],
+      "sha256": "95ab180a51e3b17dcca14827ff27ab7527f7fb2602e49ac60dbfa841209b45a4"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\CycleMachine.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "60ab13fbb891f122c0272592bb77083020feb3fa0b70663ef3b50dc5944b7039"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\Diagnostics.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "d48b43e54ce649c3cadb090ea7b796b8c5c340543a1e45b4e42e6896fec1e622"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\HookBus.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "58f4ad3b2a0da2ad5ce1e2c351aa147b798687101dcc019a540ebdc9a6c96692"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\Language.lua",
+      "longest_lines": 1,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "27951783993b3c94c3aa4de99796c223b8bc5f727dfa35217d17fa062eecbaf3"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\MenuRuntime.lua",
+      "longest_lines": 1,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "431a91eddbf3cfe676e8aca8052518a561a69fb37623f89261d233ab55978a12"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\MovementFlow.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "5670d55c58e33519ca92c6b98fd6d296784bc7c1b9a21afceea2372dc9d18da0"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\NativeActionGraph.lua",
+      "longest_lines": 4,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [
+        "end",
+        "end",
+        "end",
+        "end"
+      ],
+      "sha256": "2288f1353ec41f5860581d7268da63bf0c864d37fab25b02528ebec55c1ec3f5"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\PsykerRuntime.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusWeaponManager.lua",
+      "sample": [],
+      "sha256": "b270481027d93ec8f9e351a11d79037bf8426a6301b159024aa36b570a198e65"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\PurgatioCompat.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius_data.lua",
+      "sample": [],
+      "sha256": "c2a008689963519b47d1019ecb8779911d9454615de4c73ff7762fd4e0cc3a8e"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\RangedRuntime.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius_data.lua",
+      "sample": [],
+      "sha256": "6ae1227f2cea507d8f50be6630530188b670c607e3e2066b460bb089a8a0bf0a"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\ScrierState.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "89693845052370b30d16e69afe33f40e5b034b81e2d933e8d669ef8a099036b2"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\SettingsStore.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "93d5d4a2aa2b4843a9dfda0ba77c5a020de31e56b45ef2f5e3322916b4ea6ede"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\SmiteSpatialSelector.lua",
+      "longest_lines": 6,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusBindManager.lua",
+      "sample": [
+        "returntrue",
+        "end",
+        "end",
+        "end",
+        "returnfalse",
+        "end"
+      ],
+      "sha256": "60f898254ab88fdfc5d563742124a4489dc5b9df522afa04f03398936a1880f3"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\SmiteTargetMerger.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "3859c50c3eae4eda08d753828a7d11a085a9b3461c410a600b22ae6d5b79de7f"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\SprintSlide.lua",
+      "longest_lines": 2,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius_data.lua",
+      "sample": [],
+      "sha256": "2c5a79066bbe8bd0db08b763123d224be976183df9fcc1bf9da6d8568befbc91"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\Targeting.lua",
+      "longest_lines": 5,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusBindManager.lua",
+      "sample": [
+        "returntrue",
+        "end",
+        "end",
+        "returnfalse",
+        "end"
+      ],
+      "sha256": "b06dc81e2280dbad285768365439590d0d50b10ae58d2cb1a9977b33c44b257e"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\TemplateTuning.lua",
+      "longest_lines": 3,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "3946f125ec4371dce43b85a99d47585c33914a57ad83f115ed8276f9bc198791"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\ThrowController.lua",
+      "longest_lines": 1,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "61112386ebe8178fa3b6fca7808d525c61f46951c64eb7e06929483a82613b81"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\WarpAbilityController.lua",
+      "longest_lines": 4,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusWeaponManager.lua",
+      "sample": [
+        "returntrue",
+        "end",
+        "returnfalse",
+        "end"
+      ],
+      "sha256": "1b17e2cbee4f4cab2787d588abd7ba6c1768c9dbe91f2a887b8584dc9c19503c"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\WarpController.lua",
+      "longest_lines": 5,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusBindManager.lua",
+      "sample": [
+        "returntrue",
+        "end",
+        "end",
+        "returnfalse",
+        "end"
+      ],
+      "sha256": "e570dc6f64cdf76b1ecf018d98885df1d434ad65687e44d360ae79540e710e7f"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\WeaponContext.lua",
+      "longest_lines": 1,
+      "reference": "scripts\\mods\\Skitarius\\Skitarius.lua",
+      "sample": [],
+      "sha256": "c31d59a5a71187db439a106ef68885e92233889abc64f5ee4ca22a58c237a0a6"
+    },
+    {
+      "file": "scripts\\mods\\Automation\\modules\\WeaponPolicy.lua",
+      "longest_lines": 4,
+      "reference": "scripts\\mods\\Skitarius\\modules\\SkitariusBindManager.lua",
+      "sample": [
+        "end",
+        "end",
+        "returnfalse",
+        "end"
+      ],
+      "sha256": "e2f12aef499aa6fe175abad1b2c7d39c71e7c6a5e5ab9c615b00e82043424c9f"
+    }
+  ],
+  "long_localization_matches": [],
+  "version": "1.1.0",
+  "revision": "20261120-public-audit-1",
+  "date": "2026-11-20",
+  "ability_automation": {
+    "implementation": "Independent equipped-ability controller, native readiness and acknowledgement, bounded requests; no talent registry or consumed global injection flag.",
+    "reference_sha256": "f12e50feca960c67819fe79d6a7d336985610166e14c0e0819f665a53733d546",
+    "new_module_sha256": "3d5996a1460bb5ffb4416831370b62ab7258fdd9302e9cc27635fa45d5247a29",
+    "longest_contiguous_normalized_lines": 3,
+    "matching_lines": [
+      "end",
+      "returnfalse",
+      "end"
+    ],
+    "scope": "Technical comparison, not proof of exclusive legal ownership. Prior reference inspection is acknowledged in SOURCE_PROVENANCE.md."
+  },
+  "removed_runtime_modules": [
+    "LedgeGuard.lua"
+  ]
+}

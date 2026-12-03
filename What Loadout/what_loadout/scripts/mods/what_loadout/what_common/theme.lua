@@ -56,6 +56,18 @@ Theme.UI_COLOR = {
 	bar = {34, 121, 136, 109},
 	bar_leader = {52, 232, 182, 87},
 	bar_worst = {52, 194, 25, 31},
+	-- Charts
+	chart_player_1 = {255, 255, 153, 51},
+	chart_player_2 = {255, 112, 197, 231},
+	chart_player_3 = {255, 220, 149, 234},
+	chart_player_4 = {255, 233, 205, 115},
+	chart_other = {255, 160, 170, 175},
+	chart_grid = {55, 200, 200, 180},
+	chart_selected = {35, 255, 170, 50},
+	chart_dim = {140, 0, 0, 0},
+	chart_downed = {45, 220, 149, 234},
+	chart_disabled = {45, 238, 221, 136},
+	chart_bar_text = {255, 15, 20, 15},
 	-- Loadout cards, dossier and editors
 	card_ground = {235, 20, 18, 15},
 	card_border = {255, 53, 48, 31},

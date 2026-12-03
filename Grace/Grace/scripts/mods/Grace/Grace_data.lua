@@ -326,7 +326,7 @@ local options = {
 					{
 						setting_id    = "swing_grace_ms",
 						type          = "numeric",
-						default_value = 100,
+						default_value = 0,
 						range         = { 0, 500 },
 					},
 					{

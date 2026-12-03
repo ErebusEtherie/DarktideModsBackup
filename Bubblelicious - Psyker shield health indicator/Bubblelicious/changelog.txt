@@ -51,3 +51,12 @@ CHANGELOG:
 	‣Version 1.8.0
 		added ability for the shield failing voiceline to be heard by teammates
 		updated color pickers in the mod menu
+	‣Version 1.9.0
+		added ability for you to hear the shield failing voiceline if you're not a psyker or for shields that aren't yours
+			-the voice (personality) will be that of the shield owner
+		added ability to change the indicator's position in the hud from within the mod's settings
+			-note: using custom HUD will override these settings and will use its own values
+	‣Version 1.10.0
+		bubble shield color can now be changed via warp trickery
+			-replaced default bubble visuals with a captain shield whose colors can be manipulated
+		reorganized some mod settings to better show what they're related to or dependent on

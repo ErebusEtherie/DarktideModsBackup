@@ -14,6 +14,8 @@ return {
 	label = "Vitals",
 	library_label = "Vitals",
 	localizations = {},
+	member_id = "vitals",
+	mod_version = 2,
 	name = "vitals",
 	nodes = {
 		{
@@ -460,7 +462,7 @@ return {
 			label = "Ability Glow",
 			offset = {
 				-91,
-				366,
+				391,
 			},
 			style = {
 				color = {
@@ -494,21 +496,21 @@ return {
 							list = {
 								{
 									color = {
-										255,
-										255,
-										255,
-										255,
-									},
-									pct = 1,
-								},
-								{
-									color = {
 										158,
 										91,
 										91,
 										91,
 									},
 									pct = 0,
+								},
+								{
+									color = {
+										255,
+										255,
+										255,
+										255,
+									},
+									pct = 1,
 								},
 								{
 									color = {
@@ -568,7 +570,7 @@ return {
 			label = "Ability Icon",
 			offset = {
 				-40,
-				411,
+				436,
 			},
 			style = {
 				color = {
@@ -645,7 +647,7 @@ return {
 						},
 					},
 					material = {
-						field = "ability.icon_frame_glow",
+						field = "ability.icon_glow",
 						kind = "source",
 						source = "player_spectated",
 					},
@@ -676,7 +678,7 @@ return {
 			label = "Ability Shine",
 			offset = {
 				-58,
-				390,
+				415,
 			},
 			style = {
 				color = {
@@ -784,7 +786,7 @@ return {
 			label = "Ability frame",
 			offset = {
 				-58,
-				390,
+				415,
 			},
 			style = {
 				color = {
@@ -889,7 +891,7 @@ return {
 			label = "Ability Timer",
 			offset = {
 				-48,
-				434,
+				459,
 			},
 			style = {
 				align = "center",
@@ -960,7 +962,7 @@ return {
 			label = "Ability Count",
 			offset = {
 				-40,
-				362,
+				387,
 			},
 			style = {
 				align = "center_center",
@@ -1252,7 +1254,7 @@ return {
 			label = "Health",
 			offset = {
 				-232,
-				420,
+				423,
 			},
 			style = {
 				align = "right",
@@ -1664,7 +1666,7 @@ return {
 			label = "Toughness Gold",
 			offset = {
 				200,
-				420,
+				423,
 			},
 			style = {
 				align = "left",
@@ -1743,10 +1745,10 @@ return {
 			label = "Toughness",
 			offset = {
 				140,
-				420,
+				423,
 			},
 			style = {
-				align = "left",
+				align = "top_left",
 				color = {
 					255,
 					108,
@@ -1968,9 +1970,11 @@ return {
 	screen_anchor = "bottom",
 	summary = "Contains Health, Toughness and Ability",
 	tags = {
-		"Health|Toughnesss|Ability",
+		"Health",
+		"Toughness",
+		"Ability",
 	},
-	version = 4,
+	version = 8,
 	visible = {
 		conditions = {
 			rows = {},

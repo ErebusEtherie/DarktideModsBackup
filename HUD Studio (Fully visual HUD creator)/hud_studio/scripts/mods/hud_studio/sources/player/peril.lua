@@ -8,15 +8,7 @@ end
 local Player = mod.dl.player
 local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
 
----@type PlayerField
-local Field = {
-	fields = {
-		status = {
-			peril_percent = DataTypes.field("%", "% of current peril amount"),
-			peril_quell_lockout = DataTypes.local_field("boolean", "whether peril is locked out from being quelled"),
-		},
-	},
-}
+local player_extensions = mod.dl.player.extensions
 
 ---@param unit Unit | nil
 ---@return table|nil
@@ -24,24 +16,33 @@ local function warp_charge(unit)
 	if not unit then
 		return nil
 	end
-	local unit_data = Player.extensions(unit, "unit_data_system")
+	local unit_data = player_extensions(unit, "unit_data_system")
 	return unit_data and unit_data:read_component("warp_charge") or nil
 end
 
----@param values table                    per-slot output table, rewritten in place
----@param player DL_PlayerObject | nil     slot occupant, or nil when the slot is empty
----@param unit Unit | nil                  the player's live unit, or nil when dead/absent
-function Field.write(values, player, unit)
-	local status = values.status or {}
-	values.status = status
+---@type PlayerField
+local Field = {
+	fields = {
+		status = {
+			peril_percent = DataTypes.percent({ short = "% of current peril" }),
+			peril_quell_lockout = DataTypes.boolean({
+				short = "At peril lockout? (About to explode)",
+				local_only = true,
+			}),
+		},
+	},
+	write = function(values, player, unit, time_now)
+		local status = values.status or {}
+		values.status = status
 
-	local component = warp_charge(unit)
+		local component = warp_charge(unit)
 
-	local fraction = component and component.current_percentage or nil
-	status.peril_percent = (fraction and fraction * 100) or 0
+		local fraction = component and component.current_percentage or nil
+		status.peril_percent = (fraction and fraction * 100) or 0
 
-	status.peril_quell_lockout = component ~= nil and component.state == "exploding"
-end
+		status.peril_quell_lockout = component ~= nil and component.state == "exploding"
+	end,
+}
 
 mod.hud_studio_player_peril = Field
 return Field

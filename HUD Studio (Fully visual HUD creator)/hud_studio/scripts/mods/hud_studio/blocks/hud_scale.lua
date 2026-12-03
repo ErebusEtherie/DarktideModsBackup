@@ -8,6 +8,8 @@ end
 ---@class HudScale
 local HudScale = {}
 
+local pcall = pcall
+
 local DEFAULT = 100
 
 local MIN_PCT = 0.05
@@ -64,6 +66,25 @@ function HudScale.anchor_point(name, screen_w, screen_h)
 		y = h
 	end
 	return x, y
+end
+
+---@param node table?
+---@param w number  the drawn width, screen px
+---@param h number  the drawn height, screen px
+---@param scale number  design px -> screen px
+---@return number dx, number dy
+function HudScale.size_anchor_shift(node, w, h, scale)
+	local bind = node and node.callbacks and node.callbacks.value and node.callbacks.value.size
+	local anchor = bind and bind.kind == "code" and bind.anchor
+	if not anchor or anchor == "origin" or anchor == "top_left" then
+		return 0, 0
+	end
+	local authored = node.style and node.style.size
+	if not authored then
+		return 0, 0
+	end
+	local fraction_x, fraction_y = HudScale.anchor_point(anchor, 1, 1)
+	return ((authored[1] or 0) * scale - w) * fraction_x, ((authored[2] or 0) * scale - h) * fraction_y
 end
 
 mod.hud_studio_scale = HudScale

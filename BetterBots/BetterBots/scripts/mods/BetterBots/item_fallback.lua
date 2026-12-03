@@ -2,6 +2,7 @@ local M = {}
 
 local _mod
 local _debug_log
+local _unit_label
 local _debug_enabled
 local _fixed_time
 local _equipped_combat_ability_name
@@ -163,6 +164,30 @@ local function on_state_change_finish(func, self, reason, data, t, time_in_actio
 	end
 end
 
+-- Logs how each bot relic channel ended. The channel runs 3.67 s since 1.13, so an earlier
+-- end names the action or interrupt that cut it short.
+local function on_zealot_channel_finish(self, reason, data, time_in_action)
+	if self._is_human_controlled or not _debug_enabled() then
+		return
+	end
+
+	local slot = _bot_slot_for_unit and _bot_slot_for_unit(self._player_unit) or nil
+	_debug_log(
+		"relic_channel_end:" .. tostring(slot),
+		_fixed_time(),
+		"relic channel ended for bot "
+			.. tostring(slot)
+			.. " (reason="
+			.. tostring(reason)
+			.. ", time_in_action="
+			.. string.format("%.2f", time_in_action)
+			.. ", new_action_kind="
+			.. tostring(data and data.new_action_kind)
+			.. ")",
+		0
+	)
+end
+
 local function _interaction_pending_or_active(unit_data_extension)
 	local interaction_component = unit_data_extension:read_component("interaction")
 
@@ -194,7 +219,7 @@ end
 local function _block_item_for_slot_lock(unit, state, ability_name, fixed_t, blocking_ability, lock_reason, held_slot)
 	if _debug_enabled() then
 		_debug_log(
-			"fallback_item_slot_locked:" .. ability_name .. ":" .. tostring(unit),
+			"fallback_item_slot_locked:" .. ability_name .. ":" .. _unit_label(unit),
 			fixed_t,
 			"fallback item blocked "
 				.. ability_name
@@ -264,15 +289,14 @@ local function should_lock_weapon_switch(unit)
 		and staged_ability_name
 		and _item_profiles.should_lock_sequence(staged_ability_name)
 	then
-		-- Profiles without an unwield input (relic channel) leave the exit to the engine's
-		-- action_end -> wield_previous. Once the charge is spent the "active" lock above covers
-		-- the channel; holding the sequence lock longer redirects that exit back into the relic,
-		-- which re-channels on a remaining charge (Darktide 1.13 shortened the channel to 3.67 s).
-		if
-			state.item_stage == "waiting_unwield"
-			and not state.item_unwield_input
-			and _item_attempt_charge_confirmed(unit, state, staged_ability_name)
-		then
+		-- Once the charge is spent the engine owns the exit: relic action_end -> wield_previous,
+		-- force field place (unwield_slot, force_field_weapon_template_generator.lua:207-217 ->
+		-- action_place_base.lua:93-95) and drone release (action_end -> unwield_to_previous) all
+		-- go through PlayerUnitVisualLoadout.wield_slot. Holding the sequence lock past that point
+		-- redirects the exit back into the item, whose wield action re-queues its aim/channel
+		-- (relic re-channels on a remaining charge). The "active" lock above still covers the
+		-- relic channel.
+		if _item_attempt_charge_confirmed(unit, state, staged_ability_name) then
 			return false
 		end
 
@@ -280,6 +304,32 @@ local function should_lock_weapon_switch(unit)
 	end
 
 	return false
+end
+
+-- BT melee and shoot nodes call stop_action("bot_left_node") on leave, and ActionHandler ends
+-- the running action unconditionally, which cut relic channels short (2.40 of 3.67 s). Keep the
+-- action while an item ability holds the weapon switch lock; every other stop goes through.
+local function on_weapon_stop_action(func, self, reason, data, t, allow_reason_chain_action)
+	if reason == "bot_left_node" then
+		local unit = self._unit
+		local should_lock, ability_name, lock_reason = should_lock_weapon_switch(unit)
+		if should_lock then
+			if _debug_enabled() then
+				_debug_log(
+					"keep_item_action:" .. tostring(ability_name) .. ":" .. _unit_label(unit),
+					_fixed_time(),
+					"kept "
+						.. tostring(ability_name)
+						.. " action on bot node exit ("
+						.. tostring(lock_reason)
+						.. " lock)"
+				)
+			end
+			return
+		end
+	end
+
+	return func(self, reason, data, t, allow_reason_chain_action)
 end
 
 local function _queue_weapon_action_input(state, input_name, raw_input)
@@ -431,7 +481,7 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 		if grenade_active then
 			if _debug_enabled() then
 				_debug_log(
-					"fallback_item_grenade_active:" .. ability_name .. ":" .. tostring(unit),
+					"fallback_item_grenade_active:" .. ability_name .. ":" .. _unit_label(unit),
 					fixed_t,
 					"fallback item blocked "
 						.. ability_name
@@ -618,6 +668,25 @@ local function try_queue_item(unit, unit_data_extension, ability_extension, stat
 
 	if state.item_stage == "waiting_followup" then
 		if wielded_slot ~= "slot_combat_ability" then
+			-- Instant force field places and exits within its 0.1 s total_time
+			-- (force_field_weapon_template_generator.lua:287-289), before the followup
+			-- delay elapses; a spent charge here is a successful cast.
+			if state.item_charge_confirmed then
+				if _debug_enabled() then
+					_debug_log(
+						"fallback_item_followup_engine_exit:" .. ability_name .. ":" .. _unit_label(unit),
+						fixed_t,
+						"fallback item "
+							.. ability_name
+							.. " left combat-ability slot after charge consume (slot="
+							.. tostring(wielded_slot)
+							.. ")"
+					)
+				end
+				_transition_to_charge_confirmation(state, fixed_t)
+				_emit_item_event("item_stage", unit, ability_name, state, fixed_t)
+				return
+			end
 			if _debug_enabled() then
 				_debug_log(
 					"fallback_item_followup_lost_wield:" .. ability_name,
@@ -839,6 +908,7 @@ end
 M.init = function(deps)
 	_mod = deps.mod
 	_debug_log = deps.debug_log
+	_unit_label = deps.unit_label
 	_debug_enabled = deps.debug_enabled
 	_fixed_time = deps.fixed_time
 	_equipped_combat_ability_name = deps.equipped_combat_ability_name
@@ -871,5 +941,7 @@ M.should_lock_weapon_switch = should_lock_weapon_switch
 M.reset_item_sequence_state = _reset_item_sequence_state
 M.schedule_retry = schedule_retry
 M.on_state_change_finish = on_state_change_finish
+M.on_zealot_channel_finish = on_zealot_channel_finish
+M.on_weapon_stop_action = on_weapon_stop_action
 
 return M

@@ -9,7 +9,7 @@ local NodeTypes = mod:core(mod.hud_studio_node_registry, "blocks/registry")
 local Visibility = mod:core(mod.hud_studio_visibility, "blocks/visibility")
 local HudScale = mod:core(mod.hud_studio_scale, "blocks/hud_scale")
 local Constants = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants")
-local Geometry = mod:core(mod.hud_studio_editor_geometry, "hud/editor/geometry")
+local NodeRow = mod:core(mod.hud_studio_node_row_component, "hud/editor/elements/row/node_row")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local TextMetrics = mod:core(mod.hud_studio_text_metrics, "hud/editor/input/text/text_metrics")
 local Singleton = mod:core(mod.hud_studio_layout_singleton, "hud/editor/elements/layout/singleton")
@@ -17,8 +17,10 @@ local Band = mod:core(mod.hud_studio_layout_band, "hud/editor/elements/layout/ba
 local Scroll = mod:core(mod.hud_studio_scroll, "hud/editor/input/scroll")
 local FuncDesc = mod:core(mod.hud_studio_ide_func_desc_component, "hud/editor/elements/ide/ide_func_desc")
 local ScriptList = mod:core(mod.hud_studio_ide_script_list_component, "hud/editor/elements/ide/ide_script_list")
+local IdeSidebar = mod:core(mod.hud_studio_ide_sidebar_component, "hud/editor/elements/ide/ide_sidebar")
 local IdeTarget = mod:core(mod.hud_studio_ide_target_component, "hud/editor/elements/ide/ide_target")
 local WorkspaceFunctions = mod:core(mod.hud_studio_workspace_functions, "document/workspace_functions")
+local LegacyLeaves = mod:core(mod.hud_studio_legacy_leaves, "sources/legacy_leaves")
 local Store = mod:core(mod.hud_studio_store, "document/store")
 local IdeFunction = mod:core(mod.hud_studio_ide_function_component, "hud/editor/elements/ide/ide_function")
 local IdeTabs = mod:core(mod.hud_studio_ide_tabs_component, "hud/editor/elements/ide/ide_tabs")
@@ -28,7 +30,7 @@ local ScriptTabsLayout =
 	mod:core(mod.hud_studio_ide_script_tabs_layout, "hud/editor/elements/ide/ide_script_tabs_layout")
 
 local PANEL = Constants.PANEL
-local node_label = Geometry.node_label
+local node_label = NodeRow.label
 local rect, set, trim = Singleton.rect, Singleton.set, Singleton.trim
 
 local DEFAULT_SCOPE = { "t", "dt", "state", "block", "became_visible", "gamemode" }
@@ -74,7 +76,7 @@ local EDIT_FUNCTION = "--- [EDIT FUNCTION]"
 ---@field frame Rect      the whole panel, title bar included
 ---@field title Rect
 ---@field title_text string
----@field scripts table   the script index (see ScriptList.prepare)
+---@field scripts table   the sidebar: the script index or the script search (see IdeSidebar.prepare)
 ---@field script_tabs IdeScriptTabsLayout  the open scripts' tab row and breadcrumb
 ---@field tabs IdeTabsLayout  the bottom strip
 ---@field desc FuncDescLayout|nil  the blurb; nil on a rendererless pass
@@ -221,7 +223,7 @@ local function layout_empty(ctx)
 	local panel = ctx.panel
 	set(L.title, panel.x, panel.y, panel.w, PANEL.TITLE_H)
 	local band = Band.reset(BAND, panel.x, panel.w, 0, 0)
-	local scripts_x = Band.left(band, ScriptList.WIDTH)
+	local scripts_x = Band.left(band, IdeSidebar.WIDTH)
 	local column_x, column_w = Band.rest(band)
 	local top = panel.y + PANEL.TITLE_H
 	set(L.blank, column_x, top, column_w, EMPTY_H)
@@ -229,7 +231,8 @@ local function layout_empty(ctx)
 
 	local scripts_model = SCRIPTS_MODEL
 	scripts_model.rows, scripts_model.view, scripts_model.ide = ScriptList.collect(ctx.frame), ctx.scripts_view, ctx.ide
-	L.scripts = ScriptList.prepare(scripts_model, scripts_x, top, ScriptList.WIDTH, EMPTY_H)
+	scripts_model.ui_renderer = ctx.ui_renderer
+	L.scripts = IdeSidebar.prepare(scripts_model, scripts_x, top, EMPTY_H)
 
 	L.empty = true
 	L.title_text = ""
@@ -288,6 +291,10 @@ local function report(ide, desc, block, node, record, ctrl, setup_ctrl)
 		then
 			return DYNAMIC_CALL_WARNING, true, nil, nil
 		end
+		local legacy = not message and (LegacyLeaves.warning(setup_text) or LegacyLeaves.warning(body_text))
+		if legacy then
+			return legacy, true, nil, nil
+		end
 		return message, false, region, line
 	end
 	local error_text = block.binding_error and block:binding_error(node, desc.error_key)
@@ -295,6 +302,11 @@ local function report(ide, desc, block, node, record, ctrl, setup_ctrl)
 		local rec = IdeTarget.record(ide)
 		if rec ~= nil and WorkspaceFunctions.dynamic_call(rec.body) then
 			return DYNAMIC_CALL_WARNING, true, nil, nil
+		end
+
+		local legacy = rec ~= nil and LegacyLeaves.warning(rec.body)
+		if legacy then
+			return legacy, true, nil, nil
 		end
 		return nil, false, nil, nil
 	end
@@ -398,7 +410,7 @@ function IdeLayout.layout(ctx, ctrl, setup_ctrl)
 	set(L.title, panel.x, panel.y, panel.w, PANEL.TITLE_H)
 
 	local band = Band.reset(BAND, panel.x, panel.w, 0, 0)
-	local scripts_x = Band.left(band, ScriptList.WIDTH)
+	local scripts_x = Band.left(band, IdeSidebar.WIDTH)
 	local column_x, column_w = Band.rest(band)
 
 	local code_w = column_w - GUTTER_INSET - CODE_INDENT - pad
@@ -589,7 +601,14 @@ function IdeLayout.layout(ctx, ctrl, setup_ctrl)
 			if in_body and wrapped and caret_row >= #wrapped and #wrapped >= rows then
 				line = line_count
 			end
-			if line - 1 < scroll then
+
+			if view.centre_caret then
+				view.centre_caret = nil
+				scroll = 0
+				while scroll < max_scroll and TOPS[line] - scrolled_by(scroll) > stack_top + window_h / 2 do
+					scroll = scroll + 1
+				end
+			elseif line - 1 < scroll then
 				scroll = line - 1
 			else
 				while scroll < max_scroll and BOTTOMS[line] - scrolled_by(scroll) > stack_top + window_h do
@@ -628,8 +647,9 @@ function IdeLayout.layout(ctx, ctrl, setup_ctrl)
 
 	local scripts_model = SCRIPTS_MODEL
 	scripts_model.rows, scripts_model.view, scripts_model.ide = script_rows, ctx.scripts_view, ide
+	scripts_model.ui_renderer = ui_renderer
 	local scripts_y = panel.y + PANEL.TITLE_H
-	L.scripts = ScriptList.prepare(scripts_model, scripts_x, scripts_y, ScriptList.WIDTH, y - scripts_y)
+	L.scripts = IdeSidebar.prepare(scripts_model, scripts_x, scripts_y, y - scripts_y)
 
 	y = y + tabs.h
 	set(L.frame, panel.x, panel.y, panel.w, y - panel.y)

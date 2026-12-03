@@ -1187,6 +1187,21 @@ function W.entity_light(w, eid, index, kind, a, b, c)
 	B.f32(buf, c or 0)
 end
 
+function W.piece_light(w, eid, slot_id, flags, index, light, kind, a, b, c)
+	local buf = w.buf
+
+	B.u8(buf, OP.PIECE_LIGHT)
+	B.u16(buf, eid or C.INVALID_ID)
+	B.u16(buf, slot_id or 0)
+	B.u8(buf, flags or 0)
+	B.u8(buf, index or 0)
+	B.u8(buf, light or 0)
+	B.u8(buf, kind or 0)
+	B.f32(buf, a or 0)
+	B.f32(buf, b or 0)
+	B.f32(buf, c or 0)
+end
+
 function W.player_slot_max(w, eid, slot_id, max_clip, max_reserve)
 	local buf = w.buf
 

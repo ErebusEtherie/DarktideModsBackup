@@ -32,6 +32,17 @@ local function hint_of(ctrl)
 	return ctrl.hint or (ctrl.input_opts and ctrl.input_opts.count) or nil
 end
 
+---@return boolean
+local function line_labelled(line)
+	for k = 1, line[1] and #line or 1 do
+		local member = line[1] and line[k] or line
+		if not (member.hidden and member.hidden()) and member.label ~= nil and member.label ~= "" then
+			return true
+		end
+	end
+	return false
+end
+
 local function layout_ctrl(ctrl, cx, cy, cw, label_mode)
 
 	if ctrl.kind == "checklist" then
@@ -53,6 +64,9 @@ local function layout_ctrl(ctrl, cx, cy, cw, label_mode)
 	end
 
 	local lead = ctrl.lead or 0
+	if type(lead) == "function" then
+		lead = lead()
+	end
 	cy = cy + lead
 
 	local has_label = ctrl.label ~= nil and ctrl.label ~= "" and label_mode ~= "side"
@@ -151,6 +165,10 @@ local function layout_split(items, row, x, cy, w, label_mode, pad_x)
 			break
 		end
 	end
+
+	if label_mode == nil and line_labelled(row) then
+		label_mode = "reserve"
+	end
 	local before = 0
 	local first = #items + 1
 	local bottom = cy
@@ -168,7 +186,9 @@ local function layout_split(items, row, x, cy, w, label_mode, pad_x)
 				local prev_x = split_cell(row, x, w, gap, i - 1, before - (prev_ctrl.weight or 1), total)
 				cell_w, cell_x = cell_x + cell_w - prev_x, prev_x
 			end
-			if ctrl.width then
+			if ctrl.width and ctrl.align_left then
+				cell_w = ctrl.width
+			elseif ctrl.width then
 				cell_x, cell_w = cell_x + cell_w - ctrl.width, ctrl.width
 			end
 			local item = layout_ctrl(ctrl, cell_x, cy, cell_w, label_mode)
@@ -190,7 +210,7 @@ local function layout_split(items, row, x, cy, w, label_mode, pad_x)
 	return height
 end
 
----@return table[] items, number height
+---@return table[] items, number height, number head_h
 local function layout_group(group, x, cy, w)
 	local items = {}
 	local inner_x = x + PANEL.PAD
@@ -220,9 +240,7 @@ local function layout_group(group, x, cy, w)
 		for i = 1, #group.controls do
 			local c = group.controls[i]
 			if not (c.hidden and c.hidden()) then
-
-				local head = c[1] or c
-				if head.label ~= nil and head.label ~= "" then
+				if line_labelled(c) then
 					nudge = PANEL.FIELD_LABEL_H
 				end
 				break
@@ -235,10 +253,13 @@ local function layout_group(group, x, cy, w)
 	local right_items = {}
 
 	local ry = mode_y - nudge - (labelled and PANEL.FIELD_LABEL_H or 0)
+	local first_line_bottom = nil
+	local has_lower_line = false
 	local i = 1
 	while i <= #group.controls do
 		local c = group.controls[i]
 		if not (c.hidden and c.hidden()) then
+			local line_y, line_first = ry, #right_items + 1
 
 			local trail = group.controls[i + 1]
 			if trail and trail.trailing and not (trail.hidden and trail.hidden()) then
@@ -261,6 +282,15 @@ local function layout_group(group, x, cy, w)
 				ry = ry + it.h
 				i = i + 1
 			end
+			if first_line_bottom then
+				has_lower_line = true
+				local unit = { y = line_y, h = ry - line_y, clipboard = group.clipboard }
+				for k = line_first, #right_items do
+					right_items[k].unit = unit
+				end
+			else
+				first_line_bottom = ry
+			end
 		else
 			i = i + 1
 		end
@@ -273,8 +303,10 @@ local function layout_group(group, x, cy, w)
 		items[#items + 1] = right_items[i]
 	end
 
-	local bottom = math.max(ry, mode_y + PANEL.FIELD_H + PANEL.FIELD_GAP)
-	return items, bottom - start
+	local mode_bottom = mode_y + PANEL.FIELD_H + PANEL.FIELD_GAP
+	local bottom = math.max(ry, mode_bottom)
+	local head_bottom = has_lower_line and math.max(first_line_bottom, mode_bottom) or bottom
+	return items, bottom - start, head_bottom - start
 end
 
 local FIRST_LABEL_TRIM = 8
@@ -291,15 +323,9 @@ local function first_line_blank(row)
 	if row.group then
 		for i = 1, #row.controls do
 			local line = row.controls[i]
-			if shown(line) then
 
-				for k = 1, line[1] and #line or 1 do
-					local member = line[1] and line[k] or line
-					if shown(member) and member.label ~= nil and member.label ~= "" then
-						return false
-					end
-				end
-				return true
+			if shown(line) then
+				return not line_labelled(line)
 			end
 		end
 		return true
@@ -414,7 +440,8 @@ local BACK_ROW_GAP = -1
 local FRAME_MATERIAL = "content/ui/materials/frames/frame_tile_2px"
 local FRAME_COLOR = { 40, 0, 0, 0 }
 
-local TAB_Z_SPAN = 3
+local TAB_Z_SPAN = 2
+local TAB_ROW_Z_SPAN = 2 * TAB_Z_SPAN
 
 ---@param ctrl FormControl
 ---@param active_tab string|nil
@@ -438,7 +465,7 @@ local function layout_tab_cells(items, tabs, first, last, active_tab, x, y, w, g
 		if not (ctrl.hidden and ctrl.hidden()) then
 			local cell_x, cell_w = Band.col(x, w, members, gap, slot, wide, ACTIVE_TAB_GROW)
 			local item = layout_ctrl(ctrl, cell_x, y, cell_w)
-			item.z = z + (slot - 1) * TAB_Z_SPAN
+			item.z = z + ((slot - 1) % 2) * TAB_Z_SPAN
 			items[#items + 1] = item
 		end
 	end
@@ -498,10 +525,10 @@ local function layout_tab_rows(items, tabs, active_tab, x, y, w)
 		front_y,
 		w,
 		FRONT_ROW_GAP,
-		per_row * TAB_Z_SPAN
+		TAB_ROW_Z_SPAN
 	)
 
-	local frame_z = 2 * per_row * TAB_Z_SPAN + 1
+	local frame_z = 2 * TAB_ROW_Z_SPAN + 1
 	for i = front_item, #items do
 		if is_active_tab(items[i].ctrl, active_tab) then
 			items[i].z = frame_z
@@ -683,11 +710,11 @@ function Form.layout(sections, open, x, y, w, opts)
 
 					first_row = is_toggles
 					if row.group then
-						local gitems, gh = layout_group(row, x, cy - trim, w)
+						local gitems, gh, head_h = layout_group(row, x, cy - trim, w)
 						gh = gh - trim
-						local unit = { y = cy, h = gh, clipboard = row.clipboard }
+						local unit = { y = cy, h = head_h - trim, clipboard = row.clipboard }
 						for i = 1, #gitems do
-							gitems[i].unit = unit
+							gitems[i].unit = gitems[i].unit or unit
 							items[#items + 1] = gitems[i]
 						end
 						cy = cy + gh

@@ -1,6 +1,7 @@
 local mod = get_mod("Bubblelicious")
 
 mod:io_dofile("Bubblelicious/scripts/mods/Bubblelicious/utils/audio")
+
 local Definitions = mod:io_dofile("Bubblelicious/scripts/mods/Bubblelicious/Bubblelicious_definitions")
 local HudElementBubblelicious = class("HudElementBubblelicious", "HudElementBase")
 
@@ -21,7 +22,7 @@ local HUD_POLL_INTERVAL = 0.05 --time (secs) between hud element updates (0 for 
 local last_hud_poll_time = -infinity --failsafe (-∞)
 local player_pos = Vector3Box(Vector3(0, 0, 0)) --avoid creating a new Vector3Box every call
 local vec3distance, unit_position, is_valid = Vector3.distance_squared, Unit.local_position, Unit.is_valid
-local settings, framesettings, colors, decal = mod.settings, mod.hudsettings.frame, mod.colors, mod.decal
+local settings, framesettings, colors, visuals = mod.settings, mod.hudsettings.frame, mod.colors, mod.visuals
 
 local latest_bubble = function()
 	local latest_time, latest_bubble = -infinity, nil
@@ -86,7 +87,6 @@ local update_widget_visuals = function(bubble, current_hp, widget, time)
 
 	--pulse/breath effect logic
 	if below_threshold and settings.border_pulse_enabled then
-		local bubble_decal = bubble.decal
 		local multiplier = sine(time * 3)
 		local scale_mult = 1.130 + (0.130 * multiplier)
 		local pulsed_size = framesettings.size * scale_mult
@@ -94,9 +94,7 @@ local update_widget_visuals = function(bubble, current_hp, widget, time)
 		wstyle.ability_frame_glow.size[1] = pulsed_size
 		wstyle.ability_frame_glow.size[2] = pulsed_size
 
-		if bubble_decal then
-			decal.resize(bubble, bubble_decal, 1 + (0.05 * multiplier))
-		end
+		visuals.resize_decal(bubble, 1 + (0.05 * multiplier))
 	end
 
 	--apply color shift/gradient
@@ -111,11 +109,11 @@ end
 
 local check_and_play_voiceline = function(bubble, current_hp, time)
 	if bubble.has_played_vo then return end --early exit if already played
-	if not bubble.is_my_bubble then return end --early exit if not our bubble
+	if not bubble.vline_universal and not bubble.is_my_bubble then return end
 	if (time - bubble.start_time) < 1.5 then return end --dirty fix for premature voiceline trigger
 
 	if settings.voiceline_enabled and current_hp <= settings.vline_threshold then
-		mod.voicelines.play_shield_failing_voiceline()
+		mod.voicelines.play_shield_failing_voiceline(bubble)
 		bubble.has_played_vo = true
 	end
 end

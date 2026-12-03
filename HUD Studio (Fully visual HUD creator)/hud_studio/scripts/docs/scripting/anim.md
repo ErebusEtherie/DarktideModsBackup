@@ -1,6 +1,6 @@
 `anim` is a global in every block and node script. It holds the maths for motion and reactions: easing toward a target, timing since a value changed, repeating ticks, oscillation, and timed sequences.
 
-Every signature is listed on the _anim Reference_ page.
+Every signature is listed on the [anim Reference](anim_reference.md) page.
 
 ## Time
 
@@ -82,7 +82,6 @@ color = { 255, 255, green, 255 }
 
 - Never true on the first update.
 - After a hitch or a hidden spell it fires once, not once per missed tick.
-- If game time goes backwards (new mission), it restarts.
 
 ```lua
 -- Opacity field: blink every half second
@@ -148,7 +147,6 @@ A sequence is a function of elapsed time. `play` gives the clock; `steps` and `w
 - Turning off does not stop it.
 - A trigger already on at the first update starts the clock, so `anim.play(state, "intro", true)` plays once when the block appears.
 - With `sequence_length` (seconds, or a step list), re-triggers before that much time has run are ignored.
-- If game time goes backwards, it returns -1.
 
 `stop(state, key)` resets a `play` clock to -1 until its trigger next turns on from off.
 

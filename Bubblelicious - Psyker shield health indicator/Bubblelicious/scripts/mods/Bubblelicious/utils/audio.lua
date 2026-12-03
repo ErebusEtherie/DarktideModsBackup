@@ -2,8 +2,12 @@ local mod = get_mod("Bubblelicious")
 
 local Vo = require("scripts/utilities/vo")
 
--- list of personalities & shield failing voicelines
--- disabled voicelines that imply that the shield is already dead
+-----------------------------------------------------------------------------------------------------------------
+-- Psyker personality and voiceline data ------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------------------------------
+
+-- I disabled voicelines that imply that the shield is already dead
+-- You can disable any lines by commenting them out (these only affect the local playing of the voiceline)
 local voicelines = {
 	["psyker_female_a"] = { -- female loner
 		"loc_psyker_female_a__ability_protectorate_stop_01", -- cannot, hold it
@@ -67,46 +71,68 @@ local voicelines = {
 	},
 }
 
-mod.voicelines = {}
-local last_index = 0
+-----------------------------------------------------------------------------------------------------------------
+-- Voiceline Functions ------------------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------------------------------
 
--- get random voice line matching current personality
-local get_random_voice_line = function(player)
+mod.voicelines = {}
+local last_indices = {}
+
+--pick a random voiceline matching the psyker's personality
+local get_random_voiceline = function(player_unit)
+	local player = mod.helper.get_player_from_player_unit(player_unit)
+
+	if not player then return nil end
+
 	local personality = player:profile().selected_voice
 	local vlines = voicelines[personality]
-	local num_vlines = #vlines
+	local num_vlines = vlines and #vlines or 0
+
+	--shield owner is not a psyker (likely mortis trials 'void-touched grenades')
+	if not vlines or num_vlines == 0 then return nil end
+
+	--guard against math.random(0) error in case only one voiceline is enabled
+	if num_vlines == 1 then return vlines[1] end
+
+	local last_index = last_indices[personality] or 0
 
 	--pseudo-shuffle (avoid replaying the previous line)
 	local offset = math.random(num_vlines - 1)
 	local index = (last_index + offset - 1) % num_vlines + 1
 
-	last_index = index
+	last_indices[personality] = index
 	return vlines[index]
 end
 
 local play_shield_failing_global = function()
-	local player_unit = Managers.player:local_player_safe(1).player_unit
+	local player_unit = mod.helper.get_player_unit()
+	if not player_unit then return end
 
-	if player_unit then
-		Vo.play_combat_ability_event(player_unit, "ability_protectorate_stop")
-	end
+	Vo.play_combat_ability_event(player_unit, "ability_protectorate_stop")
 end
 
-mod.voicelines.play_shield_failing_voiceline = function()
-	if not mod.helper.player_is_psyker() then return end
+mod.voicelines.play_shield_failing_voiceline = function(bubble)
+	local player_is_psyker = mod.helper.player_is_psyker()
 
-	if mod.settings.play_vline_globally then
+	if not player_is_psyker and not bubble.vline_universal then return end
+
+	if mod.settings.play_vline_globally and bubble.is_my_bubble then
 		play_shield_failing_global()
 		return
 	end
 
 	local world = Managers.ui:world()
 	local wwise_world = Managers.world:wwise_world(world)
-	local player = Managers.player:local_player_safe(1)
+	local player_unit = mod.helper.get_player_unit()
+	local owner_unit = bubble.owner_unit --owner of the shield (used to get the psyker's personality)
 
-	if player.player_unit then
-		local source_id = wwise_world:make_auto_source(player.player_unit, 1)
-		local soundfile = "wwise/externals/" .. get_random_voice_line(player)
+	if player_unit and owner_unit then
+		local voiceline = get_random_voiceline(owner_unit)
+		if not voiceline then return end --avoid errors from non-psyker shields (mortis trials)
+
+		--voiceline will be played as if it was coming from us (player_unit) regardless of personality or class
+		local source_id = wwise_world:make_auto_source(player_unit, 1)
+		local soundfile = "wwise/externals/" .. voiceline
 		local sfx = "wwise/events/vo/play_sfx_es_player_vo"
 		local priority = "es_vo_prio_1"
 

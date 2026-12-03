@@ -9,6 +9,10 @@ local Store = mod:core(mod.hud_studio_store, "document/store")
 local Schema = mod:core(mod.hud_studio_schema, "document/schema")
 local TextEdit = mod:core(mod.hud_studio_text_edit, "hud/editor/input/text/text_edit")
 local FieldOptions = mod:core(mod.hud_studio_field_options, "hud/editor/forms/field_options")
+local Registry = mod:core(mod.hud_studio_source_registry, "engine/registry")
+local DataTypes = mod:core(mod.hud_studio_data_types, "sources/data_types")
+local CompositeMaterial = mod:core(mod.hud_studio_composite_material, "blocks/composite_material")
+local MaterialDeps = mod:core(mod.hud_studio_material_deps, "document/material_deps")
 local History = mod:core(mod.hud_studio_history, "document/history")
 local PANEL = mod:core(mod.hud_studio_editor_constants, "hud/editor/constants").PANEL
 local Control = mod:core(mod.hud_studio_form_control, "hud/editor/forms/control")
@@ -111,17 +115,27 @@ function Rows.group(field, label, mode, controls)
 end
 
 ---@param controls (FormControl|FormSplit)[]
----@param members FormControl[]
----@return FormControl[] members
-local function value_members(controls, members)
+---@param fn fun(control: FormControl)
+function Rows.each_control(controls, fn)
 	for i = 1, #controls do
 		local control = controls[i]
 		if control.kind == nil then
-			value_members(control, members)
-		elseif control.get and control.set then
-			members[#members + 1] = control
+			Rows.each_control(control, fn)
+		else
+			fn(control)
 		end
 	end
+end
+
+---@param controls (FormControl|FormSplit)[]
+---@return FormControl[] members
+local function value_members(controls)
+	local members = {}
+	Rows.each_control(controls, function(control)
+		if control.get and control.set then
+			members[#members + 1] = control
+		end
+	end)
 	return members
 end
 
@@ -134,7 +148,7 @@ local function shown_labels(controls, labels)
 		if not (control.hidden and control.hidden()) then
 			if control.kind == nil then
 				shown_labels(control, labels)
-			elseif control.get and control.set and control.label then
+			elseif control.get and control.set and control.label and not control.preview then
 				labels[#labels + 1] = control.label
 			end
 		end
@@ -176,7 +190,7 @@ end
 ---@param accepts (fun(value: RowClipboardValue): boolean)|nil  the group's veto (a mode it does not offer)
 ---@return RowClipboard
 function Rows.binding_clipboard(shape, name, controls, record, statics, accepts)
-	local members = value_members(statics, {})
+	local members = value_members(statics)
 	return {
 		shape = shape,
 		name = name,
@@ -216,6 +230,7 @@ end
 ---@type table<FormModeId, string>
 local MODE_TEXT = {
 	fixed = mod:localize("field_mode_fixed"),
+	fill = mod:localize("field_mode_fill"),
 	image = mod:localize("field_mode_image"),
 	font = mod:localize("field_mode_font"),
 	screen = mod:localize("field_mode_screen"),
@@ -301,40 +316,6 @@ function Rows.ide_button(opts)
 		end
 	end
 	return control
-end
-
-local GRID_MIN = 0
-local GRID_MAX = 100
-
-local function fixed_mode()
-	return "fixed"
-end
-
----@param handle FormHandle
----@param prefix string   focus-token namespace ("block" / "canvas")
----@return FormGroup
-function Rows.grid_group(handle, prefix)
-	return Rows.group("grid", mod:localize("grid"), Rows.mode_dropdown({ "fixed" }, fixed_mode), {
-		Rows.grid_row(handle, prefix),
-	})
-end
-
----@param handle FormHandle
----@param prefix string
----@return FormControl[]
-function Rows.grid_row(handle, prefix)
-	local function axis(key, label)
-		return Rows.number(handle, key, {
-			label = label,
-			token = prefix .. "/grid." .. key,
-			step = 1,
-			min = GRID_MIN,
-			max = GRID_MAX,
-			decimals = 0,
-		})
-	end
-
-	return { axis("grid_rows", mod:localize("rows")), axis("grid_cols", mod:localize("columns")) }
 end
 
 ---@param handle LibrarySaveHandle
@@ -496,6 +477,8 @@ function Rows.record(carrier, key, opts)
 	end
 end
 
+local NO_VALUE_TEXT = mod:localize("field_preview_none")
+
 ---@param cursor BindingCursor
 ---@param target_type string
 ---@param mode_get fun():FormModeId
@@ -504,6 +487,18 @@ function Rows.source_controls(cursor, target_type, mode_get)
 
 	local function hidden()
 		return not FieldOptions.is_source_mode(mode_get())
+	end
+	local function current_value()
+		local mode = mode_get()
+		if mode ~= "source" and mode ~= "controls" then
+			return nil
+		end
+		local rec = cursor.get()
+		if not (rec and rec.kind == "source" and rec.source and rec.field) then
+			return nil
+		end
+		local text = FieldOptions.value_text(Registry.resolve_field(rec.source, rec.field))
+		return mod:localize("field_preview_current", text ~= "" and text or NO_VALUE_TEXT)
 	end
 
 	return {
@@ -532,9 +527,11 @@ function Rows.source_controls(cursor, target_type, mode_get)
 		}),
 		Control.dropdown({
 			label = mod:localize("field_label_field"),
-			tooltip = { id = "field_field_tooltip" },
+			tooltip = { id = "field_field_tooltip", live = current_value },
 			rebinds = true,
 			searchable = true,
+
+			open_value_group = false,
 			options = function()
 				local rec = cursor.get()
 				return (rec and FieldOptions.fields(rec.source, target_type)) or {}
@@ -552,6 +549,163 @@ function Rows.source_controls(cursor, target_type, mode_get)
 			end,
 		}),
 	}
+end
+
+local MAX_LEAF_OPTIONS = DataTypes.MAX_LEAF_OPTIONS
+
+local OPTION_GRID = { columns = 5 }
+
+local PICKERS = {
+	buff = mod:core(mod.hud_studio_buff_picker, "hud/editor/elements/buff_picker/buff_picker").new,
+}
+
+local text_tooltips = {}
+---@param option LeafOption
+---@return TooltipSpec
+local function text_option_tooltip(option)
+	local stem = option.loc or option.id
+	local spec = text_tooltips[stem]
+	if not spec then
+		spec = { id = "option_" .. stem .. "_tooltip" }
+		text_tooltips[stem] = spec
+	end
+	return spec
+end
+
+---@param descriptor table
+---@return DropdownGridSlotDrawCallback
+local function option_slot_draw(descriptor)
+	return function(slot_x, slot_y, slot_z, slot_w, slot_h, slot_state)
+		local d = slot_state.draw
+		if not MaterialDeps.ready_to_draw(descriptor.material) then
+			return
+		end
+		local material = CompositeMaterial.resolve(d.ui_renderer, descriptor)
+		if material then
+			d:texture(material, slot_x, slot_y, slot_z, slot_w, slot_h)
+		end
+	end
+end
+
+---@param cursor BindingCursor
+---@param mode_get fun():FormModeId
+---@param token string
+---@return FormControl[]
+function Rows.source_option_controls(cursor, mode_get, token)
+	local function leaf()
+		local rec = cursor.get()
+		if not (rec and rec.kind == "source" and FieldOptions.is_source_mode(mode_get())) then
+			return nil, nil
+		end
+		return Registry.leaf_options(rec.source, rec.field) or nil, rec
+	end
+	local controls = {}
+	for index = 1, MAX_LEAF_OPTIONS do
+		local function axis()
+			local entry, rec = leaf()
+			return entry and entry.shape.options[index], entry, rec
+		end
+		local function get_choice()
+			local option, entry, rec = axis()
+			return option and DataTypes.intern_options(entry.shape, rec.options)[option.id]
+		end
+		local function set_choice(value)
+			local option, entry, rec = axis()
+			if not option then
+				return
+			end
+			local picked = {}
+			for id, choice in pairs(rec.options or picked) do
+				picked[id] = choice
+			end
+			picked[option.id] = value
+			rec.options = DataTypes.clean_options(entry.shape, picked)
+		end
+
+		local rows_by_axis = setmetatable({}, { __mode = "k" })
+		local control = Control.dropdown({
+			rebinds = true,
+
+			searchable = true,
+			hidden = function()
+				local option = axis()
+				return option == nil or option.text == true
+			end,
+			options = function()
+				local option = axis()
+				if not (option and option.choices) then
+					return {}
+				end
+				local rows = rows_by_axis[option]
+				if not rows then
+					rows = {}
+					for i = 1, #option.choices do
+						local choice = option.choices[i]
+						local text = option.labels and option.labels[choice]
+						local descriptor = option.previews and option.previews[choice]
+						rows[i] = {
+							value = choice,
+							text = text or mod:localize("option_" .. (option.loc or option.id) .. "_" .. choice),
+							slot_draw = descriptor and option_slot_draw(descriptor),
+						}
+					end
+					rows_by_axis[option] = rows
+				end
+
+				if option.refresh then
+					option.refresh()
+				end
+				return rows
+			end,
+			get = get_choice,
+			set = set_choice,
+		})
+		local side_specs = {}
+
+		local text_box
+		text_box = Control.text({
+			rebinds = true,
+			token = token .. index,
+			hidden = function()
+				local option = axis()
+				return not (option and option.text)
+			end,
+			get = function()
+				return get_choice() or ""
+			end,
+			set = set_choice,
+
+			side_panel = function()
+				local option = axis()
+				local new = option and option.picker and PICKERS[option.picker]
+				if not new then
+					return nil
+				end
+				local spec = side_specs[new]
+				if not spec then
+					spec = new(text_box)
+					side_specs[new] = spec
+				end
+				return spec
+			end,
+		})
+
+		local function label(_, key)
+			if key == "label" then
+				local option = axis()
+				return option and mod:localize("option_" .. (option.loc or option.id))
+			elseif key == "tooltip" then
+				local option = axis()
+				return option and option.text and text_option_tooltip(option) or nil
+			elseif key == "dropdown_grid" then
+				local option = axis()
+				return option and option.previews and OPTION_GRID or nil
+			end
+		end
+		controls[#controls + 1] = setmetatable(control, { __index = label })
+		controls[#controls + 1] = setmetatable(text_box, { __index = label })
+	end
+	return controls
 end
 
 local TRUE_FN = function()

@@ -1,4 +1,3 @@
--- File: ZipIt2/scripts/mods/ZipIt2/settings/ZipIt2_data_widgets.lua
 local mod = get_mod("ZipIt2"); if not mod then return end
 
 local UiSettings = require("scripts/settings/ui/ui_settings")

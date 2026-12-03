@@ -113,5 +113,16 @@ function Settings.labels_through_walls()
 	return value and true or false
 end
 
+-- How opaque the chance labels are, 0.1 to 1 (100 by default). A label can sit over enemies the player is
+-- tracking, so it can be faded (asked for on the Nexus page, 2026-11-04). DMF does not clamp a slider to its
+-- range minimum, so a saved value below 10 reads as 10 and a label never vanishes outright.
+function Settings.label_opacity()
+	local value = get("label_opacity")
+	if type(value) ~= "number" then
+		value = 100
+	end
+	return math.min(100, math.max(10, value)) / 100
+end
+
 modules.Settings = Settings
 return Settings
